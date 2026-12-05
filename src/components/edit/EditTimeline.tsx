@@ -3,6 +3,7 @@ import { Eye, EyeOff, Flag, Lock, Subtitles, Unlock, Zap } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { getClipColorClasses } from '../../utils/colorFilter';
 import { generateFallbackPeaks } from '../../utils/audioTools';
+import { createEffectFromDefinition, RESOLVE_FX_CATALOG } from '../../data/resolveFxCatalog';
 import type {
   AudioClipItem,
   OverlayClipItem,
@@ -154,6 +155,22 @@ export function EditTimeline({
       if (payload.dragType === 'transition' && payload.transition && !getTrack('V1').locked) {
         const hit = sceneRanges.find((r) => dropSec >= r.start && dropSec <= r.end);
         if (hit) updateScene(hit.scene.id, { transition: payload.transition });
+        return;
+      }
+
+      if (payload.dragType === 'resolve-fx' && payload.fxId && !getTrack('V1').locked) {
+        const def = RESOLVE_FX_CATALOG.find((d) => d.fxId === payload.fxId);
+        const hit =
+          sceneRanges.find((r) => dropSec >= r.start && dropSec <= r.end) ??
+          sceneRanges.find((r) => r.scene.id === selectedSceneId) ??
+          sceneRanges[0];
+        if (def && hit) {
+          const fx = createEffectFromDefinition(def);
+          updateScene(hit.scene.id, { effects: [...(hit.scene.effects ?? []), fx] });
+          onSelectOverlay(null);
+          onSelectSubtitle(null);
+          onSelectScene(hit.scene.id);
+        }
         return;
       }
 
@@ -681,6 +698,14 @@ export function EditTimeline({
                     <div className="text-[10px] font-semibold truncate flex items-center gap-1">
                       <span>S{scene.order} {scene.title}</span>
                       {scene.flagged && <Flag className="w-2.5 h-2.5 text-amber-400 fill-amber-400 shrink-0" />}
+                      {(scene.effects?.filter((e) => e.enabled).length ?? 0) > 0 && (
+                        <span
+                          className="px-1 rounded bg-[#e5484d]/85 text-[7px] font-mono text-white shrink-0"
+                          title="Resolve FX Applied"
+                        >
+                          FX
+                        </span>
+                      )}
                       {scene.colorGrade && (
                         <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 shrink-0" title="Custom Per-Clip Color Grade" />
                       )}

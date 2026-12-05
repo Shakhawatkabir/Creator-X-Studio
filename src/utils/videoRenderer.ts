@@ -6,6 +6,7 @@ import {
 } from './colorFilter';
 import { evaluateAudioVolumeAt, evaluateSceneTransformAt } from './keyframes';
 import { inferSfxPreset, synthesizeProceduralSfxBuffer } from './audioTools';
+import { computeSceneFxVisuals } from '../data/resolveFxCatalog';
 
 function loadImage(url: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -361,8 +362,10 @@ export async function renderScenesToVideoBlob(
       const timelineSec = timelineOffsetSec + elapsedTotal + localSec;
 
       const evalTr = evaluateSceneTransformAt(scene, localSec);
+      const fxVis = computeSceneFxVisuals(scene, t, false);
       const hasCustomKfs = (scene.keyframes?.length ?? 0) > 0;
-      const kenBurnsZoom = hasCustomKfs || videoEl ? 1 : 1 + t * 0.06;
+      const kenBurnsZoom = hasCustomKfs || videoEl || scene.dynamicZoom?.enabled ? 1 : 1 + t * 0.06;
+      const combinedFilter = [colorFilter, fxVis.extraCssFilter].filter(Boolean).join(' ') || 'none';
 
       if (videoEl) {
         const videoTime = ((scene.trimStartSec || 0) + localSec * speed) % Math.max(0.2, videoEl.duration || scene.durationSec);
@@ -386,16 +389,19 @@ export async function renderScenesToVideoBlob(
           ctx.clip();
         }
 
-        // Apply Edit Inspector Transform & Keyframe Animation
-        ctx.translate(width / 2 + (evalTr.posX / 640) * width, height / 2 + (evalTr.posY / 360) * height);
+        // Apply Edit Inspector Transform, Dynamic Zoom, Resolve FX & Keyframe Animation
+        ctx.translate(
+          width / 2 + ((evalTr.posX + fxVis.extraPosX) / 640) * width,
+          height / 2 + ((evalTr.posY + fxVis.extraPosY) / 360) * height
+        );
         ctx.rotate((evalTr.rotation * Math.PI) / 180);
         ctx.scale(
-          evalTr.zoom * kenBurnsZoom * (evalTr.flipH ? -1 : 1),
-          evalTr.zoomY * kenBurnsZoom * (evalTr.flipV ? -1 : 1)
+          evalTr.zoom * kenBurnsZoom * fxVis.extraScale * (evalTr.flipH ? -1 : 1),
+          evalTr.zoomY * kenBurnsZoom * fxVis.extraScale * (evalTr.flipV ? -1 : 1)
         );
         ctx.translate(-width / 2, -height / 2);
 
-        ctx.filter = colorFilter;
+        ctx.filter = combinedFilter;
         ctx.globalAlpha = Math.max(0, Math.min(1, evalTr.opacity / 100));
 
         if (videoEl) {
@@ -423,6 +429,26 @@ export async function renderScenesToVideoBlob(
           ctx.font = `bold ${Math.round(height * 0.06)}px sans-serif`;
           ctx.fillText(scene.title, width / 2, height * 0.52);
         }
+        ctx.restore();
+      }
+
+      // Resolve FX Canvas Overlay Passes (Glow, Haze, Scanlines)
+      if (fxVis.glowStrength > 0) {
+        ctx.save();
+        ctx.filter = 'none';
+        ctx.globalCompositeOperation = 'screen';
+        const gr = ctx.createRadialGradient(width / 2, height * 0.45, 10, width / 2, height * 0.45, width * 0.55);
+        gr.addColorStop(0, `rgba(255,245,220,${(fxVis.glowStrength * 0.4).toFixed(2)})`);
+        gr.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = gr;
+        ctx.fillRect(0, 0, width, height);
+        ctx.restore();
+      }
+      if (fxVis.scanlinesOpacity > 0) {
+        ctx.save();
+        ctx.filter = 'none';
+        ctx.fillStyle = `rgba(0,0,0,${(fxVis.scanlinesOpacity * 0.55).toFixed(2)})`;
+        for (let y = 0; y < height; y += 6) ctx.fillRect(0, y, width, 2);
         ctx.restore();
       }
 
@@ -454,20 +480,41 @@ export async function renderScenesToVideoBlob(
         } else if (ov.kind === 'title' || ov.kind === 'lower-third') {
           const tx = width / 2 + (ov.posX / 100) * width;
           const ty = height / 2 + (ov.posY / 100) * height;
-          const fSize = Math.round((ov.fontSize / 720) * height * 1.4);
-          if (ov.kind === 'lower-third') {
+          const fSize = Math.round((ov.fontSize / 720) * height * 1.4 * (ov.zoom ?? 1));
+          const bg = ov.background;
+          if (bg?.enabled) {
+            const bw = width * 0.45 * bg.width;
+            const bh = fSize * 2.5;
+            ctx.save();
+            ctx.globalAlpha = (ov.opacity / 100) * (bg.opacity / 100);
+            ctx.fillStyle = bg.color || '#000000';
+            ctx.fillRect(tx - bw / 2, ty - bh / 2, bw, bh);
+            if (bg.outlineWidth > 0) {
+              ctx.strokeStyle = bg.outlineColor || '#ffffff';
+              ctx.lineWidth = bg.outlineWidth * 2;
+              ctx.strokeRect(tx - bw / 2, ty - bh / 2, bw, bh);
+            }
+            ctx.restore();
+          } else if (ov.kind === 'lower-third') {
             ctx.fillStyle = 'rgba(0,0,0,0.75)';
             ctx.fillRect(tx - width * 0.18, ty - fSize * 1.1, width * 0.36, fSize * 2.4);
             ctx.fillStyle = ov.bgColor || '#e5484d';
             ctx.fillRect(tx - width * 0.18, ty - fSize * 1.1, 6, fSize * 2.4);
           }
+          if (ov.dropShadow?.enabled) {
+            ctx.shadowColor = ov.dropShadow.color;
+            ctx.shadowOffsetX = ov.dropShadow.offsetX;
+            ctx.shadowOffsetY = ov.dropShadow.offsetY;
+            ctx.shadowBlur = ov.dropShadow.blur;
+          }
           ctx.fillStyle = ov.color || '#ffffff';
-          ctx.font = `800 ${fSize}px sans-serif`;
-          ctx.textAlign = 'center';
+          ctx.font = `${ov.fontWeight || '800'} ${fSize}px ${ov.fontFamily || 'sans-serif'}`;
+          ctx.textAlign = ov.align === 'left' ? 'left' : ov.align === 'right' ? 'right' : 'center';
           ctx.fillText(ov.text || '', tx, ty);
+          ctx.shadowBlur = 0;
           if (ov.subtext) {
             ctx.fillStyle = '#d4d4d8';
-            ctx.font = `600 ${Math.round(fSize * 0.45)}px sans-serif`;
+            ctx.font = `600 ${Math.round(fSize * 0.45)}px ${ov.fontFamily || 'sans-serif'}`;
             ctx.fillText(ov.subtext.toUpperCase(), tx, ty + fSize * 0.7);
           }
         }

@@ -91,6 +91,37 @@ export interface SceneFrameAsset {
   status: 'idle' | 'generating' | 'ready' | 'error';
 }
 
+export interface ClipEffectItem {
+  id: string;
+  fxId: string;
+  name: string;
+  category: 'fusion' | 'openfx' | 'audio';
+  enabled: boolean;
+  params: Record<string, number | string | boolean>;
+}
+
+export interface SceneAudioFxSettings {
+  volumeEnabled?: boolean;
+  volumeDb?: number; // -60 to +12
+  panEnabled?: boolean;
+  pan?: number; // -100 to +100
+  voiceIsolation?: boolean;
+  voiceIsolationAmt?: number; // 0 to 100
+  dialogueLeveler?: boolean;
+  dialogueTarget?: number;
+  musicRemixer?: boolean;
+  remixVoice?: number;
+  remixDrums?: number;
+  remixBass?: number;
+  remixOther?: number;
+  pitchEnabled?: boolean;
+  semitones?: number; // -12 to +12
+  cents?: number; // -100 to +100
+  speedEnabled?: boolean;
+  eqEnabled?: boolean;
+  eqBands?: [number, number, number, number]; // 62Hz, 250Hz, 1K, 4K (-24 to +24 dB)
+}
+
 export interface SceneItem {
   id: string;
   order: number;
@@ -116,24 +147,74 @@ export interface SceneItem {
   colorTag?: ClipColorTag;
   flagged?: boolean;
   transform?: {
+    enabled?: boolean;
     zoom: number;
     zoomY?: number;
     linkZoom?: boolean;
     posX?: number;
     posY?: number;
     rotation: number;
+    anchorX?: number;
+    anchorY?: number;
+    pitch?: number;
+    yaw?: number;
     flipH?: boolean;
     flipV?: boolean;
     opacity: number;
+    smartReframe?: 'auto' | 'center' | '9:16' | '1:1';
   };
   crop?: {
+    enabled?: boolean;
     left: number;
     right: number;
     top: number;
     bottom: number;
+    softness?: number;
+    retainPosition?: boolean;
   };
-  compositeMode?: 'normal' | 'screen' | 'multiply' | 'overlay' | 'lighten';
+  dynamicZoom?: {
+    enabled: boolean;
+    ease: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
+    swap: boolean;
+  };
+  compositeEnabled?: boolean;
+  compositeMode?:
+    | 'normal'
+    | 'screen'
+    | 'multiply'
+    | 'overlay'
+    | 'lighten'
+    | 'darken'
+    | 'color-dodge'
+    | 'difference'
+    | 'soft-light'
+    | 'hard-light';
   speed?: number;
+  speedEnabled?: boolean;
+  stabilization?: {
+    enabled: boolean;
+    mode: 'perspective' | 'similarity' | 'translation';
+    smooth: number;
+    strength: number;
+    zoomLock: boolean;
+  };
+  lensCorrection?: {
+    enabled: boolean;
+    distortion: number; // -1 to 1
+  };
+  retimeScaling?: {
+    enabled: boolean;
+    retimeProcess: 'project' | 'nearest' | 'frame-blend' | 'optical-flow';
+    scaling: 'project' | 'crop' | 'fit' | 'fill' | 'stretch';
+  };
+  superScale?: {
+    enabled: boolean;
+    multiplier: 2 | 3 | 4;
+    sharpness: number;
+    noiseReduction: number;
+  };
+  audioFx?: SceneAudioFxSettings;
+  effects?: ClipEffectItem[];
   keyframes?: ClipKeyframe[];
   colorGrade?: ColorGradeSettings;
 }
@@ -149,10 +230,36 @@ export interface OverlayClipItem {
   color: string;
   bgColor: string;
   fontSize: number;
+  fontFamily?: string;
+  fontWeight?: string;
+  align?: 'left' | 'center' | 'right' | 'justify';
+  anchor?: 'top' | 'middle' | 'bottom';
   posX: number;
   posY: number;
+  zoom?: number;
+  rotation?: number;
   opacity: number;
   compositeMode: 'normal' | 'screen' | 'multiply' | 'overlay' | 'lighten';
+  dropShadow?: {
+    enabled: boolean;
+    color: string;
+    offsetX: number;
+    offsetY: number;
+    blur: number;
+    opacity: number;
+  };
+  background?: {
+    enabled: boolean;
+    color: string;
+    outlineColor: string;
+    outlineWidth: number;
+    width: number;
+    height: number;
+    cornerRadius: number;
+    centerX: number;
+    centerY: number;
+    opacity: number;
+  };
 }
 
 export type TrackId = 'ST1' | 'V2' | 'V1' | 'A1' | 'A2' | 'A3';

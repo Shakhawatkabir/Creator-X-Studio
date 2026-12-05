@@ -1,27 +1,18 @@
-# Edit Page — DaVinci Resolve 21 Engineering Specification
+# Edit Page — DaVinci Resolve 21 Engineering Specification (v2.1)
 
-## 1. Modular File Breakdown (`src/components/edit/`)
-To prevent regressions and keep code clean and maintainable, the Edit Page is modularized into 5 focused files:
+## 1. Modular File Breakdown (`src/components/edit/` & `src/data/`)
+To prevent regressions and keep every module crisp and maintainable, the Edit Page is modularized into focused files:
 
-1. **`src/pages/EditPage.tsx`** — Main layout orchestrator, J/K/L multi-speed shuttle engine (`-4x,-2x,-1x,0,1x,2x,4x`), frame-stepping (`←`/`→`), edit-point jumping (`↑`/`↓`), `Ctrl+\` split at playhead, `Shift+Z` Zoom-to-Fit, Viewer Compositor (V1 + V2 Overlays + Transform + Crop + Composite Mode + Color Grade + Safe Area + On-Screen Transform Overlay).
-2. **`src/components/edit/EditLeftPanel.tsx`** — Tabbed left browser:
-   - **Media Pool**: Bins (`Master`, `Smart Bins`), scene thumbnails, Insert (`F9`) / Overwrite (`F10`) into timeline.
-   - **Effects**: `Titles` (Center Title, Lower Third, Cinematic Intro), `Generators` (Solid Color, Gradient Backdrop — matching Resolve's `Generator - Solid Color`!), and `Video Transitions` (Hard Cut, Cross Dissolve, Dip to Black, Whip Pan).
-   - **Index (Timeline Index — `Shift+3`)**: Chronological Edit Index table (`#`, Clip Name, Track, Start TC, End TC, Duration), Track Manager tab, and Markers tab.
-   - **Sound Library**: Audio clips & quick add.
-3. **`src/components/edit/EditInspector.tsx`** — Contextual Right Inspector:
-   - When a **V1 Scene Clip** is selected: `Video` (`Transform` [Zoom X/Y linked, Pos X/Y, Rotation, Flip H/V], `Cropping` [L/R/T/B], `Composite` [Mode, Opacity], `Speed Change`), `Audio`, `Effects`, `Transition`, `Metadata`, `File`.
-   - When a **V2 Overlay / Title / Generator** is selected: Dedicated `Title / Generator` Inspector (Text, Subtitle, Color Swatch, Background Color, Font Size, Position X/Y, Opacity, Composite Mode, Duration, Delete) — matching DaVinci Resolve's `Generator - Solid Color` inspector!
-4. **`src/components/edit/EditTimeline.tsx`** — Multi-Track NLE Timeline (`V2`, `V1`, `A1`, `A2`, `A3`):
-   - **Track Headers**: Per-track `Lock`, `Visibility (Eye)` for V1/V2, `Solo (S)` & `Mute (M)` + `2.0` badge for A1/A2/A3.
-   - **Interactive Clip Manipulation**:
-     - **Selection Mode (`A`)**: Click to select, drag right edge of V1/V2/Audio clips to trim duration, drag body of V2/Audio clips horizontally to move `startTimeSec` with optional magnetic snapping (`N`)!
-     - **Trim Edit / Roll Mode (`T`)**: Dragging the shared edge between Clip N and Clip N+1 performs a **Roll Edit** (adjusts both adjacent clips while preserving total timeline length!).
-     - **Blade Edit Mode (`B`)**: Clicking anywhere on a V1 clip slices it at that **exact clicked timestamp** (`leftSec` + `rightSec`)!
-   - **Ruler**: Click/drag scrubbing, shaded `In/Out` range bar, clickable cyan Markers (`M`), red Resolve Playhead, magnetic snap indicator line.
-5. **`src/components/edit/EditMixerPanel.tsx`** — Dockable Right-Side Live Audio Mixer (`Shift+5` / `Mixer` header toggle) displaying vertical faders & VU meters for `A1`, `A2`, `A3`, and `M1 Master` directly inside the Edit Page.
-
-## 2. Cross-Page Contracts (Zero-Regression Guarantees)
-- Editing a V1 clip's duration, order, transform, crop, or colorTag writes directly to `useStudioStore` → immediately reflected in **Storyboard**, **Color**, **Asset Library**, and **Deliver**.
-- Adding/editing a V2 Overlay/Title/Generator writes to `project.overlayClips[]` → rendered live in **Edit** AND burned into **Deliver** `.webm` video exports.
-- Marking `IN (I)` / `OUT (O)` and Markers `(M)` syncs directly to **Deliver**.
+1. **`src/pages/EditPage.tsx`** — Main layout orchestrator, `J/K/L` multi-speed shuttle engine (`-4x..+4x`), frame-stepping (`←`/`→`), edit-point jumping (`↑`/`↓`), `Ctrl+\` split, `Shift+Z` Zoom-to-Fit, `Alt+C`/`Alt+V` Copy/Paste Attributes, live Program Compositor (V1 + 3D Pitch/Yaw/Anchor + Dynamic Zoom + Resolve FX + Fusion Repeat clones + Glow/Haze/Lens Flare/Scanlines/Analog Damage + V2 Styled Titles/Generators + ST1 Timed Subtitles + Social/Broadcast/Ruler Viewer Guides).
+2. **`src/data/resolveFxCatalog.ts`** — Complete DaVinci Resolve 21 FX engine & catalog (`Fusion Repeat`, `Resolve FX Blur/Color/Key/Light/Refine/Revival/Sharpen/Stylize/Texture/Temporal/Transform/Warp`, `Fairlight FX`, `Titles` & `Generators`) + `computeSceneFxVisuals()` shared identically between Edit Viewer and Deliver Renderer.
+3. **`src/components/edit/EditEffectsBrowser.tsx`** — Authentic 2-column Resolve 21 Effects Library (Left tree: `Toolbox [Transitions, Titles, Subtitles, Generators, Effects]`, `Resolve FX [Filters]`, `Audio FX [Fairlight FX]`, `★ Favorites`; Right searchable cards with 1-click apply & Drag-and-Drop onto V1/V2).
+4. **`src/components/edit/EditViewerOverlays.tsx`** — Resolve 21 Viewer top toolbar popovers:
+   - **Aspect Masks & Guides**: Social Media (`1:1`, `4:5`, `9:16`, `1.91:1`, `16:9`), Broadcast/Film (`Default`, `1.33`, `1.77`, `1.85`, `2.35`, `2.39`, `2.40`), Safe Area (`Extents`, `Action`, `Title`, `Center`), Ruler Guides (`Rulers`, `3×3 Grid`).
+   - **Proxy Mode**: `Disable All Proxies`, `Prefer Proxies (PXY)`, `Prefer Camera Originals (HQ)`.
+   - **Color & FX Bypass** toggle button.
+5. **`src/components/edit/EditInspector.tsx`** — Full Resolve 21 6-tab Inspector (`Video`, `Audio`, `Effects`, `Trans`, `Meta`, `File`) with Crimson Pill Toggle Switches on every card:
+   - `Video`: `Transform` (Zoom X/Y, Pos X/Y, Rotation, Anchor X/Y, 3D Pitch/Yaw, Flip H/V, AI Smart Reframe, Keyframe Diamonds `◆`), `Cropping` (L/R/T/B + Softness + Retain Image Position), `Dynamic Zoom` (Ease + Swap), `Composite` (10 blend modes + Opacity), `Speed Change`, `Stabilization`, `Lens Correction`, `Retime and Scaling`, `AI Super Scale` (wired to Upscayl 4x).
+   - `Title / Generator`: Delegated to **`EditInspectorTitle.tsx`** (`Title | Settings` sub-tabs, Formatting Font/Face/Size/Alignment/Anchor/Color, Crimson-Toggle `Drop Shadow`, Crimson-Toggle `Background` Box with Outline/Width/Corner Radius/Opacity).
+   - `Audio` & `Effects`: Delegated to **`EditInspectorAudioFx.tsx`** (`Audio`: Volume dB, Pan, AI Voice Isolation, AI Dialogue Leveler, AI Music Remixer, Pitch Semi Tones/Cents, Interactive 4-Band SVG Equalizer `62Hz–16K`; `Effects`: `Fusion | Open FX | Audio` sub-tabs with `Repeat` Source Shape/Duplicates controls, `Gaussian Blur`, and dynamic sliders for every Resolve FX).
+6. **`src/components/edit/EditTimeline.tsx`** + **`EditContextMenu.tsx`** — Multi-Track Direct-Manipulation Timeline (`ST1`, `V2`, `V1`, `A1`, `A2`, `A3`) with HTML5 Drag & Drop (Media, Transitions, V2 Titles, Resolve FX onto V1), Right-Click Context Menus, Roll Edit (`T`), exact-click Blade (`B`), gold Keyframe Diamonds, `FX` badges, and Live Audio Waveforms.
+7. **`src/components/edit/EditLeftPanel.tsx`** & **`EditMixerPanel.tsx`** — Media Pool, Effects Browser, Timeline Index (`Shift+3`), Sound Library, and inline Edit Audio Mixer (`Shift+5`).

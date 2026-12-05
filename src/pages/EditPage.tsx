@@ -38,12 +38,19 @@ import {
 } from '../utils/colorFilter';
 import { evaluateSceneTransformAt, upsertClipKeyframe } from '../utils/keyframes';
 import { buildAutoDuckKeyframes } from '../utils/audioTools';
+import { computeSceneFxVisuals } from '../data/resolveFxCatalog';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { EditLeftPanel, type EditLeftTab } from '../components/edit/EditLeftPanel';
-import { EditInspector } from '../components/edit/EditInspector';
+import { EditInspector, type InspectorTab } from '../components/edit/EditInspector';
 import { EditMixerPanel } from '../components/edit/EditMixerPanel';
 import { EditTimeline, type EditToolMode } from '../components/edit/EditTimeline';
 import { EditContextMenu, type TimelineContextTarget } from '../components/edit/EditContextMenu';
+import {
+  DEFAULT_VIEWER_GUIDES,
+  EditViewerToolbarControls,
+  ViewerGuideCanvasOverlay,
+  type ViewerGuidesState,
+} from '../components/edit/EditViewerOverlays';
 import type { SceneItem } from '../types/studio';
 
 function toTimecode(sec: number, fps: number) {
@@ -79,17 +86,22 @@ export function EditPage() {
   } = useStudioStore();
 
   // Resizable layout dimensions
-  const [leftWidth, setLeftWidth] = useState(265);
-  const [rightWidth, setRightWidth] = useState(290);
-  const [timelineHeight, setTimelineHeight] = useState(228);
+  const [leftWidth, setLeftWidth] = useState(285);
+  const [rightWidth, setRightWidth] = useState(305);
+  const [timelineHeight, setTimelineHeight] = useState(235);
 
   // Panel visibility
   const [leftTab, setLeftTab] = useState<EditLeftTab>('effects');
   const [showLeft, setShowLeft] = useState(true);
   const [showInspector, setShowInspector] = useState(true);
+  const [requestedInspectorTab, setRequestedInspectorTab] = useState<{
+    tab: InspectorTab;
+    nonce: number;
+  } | null>(null);
   const [showMixer, setShowMixer] = useState(false);
   const [dualViewer, setDualViewer] = useState(false);
   const [transformOverlay, setTransformOverlay] = useState(false);
+  const [viewerGuides, setViewerGuides] = useState<ViewerGuidesState>(DEFAULT_VIEWER_GUIDES);
 
   // Selection, context menu & editing modes
   const [selectedOverlayId, setSelectedOverlayId] = useState<string | null>(null);
@@ -408,15 +420,34 @@ export function EditPage() {
     }
   }, [shuttleRate, a1Muted, displayScene, dimAudio, monitorVol]);
 
-  // Live V1 Clip Visual Props (Keyframe-Animated + Per-Clip Color Grade!)
+  // Live V1 Clip Visual Props (Keyframe-Animated + 3D Pitch/Yaw + Anchor + Resolve FX + Dynamic Zoom + Per-Clip Color!)
   const tr = evaluateSceneTransformAt(displayScene, displayLocalSec);
-  const crop = displayScene?.crop ?? { left: 0, right: 0, top: 0, bottom: 0 };
-  const effectiveGrade = getEffectiveColorGrade(project, displayScene);
-  const cssFilter = buildColorGradeFilter(effectiveGrade);
-  const vignetteStrength = getEffectiveVignette(effectiveGrade);
+  const rawTr = displayScene?.transform;
+  const trEnabled = rawTr?.enabled ?? true;
+  const crop = displayScene?.crop ?? { enabled: true, left: 0, right: 0, top: 0, bottom: 0 };
+  const cropEnabled = crop.enabled ?? true;
+  const compositeEnabled = displayScene?.compositeEnabled ?? true;
 
-  const scaleX = tr.zoom * (tr.flipH ? -1 : 1) * (viewerZoom === '50%' ? 0.65 : 1);
-  const scaleY = tr.zoomY * (tr.flipV ? -1 : 1) * (viewerZoom === '50%' ? 0.65 : 1);
+  const localProgress01 = displayScene
+    ? Math.max(0, Math.min(1, displayLocalSec / Math.max(0.1, displayScene.durationSec)))
+    : 0;
+  const fxVisuals = computeSceneFxVisuals(displayScene, localProgress01, viewerGuides.bypassColorAndFx);
+
+  const effectiveGrade = getEffectiveColorGrade(project, displayScene);
+  const gradeCss = viewerGuides.bypassColorAndFx ? '' : buildColorGradeFilter(effectiveGrade);
+  const cssFilter = [gradeCss, fxVisuals.extraCssFilter].filter(Boolean).join(' ') || 'none';
+  const vignetteStrength = viewerGuides.bypassColorAndFx ? 0 : getEffectiveVignette(effectiveGrade);
+
+  const zoomMult = (viewerZoom === '50%' ? 0.65 : 1) * fxVisuals.extraScale;
+  const scaleX = (trEnabled ? tr.zoom : 1) * (trEnabled && tr.flipH ? -1 : 1) * zoomMult;
+  const scaleY = (trEnabled ? tr.zoomY : 1) * (trEnabled && tr.flipV ? -1 : 1) * zoomMult;
+  const posX = (trEnabled ? tr.posX : 0) + fxVisuals.extraPosX;
+  const posY = (trEnabled ? tr.posY : 0) + fxVisuals.extraPosY;
+  const rotZ = trEnabled ? tr.rotation : 0;
+  const pitchX = trEnabled ? rawTr?.pitch ?? 0 : 0;
+  const yawY = trEnabled ? rawTr?.yaw ?? 0 : 0;
+  const anchorX = 50 + (rawTr?.anchorX ?? 0);
+  const anchorY = 50 + (rawTr?.anchorY ?? 0);
 
   return (
     <div className="h-full flex flex-col bg-[#131419] overflow-hidden select-none">
@@ -498,13 +529,22 @@ export function EditPage() {
                 setSelectedSceneId(id);
                 setPlayheadSec(startSec);
               }}
-              onSelectOverlay={(id) => setSelectedOverlayId(id)}
+              onSelectOverlay={(id) => {
+                setSelectedSubtitleId(null);
+                setSelectedOverlayId(id);
+              }}
               onInsertAtPlayhead={handleInsertAtPlayhead}
+              onAppliedFx={() => {
+                setSelectedOverlayId(null);
+                setSelectedSubtitleId(null);
+                setShowInspector(true);
+                setRequestedInspectorTab({ tab: 'effects', nonce: Date.now() });
+              }}
             />
             <ResizeHandle
               direction="horizontal"
-              onDelta={(dx) => setLeftWidth((w) => Math.max(210, Math.min(460, w + dx)))}
-              onReset={() => setLeftWidth(265)}
+              onDelta={(dx) => setLeftWidth((w) => Math.max(220, Math.min(480, w + dx)))}
+              onReset={() => setLeftWidth(285)}
             />
           </>
         )}
@@ -534,7 +574,13 @@ export function EditPage() {
             <span className="text-zinc-200 font-medium truncate">
               Timeline 1 {displayScene ? `— S${displayScene.order}: ${displayScene.title}` : ''}
             </span>
-            <span className="resolve-timecode text-zinc-400">{toTimecode(totalSec, project.fps)}</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="resolve-timecode text-zinc-400">{toTimecode(totalSec, project.fps)}</span>
+              <EditViewerToolbarControls
+                state={viewerGuides}
+                onChange={(patch) => setViewerGuides((prev) => ({ ...prev, ...patch }))}
+              />
+            </div>
           </div>
 
           {/* Monitor Canvas Area */}
@@ -570,26 +616,48 @@ export function EditPage() {
                 uiPreferences.grayViewerBackground ? 'bg-[#282a30]' : 'bg-[#0a0b0e]'
               }`}
             >
-              {/* Broadcast Action/Title Safe Area Guides */}
-              {uiPreferences.showSafeAreaGuides && (
-                <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-                  <div className="w-[90%] h-[90%] border border-white/25 relative">
-                    <div className="absolute inset-[5%] border border-dashed border-cyan-300/35" />
-                    <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-px bg-white/30" />
-                    <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-3 w-px bg-white/30" />
-                  </div>
-                </div>
-              )}
+              {/* Social Media / Broadcast Aspect Masks, Safe Area Guides & Rulers (Screenshots 10 & 11) */}
+              <ViewerGuideCanvasOverlay
+                state={viewerGuides}
+                globalSafeGuides={uiPreferences.showSafeAreaGuides}
+              />
 
-              {/* V1 MAIN VIDEO LAYER */}
+              {/* Fusion Repeat FX Clones Behind Main Clip (Screenshots 7 & 8) */}
+              {v1Visible &&
+                fxVisuals.repeatConfig &&
+                displayScene?.startFrame.imageUrl &&
+                Array.from({ length: fxVisuals.repeatConfig.copies }, (_, idx) => {
+                  const step = idx + 1;
+                  const rep = fxVisuals.repeatConfig!;
+                  const cloneScale = Math.pow(rep.size, step);
+                  return (
+                    <img
+                      key={`rep_${step}`}
+                      src={displayScene.startFrame.upscaledUrl || displayScene.startFrame.imageUrl}
+                      alt=""
+                      style={{
+                        transform: `translate(${posX + rep.xPos * 160 * step}px, ${posY + rep.yPos * 120 * step}px) scale(${scaleX * cloneScale}, ${scaleY * cloneScale}) rotate(${rotZ + rep.angle * step}deg)`,
+                        opacity: Math.max(0.08, (rep.blend * (tr.opacity / 100)) / (step + 0.6)),
+                        filter: cssFilter,
+                      }}
+                      className="max-h-[340px] max-w-full object-contain rounded-xs absolute pointer-events-none"
+                    />
+                  );
+                })}
+
+              {/* V1 MAIN VIDEO LAYER (3D Pitch/Yaw + Anchor + Crop + Resolve FX) */}
               {v1Visible && (
                 <div
                   style={{
-                    transform: `translate(${tr.posX ?? 0}px, ${tr.posY ?? 0}px) scale(${scaleX}, ${scaleY}) rotate(${tr.rotation}deg)`,
-                    opacity: tr.opacity / 100,
+                    transformOrigin: `${anchorX}% ${anchorY}%`,
+                    transform: `perspective(900px) translate(${posX}px, ${posY}px) scale(${scaleX}, ${scaleY}) rotate(${rotZ}deg) rotateX(${pitchX}deg) rotateY(${yawY}deg)`,
+                    opacity: compositeEnabled ? tr.opacity / 100 : 1,
                     filter: cssFilter,
-                    clipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`,
-                    mixBlendMode: displayScene?.compositeMode ?? 'normal',
+                    clipPath: cropEnabled
+                      ? `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`
+                      : undefined,
+                    mixBlendMode: compositeEnabled ? displayScene?.compositeMode ?? 'normal' : 'normal',
+                    border: fxVisuals.pipBorderPx ? `${fxVisuals.pipBorderPx}px solid #ffffff` : undefined,
                   }}
                   className={`relative max-h-full max-w-full transition-transform duration-75 flex items-center justify-center ${
                     transformOverlay ? 'ring-1 ring-cyan-400' : ''
@@ -633,58 +701,128 @@ export function EditPage() {
                 </div>
               )}
 
-              {/* V2 LIVE OVERLAYS / TITLES / SOLID COLOR GENERATORS */}
-              {visibleOverlaysAtPlayhead.map((ov) => (
+              {/* Live Resolve FX Visual Overlays: Glow, Haze, Lens Flare, Scanlines, Analog Noise */}
+              {fxVisuals.glowStrength > 0 && (
                 <div
-                  key={ov.id}
-                  onClick={() => setSelectedOverlayId(ov.id)}
+                  className="pointer-events-none absolute inset-0 z-10 mix-blend-screen"
                   style={{
-                    opacity: ov.opacity / 100,
-                    mixBlendMode: ov.compositeMode,
+                    background: `radial-gradient(circle at 50% 45%, rgba(255,245,220,${(fxVisuals.glowStrength * 0.45).toFixed(2)}), transparent 70%)`,
                   }}
-                  className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"
-                >
-                  {ov.kind === 'solid' && (
-                    <div className="w-full h-full" style={{ backgroundColor: ov.bgColor }} />
-                  )}
-                  {ov.kind === 'gradient' && (
-                    <div
-                      className="w-full h-full"
-                      style={{
-                        background: `linear-gradient(135deg, ${ov.color}99 0%, ${ov.bgColor}cc 100%)`,
-                      }}
-                    />
-                  )}
-                  {(ov.kind === 'title' || ov.kind === 'lower-third') && (
-                    <div
-                      style={{
-                        transform: `translate(${ov.posX * 4}px, ${ov.posY * 3}px)`,
-                      }}
-                      className={
-                        ov.kind === 'lower-third'
-                          ? 'px-4 py-2 rounded-sm border-l-4 bg-black/75 backdrop-blur-xs text-left'
-                          : 'text-center px-4'
-                      }
-                    >
+                />
+              )}
+              {fxVisuals.hazeStrength > 0 && (
+                <div
+                  className="pointer-events-none absolute inset-0 z-10"
+                  style={{
+                    background: `linear-gradient(180deg, rgba(180,210,240,${(fxVisuals.hazeStrength * 0.35).toFixed(2)}), rgba(255,210,170,${(fxVisuals.hazeStrength * 0.25).toFixed(2)}))`,
+                  }}
+                />
+              )}
+              {fxVisuals.flare && (
+                <div
+                  className="pointer-events-none absolute inset-0 z-10 mix-blend-screen"
+                  style={{
+                    background: `radial-gradient(circle at ${fxVisuals.flare.posX * 100}% ${fxVisuals.flare.posY * 100}%, rgba(255,235,190,${(fxVisuals.flare.brightness * 0.85).toFixed(2)}) 0%, rgba(56,189,248,${(fxVisuals.flare.brightness * 0.3).toFixed(2)}) 18%, transparent 52%)`,
+                  }}
+                />
+              )}
+              {fxVisuals.scanlinesOpacity > 0 && (
+                <div
+                  className="pointer-events-none absolute inset-0 z-10"
+                  style={{
+                    opacity: fxVisuals.scanlinesOpacity,
+                    backgroundImage:
+                      'repeating-linear-gradient(0deg, rgba(0,0,0,0.65) 0px, rgba(0,0,0,0.65) 1px, transparent 1px, transparent 4px)',
+                  }}
+                />
+              )}
+              {fxVisuals.analogNoise > 0 && (
+                <div
+                  className="pointer-events-none absolute inset-0 z-10 mix-blend-overlay"
+                  style={{
+                    opacity: fxVisuals.analogNoise * 0.55,
+                    backgroundImage:
+                      'repeating-radial-gradient(circle at 20% 30%, rgba(255,255,255,0.22) 0, rgba(0,0,0,0.22) 2px, transparent 3px)',
+                  }}
+                />
+              )}
+
+              {/* V2 LIVE OVERLAYS / RESOLVE TITLES (With Formatting, Drop Shadow & Background Box!) */}
+              {visibleOverlaysAtPlayhead.map((ov) => {
+                const ds = ov.dropShadow;
+                const bg = ov.background;
+                const textShadow = ds?.enabled
+                  ? `${ds.offsetX}px ${ds.offsetY}px ${ds.blur}px ${ds.color}`
+                  : '0 2px 8px rgba(0,0,0,0.75)';
+                return (
+                  <div
+                    key={ov.id}
+                    onClick={() => setSelectedOverlayId(ov.id)}
+                    style={{
+                      opacity: ov.opacity / 100,
+                      mixBlendMode: ov.compositeMode,
+                    }}
+                    className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"
+                  >
+                    {ov.kind === 'solid' && (
+                      <div className="w-full h-full" style={{ backgroundColor: ov.bgColor }} />
+                    )}
+                    {ov.kind === 'gradient' && (
+                      <div
+                        className="w-full h-full"
+                        style={{
+                          background: `linear-gradient(135deg, ${ov.color}99 0%, ${ov.bgColor}cc 100%)`,
+                        }}
+                      />
+                    )}
+                    {(ov.kind === 'title' || ov.kind === 'lower-third') && (
                       <div
                         style={{
-                          color: ov.color,
-                          fontSize: `${ov.fontSize}px`,
-                          borderColor: ov.bgColor,
+                          transform: `translate(${ov.posX * 4}px, ${ov.posY * 3}px) scale(${ov.zoom ?? 1}) rotate(${ov.rotation ?? 0}deg)`,
+                          textAlign: ov.align ?? (ov.kind === 'lower-third' ? 'left' : 'center'),
+                          backgroundColor: bg?.enabled
+                            ? `${bg.color}${Math.round((bg.opacity / 100) * 255)
+                                .toString(16)
+                                .padStart(2, '0')}`
+                            : ov.kind === 'lower-third'
+                              ? 'rgba(0,0,0,0.72)'
+                              : 'transparent',
+                          border:
+                            bg?.enabled && bg.outlineWidth > 0
+                              ? `${bg.outlineWidth}px solid ${bg.outlineColor}`
+                              : undefined,
+                          borderLeft:
+                            !bg?.enabled && ov.kind === 'lower-third'
+                              ? `4px solid ${ov.bgColor}`
+                              : undefined,
+                          borderRadius: bg?.enabled ? `${Math.round(bg.cornerRadius * 48)}px` : '4px',
+                          minWidth: bg?.enabled ? `${Math.round(bg.width * 240)}px` : undefined,
+                          padding: bg?.enabled || ov.kind === 'lower-third' ? '10px 18px' : '0 16px',
+                          backdropFilter: bg?.enabled ? 'blur(8px)' : undefined,
                         }}
-                        className="font-extrabold tracking-tight drop-shadow-lg leading-tight"
                       >
-                        {ov.text}
-                      </div>
-                      {ov.subtext && (
-                        <div className="text-xs tracking-widest uppercase text-zinc-300 mt-1 drop-shadow">
-                          {ov.subtext}
+                        <div
+                          style={{
+                            color: ov.color,
+                            fontSize: `${ov.fontSize}px`,
+                            fontFamily: ov.fontFamily || 'Inter, sans-serif',
+                            fontWeight: ov.fontWeight || '800',
+                            textShadow,
+                          }}
+                          className="tracking-tight leading-tight whitespace-pre-wrap"
+                        >
+                          {ov.text}
                         </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ))}
+                        {ov.subtext && (
+                          <div className="text-xs tracking-widest uppercase text-zinc-300 mt-1 drop-shadow">
+                            {ov.subtext}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
 
               {/* Color Vignette */}
               {vignetteStrength > 0 && (
@@ -811,6 +949,7 @@ export function EditPage() {
               activeOverlay={activeOverlay}
               activeSubtitle={activeSubtitle}
               localPlayheadSec={localPlayheadSec}
+              requestedTab={requestedInspectorTab}
               onClearOverlaySelection={() => setSelectedOverlayId(null)}
               onClearSubtitleSelection={() => setSelectedSubtitleId(null)}
               timelineLocked={v1Locked}

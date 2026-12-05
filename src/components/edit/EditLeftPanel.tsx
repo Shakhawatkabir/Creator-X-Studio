@@ -7,18 +7,14 @@ import {
   Folder,
   Lock,
   Music,
-  Palette,
   Plus,
   Search,
-  Sparkles,
-  Subtitles,
   Trash2,
-  Type,
   Unlock,
-  Wand2,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
-import type { OverlayClipItem, SceneItem, TrackId } from '../../types/studio';
+import { EditEffectsBrowser } from './EditEffectsBrowser';
+import type { SceneItem, TrackId } from '../../types/studio';
 
 export type EditLeftTab = 'media' | 'effects' | 'index' | 'sound';
 
@@ -30,13 +26,6 @@ function tc(sec: number, fps: number) {
   return [hrs, mins, secs, frames].map((n) => String(n).padStart(2, '0')).join(':');
 }
 
-const TRANSITIONS = [
-  { id: 'cut', name: 'Hard Cut' },
-  { id: 'crossfade', name: 'Cross Dissolve' },
-  { id: 'fade-black', name: 'Dip to Color Dissolve' },
-  { id: 'whip-pan', name: 'Smooth Whip Pan' },
-] as const;
-
 export function EditLeftPanel({
   width,
   tab,
@@ -45,6 +34,7 @@ export function EditLeftPanel({
   onSelectScene,
   onSelectOverlay,
   onInsertAtPlayhead,
+  onAppliedFx,
 }: {
   width: number;
   tab: EditLeftTab;
@@ -53,6 +43,7 @@ export function EditLeftPanel({
   onSelectScene: (id: string, startSec: number) => void;
   onSelectOverlay: (id: string) => void;
   onInsertAtPlayhead: (source?: Partial<SceneItem>) => void;
+  onAppliedFx?: () => void;
 }) {
   const {
     project,
@@ -60,10 +51,6 @@ export function EditLeftPanel({
     selectedSceneId,
     setPlayheadSec,
     addScene,
-    updateScene,
-    addOverlayClip,
-    addSubtitleCue,
-    autoGenerateSubtitlesFromScenes,
     addAudioClip,
     deleteMarker,
     updateTrackState,
@@ -71,14 +58,6 @@ export function EditLeftPanel({
 
   const [indexSubTab, setIndexSubTab] = useState<'edits' | 'tracks' | 'markers'>('edits');
   const [search, setSearch] = useState('');
-
-  const addV2Preset = (preset: Omit<OverlayClipItem, 'id' | 'startTimeSec'>) => {
-    const created = addOverlayClip({
-      ...preset,
-      startTimeSec: Math.round(playheadSec * 10) / 10,
-    });
-    onSelectOverlay(created.id);
-  };
 
   const trackList: { id: TrackId; label: string; kind: 'video' | 'audio' }[] = [
     { id: 'ST1', label: 'Subtitle 1 (Timed Captions)', kind: 'video' },
@@ -180,257 +159,13 @@ export function EditLeftPanel({
         </div>
       )}
 
-      {/* EFFECTS TAB (Titles, Generators like Solid Color, Video Transitions) */}
+      {/* EFFECTS TAB — Authentic 2-Column DaVinci Resolve 21 Effects Library */}
       {tab === 'effects' && (
-        <div className="flex-1 overflow-y-auto p-2.5 space-y-4">
-          {/* Titles (Drop onto V2) */}
-          <div className="space-y-1.5">
-            <div className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold flex items-center gap-1">
-              <Type className="w-3 h-3 text-cyan-400" /> Titles (Add to V2 at Playhead)
-            </div>
-            <button
-              draggable
-              onDragStart={(e) => {
-                e.dataTransfer.setData(
-                  'application/x-creatorx-drag',
-                  JSON.stringify({
-                    dragType: 'v2-preset',
-                    preset: {
-                      name: 'Text Title',
-                      kind: 'title',
-                      durationSec: 4,
-                      text: project.title.toUpperCase(),
-                      subtext: 'DIRECTED IN CREATOR X STUDIO',
-                      color: '#ffffff',
-                      bgColor: 'transparent',
-                      fontSize: 34,
-                      posX: 0,
-                      posY: 0,
-                      opacity: 100,
-                      compositeMode: 'normal',
-                    },
-                  })
-                );
-              }}
-              onClick={() =>
-                addV2Preset({
-                  name: 'Text Title',
-                  kind: 'title',
-                  durationSec: 4,
-                  text: project.title.toUpperCase(),
-                  subtext: 'DIRECTED IN CREATOR X STUDIO',
-                  color: '#ffffff',
-                  bgColor: 'transparent',
-                  fontSize: 34,
-                  posX: 0,
-                  posY: 0,
-                  opacity: 100,
-                  compositeMode: 'normal',
-                })
-              }
-              title="Click to add at playhead or Drag onto V2 track"
-              className="w-full btn-studio btn-secondary justify-between px-3 py-2 text-[11px] cursor-grab"
-            >
-              <span>Cinematic Center Title</span>
-              <Plus className="w-3 h-3 text-cyan-400" />
-            </button>
-            <button
-              draggable
-              onDragStart={(e) => {
-                e.dataTransfer.setData(
-                  'application/x-creatorx-drag',
-                  JSON.stringify({
-                    dragType: 'v2-preset',
-                    preset: {
-                      name: 'Lower Third',
-                      kind: 'lower-third',
-                      durationSec: 4,
-                      text: activeScene?.title || 'Scene Title',
-                      subtext: activeScene?.cameraMove || 'LOCATION • NIGHT',
-                      color: '#ffffff',
-                      bgColor: '#e5484d',
-                      fontSize: 20,
-                      posX: -28,
-                      posY: 32,
-                      opacity: 95,
-                      compositeMode: 'normal',
-                    },
-                  })
-                );
-              }}
-              onClick={() =>
-                addV2Preset({
-                  name: 'Lower Third',
-                  kind: 'lower-third',
-                  durationSec: 4,
-                  text: activeScene?.title || 'Scene Title',
-                  subtext: activeScene?.cameraMove || 'LOCATION • NIGHT',
-                  color: '#ffffff',
-                  bgColor: '#e5484d',
-                  fontSize: 20,
-                  posX: -28,
-                  posY: 32,
-                  opacity: 95,
-                  compositeMode: 'normal',
-                })
-              }
-              title="Click to add at playhead or Drag onto V2 track"
-              className="w-full btn-studio btn-secondary justify-between px-3 py-2 text-[11px] cursor-grab"
-            >
-              <span>Clean Lower Third</span>
-              <Plus className="w-3 h-3 text-cyan-400" />
-            </button>
-          </div>
-
-          {/* ST1 Subtitles & Animated Captions */}
-          <div className="space-y-1.5">
-            <div className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold flex items-center gap-1">
-              <Subtitles className="w-3 h-3 text-amber-400" /> Subtitles Track (ST1)
-            </div>
-            <button
-              onClick={() => autoGenerateSubtitlesFromScenes()}
-              className="w-full btn-studio btn-ai justify-between px-3 py-2 text-[11px]"
-            >
-              <span>Auto-Generate ST1 Captions</span>
-              <Sparkles className="w-3 h-3" />
-            </button>
-            <button
-              onClick={() =>
-                addSubtitleCue({
-                  startTimeSec: Math.round(playheadSec * 10) / 10,
-                  durationSec: 3,
-                  text: 'New subtitle line...',
-                })
-              }
-              className="w-full btn-studio btn-secondary justify-between px-3 py-2 text-[11px]"
-            >
-              <span>+ Add Caption at Playhead</span>
-              <Plus className="w-3 h-3 text-amber-400" />
-            </button>
-          </div>
-
-          {/* Generators (Matching Resolve 21 Screenshot: Generator - Solid Color!) */}
-          <div className="space-y-1.5">
-            <div className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold flex items-center gap-1">
-              <Palette className="w-3 h-3 text-violet-400" /> Generators (Add to V2)
-            </div>
-            <button
-              draggable
-              onDragStart={(e) => {
-                e.dataTransfer.setData(
-                  'application/x-creatorx-drag',
-                  JSON.stringify({
-                    dragType: 'v2-preset',
-                    preset: {
-                      name: 'Solid Color',
-                      kind: 'solid',
-                      durationSec: 5,
-                      text: '',
-                      color: '#ffffff',
-                      bgColor: '#000000',
-                      fontSize: 24,
-                      posX: 0,
-                      posY: 0,
-                      opacity: 85,
-                      compositeMode: 'normal',
-                    },
-                  })
-                );
-              }}
-              onClick={() =>
-                addV2Preset({
-                  name: 'Solid Color',
-                  kind: 'solid',
-                  durationSec: 5,
-                  text: '',
-                  color: '#ffffff',
-                  bgColor: '#000000',
-                  fontSize: 24,
-                  posX: 0,
-                  posY: 0,
-                  opacity: 85,
-                  compositeMode: 'normal',
-                })
-              }
-              title="Click or Drag onto V2"
-              className="w-full btn-studio btn-secondary justify-between px-3 py-2 text-[11px] cursor-grab"
-            >
-              <span>Solid Color (5s)</span>
-              <Plus className="w-3 h-3 text-violet-400" />
-            </button>
-            <button
-              draggable
-              onDragStart={(e) => {
-                e.dataTransfer.setData(
-                  'application/x-creatorx-drag',
-                  JSON.stringify({
-                    dragType: 'v2-preset',
-                    preset: {
-                      name: 'Cinema Gradient',
-                      kind: 'gradient',
-                      durationSec: 5,
-                      text: '',
-                      color: '#22d3ee',
-                      bgColor: '#1e1b4b',
-                      fontSize: 24,
-                      posX: 0,
-                      posY: 0,
-                      opacity: 45,
-                      compositeMode: 'screen',
-                    },
-                  })
-                );
-              }}
-              onClick={() =>
-                addV2Preset({
-                  name: 'Cinema Gradient',
-                  kind: 'gradient',
-                  durationSec: 5,
-                  text: '',
-                  color: '#22d3ee',
-                  bgColor: '#1e1b4b',
-                  fontSize: 24,
-                  posX: 0,
-                  posY: 0,
-                  opacity: 45,
-                  compositeMode: 'screen',
-                })
-              }
-              title="Click or Drag onto V2"
-              className="w-full btn-studio btn-secondary justify-between px-3 py-2 text-[11px] cursor-grab"
-            >
-              <span>Light Leak / Gradient</span>
-              <Plus className="w-3 h-3 text-violet-400" />
-            </button>
-          </div>
-
-          {/* Video Transitions (Click or Drag onto any V1 clip!) */}
-          <div className="space-y-1.5">
-            <div className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-amber-400" /> Video Transitions (Drag to V1)
-            </div>
-            {TRANSITIONS.map((tr) => (
-              <button
-                key={tr.id}
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData(
-                    'application/x-creatorx-drag',
-                    JSON.stringify({ dragType: 'transition', transition: tr.id })
-                  );
-                }}
-                onClick={() => activeScene && updateScene(activeScene.id, { transition: tr.id })}
-                title="Click to apply to active clip or Drag directly onto any V1 clip"
-                className={`w-full btn-studio justify-between px-3 py-2 text-[11px] cursor-grab ${
-                  activeScene?.transition === tr.id ? 'btn-primary' : 'btn-secondary'
-                }`}
-              >
-                <span>{tr.name}</span>
-                <Wand2 className="w-3 h-3" />
-              </button>
-            ))}
-          </div>
-        </div>
+        <EditEffectsBrowser
+          activeScene={activeScene}
+          onSelectOverlay={onSelectOverlay}
+          onAppliedFx={onAppliedFx}
+        />
       )}
 
       {/* TIMELINE INDEX TAB (Resolve Shift+3: Edits | Tracks | Markers) */}
