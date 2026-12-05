@@ -3,12 +3,9 @@ import {
   Check,
   Command,
   Download,
-  Globe,
-  HardDrive,
   MessageSquareText,
   Redo2,
   Search,
-  Sparkles,
   Undo2,
   Upload,
   Wifi,
@@ -70,7 +67,6 @@ export function TopBar({
     playheadSec,
     past,
     future,
-    engineSettings,
     uiPreferences,
     localBridgeOnline,
     undo,
@@ -94,7 +90,6 @@ export function TopBar({
     addColorStill,
     addAudioClip,
     updateProjectMeta,
-    updateEngineSettings,
     updateUIPreferences,
     setSettingsOpen,
     importProjectJson,
@@ -746,29 +741,8 @@ export function TopBar({
           </div>
         </div>
 
-        {/* RIGHT: Engine Mode + AI History + Ctrl+K + Bridge + Import/Export */}
+        {/* RIGHT: AI History + Ctrl+K + Bridge + Import/Export */}
         <div className="flex items-center gap-1.5 shrink-0">
-          <div className="hidden 2xl:flex items-center bg-[#111217] border border-[#2e323f] rounded-full p-0.5 text-[10px]">
-            {(
-              [
-                { id: 'web-free', label: 'Web', icon: Globe },
-                { id: 'hybrid', label: 'Hybrid', icon: Sparkles },
-                { id: 'local', label: 'Local', icon: HardDrive },
-              ] as const
-            ).map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                onClick={() => updateEngineSettings({ mode: id })}
-                className={`btn-studio btn-pill px-2 py-0.5 text-[10px] ${
-                  engineSettings.mode === id ? 'btn-ghost-active !text-cyan-200' : 'btn-ghost'
-                }`}
-              >
-                <Icon className="w-3 h-3" />
-                {label}
-              </button>
-            ))}
-          </div>
-
           <button
             onClick={onToggleAiChat}
             className={`btn-studio btn-pill px-2.5 py-1 text-[11px] ${
