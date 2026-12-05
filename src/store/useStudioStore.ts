@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import type {
   AudioClipItem,
   CharacterProfile,
@@ -327,6 +327,45 @@ const defaultUIPreferences: UIPreferences = {
   uiScale: 'auto',
 };
 
+function sanitizeProjectForStorage(proj: StudioProject): StudioProject {
+  return {
+    ...proj,
+    scenes: proj.scenes.map((s) => ({
+      ...s,
+      videoUrl: s.videoUrl?.startsWith('blob:') ? undefined : s.videoUrl,
+      videoStatus: s.videoUrl?.startsWith('blob:') ? 'idle' : s.videoStatus,
+    })),
+    audioClips: proj.audioClips.map((a) => ({
+      ...a,
+      audioUrl: a.audioUrl?.startsWith('blob:') ? undefined : a.audioUrl,
+    })),
+    mediaLibrary: (proj.mediaLibrary ?? []).filter((m) => !m.url.startsWith('blob:')),
+  };
+}
+
+const safeStudioStorage: StateStorage = {
+  getItem: (name) => {
+    try {
+      return localStorage.getItem(name);
+    } catch {
+      return null;
+    }
+  },
+  setItem: (name, value) => {
+    try {
+      localStorage.setItem(name, value);
+    } catch {
+      // Gracefully ignore QuotaExceededError when user uploads very large local images
+    }
+  },
+  removeItem: (name) => {
+    try {
+      localStorage.removeItem(name);
+    } catch {
+      // ignore
+    }
+  },
+};
 function syncProjectList(projects: StudioProject[], updated: StudioProject): StudioProject[] {
   const exists = projects.some((p) => p.id === updated.id);
   if (!exists) return [updated, ...projects];
@@ -1242,9 +1281,10 @@ export const useStudioStore = create<StudioState>()(
     }),
     {
       name: 'creator-x-studio-v3',
+      storage: createJSONStorage(() => safeStudioStorage),
       partialize: (state) => ({
-        projects: state.projects,
-        project: state.project,
+        projects: state.projects.map(sanitizeProjectForStorage),
+        project: sanitizeProjectForStorage(state.project),
         engineSettings: state.engineSettings,
         uiPreferences: state.uiPreferences,
         activePage: state.activePage,

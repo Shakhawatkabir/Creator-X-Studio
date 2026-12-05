@@ -14,11 +14,26 @@ const SFX_LIBRARY: { id: SfxPresetId; name: string; tag: string; prompt: string 
   { id: 'drone', name: 'Dark Cyberpunk Drone', tag: 'Atmosphere', prompt: 'Low brooding analog synth pad drone' },
 ];
 
+let sharedAudioCtx: AudioContext | null = null;
+
+function getSharedAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+    sharedAudioCtx = new AudioCtx();
+  }
+  if (sharedAudioCtx.state === 'suspended') {
+    sharedAudioCtx.resume().catch(() => {});
+  }
+  return sharedAudioCtx;
+}
+
 function playProceduralSfx(id: SfxPresetId) {
-  if (typeof window === 'undefined') return;
-  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtx) return;
-  const ctx = new AudioCtx();
+  const ctx = getSharedAudioContext();
+  if (!ctx) return;
   const now = ctx.currentTime;
 
   if (id === 'boom') {

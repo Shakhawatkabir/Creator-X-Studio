@@ -284,7 +284,22 @@ export function EditPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [playheadSec, project.fps, project.scenes.length, totalSec, currentRange, v1Locked, selectedOverlayId, activeScene, deleteOverlayClip, deleteScene]);
+  }, [
+    playheadSec,
+    project.fps,
+    project.scenes.length,
+    totalSec,
+    currentRange,
+    v1Locked,
+    selectedOverlayId,
+    activeScene,
+    prevZoom,
+    pxPerSec,
+    sceneRanges,
+    markers,
+    deleteOverlayClip,
+    deleteScene,
+  ]);
 
   // Keep HTML5 <video> synced with Play / Pause when a scene has a generated/uploaded video clip
   useEffect(() => {

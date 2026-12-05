@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { TopBar } from './components/layout/TopBar';
 import { BottomDock } from './components/layout/BottomDock';
 import { SettingsModal } from './components/layout/SettingsModal';
@@ -9,19 +10,34 @@ import { AICopilotDrawer } from './components/layout/AICopilotDrawer';
 import { AIChatBar } from './components/layout/AIChatBar';
 import { AssetLibraryBar } from './components/layout/AssetLibraryBar';
 import { ResizeHandle } from './components/ui/ResizeHandle';
+import { StudioErrorBoundary } from './components/ui/ErrorBoundary';
 import { useStudioStore } from './store/useStudioStore';
 import { checkLocalBridge } from './services/aiEngine';
 import { exportFullProjectJson } from './utils/exporters';
 import type { StudioPageId } from './types/studio';
-import { BrainstormPage } from './pages/BrainstormPage';
-import { StoryboardPage } from './pages/StoryboardPage';
-import { CharacterPage } from './pages/CharacterPage';
-import { ImageStudioPage } from './pages/ImageStudioPage';
-import { VideoStudioPage } from './pages/VideoStudioPage';
-import { EditPage } from './pages/EditPage';
-import { ColorPage } from './pages/ColorPage';
-import { AudioPage } from './pages/AudioPage';
-import { DeliverPage } from './pages/DeliverPage';
+
+// Code-split each of the 9 Resolve pages for ultra-fast Vercel loads & zero chunk warnings
+const BrainstormPage = lazy(() =>
+  import('./pages/BrainstormPage').then((m) => ({ default: m.BrainstormPage }))
+);
+const StoryboardPage = lazy(() =>
+  import('./pages/StoryboardPage').then((m) => ({ default: m.StoryboardPage }))
+);
+const CharacterPage = lazy(() =>
+  import('./pages/CharacterPage').then((m) => ({ default: m.CharacterPage }))
+);
+const ImageStudioPage = lazy(() =>
+  import('./pages/ImageStudioPage').then((m) => ({ default: m.ImageStudioPage }))
+);
+const VideoStudioPage = lazy(() =>
+  import('./pages/VideoStudioPage').then((m) => ({ default: m.VideoStudioPage }))
+);
+const EditPage = lazy(() => import('./pages/EditPage').then((m) => ({ default: m.EditPage })));
+const ColorPage = lazy(() => import('./pages/ColorPage').then((m) => ({ default: m.ColorPage })));
+const AudioPage = lazy(() => import('./pages/AudioPage').then((m) => ({ default: m.AudioPage })));
+const DeliverPage = lazy(() =>
+  import('./pages/DeliverPage').then((m) => ({ default: m.DeliverPage }))
+);
 
 const PAGE_ORDER: StudioPageId[] = [
   'brainstorm',
@@ -194,90 +210,100 @@ export function App() {
   };
 
   return (
-    <div className="h-screen w-screen flex flex-col studio-canvas text-zinc-100 overflow-hidden relative">
-      {/* Unified DaVinci Resolve 21 Single Header Bar (Menus + Assets + Undo/Redo + TC + AI History) */}
-      <TopBar
-        assetLibOpen={assetLibOpen}
-        aiChatOpen={aiChatOpen}
-        onToggleAssetLib={() => setAssetLibOpen((v) => !v)}
-        onToggleAiChat={() => setAiChatOpen((v) => !v)}
-        onOpenProjects={() => setProjectsOpen(true)}
-        onOpenProjectSettings={() => setProjectSettingsOpen(true)}
-        onOpenPreferences={openPreferences}
-        onOpenCommand={() => setCommandOpen(true)}
-        onResetLayout={resetLayout}
-        onNotify={notify}
-      />
-
-      {/* Global 3-Zone Studio Shell: Resizable Asset Library | Active Page | Resizable AI History */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
-        {assetLibOpen && (
-          <>
-            <AssetLibraryBar
-              open={assetLibOpen}
-              width={assetLibWidth}
-              onClose={() => setAssetLibOpen(false)}
-            />
-            <ResizeHandle
-              direction="horizontal"
-              onDelta={(dx) =>
-                setAssetLibWidth((w) => Math.max(210, Math.min(440, w + dx)))
-              }
-              onReset={() => setAssetLibWidth(250)}
-            />
-          </>
-        )}
-
-        <main className="flex-1 min-w-0 min-h-0 overflow-hidden">{renderPage()}</main>
-
-        {aiChatOpen && (
-          <>
-            <ResizeHandle
-              direction="horizontal"
-              onDelta={(dx) =>
-                setAiDrawerWidth((w) => Math.max(270, Math.min(560, w - dx)))
-              }
-              onReset={() => setAiDrawerWidth(340)}
-            />
-            <AICopilotDrawer
-              open={aiChatOpen}
-              width={aiDrawerWidth}
-              onClose={() => setAiChatOpen(false)}
-            />
-          </>
-        )}
-      </div>
-
-      {/* Always-On Universal AI Chat Bar (toggleable in Workspace menu or Preferences) */}
-      {uiPreferences.alwaysShowAiBar && (
-        <AIChatBar
-          drawerOpen={aiChatOpen}
-          onToggleDrawer={() => setAiChatOpen((v) => !v)}
+    <StudioErrorBoundary>
+      <div className="h-screen w-screen flex flex-col studio-canvas text-zinc-100 overflow-hidden relative">
+        <TopBar
+          assetLibOpen={assetLibOpen}
+          aiChatOpen={aiChatOpen}
+          onToggleAssetLib={() => setAssetLibOpen((v) => !v)}
+          onToggleAiChat={() => setAiChatOpen((v) => !v)}
+          onOpenProjects={() => setProjectsOpen(true)}
+          onOpenProjectSettings={() => setProjectSettingsOpen(true)}
+          onOpenPreferences={openPreferences}
+          onOpenCommand={() => setCommandOpen(true)}
+          onResetLayout={resetLayout}
+          onNotify={notify}
         />
-      )}
 
-      {/* Resolve 21 Bottom Workflow Dock */}
-      <BottomDock onOpenProjects={() => setProjectsOpen(true)} />
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          {assetLibOpen && (
+            <>
+              <AssetLibraryBar
+                open={assetLibOpen}
+                width={assetLibWidth}
+                onClose={() => setAssetLibOpen(false)}
+              />
+              <ResizeHandle
+                direction="horizontal"
+                onDelta={(dx) =>
+                  setAssetLibWidth((w) => Math.max(210, Math.min(440, w + dx)))
+                }
+                onReset={() => setAssetLibWidth(250)}
+              />
+            </>
+          )}
 
-      {/* Subtle Toast Banner */}
-      {toastMsg && (
-        <div className="fixed top-20 right-4 z-50 px-3.5 py-2 rounded-md resolve-menu-dropdown text-xs text-zinc-100 border-l-2 border-l-[#e5484d] shadow-2xl">
-          {toastMsg}
+          <main className="flex-1 min-w-0 min-h-0 overflow-hidden">
+            <StudioErrorBoundary>
+              <Suspense
+                fallback={
+                  <div className="h-full w-full flex items-center justify-center gap-2 text-xs text-zinc-400">
+                    <Loader2 className="w-4 h-4 animate-spin text-[#e5484d]" />
+                    <span>Loading workspace...</span>
+                  </div>
+                }
+              >
+                {renderPage()}
+              </Suspense>
+            </StudioErrorBoundary>
+          </main>
+
+          {aiChatOpen && (
+            <>
+              <ResizeHandle
+                direction="horizontal"
+                onDelta={(dx) =>
+                  setAiDrawerWidth((w) => Math.max(270, Math.min(560, w - dx)))
+                }
+                onReset={() => setAiDrawerWidth(340)}
+              />
+              <AICopilotDrawer
+                open={aiChatOpen}
+                width={aiDrawerWidth}
+                onClose={() => setAiChatOpen(false)}
+              />
+            </>
+          )}
         </div>
-      )}
 
-      <SettingsModal initialTab={prefTab} initialSection={prefSection} />
-      <ProjectSettingsModal
-        open={projectSettingsOpen}
-        onClose={() => setProjectSettingsOpen(false)}
-      />
-      <ProjectManagerModal open={projectsOpen} onClose={() => setProjectsOpen(false)} />
-      <CommandPaletteModal
-        open={commandOpen}
-        onClose={() => setCommandOpen(false)}
-        onOpenProjects={() => setProjectsOpen(true)}
-      />
-    </div>
+        {uiPreferences.alwaysShowAiBar && (
+          <AIChatBar
+            drawerOpen={aiChatOpen}
+            onToggleDrawer={() => setAiChatOpen((v) => !v)}
+          />
+        )}
+
+        <BottomDock onOpenProjects={() => setProjectsOpen(true)} />
+
+        {toastMsg && (
+          <div className="fixed top-12 right-4 z-[110] px-3.5 py-2 rounded-md resolve-menu-dropdown text-xs text-zinc-100 border-l-2 border-l-[#e5484d] shadow-2xl">
+            {toastMsg}
+          </div>
+        )}
+
+        <SettingsModal initialTab={prefTab} initialSection={prefSection} />
+        <ProjectSettingsModal
+          open={projectSettingsOpen}
+          onClose={() => setProjectSettingsOpen(false)}
+        />
+        <ProjectManagerModal open={projectsOpen} onClose={() => setProjectsOpen(false)} />
+        <CommandPaletteModal
+          open={commandOpen}
+          onClose={() => setCommandOpen(false)}
+          onOpenProjects={() => setProjectsOpen(true)}
+        />
+      </div>
+    </StudioErrorBoundary>
   );
 }
 
