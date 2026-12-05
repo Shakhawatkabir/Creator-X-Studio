@@ -1,0 +1,124 @@
+export type StudioPageId =
+  | 'brainstorm'
+  | 'storyboard'
+  | 'characters'
+  | 'images'
+  | 'video'
+  | 'edit'
+  | 'color'
+  | 'audio'
+  | 'deliver';
+
+export type EngineMode = 'web-free' | 'local' | 'hybrid';
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  timestamp: string;
+  linkedAction?: 'generated-storyboard' | 'generated-characters' | 'prompt-pack';
+}
+
+export interface CharacterProfile {
+  id: string;
+  name: string;
+  role: string;
+  age: string;
+  appearance: string;
+  outfit: string;
+  personality: string;
+  voiceStyle: string;
+  visualPrompt: string;
+  seed: number;
+  referenceImageUrl?: string;
+  upscaledImageUrl?: string;
+  updatedAt: string;
+}
+
+export interface SceneFrameAsset {
+  prompt: string;
+  imageUrl?: string;
+  upscaledUrl?: string;
+  status: 'idle' | 'generating' | 'ready' | 'error';
+}
+
+export interface SceneItem {
+  id: string;
+  order: number;
+  title: string;
+  description: string;
+  visualPrompt: string;
+  cameraMove: string;
+  lighting: string;
+  durationSec: number;
+  characterIds: string[];
+  dialogue: string;
+  voiceoverText: string;
+  sfxCues: string;
+  musicMood: string;
+  startFrame: SceneFrameAsset;
+  endFrame: SceneFrameAsset;
+  videoUrl?: string;
+  videoStatus: 'idle' | 'generating' | 'ready' | 'error';
+  transition: 'cut' | 'crossfade' | 'fade-black' | 'whip-pan';
+  trimStartSec: number;
+  trimEndSec: number;
+}
+
+export interface ColorGradeSettings {
+  preset: 'Neutral' | 'Teal & Orange' | 'Cyberpunk Neon' | 'Film Kodak 2383' | 'Noir B&W' | 'Warm Sunset';
+  exposure: number;    // -100 to 100
+  contrast: number;    // -100 to 100
+  saturation: number;  // -100 to 100
+  temperature: number; // -100 to 100
+  tint: number;        // -100 to 100
+  vignette: number;    // 0 to 100
+  lift: { r: number; g: number; b: number };
+  gamma: { r: number; g: number; b: number };
+  gain: { r: number; g: number; b: number };
+}
+
+export interface AudioClipItem {
+  id: string;
+  name: string;
+  type: 'voiceover' | 'music' | 'sfx';
+  sceneId?: string;
+  promptOrText: string;
+  audioUrl?: string;
+  startTimeSec: number;
+  durationSec: number;
+  volume: number; // 0 to 100
+  muted: boolean;
+  solo: boolean;
+}
+
+export interface EngineSettings {
+  mode: EngineMode;
+  localBridgeUrl: string;
+  ollamaUrl: string;
+  ollamaModel: string;
+  comfyUiUrl: string;
+  localAudioUrl: string;
+  upscaylBinaryPath: string;
+  upscaylModel: string;
+  geminiApiKey: string;
+  groqApiKey: string;
+  huggingfaceToken: string;
+}
+
+export interface StudioProject {
+  id: string;
+  title: string;
+  logline: string;
+  genre: string;
+  aspectRatio: '16:9' | '9:16' | '1:1' | '2.39:1';
+  fps: 24 | 30 | 60;
+  ideaNotes: string;
+  storyScript: string;
+  chatHistory: ChatMessage[];
+  characters: CharacterProfile[];
+  scenes: SceneItem[];
+  colorGrade: ColorGradeSettings;
+  audioClips: AudioClipItem[];
+  updatedAt: string;
+}
