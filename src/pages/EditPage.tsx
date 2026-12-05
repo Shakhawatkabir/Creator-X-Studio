@@ -821,6 +821,17 @@ export function EditPage() {
             Mixer
           </button>
           <button
+            onClick={() => {
+              setShowInspector(true);
+              setRequestedInspectorTab({ tab: 'file', nonce: Date.now() });
+            }}
+            className="btn-studio btn-ghost px-2.5 py-1 text-[11px]"
+            title="Inspect Clip Metadata & File Properties"
+          >
+            <Film className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">Metadata</span>
+          </button>
+          <button
             onClick={() => setShowInspector((v) => !v)}
             className={`btn-studio px-2.5 py-1 text-[11px] ${showInspector ? 'btn-ghost-active' : 'btn-ghost'}`}
           >

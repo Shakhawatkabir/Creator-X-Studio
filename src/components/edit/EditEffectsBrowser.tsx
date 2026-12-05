@@ -25,6 +25,7 @@ import type { OverlayClipItem, SceneItem } from '../../types/studio';
 
 type TreeCategory =
   | 'transitions'
+  | 'audio-transitions'
   | 'titles'
   | 'subtitles'
   | 'generators'
@@ -33,11 +34,50 @@ type TreeCategory =
   | 'audiofx'
   | 'favorites';
 
-const TRANSITIONS = [
-  { id: 'cut', name: 'Hard Cut' },
-  { id: 'crossfade', name: 'Cross Dissolve' },
-  { id: 'fade-black', name: 'Dip to Color Dissolve' },
-  { id: 'whip-pan', name: 'Smooth Whip Pan' },
+const VIDEO_TRANSITION_GROUPS: {
+  group: string;
+  items: { key: string; name: string; mapTo: SceneItem['transition'] }[];
+}[] = [
+  {
+    group: 'Dissolve',
+    items: [
+      { key: 'additive', name: 'Additive Dissolve', mapTo: 'crossfade' },
+      { key: 'blur-dissolve', name: 'Blur Dissolve', mapTo: 'crossfade' },
+      { key: 'cross-dissolve', name: 'Cross Dissolve', mapTo: 'crossfade' },
+      { key: 'dip-color', name: 'Dip To Color Dissolve', mapTo: 'fade-black' },
+      { key: 'non-additive', name: 'Non-Additive Dissolve', mapTo: 'crossfade' },
+      { key: 'smooth-cut', name: 'Smooth Cut', mapTo: 'cut' },
+    ],
+  },
+  {
+    group: 'Iris',
+    items: [
+      { key: 'arrow-iris', name: 'Arrow Iris', mapTo: 'crossfade' },
+      { key: 'cross-iris', name: 'Cross Iris', mapTo: 'crossfade' },
+      { key: 'diamond-iris', name: 'Diamond Iris', mapTo: 'crossfade' },
+      { key: 'eye-iris', name: 'Eye Iris', mapTo: 'crossfade' },
+      { key: 'hexagon-iris', name: 'Hexagon Iris', mapTo: 'crossfade' },
+      { key: 'oval-iris', name: 'Oval Iris', mapTo: 'crossfade' },
+      { key: 'pentagon-iris', name: 'Pentagon Iris', mapTo: 'crossfade' },
+      { key: 'square-iris', name: 'Square Iris', mapTo: 'crossfade' },
+      { key: 'triangle-iris', name: 'Triangle Iris', mapTo: 'crossfade' },
+    ],
+  },
+  {
+    group: 'Motion',
+    items: [
+      { key: 'barn-door', name: 'Barn Door', mapTo: 'whip-pan' },
+      { key: 'push', name: 'Push', mapTo: 'whip-pan' },
+      { key: 'slide', name: 'Slide', mapTo: 'whip-pan' },
+      { key: 'whip-pan', name: 'Smooth Whip Pan', mapTo: 'whip-pan' },
+    ],
+  },
+];
+
+const AUDIO_TRANSITIONS = [
+  { id: 'cf-p3', name: 'Cross Fade +3 dB', fadeSec: 0.6 },
+  { id: 'cf-0', name: 'Cross Fade 0 dB', fadeSec: 0.8 },
+  { id: 'cf-m3', name: 'Cross Fade -3 dB', fadeSec: 1.0 },
 ] as const;
 
 export function EditEffectsBrowser({
@@ -53,6 +93,7 @@ export function EditEffectsBrowser({
     project,
     playheadSec,
     updateScene,
+    updateAudioClip,
     addOverlayClip,
     addSubtitleCue,
     autoGenerateSubtitlesFromScenes,
@@ -144,7 +185,8 @@ export function EditEffectsBrowser({
           <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-500 px-1.5 pt-0.5">
             Toolbox
           </div>
-          {treeRow('transitions', 'Transitions', true)}
+          {treeRow('transitions', 'Video Transitions', true)}
+          {treeRow('audio-transitions', 'Audio Transitions', true)}
           {treeRow('titles', 'Titles', true)}
           {treeRow('subtitles', 'Subtitles', true)}
           {treeRow('generators', 'Generators', true)}
@@ -167,31 +209,64 @@ export function EditEffectsBrowser({
 
         {/* RIGHT FX LIST / CARDS */}
         <div className="flex-1 overflow-y-auto p-2 space-y-2.5 min-w-0">
-          {/* VIDEO TRANSITIONS */}
+          {/* VIDEO TRANSITIONS (Exact Resolve 21 Dissolve / Iris / Motion Groups) */}
           {!q && category === 'transitions' && (
+            <div className="space-y-2.5">
+              {VIDEO_TRANSITION_GROUPS.map((grp) => (
+                <div key={grp.group} className="space-y-1">
+                  <div className="text-[10px] font-semibold text-zinc-400 border-b border-[#252834] pb-0.5">
+                    {grp.group}
+                  </div>
+                  {grp.items.map((tr) => (
+                    <button
+                      key={tr.key}
+                      draggable
+                      onDragStart={(e) =>
+                        e.dataTransfer.setData(
+                          'application/x-creatorx-drag',
+                          JSON.stringify({ dragType: 'transition', transition: tr.mapTo })
+                        )
+                      }
+                      onClick={() => activeScene && updateScene(activeScene.id, { transition: tr.mapTo })}
+                      className={`w-full rounded border px-2 py-1 flex items-center justify-between text-[10px] cursor-grab ${
+                        activeScene?.transition === tr.mapTo && tr.key === 'cross-dissolve'
+                          ? 'bg-[#2a2f3d] border-[#e5484d] text-white'
+                          : 'bg-[#14151a] border-[#2c2f3b] text-zinc-200 hover:border-zinc-500'
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5 truncate">
+                        <Wand2 className="w-3 h-3 text-amber-400 shrink-0" />
+                        <span className="truncate">{tr.name}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* AUDIO TRANSITIONS (Cross Fade +3dB / 0dB / -3dB) */}
+          {!q && category === 'audio-transitions' && (
             <div className="space-y-1.5">
-              <div className="text-[10px] font-semibold text-zinc-300">Video Transitions (Click or Drag to V1)</div>
-              {TRANSITIONS.map((tr) => (
+              <div className="text-[10px] font-semibold text-zinc-400 border-b border-[#252834] pb-0.5">
+                Cross Fade (Apply to Audio Clips)
+              </div>
+              {AUDIO_TRANSITIONS.map((at) => (
                 <button
-                  key={tr.id}
-                  draggable
-                  onDragStart={(e) =>
-                    e.dataTransfer.setData(
-                      'application/x-creatorx-drag',
-                      JSON.stringify({ dragType: 'transition', transition: tr.id })
-                    )
-                  }
-                  onClick={() => activeScene && updateScene(activeScene.id, { transition: tr.id })}
-                  className={`w-full rounded border px-2 py-1.5 flex items-center justify-between text-[10px] cursor-grab ${
-                    activeScene?.transition === tr.id
-                      ? 'bg-[#2a2f3d] border-[#e5484d] text-white'
-                      : 'bg-[#14151a] border-[#2c2f3b] text-zinc-200 hover:border-zinc-500'
-                  }`}
+                  key={at.id}
+                  onClick={() => {
+                    project.audioClips.forEach((c) =>
+                      updateAudioClip(c.id, { fadeInSec: at.fadeSec, fadeOutSec: at.fadeSec })
+                    );
+                  }}
+                  className="w-full rounded border border-[#2c2f3b] bg-[#14151a] hover:border-emerald-400/70 px-2 py-1.5 flex items-center justify-between text-[10px] text-zinc-200 cursor-pointer"
+                  title={`Apply ${at.fadeSec}s Fade In / Out to all audio clips`}
                 >
                   <span className="flex items-center gap-1.5 truncate">
-                    <Wand2 className="w-3 h-3 text-amber-400 shrink-0" />
-                    <span className="truncate">{tr.name}</span>
+                    <Volume2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                    <span className="truncate">{at.name}</span>
                   </span>
+                  <span className="text-[9px] font-mono text-zinc-500">{at.fadeSec}s</span>
                 </button>
               ))}
             </div>

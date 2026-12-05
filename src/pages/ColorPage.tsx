@@ -9,6 +9,7 @@ import {
   EyeOff,
   Film,
   Grid2x2,
+  LayoutGrid,
   Layers,
   Pause,
   Play,
@@ -16,6 +17,7 @@ import {
   RotateCcw,
   SkipBack,
   SkipForward,
+  Sparkles,
   Square,
   Trash2,
   Upload,
@@ -157,7 +159,8 @@ export function ColorPage() {
   const [rightWidth, setRightWidth] = useState(250);
   const [deckHeight, setDeckHeight] = useState(236);
 
-  const [leftTab, setLeftTab] = useState<'gallery' | 'luts'>('luts');
+  const [leftTab, setLeftTab] = useState<'gallery' | 'luts' | 'effects'>('luts');
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [stillCursor, setStillCursor] = useState(0);
   const [gradeScope, setGradeScope] = useState<'timeline' | 'clip'>('timeline');
   const [midToolTab, setMidToolTab] = useState<ColorMidTab>('hsl');
@@ -555,8 +558,82 @@ export function ColorPage() {
           >
             <Workflow className="w-3.5 h-3.5" /> Nodes
           </button>
+
+          <button
+            onClick={() => {
+              if (showLeft && leftTab === 'effects') setShowLeft(false);
+              else { setLeftTab('effects'); setShowLeft(true); }
+            }}
+            className={`btn-studio px-2.5 py-1 text-[11px] ${showLeft && leftTab === 'effects' ? 'btn-ghost-active' : 'btn-ghost'}`}
+            title="Resolve Color FX"
+          >
+            <Sparkles className="w-3.5 h-3.5" /> Effects
+          </button>
+
+          <button
+            onClick={() => setLightboxOpen((v) => !v)}
+            className={`btn-studio px-2.5 py-1 text-[11px] ${lightboxOpen ? 'btn-primary' : 'btn-ghost'}`}
+            title="Lightbox — Compare All Clips Side-by-Side"
+          >
+            <LayoutGrid className="w-3.5 h-3.5" /> Lightbox
+          </button>
         </div>
       </div>
+
+      {/* LIGHTBOX FULL-WORKSPACE MULTI-CLIP COLOR COMPARISON WALL */}
+      {lightboxOpen ? (
+        <div className="flex-1 bg-[#0b0c10] overflow-y-auto p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-[#252834] pb-2">
+            <div>
+              <h2 className="text-sm font-bold text-white">Color Lightbox — All Timeline Clips ({project.scenes.length})</h2>
+              <p className="text-[11px] text-zinc-400">Compare live color consistency across every shot. Click any clip to jump straight into grading.</p>
+            </div>
+            <button onClick={() => setLightboxOpen(false)} className="btn-studio btn-primary btn-pill px-4 py-1.5 text-xs">
+              Exit Lightbox
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            {project.scenes.map((sc) => {
+              const scGrade = getEffectiveColorGrade(project, sc);
+              const scFilter = buildColorGradeFilter(scGrade);
+              const thumb = sc.startFrame.upscaledUrl || sc.startFrame.imageUrl;
+              return (
+                <button
+                  key={sc.id}
+                  onClick={() => {
+                    setSelectedSceneId(sc.id);
+                    setLightboxOpen(false);
+                  }}
+                  className={`rounded-lg overflow-hidden border text-left transition-all cursor-pointer bg-[#14161e] ${
+                    activeScene?.id === sc.id ? 'border-[#e5484d] ring-1 ring-[#e5484d]' : 'border-[#272a36] hover:border-cyan-400'
+                  }`}
+                >
+                  <div className="aspect-video bg-black relative overflow-hidden">
+                    {thumb ? (
+                      <img src={thumb} alt={sc.title} style={{ filter: scFilter }} className="w-full h-full object-cover" />
+                    ) : (
+                      <div style={{ filter: scFilter }} className="w-full h-full flex items-center justify-center text-xs text-zinc-500">
+                        S{sc.order} {sc.title}
+                      </div>
+                    )}
+                    <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[9px] font-mono text-zinc-200">
+                      0{sc.order} • {sc.durationSec}s
+                    </span>
+                    <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[9px] font-mono text-cyan-300">
+                      {scGrade.preset}
+                    </span>
+                  </div>
+                  <div className="p-2 flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-zinc-100 truncate">{sc.title}</span>
+                    {sc.colorGrade && <span className="text-[9px] font-mono text-cyan-400">Per-Clip</span>}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+      <>
 
       {/* UPPER RESIZABLE 3-PANE WORKSPACE */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
@@ -564,10 +641,38 @@ export function ColorPage() {
           <>
             <aside style={{ width: `${leftWidth}px` }} className="shrink-0 bg-[#16171c] flex flex-col overflow-hidden min-w-[175px]">
               <div className="resolve-panel-header px-3 py-1.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
-                {leftTab === 'gallery' ? `Gallery Stills (${stills.length})` : 'Cinema LUTs & Looks'}
+                {leftTab === 'gallery'
+                  ? `Gallery Stills (${stills.length})`
+                  : leftTab === 'effects'
+                    ? 'Resolve Color FX'
+                    : 'Cinema LUTs & Looks'}
               </div>
               <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
-                {leftTab === 'luts' ? (
+                {leftTab === 'effects' ? (
+                  [
+                    { name: 'Film Halation Warm', patch: { temperature: 16, contrast: 14, vignette: 24, gain: { r: 12, g: 4, b: -6 } } },
+                    { name: 'Bleach Bypass', patch: { saturation: -42, contrast: 32, exposure: 4, vignette: 26 } },
+                    { name: 'Teal Shadow Push', patch: { lift: { r: -14, g: 4, b: 14 }, gain: { r: 10, g: 2, b: -8 }, contrast: 16 } },
+                    { name: 'Golden Hour Glow', patch: { temperature: 26, tint: 6, exposure: 6, saturation: 18, vignette: 16 } },
+                    { name: 'Cyberpunk Split-Tone', patch: { temperature: -20, tint: 22, saturation: 30, contrast: 22 } },
+                    { name: 'Cinema Vignette Focus', patch: { vignette: 48, contrast: 12 } },
+                  ].map((fx) => (
+                    <button
+                      key={fx.name}
+                      onClick={() => {
+                        applyGradePatch({ ...fx.patch, bypass: false });
+                        setLutNotice(`Applied Color FX "${fx.name}"`);
+                        setTimeout(() => setLutNotice(null), 2600);
+                      }}
+                      className="w-full p-2 rounded-md border border-[#2a2d38] bg-[#121318] hover:border-cyan-400/70 text-left text-[10px] text-zinc-200 hover:text-white cursor-pointer flex items-center justify-between"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Sparkles className="w-3 h-3 text-cyan-400" />
+                        {fx.name}
+                      </span>
+                    </button>
+                  ))
+                ) : leftTab === 'luts' ? (
                   <>
                     {(Object.keys(PRESETS) as ColorGradeSettings['preset'][]).map((preset) => (
                       <button
@@ -1195,6 +1300,8 @@ export function ColorPage() {
           </div>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }

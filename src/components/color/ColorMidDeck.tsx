@@ -150,11 +150,15 @@ export function ColorMidDeck({
             </div>
           </div>
 
-          <div className="col-span-5 border-l border-[#262933] pl-2.5 space-y-1.5 flex flex-col justify-center text-[9px] text-zinc-400">
+          <div className="col-span-5 border-l border-[#262933] pl-2.5 space-y-1 flex flex-col justify-center text-[9px] text-zinc-400">
             <div className="flex items-center justify-between text-zinc-200 font-semibold border-b border-[#252831] pb-0.5">
               <span>Matte Finesse</span>
               <span className="text-[8px] font-mono text-zinc-500">1 | 2</span>
             </div>
+            <label className="space-y-0.5">
+              <div className="flex justify-between"><span>Pre-Filter</span><span className="font-mono text-zinc-200">{(clean.blurRadius * 0.25).toFixed(1)}</span></div>
+              <input type="range" min={0} max={20} value={Math.round(clean.blurRadius * 0.5)} onChange={(e) => onPatchGrade({ qualifierClean: { ...clean, blurRadius: Number(e.target.value) * 2 } })} className="w-full" />
+            </label>
             <label className="space-y-0.5">
               <div className="flex justify-between"><span>Clean Black</span><span className="font-mono text-zinc-200">{clean.cleanBlack.toFixed(1)}</span></div>
               <input type="range" min={0} max={100} value={clean.cleanBlack} onChange={(e) => onPatchGrade({ qualifierClean: { ...clean, cleanBlack: Number(e.target.value) } })} className="w-full" />

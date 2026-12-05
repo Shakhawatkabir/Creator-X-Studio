@@ -451,11 +451,24 @@ export function DeliverPage() {
 
               <div className="grid grid-cols-12 items-center gap-2">
                 <span className="col-span-3 text-right text-[11px] text-zinc-400">Location</span>
-                <input
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  className="col-span-9 studio-input rounded-md px-2.5 py-1 text-zinc-300 font-mono text-[10px]"
-                />
+                <div className="col-span-9 flex items-center gap-1.5">
+                  <input
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    className="flex-1 min-w-0 studio-input rounded-md px-2.5 py-1 text-zinc-300 font-mono text-[10px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = window.prompt('Export folder path:', location);
+                      if (next && next.trim()) setLocation(next.trim());
+                    }}
+                    className="btn-studio btn-secondary px-2.5 py-1 text-[10px] shrink-0"
+                    title="Choose Export Location"
+                  >
+                    Browse
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-12 items-center gap-2 pt-1">
@@ -928,30 +941,53 @@ export function DeliverPage() {
             )}
           </CanvasViewport>
 
-          <div className="h-9 bg-[#17181e] border-t border-[#262933] flex items-center justify-center gap-1.5">
-            <button onClick={() => project.scenes[0] && setSelectedSceneId(project.scenes[0].id)} className="btn-studio btn-ghost p-1.5" title="First">
-              <SkipBack className="w-3.5 h-3.5" />
-            </button>
-            <button onClick={() => stepClip(-1)} className="btn-studio btn-ghost p-1.5" title="Previous">
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <button onClick={() => setIsPlaying(false)} className="btn-studio btn-ghost p-1.5" title="Stop">
-              <Square className="w-3 h-3 fill-current" />
-            </button>
+          <div className="h-9 bg-[#17181e] border-t border-[#262933] px-3 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2 text-[10px] resolve-timecode text-zinc-200">
+              <span className="font-bold">01:{toTc(activeIdx * (activeScene?.durationSec ?? 3), fps).slice(3)}</span>
+              <button
+                onClick={() => setExportAudio((a) => !a)}
+                className={`btn-studio btn-ghost p-1 ${exportAudio ? '!text-zinc-300' : '!text-rose-400'}`}
+                title={exportAudio ? 'Audio Export Enabled' : 'Audio Export Muted'}
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-center gap-1.5">
+              <button onClick={() => project.scenes[0] && setSelectedSceneId(project.scenes[0].id)} className="btn-studio btn-ghost p-1.5" title="First">
+                <SkipBack className="w-3.5 h-3.5" />
+              </button>
+              <button onClick={() => stepClip(-1)} className="btn-studio btn-ghost p-1.5" title="Previous">
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button onClick={() => setIsPlaying(false)} className="btn-studio btn-ghost p-1.5" title="Stop">
+                <Square className="w-3 h-3 fill-current" />
+              </button>
+              <button
+                onClick={() => setIsPlaying((p) => !p)}
+                className={`btn-studio btn-pill px-3.5 py-1 text-xs ${isPlaying ? 'btn-primary' : 'btn-secondary'}`}
+              >
+                {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+              </button>
+              <button onClick={() => stepClip(1)} className="btn-studio btn-ghost p-1.5" title="Next">
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+              <button onClick={() => project.scenes.length > 0 && setSelectedSceneId(project.scenes[project.scenes.length - 1].id)} className="btn-studio btn-ghost p-1.5" title="Last">
+                <SkipForward className="w-3.5 h-3.5" />
+              </button>
+              <button onClick={() => setLoop((l) => !l)} className={`btn-studio p-1.5 ${loop ? 'btn-ghost-active !text-cyan-300' : 'btn-ghost'}`} title="Loop">
+                <Repeat className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
             <button
-              onClick={() => setIsPlaying((p) => !p)}
-              className={`btn-studio btn-pill px-3.5 py-1 text-xs ${isPlaying ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setBypassPreviewGrade((b) => !b)}
+              className={`px-2 py-0.5 rounded text-[9px] font-mono cursor-pointer ${
+                bypassPreviewGrade ? 'bg-rose-500/20 text-rose-300' : 'bg-[#232632] text-zinc-400 hover:text-white'
+              }`}
+              title="Toggle Color Grade Preview (Shift+D)"
             >
-              {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
-            </button>
-            <button onClick={() => stepClip(1)} className="btn-studio btn-ghost p-1.5" title="Next">
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-            <button onClick={() => project.scenes.length > 0 && setSelectedSceneId(project.scenes[project.scenes.length - 1].id)} className="btn-studio btn-ghost p-1.5" title="Last">
-              <SkipForward className="w-3.5 h-3.5" />
-            </button>
-            <button onClick={() => setLoop((l) => !l)} className={`btn-studio p-1.5 ${loop ? 'btn-ghost-active !text-cyan-300' : 'btn-ghost'}`} title="Loop">
-              <Repeat className="w-3.5 h-3.5" />
+              {bypassPreviewGrade ? 'Grade OFF' : 'Grade ON'}
             </button>
           </div>
         </section>

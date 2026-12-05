@@ -111,15 +111,23 @@ function playProceduralSfx(id: SfxPresetId) {
 }
 
 const FAIRLIGHT_FX_CATALOG: { id: string; name: string; tag: string; desc: string }[] = [
-  { id: 'voice-chain', name: 'Chain FX (Voice Cleanup)', tag: 'Macro', desc: 'HPF 85Hz + EQ + 3.5:1 Comp + Limiter' },
-  { id: 'dialogue', name: 'Dialogue Processor', tag: 'AI Voice', desc: 'Broadcast Dialogue Leveler + Voice Isolation' },
-  { id: 'eq', name: 'Fairlight EQ', tag: 'EQ', desc: '4-band Parametric EQ + High-Pass Rumble Cut' },
+  { id: 'voice-chain', name: 'Chain FX', tag: 'Macro', desc: 'HPF 85Hz + EQ + 3.5:1 Comp + Limiter' },
+  { id: 'chorus', name: 'Chorus', tag: 'Mod', desc: 'Rich stereo doubling & vocal thickness' },
   { id: 'de-esser', name: 'De-Esser', tag: 'EQ', desc: 'Tames harsh 6–10kHz sibilance on vocals' },
-  { id: 'de-hummer', name: 'De-Hummer (50/60Hz)', tag: 'Clean', desc: 'Removes AC hum & low room rumble' },
+  { id: 'de-hummer', name: 'De-Hummer', tag: 'Clean', desc: 'Removes 50/60Hz AC hum & room rumble' },
+  { id: 'delay', name: 'Delay', tag: 'Space', desc: 'Synced stereo slapback / echo delay' },
+  { id: 'dialogue', name: 'Dialogue Processor', tag: 'AI Voice', desc: 'Broadcast Dialogue Leveler + Voice Isolation' },
+  { id: 'distortion', name: 'Distortion', tag: 'Tone', desc: 'Warm analog saturation & radio crunch' },
+  { id: 'echo', name: 'Echo', tag: 'Space', desc: 'Cinematic tail echo effect' },
+  { id: 'eq', name: 'Fairlight EQ', tag: 'EQ', desc: '4-band Parametric EQ + High-Pass Rumble Cut' },
+  { id: 'flanger', name: 'Flanger', tag: 'Mod', desc: 'Sweeping sci-fi metallic modulation' },
+  { id: 'foley', name: 'Foley Sampler', tag: 'SFX', desc: 'Trigger instant footsteps & impact layers' },
+  { id: 'gain', name: 'Gain', tag: 'Util', desc: 'Clean +/-12 dB utility trim stage' },
+  { id: 'limiter', name: 'Limiter', tag: 'Master', desc: 'Broadcast -1.0 dBTP True Peak ceiling' },
   { id: 'compressor', name: 'Multiband Compressor', tag: 'Dynamics', desc: 'Smooth 4:1 vocal/mix dynamics leveling' },
-  { id: 'limiter', name: 'Limiter (-1.0 dBTP)', tag: 'Master', desc: 'Broadcast True Peak brickwall ceiling' },
   { id: 'noise-reduction', name: 'Noise Reduction', tag: 'Clean', desc: 'Reduces background hiss & fan noise' },
-  { id: 'reverb', name: 'Reverb (Room / Hall)', tag: 'Space', desc: 'Natural cinema room ambience' },
+  { id: 'reverb', name: 'Reverb', tag: 'Space', desc: 'Natural cinema room & hall ambience' },
+  { id: 'pitch', name: 'Pitch', tag: 'Tone', desc: 'Voice pitch & formant shifter' },
 ];
 
 export function AudioPage() {
@@ -137,8 +145,10 @@ export function AudioPage() {
   const [leftWidth, setLeftWidth] = useState(340);
   const [rightWidth, setRightWidth] = useState(295);
   const [leftTab, setLeftTab] = useState<'tools' | 'fx'>('tools');
+  const [showMixer, setShowMixer] = useState(true);
   const [showMeters, setShowMeters] = useState(true);
   const [showChannelDsp, setShowChannelDsp] = useState(true);
+  const [dimMonitor, setDimMonitor] = useState(false);
   const [loudnessTarget, setLoudnessTarget] = useState<'-14' | '-23'>('-14');
   const [liveShortTermLufs, setLiveShortTermLufs] = useState(-48);
   const [liveIntegratedLufs, setLiveIntegratedLufs] = useState(-14.6);
@@ -207,8 +217,13 @@ export function AudioPage() {
       updateAudioClip(activeAudioClip.id, { dynamics: { ...dyn, limiterEnabled: true, limiterCeilingDb: -1.0 } });
     } else if (fxId === 'noise-reduction') {
       updateAudioClip(activeAudioClip.id, { fairlightFx: { ...fx, noiseReduction: Math.max(45, fx.noiseReduction) } });
-    } else if (fxId === 'reverb') {
+    } else if (fxId === 'reverb' || fxId === 'delay' || fxId === 'echo' || fxId === 'chorus' || fxId === 'flanger') {
       updateAudioClip(activeAudioClip.id, { fairlightFx: { ...fx, reverbMix: Math.max(24, fx.reverbMix) } });
+    } else if (fxId === 'gain' || fxId === 'distortion' || fxId === 'pitch' || fxId === 'foley') {
+      updateAudioClip(activeAudioClip.id, {
+        volume: Math.min(100, activeAudioClip.volume + 6),
+        eq: { ...eq, enabled: true, presenceDb: Math.min(12, eq.presenceDb + 2) },
+      });
     }
     setShowChannelDsp(true);
     flash(`Applied Fairlight FX "${fxId}" to ${activeAudioClip.name}!`);
@@ -688,6 +703,15 @@ export function AudioPage() {
             />
           </label>
           <button
+            onClick={() => setShowMixer((v) => !v)}
+            className={`btn-studio btn-pill px-2.5 py-0.5 text-[10px] ${
+              showMixer ? 'btn-ghost-active' : 'btn-secondary'
+            }`}
+            title="Toggle Fairlight Console Mixer"
+          >
+            Mixer
+          </button>
+          <button
             onClick={() => setShowMeters((v) => !v)}
             className={`btn-studio btn-pill px-2.5 py-0.5 text-[10px] ${
               showMeters ? 'btn-ghost-active' : 'btn-secondary'
@@ -1002,110 +1026,182 @@ export function AudioPage() {
             </div>
           )}
 
-          <div className="resolve-panel-header px-3 py-1.5 flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold text-zinc-300">
-            <span>Fairlight Mixing Console & Multi-Track Gain Line</span>
-            <span className="text-zinc-500">M = Mute • S = Solo • Drag Gain Line on Clips • Live WebAudio DSP</span>
+          {/* MIDDLE RESOLVE 21 FAIRLIGHT TRANSPORT & DIM MONITOR BAR (Exact Screenshot 3) */}
+          <div className="h-9 bg-[#17181e] border-b border-[#262933] px-3 flex items-center justify-between gap-2 text-[10px] shrink-0">
+            <div className="flex items-center gap-3">
+              <span className="resolve-timecode text-xs font-bold text-zinc-100">
+                01:00:{String(Math.floor(playheadSec)).padStart(2, '0')}:00
+              </span>
+              <span className="text-zinc-400 hidden sm:inline">Timeline 1</span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => activeAudioClip && handleAuditionClip(activeAudioClip)}
+                className={`btn-studio btn-pill px-3 py-0.5 text-[10px] ${playingClipId ? 'btn-primary' : 'btn-secondary'}`}
+                title="Play / Stop Selected Channel (Space)"
+              >
+                {playingClipId ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+                <span>{playingClipId ? 'Stop' : 'Audition'}</span>
+              </button>
+              <button
+                onClick={handleToggleMicRecord}
+                className={`btn-studio p-1 rounded-full ${recording ? 'bg-rose-500 text-white animate-pulse' : 'btn-ghost text-rose-400'}`}
+                title="Record Microphone Voiceover (R)"
+              >
+                <Mic className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-zinc-500 font-mono hidden md:inline">Bus 1 → Auto</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={dimMonitor ? 15 : masterVol}
+                onChange={(e) => {
+                  setDimMonitor(false);
+                  setMasterVol(Number(e.target.value));
+                }}
+                className="w-16"
+                title="Control Room Monitor Level"
+              />
+              <button
+                onClick={() => setDimMonitor((d) => !d)}
+                className={`px-2 py-0.5 rounded text-[9px] font-bold cursor-pointer ${
+                  dimMonitor ? 'bg-[#e5484d] text-white' : 'bg-[#232632] text-zinc-400 hover:text-white'
+                }`}
+                title="Dim Control Room Monitor (-20dB)"
+              >
+                DIM
+              </button>
+            </div>
           </div>
 
-          {/* Fairlight Multi-Track Audio Timeline Strip (Draggable Clip Gain Line + Fade Handles) */}
-          <div className="bg-[#0d0e12] border-b border-[#262933] px-3 py-2 space-y-1 shrink-0 max-h-32 overflow-y-auto">
-            {(['voiceover', 'music', 'sfx'] as const).map((laneType, lIdx) => {
-              const laneClips = project.audioClips.filter((c) => c.type === laneType);
-              const laneCode = `A${lIdx + 1}`;
-              const laneLabel = laneType === 'voiceover' ? 'VO' : laneType === 'music' ? 'MUS' : 'SFX';
-              const laneColor =
-                laneType === 'voiceover'
-                  ? 'bg-[#17352b] border-emerald-500/45 text-emerald-100'
-                  : laneType === 'music'
-                    ? 'bg-[#362915] border-amber-500/45 text-amber-100'
-                    : 'bg-[#143038] border-teal-500/45 text-teal-100';
-              return (
-                <div key={laneType} className="flex items-center gap-2 h-8">
-                  <div className="w-16 shrink-0 bg-[#17181e] border border-[#2a2d38] rounded px-1.5 py-0.5 text-[9px] font-mono flex items-center justify-between">
-                    <span className="font-bold text-zinc-200">{laneCode}</span>
-                    <span className="text-zinc-500">{laneLabel}</span>
+          {/* LOWER SIDE-BY-SIDE SPLIT: Fairlight Audio Timeline (Left) + Docked Fairlight Mixer (Right) */}
+          <div className="flex-1 flex min-h-0 overflow-hidden">
+            {/* LEFT: Full-Height Multi-Track Fairlight Audio Timeline (Draggable Clip Gain Line + Fade Handles) */}
+            <div className="flex-1 min-w-[240px] bg-[#0d0e12] border-r border-[#262933] flex flex-col overflow-hidden">
+              <div className="h-6 bg-[#14151a] border-b border-[#252832] px-2 flex items-center justify-between text-[9px] font-mono text-zinc-500 shrink-0">
+                <span>Tracks (A1–A3 + Bus 1)</span>
+                <span>01:00:00:00 — Drag White Gain Line</span>
+              </div>
+              <div className="flex-1 overflow-y-auto p-2 space-y-2">
+                {(['voiceover', 'music', 'sfx'] as const).map((laneType, lIdx) => {
+                  const laneClips = project.audioClips.filter((c) => c.type === laneType);
+                  const laneCode = `A${lIdx + 1}`;
+                  const laneLabel = laneType === 'voiceover' ? 'Audio 1 (VO)' : laneType === 'music' ? 'Audio 2 (Music)' : 'Audio 3 (SFX)';
+                  const laneColor =
+                    laneType === 'voiceover'
+                      ? 'bg-[#17352b] border-emerald-500/45 text-emerald-100'
+                      : laneType === 'music'
+                        ? 'bg-[#362915] border-amber-500/45 text-amber-100'
+                        : 'bg-[#143038] border-teal-500/45 text-teal-100';
+                  return (
+                    <div key={laneType} className="flex items-stretch gap-2 min-h-[54px]">
+                      <div className="w-28 shrink-0 bg-[#17181e] border border-[#2a2d38] rounded p-1.5 text-[9px] font-mono flex flex-col justify-between">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-zinc-100">{laneCode}</span>
+                          <span className="text-[8px] text-zinc-500 truncate ml-1">{laneLabel.split(' ')[2]}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-[8px] text-zinc-400">
+                          <span>0.0 dB</span>
+                          <span className="text-zinc-500">2.0</span>
+                        </div>
+                      </div>
+                      <div className="flex-1 bg-[#13141a] rounded border border-[#222530] flex items-center gap-1.5 px-1.5 py-1 overflow-x-auto">
+                        {laneClips.length === 0 ? (
+                          <span className="text-[9px] text-zinc-600 px-1.5">Empty {laneLabel}</span>
+                        ) : (
+                          laneClips.map((clip, ci) => {
+                            const peaks = clip.waveformPeaks?.length
+                              ? clip.waveformPeaks.slice(0, 24)
+                              : generateFallbackPeaks(24, ci * 7 + lIdx);
+                            const gainY = Math.max(8, Math.min(90, 100 - clip.volume));
+                            return (
+                              <div
+                                key={clip.id}
+                                onClick={() => setSelectedClipId(clip.id)}
+                                style={{ width: `${Math.max(130, Math.min(260, clip.durationSec * 22))}px` }}
+                                className={`relative h-11 shrink-0 rounded-sm border overflow-hidden cursor-pointer ${laneColor} ${
+                                  activeAudioClip?.id === clip.id ? 'ring-1 ring-[#e5484d]' : ''
+                                }`}
+                                title={`${clip.name} • Drag white gain line up/down (${clip.volume}%)`}
+                              >
+                                <div className="absolute inset-0 flex items-end gap-[1px] px-1 opacity-45 pointer-events-none">
+                                  {peaks.map((p, pi) => (
+                                    <div key={pi} style={{ height: `${Math.max(15, Math.round(p * 100))}%` }} className="flex-1 bg-current rounded-t-[1px]" />
+                                  ))}
+                                </div>
+                                {(clip.fadeInSec ?? 0) > 0 && (
+                                  <div
+                                    style={{
+                                      width: `${Math.min(40, ((clip.fadeInSec ?? 0) / Math.max(1, clip.durationSec)) * 100)}%`,
+                                      clipPath: 'polygon(0 0, 100% 0, 0 100%)',
+                                    }}
+                                    className="absolute top-0 left-0 bottom-0 bg-black/55 pointer-events-none"
+                                  />
+                                )}
+                                {(clip.fadeOutSec ?? 0) > 0 && (
+                                  <div
+                                    style={{
+                                      width: `${Math.min(40, ((clip.fadeOutSec ?? 0) / Math.max(1, clip.durationSec)) * 100)}%`,
+                                      clipPath: 'polygon(0 0, 100% 0, 100% 100%)',
+                                    }}
+                                    className="absolute top-0 right-0 bottom-0 bg-black/55 pointer-events-none"
+                                  />
+                                )}
+                                <div className="relative z-10 px-1.5 pt-0.5 text-[9px] font-semibold truncate pointer-events-none">
+                                  {clip.name} ({clip.volume}%)
+                                </div>
+                                <div
+                                  onPointerDown={(ev) => {
+                                    ev.stopPropagation();
+                                    setSelectedClipId(clip.id);
+                                    const startY = ev.clientY;
+                                    const startVol = clip.volume;
+                                    const onMove = (m: PointerEvent) => {
+                                      const deltaVol = Math.round((startY - m.clientY) * 2.2);
+                                      updateAudioClip(clip.id, { volume: Math.max(0, Math.min(100, startVol + deltaVol)) });
+                                    };
+                                    const onUp = () => {
+                                      window.removeEventListener('pointermove', onMove);
+                                      window.removeEventListener('pointerup', onUp);
+                                    };
+                                    window.addEventListener('pointermove', onMove);
+                                    window.addEventListener('pointerup', onUp);
+                                  }}
+                                  style={{ top: `${gainY}%` }}
+                                  className="absolute left-0 right-0 h-[2px] bg-white/85 hover:bg-cyan-300 cursor-ns-resize z-20"
+                                  title="Drag vertically to adjust Clip Gain"
+                                />
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {/* Bus 1 Master Lane */}
+                <div className="flex items-stretch gap-2 h-9 pt-1 border-t border-[#222530]">
+                  <div className="w-28 shrink-0 bg-[#1d181a] border border-[#e5484d]/40 rounded px-1.5 py-1 text-[9px] font-mono flex items-center justify-between">
+                    <span className="font-bold text-[#f25f64]">B1</span>
+                    <span className="text-zinc-400">Bus 1</span>
                   </div>
-                  <div className="flex-1 h-full bg-[#13141a] rounded border border-[#222530] flex items-center gap-1.5 px-1 overflow-x-auto">
-                    {laneClips.length === 0 ? (
-                      <span className="text-[9px] text-zinc-600 px-1.5">Empty {laneLabel} lane</span>
-                    ) : (
-                      laneClips.map((clip, ci) => {
-                        const peaks = clip.waveformPeaks?.length
-                          ? clip.waveformPeaks.slice(0, 24)
-                          : generateFallbackPeaks(24, ci * 7 + lIdx);
-                        const gainY = Math.max(8, Math.min(90, 100 - clip.volume));
-                        return (
-                          <div
-                            key={clip.id}
-                            onClick={() => setSelectedClipId(clip.id)}
-                            style={{ width: `${Math.max(120, Math.min(240, clip.durationSec * 20))}px` }}
-                            className={`relative h-6 shrink-0 rounded-sm border overflow-hidden cursor-pointer ${laneColor} ${
-                              activeAudioClip?.id === clip.id ? 'ring-1 ring-[#e5484d]' : ''
-                            }`}
-                            title={`${clip.name} • Drag white gain line up/down (${clip.volume}%)`}
-                          >
-                            {/* Waveform underlay */}
-                            <div className="absolute inset-0 flex items-end gap-[1px] px-1 opacity-40 pointer-events-none">
-                              {peaks.map((p, pi) => (
-                                <div key={pi} style={{ height: `${Math.max(15, Math.round(p * 100))}%` }} className="flex-1 bg-current rounded-t-[1px]" />
-                              ))}
-                            </div>
-                            {/* Fade-In / Fade-Out visual wedges */}
-                            {(clip.fadeInSec ?? 0) > 0 && (
-                              <div
-                                style={{
-                                  width: `${Math.min(40, ((clip.fadeInSec ?? 0) / Math.max(1, clip.durationSec)) * 100)}%`,
-                                  clipPath: 'polygon(0 0, 100% 0, 0 100%)',
-                                }}
-                                className="absolute top-0 left-0 bottom-0 bg-black/55 pointer-events-none"
-                              />
-                            )}
-                            {(clip.fadeOutSec ?? 0) > 0 && (
-                              <div
-                                style={{
-                                  width: `${Math.min(40, ((clip.fadeOutSec ?? 0) / Math.max(1, clip.durationSec)) * 100)}%`,
-                                  clipPath: 'polygon(0 0, 100% 0, 100% 100%)',
-                                }}
-                                className="absolute top-0 right-0 bottom-0 bg-black/55 pointer-events-none"
-                              />
-                            )}
-                            {/* Clip Label */}
-                            <div className="relative z-10 px-1.5 text-[8px] font-medium truncate leading-6 pointer-events-none">
-                              {clip.name} ({clip.volume}%)
-                            </div>
-                            {/* Interactive Draggable Clip Gain Line */}
-                            <div
-                              onPointerDown={(ev) => {
-                                ev.stopPropagation();
-                                setSelectedClipId(clip.id);
-                                const startY = ev.clientY;
-                                const startVol = clip.volume;
-                                const onMove = (m: PointerEvent) => {
-                                  const deltaVol = Math.round((startY - m.clientY) * 2.2);
-                                  updateAudioClip(clip.id, { volume: Math.max(0, Math.min(100, startVol + deltaVol)) });
-                                };
-                                const onUp = () => {
-                                  window.removeEventListener('pointermove', onMove);
-                                  window.removeEventListener('pointerup', onUp);
-                                };
-                                window.addEventListener('pointermove', onMove);
-                                window.addEventListener('pointerup', onUp);
-                              }}
-                              style={{ top: `${gainY}%` }}
-                              className="absolute left-0 right-0 h-[2px] bg-white/85 hover:bg-cyan-300 cursor-ns-resize z-20"
-                              title="Drag vertically to adjust Clip Gain"
-                            />
-                          </div>
-                        );
-                      })
-                    )}
+                  <div className="flex-1 bg-[#14151a] rounded border border-[#242733] px-2 flex items-center justify-between text-[9px] font-mono text-zinc-500">
+                    <span>Main Stereo Output Bus • 48 kHz</span>
+                    <span className="text-emerald-400">{masterVol}%</span>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            </div>
 
-          <div className="flex-1 overflow-x-auto p-3 flex gap-2.5 items-stretch">
+            {/* RIGHT: DOCKED RESOLVE 21 FAIRLIGHT MIXER CONSOLE */}
+            {showMixer && (
+            <div className="w-[46%] max-w-[560px] min-w-[300px] overflow-x-auto p-2.5 flex gap-2 items-stretch bg-[#111216]">
             {project.audioClips.map((clip, idx) => {
               const accent =
                 clip.type === 'voiceover'
@@ -1385,6 +1481,8 @@ export function AudioPage() {
                 </div>
               </div>
             </div>
+          </div>
+            )}
           </div>
         </section>
 
