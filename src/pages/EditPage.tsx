@@ -38,7 +38,11 @@ import {
   getEffectiveVignette,
 } from '../utils/colorFilter';
 import { evaluateSceneTransformAt, upsertClipKeyframe } from '../utils/keyframes';
-import { buildAutoDuckKeyframes } from '../utils/audioTools';
+import {
+  buildAutoDuckKeyframes,
+  connectFairlightChain,
+  getSharedAudioContext,
+} from '../utils/audioTools';
 import { computeSceneFxVisuals } from '../data/resolveFxCatalog';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { EditLeftPanel, type EditLeftTab } from '../components/edit/EditLeftPanel';
@@ -84,6 +88,7 @@ export function EditPage() {
     deleteScene,
     reorderScenes,
     deleteOverlayClip,
+    updateOverlayClip,
     deleteSubtitleCue,
     updateAudioClip,
     deleteAudioClip,
@@ -141,10 +146,12 @@ export function EditPage() {
   const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>({ w: 720, h: 405 });
   const lastSpokenSceneRef = useRef<string | null>(null);
   const videoElRef = useRef<HTMLVideoElement | null>(null);
+  const activeAudioSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const viewerSectionRef = useRef<HTMLElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const panDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const clipDragRef = useRef<{ startX: number; startY: number; origPosX: number; origPosY: number } | null>(null);
+  const overlayDragRef = useRef<{ id: string; startX: number; startY: number; origPosX: number; origPosY: number } | null>(null);
 
   const resetCanvasView = () => {
     setViewerZoom(1);
@@ -676,25 +683,116 @@ export function EditPage() {
     updateTrackState,
     deleteMarker,
     deleteOverlayClip,
+    updateOverlayClip,
     deleteSubtitleCue,
     deleteScene,
   ]);
 
-  // Keep HTML5 <video> synced with Play / Pause when a scene has a generated/uploaded video clip
+  // Keep HTML5 <video> synced with Play / Pause, Scrubbing & Speed!
   useEffect(() => {
     const vid = videoElRef.current;
-    if (!vid) return;
+    if (!vid || !displayScene?.videoUrl) return;
+    const speed = Math.max(0.25, Math.min(4, displayScene.speed ?? 1));
+    const dur = Number.isFinite(vid.duration) && vid.duration > 0.1 ? vid.duration : Math.max(1, displayScene.durationSec);
+    const targetTime = ((displayScene.trimStartSec || 0) + displayLocalSec * speed) % dur;
+
     if (shuttleRate !== 0) {
-      vid.playbackRate = Math.min(4, Math.max(0.25, Math.abs(shuttleRate)));
+      vid.playbackRate = Math.min(4, Math.max(0.25, Math.abs(shuttleRate) * speed));
+      if (Math.abs(vid.currentTime - targetTime) > 0.45) {
+        try {
+          vid.currentTime = targetTime;
+        } catch {
+          // ignore while metadata loads
+        }
+      }
       vid.play().catch(() => {});
     } else {
       vid.pause();
+      if (Math.abs(vid.currentTime - targetTime) > 0.04) {
+        try {
+          vid.currentTime = targetTime;
+        } catch {
+          // ignore
+        }
+      }
     }
-  }, [shuttleRate, displayScene?.videoUrl]);
+  }, [shuttleRate, displayScene?.videoUrl, displayScene?.speed, displayScene?.trimStartSec, displayScene?.durationSec, displayLocalSec]);
 
-  // Live Voiceover Playback when Shuttle == 1x
+  // REAL Multi-Track Audio Playback Sync (A1/A2/A3 MP3/WAV/Mic VO/SFX) when Playing!
   useEffect(() => {
-    if (shuttleRate !== 1 || a1Muted) {
+    const stopAllSources = () => {
+      activeAudioSourcesRef.current.forEach((s) => {
+        try {
+          s.stop();
+        } catch {
+          // already stopped
+        }
+      });
+      activeAudioSourcesRef.current = [];
+    };
+
+    if (shuttleRate !== 1 || monitorVol === 0) {
+      stopAllSources();
+      return;
+    }
+
+    let cancelled = false;
+    const ctx = getSharedAudioContext();
+    if (!ctx) return;
+
+    const startPlayhead = useStudioStore.getState().playheadSec;
+    const anySolo = project.audioClips.some((c) => c.solo);
+    const masterMul = (dimAudio ? 0.15 : monitorVol / 100);
+
+    const runnable = project.audioClips.filter((clip) => {
+      if (!clip.audioUrl || clip.muted) return false;
+      const trId = clip.type === 'voiceover' ? 'A1' : clip.type === 'music' ? 'A2' : 'A3';
+      if (project.trackStates?.[trId]?.muted) return false;
+      if (anySolo && !clip.solo) return false;
+      return clip.startTimeSec + clip.durationSec > startPlayhead;
+    });
+
+    (async () => {
+      const baseWall = ctx.currentTime + 0.03;
+      for (const clip of runnable) {
+        if (cancelled || !clip.audioUrl) break;
+        try {
+          const res = await fetch(clip.audioUrl);
+          if (cancelled) break;
+          const ab = await res.arrayBuffer();
+          if (cancelled) break;
+          const buf = await ctx.decodeAudioData(ab.slice(0));
+          if (cancelled) break;
+
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          connectFairlightChain(ctx, src, ctx.destination, clip, masterMul);
+
+          const delay = Math.max(0, clip.startTimeSec - startPlayhead);
+          const offset = Math.max(0, startPlayhead - clip.startTimeSec);
+          const playDur = Math.min(clip.durationSec - offset, Math.max(0.05, buf.duration - offset));
+          if (playDur > 0.05) {
+            src.start(baseWall + delay, offset, playDur);
+            activeAudioSourcesRef.current.push(src);
+          }
+        } catch {
+          // skip unreadable clip cleanly
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      stopAllSources();
+    };
+  }, [shuttleRate, project.audioClips, project.trackStates, dimAudio, monitorVol]);
+
+  // Live Voiceover TTS Fallback when Shuttle == 1x (only if no real VO WAV clip covers playhead)
+  useEffect(() => {
+    const hasRealVoAudio = project.audioClips.some(
+      (c) => c.type === 'voiceover' && Boolean(c.audioUrl) && !c.muted
+    );
+    if (shuttleRate !== 1 || a1Muted || hasRealVoAudio) {
       lastSpokenSceneRef.current = null;
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
       return;
@@ -714,7 +812,7 @@ export function EditPage() {
       u.volume = monitorVol / 100;
       window.speechSynthesis.speak(u);
     }
-  }, [shuttleRate, a1Muted, displayScene, dimAudio, monitorVol]);
+  }, [shuttleRate, a1Muted, displayScene, dimAudio, monitorVol, project.audioClips]);
 
   // Live V1 Clip Visual Props (Keyframe-Animated + 3D Pitch/Yaw + Anchor + Resolve FX + Dynamic Zoom + Per-Clip Color!)
   const tr = evaluateSceneTransformAt(displayScene, displayLocalSec);
@@ -744,6 +842,16 @@ export function EditPage() {
   const yawY = trEnabled ? rawTr?.yaw ?? 0 : 0;
   const anchorX = 50 + (rawTr?.anchorX ?? 0);
   const anchorY = 50 + (rawTr?.anchorY ?? 0);
+
+  // Live Video Transition Interpolation (last 0.65s of clip: Cross Dissolve / Dip to Black / Whip Pan)
+  const displayIdx = sceneRanges.findIndex((r) => r.scene.id === displayScene?.id);
+  const nextDisplayScene = displayIdx >= 0 ? sceneRanges[displayIdx + 1]?.scene : undefined;
+  const transDur = Math.min(0.65, (displayScene?.durationSec ?? 3) * 0.35);
+  const timeLeftInClip = displayScene ? Math.max(0, displayScene.durationSec - displayLocalSec) : 99;
+  const transProg =
+    displayScene && displayScene.transition !== 'cut' && timeLeftInClip < transDur
+      ? Math.max(0, Math.min(1, 1 - timeLeftInClip / Math.max(0.05, transDur)))
+      : 0;
 
   // Exact fitted Main Canvas pixel dimensions matching project.aspectRatio (16:9 / 9:16 / 1:1 / 2.39:1)
   const projectAspectNum =
@@ -1010,6 +1118,13 @@ export function EditPage() {
                     x: Math.round(panDragRef.current.origX + dx),
                     y: Math.round(panDragRef.current.origY + dy),
                   });
+                } else if (overlayDragRef.current) {
+                  const dx = (e.clientX - overlayDragRef.current.startX) / (viewerZoom * 4);
+                  const dy = (e.clientY - overlayDragRef.current.startY) / (viewerZoom * 3);
+                  updateOverlayClip(overlayDragRef.current.id, {
+                    posX: Math.max(-50, Math.min(50, Math.round(overlayDragRef.current.origPosX + dx))),
+                    posY: Math.max(-50, Math.min(50, Math.round(overlayDragRef.current.origPosY + dy))),
+                  });
                 } else if (clipDragRef.current && displayScene && !v1Locked) {
                   const dx = (e.clientX - clipDragRef.current.startX) / viewerZoom;
                   const dy = (e.clientY - clipDragRef.current.startY) / viewerZoom;
@@ -1028,11 +1143,13 @@ export function EditPage() {
               onPointerUp={() => {
                 panDragRef.current = null;
                 clipDragRef.current = null;
+                overlayDragRef.current = null;
                 setIsPanningCanvas(false);
               }}
               onPointerCancel={() => {
                 panDragRef.current = null;
                 clipDragRef.current = null;
+                overlayDragRef.current = null;
                 setIsPanningCanvas(false);
               }}
               className={`flex-1 relative flex items-center justify-center overflow-hidden transition-colors ${
@@ -1142,6 +1259,45 @@ export function EditPage() {
                   </div>
                 )}
 
+                {/* LIVE TRANSITION PASS (Cross Dissolve / Dip to Color / Whip Pan) */}
+                {v1Visible && transProg > 0 && displayScene?.transition === 'fade-black' && (
+                  <div
+                    className="pointer-events-none absolute inset-0 z-[9] bg-black"
+                    style={{ opacity: transProg }}
+                  />
+                )}
+                {v1Visible &&
+                  transProg > 0 &&
+                  (displayScene?.transition === 'crossfade' || displayScene?.transition === 'whip-pan') &&
+                  nextDisplayScene && (
+                    <div
+                      className="pointer-events-none absolute inset-0 z-[9] flex items-center justify-center bg-black"
+                      style={{
+                        opacity: displayScene.transition === 'crossfade' ? transProg : 1,
+                        transform:
+                          displayScene.transition === 'whip-pan'
+                            ? `translateX(${Math.round((1 - transProg) * 100)}%)`
+                            : undefined,
+                        filter:
+                          displayScene.transition === 'whip-pan'
+                            ? `blur(${Math.round(Math.sin(transProg * Math.PI) * 8)}px)`
+                            : undefined,
+                      }}
+                    >
+                      {nextDisplayScene.startFrame.imageUrl ? (
+                        <img
+                          src={nextDisplayScene.startFrame.upscaledUrl || nextDisplayScene.startFrame.imageUrl}
+                          alt=""
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-[#0e1017] flex items-center justify-center text-xs text-zinc-400">
+                          S{nextDisplayScene.order}: {nextDisplayScene.title}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                 {/* Live Resolve FX Visual Overlays: Glow, Haze, Lens Flare, Scanlines, Analog Noise */}
                 {fxVisuals.glowStrength > 0 && (
                   <div
@@ -1218,6 +1374,21 @@ export function EditPage() {
                       )}
                       {(ov.kind === 'title' || ov.kind === 'lower-third') && (
                         <div
+                          onPointerDown={(e) => {
+                            if (e.button !== 0 || e.altKey) return;
+                            e.stopPropagation();
+                            setSelectedSubtitleId(null);
+                            setSelectedOverlayId(ov.id);
+                            overlayDragRef.current = {
+                              id: ov.id,
+                              startX: e.clientX,
+                              startY: e.clientY,
+                              origPosX: ov.posX,
+                              origPosY: ov.posY,
+                            };
+                            viewportRef.current?.setPointerCapture(e.pointerId);
+                          }}
+                          title="Click to select • Drag to reposition Title on Main Canvas"
                           style={{
                             transform: `translate(${ov.posX * 4}px, ${ov.posY * 3}px) scale(${ov.zoom ?? 1}) rotate(${ov.rotation ?? 0}deg)`,
                             textAlign: ov.align ?? (ov.kind === 'lower-third' ? 'left' : 'center'),
@@ -1231,7 +1402,9 @@ export function EditPage() {
                             border:
                               bg?.enabled && bg.outlineWidth > 0
                                 ? `${bg.outlineWidth}px solid ${bg.outlineColor}`
-                                : undefined,
+                                : selectedOverlayId === ov.id
+                                  ? '1px dashed rgba(34,211,238,0.8)'
+                                  : undefined,
                             borderLeft:
                               !bg?.enabled && ov.kind === 'lower-third'
                                 ? `4px solid ${ov.bgColor}`
@@ -1241,6 +1414,7 @@ export function EditPage() {
                             padding: bg?.enabled || ov.kind === 'lower-third' ? '10px 18px' : '0 16px',
                             backdropFilter: bg?.enabled ? 'blur(8px)' : undefined,
                           }}
+                          className="pointer-events-auto cursor-move select-none"
                         >
                           <div
                             style={{
@@ -1639,9 +1813,20 @@ export function EditPage() {
             totalSec={totalSec}
             selectedOverlayId={selectedOverlayId}
             selectedSubtitleId={selectedSubtitleId}
-            onSelectScene={(id) => setSelectedSceneId(id)}
-            onSelectOverlay={(id) => setSelectedOverlayId(id)}
-            onSelectSubtitle={(id) => setSelectedSubtitleId(id)}
+            onSelectScene={(id) => {
+              setSelectedOverlayId(null);
+              setSelectedSubtitleId(null);
+              setSelectedSceneId(id);
+            }}
+            onSelectOverlay={(id) => {
+              setSelectedSubtitleId(null);
+              setSelectedOverlayId(id);
+            }}
+            onSelectSubtitle={(id) => {
+              setSelectedOverlayId(null);
+              setSelectedSubtitleId(id);
+            }}
+            onZoomTimeline={(delta) => setPxPerSec((p) => Math.max(18, Math.min(110, p + delta)))}
             onOpenContextMenu={(t) => setContextTarget(t)}
           />
         </div>

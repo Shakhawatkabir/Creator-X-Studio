@@ -12,9 +12,12 @@ import {
   Settings2,
   Trash2,
   Unlock,
+  Upload,
   X,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { saveMediaBlob } from '../../utils/mediaDb';
+import { extractWaveformPeaksFromBlob } from '../../utils/audioTools';
 import { EditEffectsBrowser } from './EditEffectsBrowser';
 import type { SceneItem, TrackId } from '../../types/studio';
 
@@ -55,9 +58,52 @@ export function EditLeftPanel({
     addScene,
     updateScene,
     addAudioClip,
+    addMediaAsset,
     deleteMarker,
     updateTrackState,
   } = useStudioStore();
+
+  const handleImportLocalMedia = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    for (const file of Array.from(files)) {
+      const { mediaId, objectUrl } = await saveMediaBlob(file, file.name);
+      const isAudio = file.type.startsWith('audio/');
+      const isVideo = file.type.startsWith('video/');
+      const cleanName = file.name.replace(/\.[^.]+$/, '');
+      if (isAudio) {
+        const { peaks, durationSec } = await extractWaveformPeaksFromBlob(file);
+        addMediaAsset({ name: file.name, kind: 'audio', url: objectUrl, mediaId, bin: 'Uploaded' });
+        addAudioClip({
+          name: cleanName,
+          type: 'music',
+          promptOrText: `Imported in Edit: ${file.name}`,
+          audioUrl: objectUrl,
+          audioMediaId: mediaId,
+          waveformPeaks: peaks,
+          startTimeSec: Math.round(playheadSec * 10) / 10,
+          durationSec,
+          volume: 82,
+          muted: false,
+          solo: false,
+        });
+      } else {
+        addMediaAsset({
+          name: file.name,
+          kind: isVideo ? 'video' : 'image',
+          url: objectUrl,
+          mediaId,
+          bin: 'Uploaded',
+        });
+        onInsertAtPlayhead({
+          title: cleanName,
+          durationSec: 5,
+          ...(isVideo
+            ? { videoUrl: objectUrl, videoMediaId: mediaId, videoStatus: 'ready' }
+            : { startFrame: { prompt: cleanName, imageUrl: objectUrl, status: 'ready' } }),
+        });
+      }
+    }
+  };
 
   const [indexSubTab, setIndexSubTab] = useState<'edits' | 'tracks' | 'markers'>('edits');
   const [smartBin, setSmartBin] = useState<'all' | 'flagged' | 'fx' | 'video'>('all');
@@ -126,6 +172,22 @@ export function EditLeftPanel({
                   className="w-full studio-input rounded-full pl-6 pr-2 py-0.5 text-[10px] text-zinc-200"
                 />
               </div>
+              <label
+                className="btn-studio btn-primary px-2 py-0.5 text-[10px] cursor-pointer shrink-0"
+                title="Import Local Video (MP4/WebM), Image (PNG/JPG), or Audio (MP3/WAV) directly to Timeline"
+              >
+                <Upload className="w-3 h-3" /> Import
+                <input
+                  type="file"
+                  multiple
+                  accept="video/*,image/*,audio/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    handleImportLocalMedia(e.target.files);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
               <button
                 onClick={() => onInsertAtPlayhead()}
                 className="btn-studio btn-secondary px-2 py-0.5 text-[10px]"

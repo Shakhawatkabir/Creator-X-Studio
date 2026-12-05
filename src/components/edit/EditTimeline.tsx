@@ -52,6 +52,7 @@ export function EditTimeline({
   onSelectOverlay,
   onSelectSubtitle,
   onOpenContextMenu,
+  onZoomTimeline,
 }: {
   height: number;
   pxPerSec: number;
@@ -69,6 +70,7 @@ export function EditTimeline({
   onSelectOverlay: (id: string | null) => void;
   onSelectSubtitle: (id: string | null) => void;
   onOpenContextMenu: (target: TimelineContextTarget) => void;
+  onZoomTimeline?: (delta: number) => void;
 }) {
   const {
     project,
@@ -180,6 +182,13 @@ export function EditTimeline({
           onSelectSubtitle(null);
           onSelectScene(hit.scene.id);
         }
+        return;
+      }
+
+      if (payload.dragType === 'v1-reorder' && typeof payload.fromIdx === 'number' && !getTrack('V1').locked) {
+        const toIdx = sceneRanges.findIndex((r) => dropSec < r.end);
+        const target = toIdx === -1 ? project.scenes.length - 1 : toIdx;
+        if (target !== payload.fromIdx) reorderScenes(payload.fromIdx, target);
         return;
       }
 
@@ -416,6 +425,12 @@ export function EditTimeline({
       onPointerMove={handlePointerMove}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
+      onWheel={(e) => {
+        if ((e.altKey || e.ctrlKey || e.metaKey) && onZoomTimeline) {
+          e.preventDefault();
+          onZoomTimeline(e.deltaY < 0 ? 6 : -6);
+        }
+      }}
       className="bg-[#131419] overflow-auto relative shrink-0 select-none"
     >
       <div className="flex min-w-max min-h-full">
@@ -719,6 +734,15 @@ export function EditTimeline({
               return (
                 <div
                   key={scene.id}
+                  draggable={!v1State.locked && toolMode === 'select'}
+                  onDragStart={(e) => {
+                    if (v1State.locked || toolMode !== 'select') return;
+                    e.dataTransfer.setData(
+                      'application/x-creatorx-drag',
+                      JSON.stringify({ dragType: 'v1-reorder', fromIdx: idx })
+                    );
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
                   onClick={(e) => {
                     onSelectOverlay(null);
                     onSelectSubtitle(null);
@@ -728,7 +752,10 @@ export function EditTimeline({
                       splitSceneAtOffset(scene.id, clickOffsetSec);
                     } else {
                       onSelectScene(scene.id);
-                      setPlayheadSec(start);
+                      // Only jump playhead if it is currently outside this clip (preserves exact keyframe cursor!)
+                      if (playheadSec < start || playheadSec >= start + scene.durationSec) {
+                        setPlayheadSec(start);
+                      }
                     }
                   }}
                   onContextMenu={(e) => {
@@ -739,13 +766,12 @@ export function EditTimeline({
                     onSelectScene(scene.id);
                     onOpenContextMenu({ kind: 'v1', sceneId: scene.id, x: e.clientX, y: e.clientY });
                   }}
-                  onDoubleClick={() => !v1State.locked && idx > 0 && reorderScenes(idx, idx - 1)}
                   style={{
                     left: `${start * pxPerSec}px`,
                     width: `${clipWidth}px`,
                   }}
                   className={`absolute top-1 bottom-1 rounded-xs overflow-hidden text-left border flex items-center transition-colors ${
-                    toolMode === 'blade' ? 'cursor-crosshair' : 'cursor-pointer'
+                    toolMode === 'blade' ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
                   } ${
                     isSelected
                       ? 'bg-[#2b4c6f] border-[#e5484d] text-white shadow'
