@@ -7,7 +7,6 @@ import { ProjectSettingsModal } from './components/layout/ProjectSettingsModal';
 import { ProjectManagerModal } from './components/layout/ProjectManagerModal';
 import { CommandPaletteModal } from './components/layout/CommandPaletteModal';
 import { AICopilotDrawer } from './components/layout/AICopilotDrawer';
-import { AIChatBar } from './components/layout/AIChatBar';
 import { ResizeHandle } from './components/ui/ResizeHandle';
 import { HandoffBanner } from './components/ui/HandoffBanner';
 import { StudioErrorBoundary } from './components/ui/ErrorBoundary';
@@ -363,13 +362,6 @@ export function App() {
             </>
           )}
         </div>
-
-        {uiPreferences.alwaysShowAiBar && (
-          <AIChatBar
-            drawerOpen={aiChatOpen}
-            onToggleDrawer={() => setAiChatOpen((v) => !v)}
-          />
-        )}
 
         <BottomDock onOpenProjects={() => setProjectsOpen(true)} />
 
