@@ -5,11 +5,11 @@ Creator X Studio is a **Dual-Mode (Web + Local Desktop Bridge)** AI-first video 
 
 ```text
 +-------------------------------------------------------------------------+
-| Unified TopBar (Resolve 21 Menus + Assets + Undo/Redo + Live TC + AI)   |
-+----------------+---------------------------------------+----------------+
-| AssetLibrary   | Active Page Workspace (1..9)          | AI History     |
-| (Resizable)    | (Internally Resizable Split Panes)    | (Resizable)    |
-+----------------+---------------------------------------+----------------+
+| Unified TopBar (Resolve 21 Menus + Undo/Redo + Live TC + Engine + AI)   |
++--------------------------------------------------------+----------------+
+| Active Page Workspace (1..9)                           | AI History     |
+| (Internally Resizable Split Panes + Edit Media Pool)   | (Resizable)    |
++--------------------------------------------------------+----------------+
 | Always-On Universal AI Chat Bar (Page-Aware Commands + Voice Mic)       |
 +-------------------------------------------------------------------------+
 | BottomDock (Home Projects | 1..9 Workflow Pages | Engines Settings)     |
@@ -26,7 +26,7 @@ All cross-page state lives in ONE persisted Zustand store (`creator-x-studio-v3`
 - **`project.trackStates`**: Per-track Mute (`M`), Solo (`S`), Lock, and Visibility (`V2`, `V1`, `A1`, `A2`, `A3`).
 - **`project.colorGrade` & `project.colorStills[]`**: Synced Lift/Gamma/Gain/Offset wheels, HSL Qualifier, Serial Nodes (`primary`, `lut`, `vignette`), and `bypass` consumed via `src/utils/colorFilter.ts`.
 - **`project.markers[]`, `project.markInSec`, `project.markOutSec`**: Shared timeline markers and In/Out render range synced from Edit → Deliver.
-- **`project.mediaLibrary[]`**: Shared imported images, video, and audio available across all pages via `AssetLibraryBar`.
+- **`project.mediaLibrary[]`**: Shared imported images, video, and audio persisted in IndexedDB.
 - **`uiPreferences`**: Startup Project Manager toggle, Neutral Gray Viewer background, Broadcast Safe Area guides, Subtitle regions, AI Bar visibility.
 
 ## 3. Dual-Mode AI Engine Layer

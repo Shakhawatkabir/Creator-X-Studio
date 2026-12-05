@@ -8,7 +8,6 @@ import { ProjectManagerModal } from './components/layout/ProjectManagerModal';
 import { CommandPaletteModal } from './components/layout/CommandPaletteModal';
 import { AICopilotDrawer } from './components/layout/AICopilotDrawer';
 import { AIChatBar } from './components/layout/AIChatBar';
-import { AssetLibraryBar } from './components/layout/AssetLibraryBar';
 import { ResizeHandle } from './components/ui/ResizeHandle';
 import { StudioErrorBoundary } from './components/ui/ErrorBoundary';
 import { useStudioStore } from './store/useStudioStore';
@@ -73,8 +72,6 @@ export function App() {
   const [prefSection, setPrefSection] = useState<string | undefined>(undefined);
   const [commandOpen, setCommandOpen] = useState(false);
   const [aiChatOpen, setAiChatOpen] = useState(false);
-  const [assetLibOpen, setAssetLibOpen] = useState(true);
-  const [assetLibWidth, setAssetLibWidth] = useState(250);
   const [aiDrawerWidth, setAiDrawerWidth] = useState(340);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -92,8 +89,6 @@ export function App() {
   };
 
   const resetLayout = () => {
-    setAssetLibOpen(true);
-    setAssetLibWidth(250);
     setAiDrawerWidth(340);
   };
 
@@ -176,11 +171,6 @@ export function App() {
         setAiChatOpen((v) => !v);
         return;
       }
-      if (mod && e.key.toLowerCase() === 'b') {
-        e.preventDefault();
-        setAssetLibOpen((v) => !v);
-        return;
-      }
       if (!isTyping && e.shiftKey && !mod && !e.altKey && (e.key === '0' || e.key === ')')) {
         e.preventDefault();
         setProjectsOpen(true);
@@ -246,9 +236,7 @@ export function App() {
     <StudioErrorBoundary>
       <div className="h-screen w-screen flex flex-col studio-canvas text-zinc-100 overflow-hidden relative">
         <TopBar
-          assetLibOpen={assetLibOpen}
           aiChatOpen={aiChatOpen}
-          onToggleAssetLib={() => setAssetLibOpen((v) => !v)}
           onToggleAiChat={() => setAiChatOpen((v) => !v)}
           onOpenProjects={() => setProjectsOpen(true)}
           onOpenProjectSettings={() => setProjectSettingsOpen(true)}
@@ -259,23 +247,6 @@ export function App() {
         />
 
         <div className="flex-1 min-h-0 flex overflow-hidden">
-          {assetLibOpen && (
-            <>
-              <AssetLibraryBar
-                open={assetLibOpen}
-                width={assetLibWidth}
-                onClose={() => setAssetLibOpen(false)}
-              />
-              <ResizeHandle
-                direction="horizontal"
-                onDelta={(dx) =>
-                  setAssetLibWidth((w) => Math.max(210, Math.min(440, w + dx)))
-                }
-                onReset={() => setAssetLibWidth(250)}
-              />
-            </>
-          )}
-
           <main className="flex-1 min-w-0 min-h-0 overflow-hidden">
             <StudioErrorBoundary>
               <Suspense

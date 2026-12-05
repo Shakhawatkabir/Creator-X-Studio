@@ -3,7 +3,6 @@ import {
   Check,
   Command,
   Download,
-  FolderKanban,
   Globe,
   HardDrive,
   MessageSquareText,
@@ -45,9 +44,7 @@ function formatTimecode(totalSeconds: number, fps: number): string {
 }
 
 export interface TopBarProps {
-  assetLibOpen: boolean;
   aiChatOpen: boolean;
-  onToggleAssetLib: () => void;
   onToggleAiChat: () => void;
   onOpenProjects: () => void;
   onOpenProjectSettings: () => void;
@@ -58,9 +55,7 @@ export interface TopBarProps {
 }
 
 export function TopBar({
-  assetLibOpen,
   aiChatOpen,
-  onToggleAssetLib,
   onToggleAiChat,
   onOpenProjects,
   onOpenProjectSettings,
@@ -456,7 +451,7 @@ export function TopBar({
               `Still ${(project.colorStills?.length ?? 0) + 1} (${project.colorGrade.preset})`,
               activeScene?.startFrame.upscaledUrl || activeScene?.startFrame.imageUrl
             );
-            onNotify('Saved Color Still to Gallery & Asset Library.');
+            onNotify('Saved Color Still to Gallery.');
           },
         },
         {
@@ -579,12 +574,6 @@ export function TopBar({
       ],
       Workspace: [
         {
-          label: 'Asset Library / Media Pool',
-          shortcut: 'Ctrl+B',
-          checked: assetLibOpen,
-          action: onToggleAssetLib,
-        },
-        {
           label: 'AI Director History Panel',
           shortcut: 'Ctrl+J',
           checked: aiChatOpen,
@@ -652,7 +641,6 @@ export function TopBar({
       past.length,
       future.length,
       uiPreferences,
-      assetLibOpen,
       aiChatOpen,
     ]
   );
@@ -682,7 +670,7 @@ export function TopBar({
         ref={headerRef}
         className="h-10 resolve-panel-header px-2.5 flex items-center justify-between gap-2 shrink-0 select-none text-xs z-40"
       >
-        {/* LEFT: Resolve Emblem + Interactive Menus + Assets Toggle + Undo/Redo */}
+        {/* LEFT: Resolve Emblem + Interactive Menus + Undo/Redo */}
         <div className="flex items-center gap-0.5 min-w-0">
           {Object.keys(menus).map((menuName) => {
             const isOpen = openMenu === menuName;
@@ -720,17 +708,6 @@ export function TopBar({
           })}
 
           <span className="h-4 w-px bg-[#333745] mx-1.5 shrink-0" />
-
-          <button
-            onClick={onToggleAssetLib}
-            className={`btn-studio btn-pill px-2.5 py-1 text-[11px] shrink-0 ${
-              assetLibOpen ? 'btn-primary' : 'btn-secondary'
-            }`}
-            title="Toggle Global Asset Library (Ctrl+B)"
-          >
-            <FolderKanban className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Assets</span>
-          </button>
 
           <button
             onClick={undo}

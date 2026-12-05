@@ -30,7 +30,6 @@ const SHORTCUTS = [
   { key: 'Ctrl + Z / Ctrl + Y', action: 'Undo / Redo (30-step project history)' },
   { key: 'Ctrl + D', action: 'Bypass / Enable Color Grade' },
   { key: 'Alt + Shift + C', action: 'Auto Color Balance (Kodak 2383)' },
-  { key: 'Ctrl + B', action: 'Toggle Global Asset Library / Media Pool' },
   { key: 'Ctrl + J', action: 'Toggle AI Director History Drawer' },
   { key: 'Ctrl + K', action: 'Open Quick Command Palette' },
   { key: 'Shift + 0', action: 'Open Project Manager' },

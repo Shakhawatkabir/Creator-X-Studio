@@ -31,7 +31,7 @@ export function ImageStudioPage() {
           url: reader.result,
           bin: 'Uploaded',
         });
-        setStatusMsg(`Uploaded local image to ${which === 'startFrame' ? 'Start' : 'End'} Frame & Asset Library!`);
+        setStatusMsg(`Uploaded local image to ${which === 'startFrame' ? 'Start' : 'End'} Frame!`);
       }
     };
     reader.readAsDataURL(file);
