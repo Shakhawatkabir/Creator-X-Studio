@@ -27,7 +27,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
-import { generateAIText } from '../services/aiEngine';
+import { runStudioAgent } from '../services/agentOrchestrator';
 import { generateFullFlowPipeline } from '../services/flowPipeline';
 import { exportAllPromptsTxt, exportIdeaAndStoryMarkdown } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
@@ -323,12 +323,14 @@ export function BrainstormPage() {
           : stage === 'story'
           ? `Write a compelling 3-act story treatment (Beginning, Middle, Climax, Ending) for a ${brief.targetDurationSec}s ${project.genre} film.\nIdea: ${baseIdea}\nGoal: ${brief.goal}\nTone: ${brief.toneTags.join(', ')}`
           : `Write a clean, formatted screenplay/voiceover script with scene headings (INT./EXT.), visual action, and crisp dialogue/VO for a ${brief.targetDurationSec}s ${project.genre} video.\nIdea: ${baseIdea}\nLogline: ${project.logline}`;
-      const text = await generateAIText(
+      const res = await runStudioAgent({
+        agentId: 'story-architect',
+        skill: stage === 'brief' ? 'brief-builder' : stage === 'story' ? 'story-arc' : 'screenplay-writer',
         prompt,
-        'You are a senior film development director. Output only clean, ready-to-edit production text.',
-        engineSettings,
-        'story'
-      );
+        systemOverride: 'You are the Lead Story Architect Agent. Output only clean, ready-to-edit production text.',
+        settings: engineSettings,
+      });
+      const text = res.text;
       if (stage === 'brief') {
         const parts = text.split(/\n\n+/);
         updateBrief({
@@ -378,12 +380,14 @@ export function BrainstormPage() {
         mode === 'expand'
           ? `Expand and enrich the following ${isScript ? 'screenplay script' : 'film concept'} for a ${brief.targetDurationSec}s ${project.genre} project (Tone: ${brief.toneTags.join(', ')}). Keep it crisp, visual, and production-ready:\n\n${currentText}`
           : `Tighten and shorten the following ${isScript ? 'screenplay script' : 'film concept'} into a sharper, punchier version without losing core dramatic beats:\n\n${currentText}`;
-      const text = await generateAIText(
+      const res = await runStudioAgent({
+        agentId: 'quick-assist',
+        skill: 'expand-shorten',
         prompt,
-        'You are an executive film development director. Output only the revised text without markdown chatter.',
-        engineSettings,
-        'story'
-      );
+        systemOverride: 'You are the Quick Assist Agent. Output only the revised text without markdown chatter.',
+        settings: engineSettings,
+      });
+      const text = res.text;
       if (isScript) {
         updateProjectMeta({ storyScript: text.trim() });
       } else {
@@ -465,12 +469,14 @@ export function BrainstormPage() {
     addChatMessage({ role: 'user', content: q });
     setChatLoading(true);
     try {
-      const text = await generateAIText(
-        `Project: ${project.title} (${project.genre}, ${brief.targetDurationSec}s, ${project.aspectRatio}).\nIdea: ${project.ideaNotes}\nTone: ${brief.toneTags.join(', ')}\nRequest: ${q}`,
-        'You are a concise, practical film director helping shape story structure, pacing, and visual beats.',
-        engineSettings
-      );
-      addChatMessage({ role: 'assistant', content: text });
+      const res = await runStudioAgent({
+        agentId: 'quick-assist',
+        skill: 'fast-chat',
+        prompt: `Project: ${project.title} (${project.genre}, ${brief.targetDurationSec}s, ${project.aspectRatio}).\nIdea: ${project.ideaNotes}\nTone: ${brief.toneTags.join(', ')}\nRequest: ${q}`,
+        systemOverride: 'You are a concise, practical film director helping shape story structure, pacing, and visual beats.',
+        settings: engineSettings,
+      });
+      addChatMessage({ role: 'assistant', content: res.text });
     } catch {
       addChatMessage({
         role: 'assistant',

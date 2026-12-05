@@ -16,6 +16,12 @@ import {
   type AITaskKind,
   type OpenRouterModelInfo,
 } from '../../data/openrouterModels';
+import {
+  STUDIO_AGENTS,
+  resolveAgentPowerTier,
+  runStudioAgent,
+} from '../../services/agentOrchestrator';
+import type { AgentPowerTier, StudioAgentId } from '../../types/studio';
 import { RESOLVE_SHORTCUTS, type ResolveShortcutEntry } from '../../data/resolveShortcuts';
 
 function detectWebGlGpu(): string {
@@ -50,10 +56,14 @@ export function SettingsModal({
     uiPreferences,
     updateUIPreferences,
     setLocalBridgeOnline,
+    agentRunLogs,
+    clearAgentLogs,
   } = useStudioStore();
 
   const [topTab, setTopTab] = useState<'system' | 'user'>(initialTab);
-  const [sysSection, setSysSection] = useState<'hardware' | 'engines' | 'cloud'>('hardware');
+  const [sysSection, setSysSection] = useState<'hardware' | 'engines' | 'agents' | 'cloud'>('agents');
+  const [testingAgentId, setTestingAgentId] = useState<StudioAgentId | null>(null);
+  const [agentTestResult, setAgentTestResult] = useState<string | null>(null);
   const [userSection, setUserSection] = useState<'ui' | 'shortcuts'>('ui');
   const [search, setSearch] = useState('');
   const [shortcutPage, setShortcutPage] = useState<'All' | ResolveShortcutEntry['page']>('All');
@@ -133,6 +143,35 @@ export function SettingsModal({
 
   const resolvedOr = resolveOpenRouterKey(engineSettings);
 
+  const handleTestAgent = async (agentId: StudioAgentId) => {
+    if (testingAgentId) return;
+    setTestingAgentId(agentId);
+    setAgentTestResult(null);
+    try {
+      const res = await runStudioAgent({
+        agentId,
+        skill: 'health-check',
+        prompt: 'Reply in 1 short sentence confirming your studio role is ready.',
+        settings: engineSettings,
+      });
+      setAgentTestResult(`${res.agentName} (${res.tier.toUpperCase()} · ${res.modelUsed} · ${res.durationMs}ms): "${res.text.slice(0, 120)}"`);
+    } catch (err) {
+      setAgentTestResult(`Agent failed: ${err instanceof Error ? err.message : 'Check API key'}`);
+    } finally {
+      setTestingAgentId(null);
+    }
+  };
+
+  const setAgentOverride = (agentId: StudioAgentId, value: string) => {
+    const next = { ...(engineSettings.agentPowerOverrides ?? {}) };
+    if (value === 'auto') {
+      delete next[agentId];
+    } else {
+      next[agentId] = value as AgentPowerTier;
+    }
+    updateEngineSettings({ agentPowerOverrides: next });
+  };
+
   return (
     <div
       onClick={() => setSettingsOpen(false)}
@@ -150,7 +189,9 @@ export function SettingsModal({
                 ? 'Memory and GPU'
                 : sysSection === 'engines'
                   ? 'Local AI Engines & Bridge'
-                  : 'Cloud API Keys'
+                  : sysSection === 'agents'
+                    ? 'AI Agents & Power Control'
+                    : 'Cloud API Keys'
               : userSection === 'ui'
                 ? 'UI Settings'
                 : 'Keyboard Shortcuts'}
@@ -204,9 +245,10 @@ export function SettingsModal({
               <div className="space-y-0.5">
                 {(
                   [
-                    ['hardware', 'Memory and GPU'],
+                    ['agents', 'AI Agents & Power'],
+                    ['cloud', 'OpenRouter & Keys'],
                     ['engines', 'Local AI Engines'],
-                    ['cloud', 'Cloud API Keys'],
+                    ['hardware', 'Memory and GPU'],
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -389,6 +431,201 @@ export function SettingsModal({
                       <input value={engineSettings.localAudioUrl} onChange={(e) => updateEngineSettings({ localAudioUrl: e.target.value })} className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
                     </label>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {topTab === 'system' && sysSection === 'agents' && (
+              <div className="space-y-4">
+                {/* Global Agent Power Tier */}
+                <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-zinc-100">
+                        Global Studio Agent Power Level
+                      </div>
+                      <p className="text-zinc-400 text-[11px] mt-0.5">
+                        Small/regular tasks automatically use lightweight fast agents; heavy creative tasks scale up based on your chosen power tier.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        {
+                          id: 'eco',
+                          title: 'Eco · Fast',
+                          desc: 'Lightweight models for maximum speed & quota savings',
+                        },
+                        {
+                          id: 'balanced',
+                          title: 'Balanced · Auto',
+                          desc: 'Smart mix: small agents for quick edits, strong agents for story/board',
+                        },
+                        {
+                          id: 'ultra',
+                          title: 'Ultra · Max Power',
+                          desc: 'Flagship 550B & VL models for heavy full-production quality',
+                        },
+                      ] as const
+                    ).map((lvl) => {
+                      const active = (engineSettings.agentPowerTier ?? 'balanced') === lvl.id;
+                      return (
+                        <button
+                          key={lvl.id}
+                          onClick={() => updateEngineSettings({ agentPowerTier: lvl.id })}
+                          className={`p-2.5 rounded border text-left transition-colors cursor-pointer ${
+                            active
+                              ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-white'
+                              : 'border-[#343744] bg-[#16181f] text-zinc-300 hover:border-zinc-500'
+                          }`}
+                        >
+                          <div className="font-semibold text-[12px]">{lvl.title}</div>
+                          <div className="text-[10px] text-zinc-400 mt-0.5 leading-snug">
+                            {lvl.desc}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {agentTestResult && (
+                    <div className="p-2.5 rounded bg-[#14161c] border border-[#30353E] text-[11px] text-sky-300 select-text">
+                      {agentTestResult}
+                    </div>
+                  )}
+                </div>
+
+                {/* Specialized Studio Agents & Skills */}
+                <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-zinc-100">
+                      Specialized Backend Agents &amp; Skills ({STUDIO_AGENTS.length})
+                    </span>
+                    <button
+                      onClick={() => updateEngineSettings({ agentPowerOverrides: {} })}
+                      className="text-[10px] text-sky-400 hover:underline cursor-pointer"
+                    >
+                      Reset Individual Overrides
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {STUDIO_AGENTS.map((ag) => {
+                      const effectiveTier = resolveAgentPowerTier(ag.id, engineSettings);
+                      const overrideVal = engineSettings.agentPowerOverrides?.[ag.id] ?? 'auto';
+                      const activeModel = ag.tierModels[effectiveTier]?.[0] ?? 'openrouter/free';
+                      return (
+                        <div
+                          key={ag.id}
+                          className="p-3 rounded bg-[#16181f] border border-[#2f3340] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-semibold text-zinc-100">{ag.name}</span>
+                              <span
+                                className={`text-[9px] uppercase font-mono px-1.5 py-0.5 rounded border ${
+                                  ag.sizeClass === 'heavy'
+                                    ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                                    : ag.sizeClass === 'medium'
+                                    ? 'border-sky-500/40 bg-sky-500/10 text-sky-300'
+                                    : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                                }`}
+                              >
+                                {ag.sizeClass} agent
+                              </span>
+                              <span className="text-[10px] font-mono text-zinc-400 truncate max-w-[230px]">
+                                {activeModel}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-zinc-400">{ag.role}</p>
+                            <div className="flex flex-wrap gap-1 pt-0.5">
+                              {ag.skills.map((sk) => (
+                                <span
+                                  key={sk}
+                                  className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#21242e] border border-[#303543] text-zinc-300"
+                                >
+                                  {sk}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <select
+                              value={overrideVal}
+                              onChange={(e) => setAgentOverride(ag.id, e.target.value)}
+                              className="h-7 px-2 rounded bg-[#21242e] border border-[#343744] text-[11px] text-zinc-100"
+                            >
+                              <option value="auto">Auto ({engineSettings.agentPowerTier ?? 'balanced'})</option>
+                              <option value="eco">Eco (Fast)</option>
+                              <option value="balanced">Balanced</option>
+                              <option value="ultra">Ultra (Max)</option>
+                            </select>
+                            <button
+                              onClick={() => handleTestAgent(ag.id)}
+                              disabled={testingAgentId !== null}
+                              className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#343744] text-[11px] text-zinc-100 disabled:opacity-40 cursor-pointer"
+                            >
+                              {testingAgentId === ag.id ? 'Testing...' : 'Test'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Live Agent Activity Log */}
+                <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-zinc-100">
+                      Recent Agent Executions ({agentRunLogs.length})
+                    </span>
+                    {agentRunLogs.length > 0 && (
+                      <button
+                        onClick={clearAgentLogs}
+                        className="text-[10px] text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                      >
+                        Clear Log
+                      </button>
+                    )}
+                  </div>
+                  {agentRunLogs.length === 0 ? (
+                    <p className="text-[11px] text-zinc-500">
+                      No agent runs yet. Generate a brief, script, storyboard, or click Test above.
+                    </p>
+                  ) : (
+                    <div className="space-y-1 max-h-36 overflow-y-auto">
+                      {agentRunLogs.slice(0, 10).map((log) => (
+                        <div
+                          key={log.id}
+                          className="px-2.5 py-1.5 rounded bg-[#16181f] border border-[#2b2e3a] flex items-center justify-between gap-2 text-[10px] font-mono"
+                        >
+                          <span className="text-zinc-200 truncate">
+                            {log.agentName} · <span className="text-zinc-400">{log.skill}</span>
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-zinc-400 uppercase">{log.tier}</span>
+                            {log.durationMs && (
+                              <span className="text-zinc-500">{log.durationMs}ms</span>
+                            )}
+                            <span
+                              className={
+                                log.status === 'completed'
+                                  ? 'text-emerald-400'
+                                  : log.status === 'failed'
+                                  ? 'text-rose-400'
+                                  : 'text-sky-400'
+                              }
+                            >
+                              {log.status}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}

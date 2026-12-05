@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { DEFAULT_OPENROUTER_TASK_MODELS } from '../data/openrouterModels';
 import type {
+  AgentRunLog,
   AudioClipItem,
   CharacterProfile,
   ChatMessage,
@@ -13,6 +14,7 @@ import type {
   GenerationTaskItem,
   MediaAssetItem,
   OverlayClipItem,
+  PreProdStageId,
   SceneItem,
   StoryVersionItem,
   StudioPageId,
@@ -331,6 +333,8 @@ const defaultEngineSettings: EngineSettings = {
   upscaylModel: 'realesrgan-x4plus',
   openrouterApiKey: '',
   openrouterTaskModels: { ...DEFAULT_OPENROUTER_TASK_MODELS },
+  agentPowerTier: 'balanced',
+  agentPowerOverrides: {},
   geminiApiKey: '',
   groqApiKey: '',
   huggingfaceToken: '',
@@ -421,6 +425,7 @@ interface StudioState {
   saveState: 'saved' | 'saving';
   handoffContext: HandoffContext | null;
   generationTasks: GenerationTaskItem[];
+  agentRunLogs: AgentRunLog[];
   projects: StudioProject[];
   project: StudioProject;
   past: StudioProject[];
@@ -436,6 +441,10 @@ interface StudioState {
   setLocalBridgeOnline: (online: boolean) => void;
   handoffToPage: (to: StudioPageId, summary: string) => void;
   clearHandoffContext: () => void;
+  setStageApproval: (stage: PreProdStageId, approved: boolean, note?: string) => void;
+  logAgentRun: (entry: Omit<AgentRunLog, 'id' | 'createdAt'>) => string;
+  updateAgentRun: (id: string, patch: Partial<AgentRunLog>) => void;
+  clearAgentLogs: () => void;
   addGenerationTask: (task: Omit<GenerationTaskItem, 'id' | 'createdAt'>) => string;
   updateGenerationTask: (id: string, patch: Partial<GenerationTaskItem>) => void;
   clearCompletedTasks: () => void;
@@ -554,6 +563,7 @@ export const useStudioStore = create<StudioState>()(
       saveState: 'saved',
       handoffContext: null,
       generationTasks: [],
+      agentRunLogs: [],
       projects: initialProjects,
       project: starterProject,
       past: [],
@@ -580,6 +590,42 @@ export const useStudioStore = create<StudioState>()(
         })),
 
       clearHandoffContext: () => set({ handoffContext: null }),
+
+      setStageApproval: (stage, approved, note) =>
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            stageApprovals: {
+              ...(state.project.stageApprovals ?? {}),
+              [stage]: {
+                approved,
+                approvedAt: approved ? nowIso() : undefined,
+                note,
+              },
+            },
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      logAgentRun: (entry) => {
+        const id = uid('ag');
+        const created: AgentRunLog = { ...entry, id, createdAt: nowIso() };
+        set((state) => ({
+          agentRunLogs: [created, ...state.agentRunLogs].slice(0, 30),
+        }));
+        return id;
+      },
+
+      updateAgentRun: (id, patch) =>
+        set((state) => ({
+          agentRunLogs: state.agentRunLogs.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+        })),
+
+      clearAgentLogs: () => set({ agentRunLogs: [] }),
 
       addGenerationTask: (task) => {
         const id = uid('task');

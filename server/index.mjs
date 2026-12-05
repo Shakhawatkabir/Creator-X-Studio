@@ -8,6 +8,28 @@ import os from 'node:os';
 const execFileAsync = promisify(execFile);
 const PORT = Number(process.env.PORT || 4310);
 
+// Load server-side secrets from .env.local safely (never exposed to browser)
+async function loadLocalEnvSecrets() {
+  try {
+    const envPath = path.resolve(process.cwd(), '.env.local');
+    const raw = await fs.readFile(envPath, 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq === -1) continue;
+      const key = trimmed.slice(0, eq).trim();
+      const val = trimmed.slice(eq + 1).trim();
+      if (key && !process.env[key]) {
+        process.env[key] = val;
+      }
+    }
+  } catch {
+    // .env.local is optional
+  }
+}
+await loadLocalEnvSecrets();
+
 async function checkHttp(url) {
   try {
     const controller = new AbortController();
@@ -242,6 +264,63 @@ const server = http.createServer(async (req, res) => {
       }
       const data = await response.json();
       return sendJson(res, 200, { text: data.response || '' });
+    }
+
+    // 2b. Secure Server-Side Multi-Agent Runner (keeps OpenRouter key on server + automatic failover)
+    if (req.method === 'POST' && url.pathname === '/api/agent/run') {
+      const body = await readBody(req);
+      const prompt = String(body.prompt || '').trim();
+      const system = String(body.system || 'You are a helpful AI studio agent.').trim();
+      const models = Array.isArray(body.models) && body.models.length > 0
+        ? body.models.map(String).slice(0, 6)
+        : ['openrouter/free'];
+      if (!prompt) return sendJson(res, 400, { error: 'prompt is required' });
+
+      const apiKey = (process.env.OPENROUTER_API_KEY || process.env.VITE_OPENROUTER_API_KEY || '').trim();
+      if (!apiKey) {
+        return sendJson(res, 503, { error: 'OPENROUTER_API_KEY not configured on local server' });
+      }
+
+      const started = Date.now();
+      for (const modelId of models) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 32000);
+          const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            signal: controller.signal,
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${apiKey}`,
+              'HTTP-Referer': 'http://localhost:5173',
+              'X-Title': 'Creator X Studio Local Bridge',
+            },
+            body: JSON.stringify({
+              model: modelId,
+              messages: [
+                { role: 'system', content: system },
+                { role: 'user', content: prompt },
+              ],
+            }),
+          });
+          clearTimeout(timer);
+          if (response.ok) {
+            const data = await response.json();
+            const text = data?.choices?.[0]?.message?.content;
+            if (typeof text === 'string' && text.trim()) {
+              return sendJson(res, 200, {
+                ok: true,
+                text: text.trim(),
+                modelUsed: modelId,
+                durationMs: Date.now() - started,
+              });
+            }
+          }
+        } catch {
+          // try next model in cascade
+        }
+      }
+      return sendJson(res, 502, { error: 'All candidate OpenRouter free models failed or timed out' });
     }
 
     // 3. Real Local ComfyUI txt2img API Workflow Dispatch

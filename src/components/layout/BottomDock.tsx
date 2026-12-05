@@ -198,6 +198,9 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
           const Icon = page.icon;
           const isActive = activePage === page.id;
           const count = getCount(page.id);
+          const isStageApproved = Boolean(
+            project.stageApprovals?.[page.id as 'brainstorm' | 'storyboard' | 'characters' | 'images' | 'video']?.approved
+          );
 
           return (
             <button
@@ -216,7 +219,9 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
                   setActivePage(prev.id);
                 }
               }}
-              title={`${page.step}. ${page.fullTitle} (Alt+${page.step})${count ? ` — ${count.tooltip}` : ''}`}
+              title={`${page.step}. ${page.fullTitle} (Alt+${page.step})${
+                isStageApproved ? ' · Approved ✓' : ''
+              }${count ? ` — ${count.tooltip}` : ''}`}
               className={`relative h-full min-w-[64px] px-3 flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F04B5B] ${
                 isActive
                   ? 'bg-[#22262D] text-[#F2F4F7]'
@@ -229,6 +234,12 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
                     isActive ? 'text-[#F04B5B] scale-105' : 'text-[#A6ADB8]'
                   }`}
                 />
+                {isStageApproved && (
+                  <span
+                    title="Stage Approved"
+                    className="w-2 h-2 rounded-full bg-[#35B779] border border-[#14161B] absolute -top-0.5 -left-1.5"
+                  />
+                )}
                 {count && (
                   <span
                     title={count.tooltip}

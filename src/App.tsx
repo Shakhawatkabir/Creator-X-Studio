@@ -8,6 +8,7 @@ import { ProjectManagerModal } from './components/layout/ProjectManagerModal';
 import { CommandPaletteModal } from './components/layout/CommandPaletteModal';
 import { AICopilotDrawer } from './components/layout/AICopilotDrawer';
 import { ResizeHandle } from './components/ui/ResizeHandle';
+import { ProductionStageBar } from './components/ui/ProductionStageBar';
 import { HandoffBanner } from './components/ui/HandoffBanner';
 import { StudioErrorBoundary } from './components/ui/ErrorBoundary';
 import { useStudioStore } from './store/useStudioStore';
@@ -327,6 +328,7 @@ export function App() {
           onNotify={notify}
         />
 
+        <ProductionStageBar />
         <HandoffBanner />
 
         <div className="flex-1 min-h-0 flex overflow-hidden">

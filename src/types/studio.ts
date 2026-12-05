@@ -11,6 +11,37 @@ export type StudioPageId =
 
 export type EngineMode = 'web-free' | 'local' | 'hybrid';
 
+export type PreProdStageId = 'brainstorm' | 'storyboard' | 'characters' | 'images' | 'video';
+
+export type AgentPowerTier = 'eco' | 'balanced' | 'ultra';
+
+export type StudioAgentId =
+  | 'story-architect'
+  | 'director-shot'
+  | 'character-designer'
+  | 'visual-prompt'
+  | 'motion-audio'
+  | 'quick-assist';
+
+export interface StageApprovalRecord {
+  approved: boolean;
+  approvedAt?: string;
+  note?: string;
+}
+
+export interface AgentRunLog {
+  id: string;
+  agentId: StudioAgentId;
+  agentName: string;
+  skill: string;
+  tier: AgentPowerTier;
+  model: string;
+  status: 'running' | 'completed' | 'failed';
+  durationMs?: number;
+  createdAt: string;
+  error?: string;
+}
+
 export type ClipColorTag = 'default' | 'cyan' | 'emerald' | 'amber' | 'rose' | 'violet';
 
 export interface ChatMessage {
@@ -535,6 +566,8 @@ export interface EngineSettings {
     reasoning?: string;
     chat?: string;
   };
+  agentPowerTier?: AgentPowerTier;
+  agentPowerOverrides?: Partial<Record<StudioAgentId, AgentPowerTier>>;
   geminiApiKey: string;
   groqApiKey: string;
   huggingfaceToken: string;
@@ -569,5 +602,6 @@ export interface StudioProject {
   audioClips: AudioClipItem[];
   creativeBrief?: CreativeBrief;
   storyVersions?: StoryVersionItem[];
+  stageApprovals?: Partial<Record<PreProdStageId, StageApprovalRecord>>;
   updatedAt: string;
 }

@@ -1,4 +1,4 @@
-import { generateAIText } from './aiEngine';
+import { runStudioAgent } from './agentOrchestrator';
 import type {
   AudioClipItem,
   CharacterProfile,
@@ -219,7 +219,14 @@ Number of Scenes: ${req.sceneCount}
 Create 1-2 memorable characters and exactly ${req.sceneCount} connected scenes with vivid start/end frame prompts, voiceover lines, and SFX cues.`;
 
   try {
-    const raw = await generateAIText(userPrompt, systemPrompt, settings, 'storyboard');
+    const agentRes = await runStudioAgent({
+      agentId: 'director-shot',
+      skill: 'json-pipeline',
+      prompt: userPrompt,
+      systemOverride: systemPrompt,
+      settings,
+    });
+    const raw = agentRes.text;
     const parsed = extractJsonBlock(raw) as Record<string, unknown> | null;
     if (!parsed || !Array.isArray(parsed.scenes) || parsed.scenes.length === 0) {
       return buildSmartFallback(req);
