@@ -1,26 +1,45 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  CheckSquare,
-  Columns2,
+  Camera,
   Copy,
   Download,
-  Image,
+  Film,
+  Image as ImageIcon,
   LayoutGrid,
   Loader2,
+  Lock,
   Plus,
   Sparkles,
-  Square,
-  Table2,
   Trash2,
+  Unlock,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIImage } from '../services/aiEngine';
-import { exportAllPromptsTxt, exportStoryboardCsv } from '../utils/exporters';
-import { ResizeHandle } from '../components/ui/ResizeHandle';
+import { exportStoryboardCsv } from '../utils/exporters';
 
-type ViewMode = 'grid' | 'split' | 'table';
+const CAMERA_MOVES = [
+  'Slow Dolly In',
+  'Drone Orbit',
+  'Close-Up Push',
+  'Handheld Drift',
+  'Static Tripod',
+  'Crane Reveal Up',
+  'Tracking Side Pan',
+  'Whip Pan',
+];
+
+const LENS_OPTIONS = ['24mm Wide', '35mm Cinema', '50mm Natural', '85mm Portrait', '135mm Tele'];
+
+function fmtRange(startSec: number, durSec: number) {
+  const f = (s: number) => {
+    const m = Math.floor(s / 60);
+    const sec = Math.floor(s % 60);
+    return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  };
+  return `${f(startSec)} – ${f(startSec + durSec)}`;
+}
 
 export function StoryboardPage() {
   const {
@@ -33,376 +52,352 @@ export function StoryboardPage() {
     duplicateScene,
     deleteScene,
     reorderScenes,
-    batchUpdateScenes,
     setActivePage,
   } = useStudioStore();
 
-  const [viewMode, setViewMode] = useState<ViewMode>('grid');
-  const [splitLeftWidth, setSplitLeftWidth] = useState(300);
-  const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  const [viewMode, setViewMode] = useState<'grid' | 'strip'>('grid');
+  const [filterMode, setFilterMode] = useState<'all' | 'locked' | 'missing'>('all');
+  const [lensMap, setLensMap] = useState<Record<string, string>>({});
   const [batchRunning, setBatchRunning] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const activeScene =
-    project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0] ?? null;
+  const sceneTimings = useMemo(() => {
+    let cursor = 0;
+    return project.scenes.map((sc, idx) => {
+      const start = cursor;
+      cursor += sc.durationSec;
+      return { sc, idx, start };
+    });
+  }, [project.scenes]);
 
-  const toggleCheck = (id: string) => {
-    setCheckedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
-  };
+  const filtered = sceneTimings.filter(({ sc }) => {
+    if (filterMode === 'locked') return Boolean(sc.flagged);
+    if (filterMode === 'missing') return !sc.startFrame.imageUrl;
+    return true;
+  });
 
-  const toggleAll = () => {
-    setCheckedIds(
-      checkedIds.length === project.scenes.length ? [] : project.scenes.map((s) => s.id)
-    );
-  };
-
-  const handleBatchGenerateStartFrames = async () => {
-    const targetIds = checkedIds.length > 0 ? checkedIds : project.scenes.map((s) => s.id);
-    if (targetIds.length === 0 || batchRunning) return;
+  const handleBatchGenerateFrames = async () => {
+    if (batchRunning) return;
+    const targets = project.scenes.filter((s) => !s.startFrame.imageUrl);
+    const list = targets.length > 0 ? targets : project.scenes;
     setBatchRunning(true);
     try {
-      for (const id of targetIds) {
-        const sc = project.scenes.find((s) => s.id === id);
-        if (!sc) continue;
-        const prompt = sc.startFrame.prompt || sc.visualPrompt || sc.description;
-        updateScene(id, { startFrame: { ...sc.startFrame, status: 'generating' } });
+      for (const sc of list) {
+        const prompt = sc.startFrame.prompt || sc.visualPrompt || sc.description || sc.title;
+        updateScene(sc.id, { startFrame: { ...sc.startFrame, status: 'generating' } });
         const url = await generateAIImage(prompt, { width: 1280, height: 720 }, engineSettings);
-        updateScene(id, { startFrame: { ...sc.startFrame, imageUrl: url, status: 'ready' } });
+        updateScene(sc.id, { startFrame: { ...sc.startFrame, imageUrl: url, status: 'ready' } });
       }
     } finally {
       setBatchRunning(false);
     }
   };
 
-  const handleCopyPrompt = (id: string, text: string) => {
-    navigator.clipboard?.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 1400);
-  };
-
-  const totalSec = project.scenes.reduce((acc, s) => acc + s.durationSec, 0);
+  const totalSec = Math.round(project.scenes.reduce((a, s) => a + s.durationSec, 0));
+  const lockedCount = project.scenes.filter((s) => s.flagged).length;
 
   return (
-    <div className="h-full flex flex-col bg-[#0f1014] overflow-hidden select-none">
-      {/* Unified Resolve 21 Auto-Aligning Sub-Header */}
-      <div className="min-h-9 resolve-subbar px-3 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <div className="h-full flex flex-col bg-black text-white overflow-hidden relative select-none">
+      <div className="pointer-events-none absolute -top-24 right-1/4 w-96 h-96 bg-rose-600/10 rounded-full blur-3xl" />
+
+      {/* TOP FILTER & CONTROL BAR */}
+      <header className="min-h-11 border-b border-white/10 bg-zinc-950/90 backdrop-blur-md px-4 py-1.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0 z-10">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex bg-[#101116] p-0.5 rounded-full border border-[#2a2e3a]">
+          <div className="flex items-center bg-white/[0.04] p-0.5 rounded-lg border border-white/10 text-[11px]">
+            <button
+              onClick={() => setViewMode('grid')}
+              className={`px-2.5 py-1 rounded-md flex items-center gap-1.5 transition cursor-pointer ${
+                viewMode === 'grid' ? 'bg-rose-600/25 text-rose-300 font-semibold' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" /> Grid View
+            </button>
+            <button
+              onClick={() => setViewMode('strip')}
+              className={`px-2.5 py-1 rounded-md flex items-center gap-1.5 transition cursor-pointer ${
+                viewMode === 'strip' ? 'bg-rose-600/25 text-rose-300 font-semibold' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Film className="w-3.5 h-3.5" /> Timeline Strip
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1 text-[10px]">
             {(
               [
-                { id: 'grid', label: 'Grid', icon: LayoutGrid },
-                { id: 'split', label: 'Director', icon: Columns2 },
-                { id: 'table', label: 'Shot List', icon: Table2 },
+                ['all', `All (${project.scenes.length})`],
+                ['locked', `Locked (${lockedCount})`],
+                ['missing', `No Frame (${project.scenes.filter((s) => !s.startFrame.imageUrl).length})`],
               ] as const
-            ).map(({ id, label, icon: Icon }) => (
+            ).map(([id, lbl]) => (
               <button
                 key={id}
-                onClick={() => setViewMode(id)}
-                className={`btn-studio btn-pill px-2.5 py-0.5 text-[11px] ${
-                  viewMode === id ? 'btn-ghost-active' : 'btn-ghost'
+                onClick={() => setFilterMode(id)}
+                className={`px-2.5 py-1 rounded-full border transition cursor-pointer ${
+                  filterMode === id
+                    ? 'bg-rose-600/20 border-rose-500/50 text-rose-300 font-semibold'
+                    : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-white'
                 }`}
               >
-                <Icon className="w-3 h-3" /> {label}
+                {lbl}
               </button>
             ))}
           </div>
-          <span className="text-[11px] text-zinc-400">
-            {project.scenes.length} Scenes • <span className="font-mono">{totalSec}s</span>
+
+          <span className="text-[10px] font-mono text-zinc-500 hidden xl:inline">
+            {totalSec}s • {project.aspectRatio}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button onClick={toggleAll} className="btn-studio btn-secondary btn-pill px-2.5 py-1 text-[11px]">
-            {checkedIds.length === project.scenes.length && project.scenes.length > 0 ? (
-              <CheckSquare className="w-3.5 h-3.5 text-cyan-400" />
-            ) : (
-              <Square className="w-3.5 h-3.5 text-zinc-500" />
-            )}
-            {checkedIds.length > 0 ? `${checkedIds.length} Selected` : 'Select All'}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => addScene()}
+            className="px-3 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] text-white flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5 text-rose-400" /> Add Custom Shot
           </button>
-
-          {checkedIds.length > 0 && (
-            <button
-              onClick={() => batchUpdateScenes(checkedIds, { durationSec: 5 })}
-              className="btn-studio btn-secondary btn-pill px-2.5 py-1 text-[11px] !text-amber-300"
-            >
-              Set 5s ({checkedIds.length})
-            </button>
-          )}
 
           <button
-            onClick={handleBatchGenerateStartFrames}
+            onClick={handleBatchGenerateFrames}
             disabled={batchRunning}
-            className="btn-studio btn-ai btn-pill px-3 py-1 text-[11px]"
+            className="px-3 py-1 rounded-lg bg-white/[0.05] hover:bg-rose-600/20 border border-white/10 hover:border-rose-500/50 text-[11px] text-zinc-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
-            {batchRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-            {checkedIds.length > 0 ? `Batch Gen (${checkedIds.length})` : 'Batch Gen Frames'}
+            {batchRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-400" /> : <Sparkles className="w-3.5 h-3.5 text-rose-400" />}
+            Generate Frames
           </button>
 
-          <button onClick={() => exportStoryboardCsv(project)} className="btn-studio btn-secondary btn-pill px-2.5 py-1 text-[11px]">
+          <button
+            onClick={() => exportStoryboardCsv(project)}
+            className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-[11px] text-zinc-300 flex items-center gap-1 cursor-pointer"
+            title="Export Shot List CSV"
+          >
             <Download className="w-3 h-3" /> CSV
           </button>
-          <button onClick={() => exportAllPromptsTxt(project)} className="btn-studio btn-secondary btn-pill px-2.5 py-1 text-[11px]">
-            <Download className="w-3 h-3" /> Prompts
-          </button>
-          <button onClick={() => addScene()} className="btn-studio btn-primary btn-pill px-3 py-1 text-[11px]">
-            <Plus className="w-3.5 h-3.5" /> Add Scene
+
+          <button
+            onClick={() => setActivePage('characters')}
+            className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white shadow-[0_0_18px_rgba(225,29,72,0.45)] flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <span>Sync Characters</span>
+            <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* VIEW 1: VISUAL STORYBOARD GRID */}
-      {viewMode === 'grid' && (
-        <div className="flex-1 overflow-y-auto p-3 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 content-start">
-          {project.scenes.map((scene, idx) => {
-            const isSelected = selectedSceneId === scene.id;
-            const isChecked = checkedIds.includes(scene.id);
-            const thumb = scene.startFrame.upscaledUrl || scene.startFrame.imageUrl;
+      {/* MAIN VISUAL SHOT CANVAS (4-Column Grid OR Horizontal Timeline Strip) */}
+      <div className="flex-1 overflow-auto p-4 z-10">
+        <div
+          className={
+            viewMode === 'grid'
+              ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4'
+              : 'flex items-stretch gap-4 min-w-max pb-4'
+          }
+        >
+          {filtered.map(({ sc, idx, start }) => {
+            const isSelected = sc.id === selectedSceneId;
+            const isLocked = Boolean(sc.flagged);
+            const thumb = sc.startFrame.upscaledUrl || sc.startFrame.imageUrl;
+            const lens = lensMap[sc.id] || '35mm Cinema';
 
             return (
               <div
-                key={scene.id}
-                onClick={() => setSelectedSceneId(scene.id)}
-                className={`studio-panel rounded-lg overflow-hidden flex flex-col transition-all ${
-                  isSelected ? 'border-[#e5484d] ring-1 ring-[#e5484d]/25' : 'hover:border-[#3c4154]'
+                key={sc.id}
+                onClick={() => setSelectedSceneId(sc.id)}
+                className={`rounded-2xl bg-white/[0.03] border backdrop-blur-xl overflow-hidden flex flex-col transition-all ${
+                  viewMode === 'strip' ? 'w-80 shrink-0' : ''
+                } ${
+                  isSelected
+                    ? 'border-rose-500/80 shadow-[0_0_24px_rgba(225,29,72,0.2)]'
+                    : 'border-white/10 hover:border-white/25'
                 }`}
               >
-                <div className="relative h-36 bg-[#0a0b0e] border-b border-[#252833] overflow-hidden group">
+                {/* 16:9 Thumbnail Preview Frame */}
+                <div className="aspect-video bg-zinc-950 relative overflow-hidden group">
                   {thumb ? (
-                    <img src={thumb} alt={scene.title} className="w-full h-full object-cover" />
+                    <img src={thumb} alt={sc.title} className="w-full h-full object-cover" />
                   ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center text-zinc-600 text-[11px] gap-1.5">
-                      <Image className="w-5 h-5 opacity-60" />
-                      <span>No Start Frame Yet</span>
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-zinc-900 via-black to-rose-950/20 p-4 text-center">
+                      {sc.startFrame.status === 'generating' ? (
+                        <Loader2 className="w-6 h-6 text-rose-500 animate-spin" />
+                      ) : (
+                        <ImageIcon className="w-6 h-6 text-zinc-600" />
+                      )}
+                      <span className="text-[10px] text-zinc-500">
+                        {sc.startFrame.status === 'generating' ? 'Generating Frame...' : 'No Keyframe Yet'}
+                      </span>
                     </div>
                   )}
 
-                  <div className="absolute top-2 left-2 right-2 flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={(e) => { e.stopPropagation(); toggleCheck(scene.id); }}
-                        className="p-1 rounded bg-black/70 backdrop-blur text-zinc-200 hover:text-cyan-300 cursor-pointer"
-                      >
-                        {isChecked ? <CheckSquare className="w-3.5 h-3.5 text-cyan-400" /> : <Square className="w-3.5 h-3.5" />}
-                      </button>
-                      <span className="px-2 py-0.5 rounded-full bg-black/75 border border-[#e5484d]/50 text-rose-200 font-mono text-[10px] font-bold">
-                        S{scene.order}
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded-full bg-black/70 text-zinc-200 font-mono text-[10px]">
-                        {scene.durationSec}s
-                      </span>
+                  {/* Top-Left Shot Number & TC Range */}
+                  <div className="absolute top-2 left-2 flex items-center gap-1.5">
+                    <span className="px-2 py-0.5 rounded-md bg-black/80 border border-white/15 text-[10px] font-mono font-bold text-white">
+                      SHOT {String(sc.order).padStart(2, '0')}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-black/75 text-[9px] font-mono text-zinc-300">
+                      {fmtRange(start, sc.durationSec)}
+                    </span>
+                  </div>
+
+                  {/* Top-Right Lock Shot Toggle */}
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      updateScene(sc.id, { flagged: !isLocked });
+                    }}
+                    className={`absolute top-2 right-2 px-2 py-0.5 rounded-md text-[9px] font-semibold flex items-center gap-1 border transition cursor-pointer ${
+                      isLocked
+                        ? 'bg-rose-600 border-rose-400 text-white shadow-[0_0_12px_rgba(225,29,72,0.5)]'
+                        : 'bg-black/75 border-white/15 text-zinc-300 hover:text-white'
+                    }`}
+                    title="Lock Shot for Production"
+                  >
+                    {isLocked ? <Lock className="w-2.5 h-2.5" /> : <Unlock className="w-2.5 h-2.5" />}
+                    {isLocked ? 'Locked' : 'Lock Shot'}
+                  </button>
+
+                  {/* Bottom Hover Quick Open in Images */}
+                  <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedSceneId(sc.id);
+                        setActivePage('images');
+                      }}
+                      className="px-2 py-1 rounded-md bg-rose-600 hover:bg-rose-500 text-[10px] font-semibold text-white cursor-pointer"
+                    >
+                      Open in Images →
+                    </button>
+                  </div>
+                </div>
+
+                {/* Card Body: Title, Camera/Lens Blocking, Action & Dialogue */}
+                <div className="p-3 space-y-2.5 flex-1 flex flex-col justify-between">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <input
+                        value={sc.title}
+                        onChange={(e) => updateScene(sc.id, { title: e.target.value })}
+                        className="flex-1 min-w-0 bg-transparent text-xs font-semibold text-white focus:outline-none border-b border-transparent focus:border-rose-500/60"
+                      />
+                      <div className="flex items-center gap-1 text-[10px] font-mono bg-black/60 border border-white/10 rounded-md px-1.5 py-0.5 shrink-0">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            updateScene(sc.id, { durationSec: Math.max(1, sc.durationSec - 1) });
+                          }}
+                          className="text-zinc-400 hover:text-white px-0.5 cursor-pointer"
+                        >
+                          −
+                        </button>
+                        <span className="text-rose-300">{sc.durationSec}s</span>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            updateScene(sc.id, { durationSec: Math.min(30, sc.durationSec + 1) });
+                          }}
+                          className="text-zinc-400 hover:text-white px-0.5 cursor-pointer"
+                        >
+                          +
+                        </button>
+                      </div>
                     </div>
 
+                    {/* Camera Movement & Lens Selectors */}
+                    <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                      <div className="flex items-center gap-1 bg-black/70 border border-white/10 rounded-lg px-2 py-1">
+                        <Camera className="w-3 h-3 text-rose-400 shrink-0" />
+                        <select
+                          value={CAMERA_MOVES.includes(sc.cameraMove) ? sc.cameraMove : CAMERA_MOVES[0]}
+                          onChange={(e) => updateScene(sc.id, { cameraMove: e.target.value })}
+                          className="w-full bg-transparent text-zinc-200 focus:outline-none cursor-pointer"
+                        >
+                          {CAMERA_MOVES.map((cm) => (
+                            <option key={cm} value={cm} className="bg-zinc-950 text-white">
+                              {cm}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <select
+                        value={lens}
+                        onChange={(e) => setLensMap((m) => ({ ...m, [sc.id]: e.target.value }))}
+                        className="bg-black/70 border border-white/10 rounded-lg px-2 py-1 text-zinc-300 focus:outline-none cursor-pointer"
+                      >
+                        {LENS_OPTIONS.map((l) => (
+                          <option key={l} value={l} className="bg-zinc-950 text-white">
+                            {l}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Action Description */}
+                    <textarea
+                      rows={2}
+                      value={sc.description}
+                      onChange={(e) => updateScene(sc.id, { description: e.target.value })}
+                      placeholder="Visual blocking & shot action..."
+                      className="w-full rounded-lg bg-black/60 border border-white/5 px-2.5 py-1.5 text-[11px] text-zinc-300 focus:outline-none focus:border-rose-500/50 resize-none"
+                    />
+                  </div>
+
+                  {/* Card Footer: Reorder, Duplicate, Delete */}
+                  <div className="pt-2 border-t border-white/5 flex items-center justify-between text-[10px] text-zinc-500">
                     <div className="flex items-center gap-1">
                       <button
-                        onClick={(e) => { e.stopPropagation(); if (idx > 0) reorderScenes(idx, idx - 1); }}
                         disabled={idx === 0}
-                        className="p-1 rounded bg-black/70 text-zinc-300 hover:text-white disabled:opacity-30 cursor-pointer"
-                        title="Move Earlier"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          reorderScenes(idx, idx - 1);
+                        }}
+                        className="p-1 rounded hover:bg-white/10 hover:text-white disabled:opacity-25 cursor-pointer"
+                        title="Move Shot Left"
                       >
                         <ArrowLeft className="w-3 h-3" />
                       </button>
                       <button
-                        onClick={(e) => { e.stopPropagation(); if (idx < project.scenes.length - 1) reorderScenes(idx, idx + 1); }}
                         disabled={idx === project.scenes.length - 1}
-                        className="p-1 rounded bg-black/70 text-zinc-300 hover:text-white disabled:opacity-30 cursor-pointer"
-                        title="Move Later"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          reorderScenes(idx, idx + 1);
+                        }}
+                        className="p-1 rounded hover:bg-white/10 hover:text-white disabled:opacity-25 cursor-pointer"
+                        title="Move Shot Right"
                       >
                         <ArrowRight className="w-3 h-3" />
                       </button>
+                    </div>
+
+                    <div className="flex items-center gap-1">
                       <button
-                        onClick={(e) => { e.stopPropagation(); duplicateScene(scene.id); }}
-                        className="p-1 rounded bg-black/70 text-zinc-300 hover:text-cyan-300 cursor-pointer"
-                        title="Duplicate"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          duplicateScene(sc.id);
+                        }}
+                        className="p-1 rounded hover:bg-white/10 hover:text-white cursor-pointer"
+                        title="Duplicate Shot"
                       >
                         <Copy className="w-3 h-3" />
                       </button>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); deleteScene(scene.id); }}
-                        className="p-1 rounded bg-black/70 text-zinc-300 hover:text-rose-400 cursor-pointer"
-                        title="Delete"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                      {project.scenes.length > 1 && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteScene(sc.id);
+                          }}
+                          className="p-1 rounded hover:bg-white/10 hover:text-rose-400 cursor-pointer"
+                          title="Delete Shot"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
                     </div>
-                  </div>
-                </div>
-
-                <div className="p-3 space-y-2 text-xs flex-1 flex flex-col">
-                  <div className="flex items-center gap-2">
-                    <input
-                      value={scene.title}
-                      onChange={(e) => updateScene(scene.id, { title: e.target.value })}
-                      className="flex-1 bg-transparent font-semibold text-zinc-100 focus:outline-none focus:bg-[#101116] px-1.5 py-0.5 rounded"
-                    />
-                    <input
-                      type="number"
-                      min={1}
-                      max={60}
-                      value={scene.durationSec}
-                      onChange={(e) => updateScene(scene.id, { durationSec: Math.max(1, Number(e.target.value)) })}
-                      className="w-12 studio-input rounded px-1.5 py-0.5 text-[11px] text-center font-mono text-zinc-200"
-                    />
-                  </div>
-
-                  <textarea
-                    rows={2}
-                    value={scene.description}
-                    onChange={(e) => updateScene(scene.id, { description: e.target.value })}
-                    placeholder="Scene action description..."
-                    className="w-full studio-input rounded-md p-2 text-[11px] text-zinc-200 resize-none"
-                  />
-                  <textarea
-                    rows={2}
-                    value={scene.visualPrompt}
-                    onChange={(e) => updateScene(scene.id, { visualPrompt: e.target.value })}
-                    placeholder="Visual AI prompt..."
-                    className="w-full studio-input rounded-md p-2 text-[11px] text-cyan-200/90 font-mono resize-none"
-                  />
-
-                  <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                    <input value={scene.cameraMove} onChange={(e) => updateScene(scene.id, { cameraMove: e.target.value })} placeholder="Camera move" className="studio-input rounded-md px-2 py-1 text-zinc-300" />
-                    <input value={scene.lighting} onChange={(e) => updateScene(scene.id, { lighting: e.target.value })} placeholder="Lighting" className="studio-input rounded-md px-2 py-1 text-zinc-300" />
-                  </div>
-
-                  <div className="pt-2 mt-auto flex items-center justify-between border-t border-[#242733]">
-                    <button
-                      onClick={(e) => { e.stopPropagation(); handleCopyPrompt(scene.id, scene.visualPrompt || scene.description); }}
-                      className="btn-studio btn-ghost px-2 py-0.5 text-[10px]"
-                    >
-                      {copiedId === scene.id ? '✓ Copied' : 'Copy Prompt'}
-                    </button>
-                    <button
-                      onClick={(e) => { e.stopPropagation(); setSelectedSceneId(scene.id); setActivePage('images'); }}
-                      className="btn-studio btn-secondary btn-pill px-2.5 py-0.5 text-[10px]"
-                    >
-                      Frames <ArrowRight className="w-3 h-3" />
-                    </button>
                   </div>
                 </div>
               </div>
             );
           })}
         </div>
-      )}
-
-      {/* VIEW 2: RESIZABLE DIRECTOR SPLIT VIEW */}
-      {viewMode === 'split' && (
-        <div className="flex-1 flex min-h-0 overflow-hidden">
-          <aside
-            style={{ width: `${splitLeftWidth}px` }}
-            className="shrink-0 bg-[#16171c] p-2.5 overflow-y-auto space-y-1.5 min-w-[210px]"
-          >
-            {project.scenes.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => setSelectedSceneId(s.id)}
-                className={`w-full btn-studio justify-between px-3 py-2 text-xs ${
-                  activeScene?.id === s.id ? 'btn-primary' : 'btn-secondary'
-                }`}
-              >
-                <span className="truncate">
-                  <span className="font-mono opacity-75 mr-1.5">S{s.order}</span>
-                  {s.title}
-                </span>
-                <span className="font-mono text-[10px] opacity-75">{s.durationSec}s</span>
-              </button>
-            ))}
-          </aside>
-
-          <ResizeHandle
-            direction="horizontal"
-            onDelta={(dx) => setSplitLeftWidth((w) => Math.max(210, Math.min(480, w + dx)))}
-            onReset={() => setSplitLeftWidth(300)}
-          />
-
-          <section className="flex-1 bg-[#121317] p-4 overflow-y-auto space-y-3 text-xs min-w-[280px]">
-            {activeScene ? (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-zinc-100">
-                    Scene {activeScene.order}: {activeScene.title}
-                  </h3>
-                  <button onClick={() => setActivePage('images')} className="btn-studio btn-primary btn-pill px-3.5 py-1.5 text-xs">
-                    Open in Image Studio <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <label className="space-y-1">
-                    <span className="text-zinc-400">Scene Title</span>
-                    <input value={activeScene.title} onChange={(e) => updateScene(activeScene.id, { title: e.target.value })} className="w-full studio-input rounded-md px-2.5 py-1.5 text-zinc-100" />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-zinc-400">Duration (sec)</span>
-                    <input type="number" min={1} max={60} value={activeScene.durationSec} onChange={(e) => updateScene(activeScene.id, { durationSec: Math.max(1, Number(e.target.value)) })} className="w-full studio-input rounded-md px-2.5 py-1.5 font-mono text-zinc-100" />
-                  </label>
-                </div>
-
-                <label className="block space-y-1">
-                  <span className="text-zinc-400">Scene Description</span>
-                  <textarea rows={2} value={activeScene.description} onChange={(e) => updateScene(activeScene.id, { description: e.target.value })} className="w-full studio-input rounded-md p-2.5 text-zinc-100 resize-none" />
-                </label>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <label className="block space-y-1">
-                    <span className="text-cyan-300">Start Frame Prompt (A)</span>
-                    <textarea rows={3} value={activeScene.startFrame.prompt} onChange={(e) => updateScene(activeScene.id, { startFrame: { ...activeScene.startFrame, prompt: e.target.value } })} className="w-full studio-input rounded-md p-2.5 text-cyan-200 font-mono text-[11px] resize-none" />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="text-violet-300">End Frame Prompt (B)</span>
-                    <textarea rows={3} value={activeScene.endFrame.prompt} onChange={(e) => updateScene(activeScene.id, { endFrame: { ...activeScene.endFrame, prompt: e.target.value } })} className="w-full studio-input rounded-md p-2.5 text-violet-200 font-mono text-[11px] resize-none" />
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <label className="space-y-1"><span className="text-zinc-400">Voiceover</span><input value={activeScene.voiceoverText} onChange={(e) => updateScene(activeScene.id, { voiceoverText: e.target.value })} className="w-full studio-input rounded-md px-2.5 py-1.5 text-amber-200" /></label>
-                  <label className="space-y-1"><span className="text-zinc-400">SFX Cues</span><input value={activeScene.sfxCues} onChange={(e) => updateScene(activeScene.id, { sfxCues: e.target.value })} className="w-full studio-input rounded-md px-2.5 py-1.5 text-emerald-200" /></label>
-                  <label className="space-y-1"><span className="text-zinc-400">Music Mood</span><input value={activeScene.musicMood} onChange={(e) => updateScene(activeScene.id, { musicMood: e.target.value })} className="w-full studio-input rounded-md px-2.5 py-1.5 text-zinc-200" /></label>
-                </div>
-              </>
-            ) : (
-              <div className="text-zinc-500">Select or add a scene.</div>
-            )}
-          </section>
-        </div>
-      )}
-
-      {/* VIEW 3: PRO SHOT LIST TABLE */}
-      {viewMode === 'table' && (
-        <div className="flex-1 overflow-auto p-3">
-          <div className="studio-panel rounded-lg overflow-hidden">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead className="resolve-panel-header text-[10px] uppercase tracking-wider text-zinc-400 sticky top-0 z-10">
-                <tr>
-                  <th className="p-2.5 w-12">#</th>
-                  <th className="p-2.5 w-44">Title</th>
-                  <th className="p-2.5 w-16">Sec</th>
-                  <th className="p-2.5">Visual Prompt</th>
-                  <th className="p-2.5 w-44">Camera</th>
-                  <th className="p-2.5 w-48">Voiceover</th>
-                  <th className="p-2.5 w-40">SFX</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#222530]">
-                {project.scenes.map((scene) => (
-                  <tr key={scene.id} className="hover:bg-white/[0.02]">
-                    <td className="p-2 font-mono text-[#f25f64] font-bold">S{scene.order}</td>
-                    <td className="p-2"><input value={scene.title} onChange={(e) => updateScene(scene.id, { title: e.target.value })} className="w-full studio-input rounded px-2 py-1 text-zinc-100" /></td>
-                    <td className="p-2"><input type="number" min={1} max={60} value={scene.durationSec} onChange={(e) => updateScene(scene.id, { durationSec: Math.max(1, Number(e.target.value)) })} className="w-14 studio-input rounded px-1.5 py-1 text-center font-mono" /></td>
-                    <td className="p-2"><input value={scene.visualPrompt} onChange={(e) => updateScene(scene.id, { visualPrompt: e.target.value })} className="w-full studio-input rounded px-2 py-1 font-mono text-[11px] text-cyan-200" /></td>
-                    <td className="p-2"><input value={scene.cameraMove} onChange={(e) => updateScene(scene.id, { cameraMove: e.target.value })} className="w-full studio-input rounded px-2 py-1 text-zinc-300" /></td>
-                    <td className="p-2"><input value={scene.voiceoverText} onChange={(e) => updateScene(scene.id, { voiceoverText: e.target.value })} className="w-full studio-input rounded px-2 py-1 text-amber-200" /></td>
-                    <td className="p-2"><input value={scene.sfxCues} onChange={(e) => updateScene(scene.id, { sfxCues: e.target.value })} className="w-full studio-input rounded px-2 py-1 text-emerald-200" /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      </div>
     </div>
   );
 }
