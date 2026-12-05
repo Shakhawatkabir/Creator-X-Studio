@@ -14,8 +14,7 @@
 | **9** | **Deliver** | `src/pages/DeliverPage.tsx`, `src/utils/videoRenderer.ts` | Resolve 21 Render Settings (Video/Audio/File/AI Assets), Render Queue, real browser `.webm` rendering (Single / Individual / In-Out Range) + 7 individual asset exporters |
 
 ## Global Chrome & Shared Services
-- `src/components/layout/MenuBar.tsx` — Resolve 21 Top Menu Bar + live Help command search
-- `src/components/layout/TopBar.tsx` — Global Assets toggle, Undo/Redo, Synced Timecode, Engine switcher
+- `src/components/layout/TopBar.tsx` — Unified Resolve 21 Header (fixed non-clipping Menus + live Help search + Assets toggle + Undo/Redo + Synced Timecode + Engine switcher + AI History)
 - `src/components/layout/AssetLibraryBar.tsx` — Resizable Global Media Pool across all pages
 - `src/components/layout/AIChatBar.tsx` + `AICopilotDrawer.tsx` + `src/services/aiStudioActions.ts` — Universal page-aware AI chat + live studio action execution
 - `src/components/layout/ProjectSettingsModal.tsx` (`Shift+9`) & `SettingsModal.tsx` (`Ctrl+,` System/User Preferences + GPU detection)

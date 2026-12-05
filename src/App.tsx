@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { MenuBar } from './components/layout/MenuBar';
 import { TopBar } from './components/layout/TopBar';
 import { BottomDock } from './components/layout/BottomDock';
 import { SettingsModal } from './components/layout/SettingsModal';
@@ -196,8 +195,8 @@ export function App() {
 
   return (
     <div className="h-screen w-screen flex flex-col studio-canvas text-zinc-100 overflow-hidden relative">
-      {/* Authentic DaVinci Resolve 21 Top Desktop Menu Bar */}
-      <MenuBar
+      {/* Unified DaVinci Resolve 21 Single Header Bar (Menus + Assets + Undo/Redo + TC + AI History) */}
+      <TopBar
         assetLibOpen={assetLibOpen}
         aiChatOpen={aiChatOpen}
         onToggleAssetLib={() => setAssetLibOpen((v) => !v)}
@@ -208,15 +207,6 @@ export function App() {
         onOpenCommand={() => setCommandOpen(true)}
         onResetLayout={resetLayout}
         onNotify={notify}
-      />
-
-      {/* Quick Studio Bar */}
-      <TopBar
-        onOpenCommand={() => setCommandOpen(true)}
-        aiChatOpen={aiChatOpen}
-        onToggleAiChat={() => setAiChatOpen((v) => !v)}
-        assetLibOpen={assetLibOpen}
-        onToggleAssetLib={() => setAssetLibOpen((v) => !v)}
       />
 
       {/* Global 3-Zone Studio Shell: Resizable Asset Library | Active Page | Resizable AI History */}

@@ -5,9 +5,7 @@ Creator X Studio is a **Dual-Mode (Web + Local Desktop Bridge)** AI-first video 
 
 ```text
 +-------------------------------------------------------------------------+
-| MenuBar (Resolve 21 Desktop Menus + Help Search)                        |
-+-------------------------------------------------------------------------+
-| TopBar (Assets Toggle, Undo/Redo, Project Name, Live TC, Engine Mode)   |
+| Unified TopBar (Resolve 21 Menus + Assets + Undo/Redo + Live TC + AI)   |
 +----------------+---------------------------------------+----------------+
 | AssetLibrary   | Active Page Workspace (1..9)          | AI History     |
 | (Resizable)    | (Internally Resizable Split Panes)    | (Resizable)    |
