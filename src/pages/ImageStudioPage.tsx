@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, Sparkles, UserPlus, Wand2, ZoomIn } from 'lucide-react';
+import { Download, Loader2, Sparkles, Upload, UserPlus, Wand2, ZoomIn } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIImage, upscaleImageLocal } from '../services/aiEngine';
 
@@ -8,8 +8,26 @@ export function ImageStudioPage() {
     useStudioStore();
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [compareSplit, setCompareSplit] = useState(50);
+  const [imgLoading, setImgLoading] = useState<{ startFrame: boolean; endFrame: boolean }>({
+    startFrame: false,
+    endFrame: false,
+  });
 
   const scene = project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0];
+
+  const handleUploadLocalImage = (which: 'startFrame' | 'endFrame', file?: File) => {
+    if (!scene || !file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        updateScene(scene.id, {
+          [which]: { ...scene[which], imageUrl: reader.result, status: 'ready' },
+        });
+        setStatusMsg(`Uploaded local image to ${which === 'startFrame' ? 'Start' : 'End'} Frame!`);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleGenerateFrame = async (which: 'startFrame' | 'endFrame') => {
     if (!scene) return;
@@ -17,6 +35,7 @@ export function ImageStudioPage() {
     updateScene(scene.id, {
       [which]: { ...frame, status: 'generating' },
     });
+    setImgLoading((prev) => ({ ...prev, [which]: true }));
     setStatusMsg(`Generating ${which === 'startFrame' ? 'Start' : 'End'} Frame...`);
     try {
       const prompt = frame.prompt || scene.visualPrompt || scene.description;
@@ -168,11 +187,21 @@ export function ImageStudioPage() {
                           />
                         </>
                       ) : frame.imageUrl ? (
-                        <img
-                          src={frame.imageUrl}
-                          alt={label}
-                          className="w-full h-full object-cover"
-                        />
+                        <>
+                          <img
+                            src={frame.imageUrl}
+                            alt={label}
+                            onLoad={() => setImgLoading((p) => ({ ...p, [which]: false }))}
+                            onError={() => setImgLoading((p) => ({ ...p, [which]: false }))}
+                            className="w-full h-full object-cover"
+                          />
+                          {imgLoading[which] && (
+                            <div className="absolute inset-0 bg-black/65 flex flex-col items-center justify-center gap-1.5 text-[11px] text-cyan-300">
+                              <Loader2 className="w-5 h-5 animate-spin" />
+                              <span>Rendering AI Frame...</span>
+                            </div>
+                          )}
+                        </>
                       ) : (
                         <span className="text-xs text-zinc-600">No keyframe generated</span>
                       )}
@@ -208,13 +237,22 @@ export function ImageStudioPage() {
                       className="w-full studio-input rounded p-2 text-[11px] text-zinc-200 font-mono resize-none"
                     />
 
-                    <div className="flex gap-2 mt-auto">
+                    <div className="flex gap-1.5 mt-auto">
                       <button
                         onClick={() => handleGenerateFrame(which)}
                         className="flex-1 py-1.5 rounded bg-[#1d2028] hover:bg-[#272b36] border border-[#343948] text-cyan-200 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Wand2 className="w-3.5 h-3.5" /> Generate
                       </button>
+                      <label className="px-2.5 py-1.5 rounded bg-[#1d2028] hover:bg-[#272b36] border border-[#343948] text-zinc-200 text-xs flex items-center gap-1 cursor-pointer" title="Upload image from PC">
+                        <Upload className="w-3.5 h-3.5" />
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => handleUploadLocalImage(which, e.target.files?.[0])}
+                        />
+                      </label>
                       <button
                         onClick={() => handleUpscayl(which)}
                         disabled={!frame.imageUrl}

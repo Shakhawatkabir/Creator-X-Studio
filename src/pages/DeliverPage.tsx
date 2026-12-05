@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -10,6 +10,7 @@ import {
   Film,
   ListChecks,
   Palette,
+  Pause,
   Play,
   Repeat,
   Settings2,
@@ -21,6 +22,8 @@ import {
   Users,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
+import { buildColorGradeFilter } from '../utils/colorFilter';
+import { renderScenesToVideoBlob, triggerBlobDownload } from '../utils/videoRenderer';
 import {
   exportAllPromptsTxt,
   exportCharacterBibleJson,
@@ -73,9 +76,36 @@ export function DeliverPage() {
 
   const [queue, setQueue] = useState<RenderJob[]>([]);
   const [rendering, setRendering] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [loop, setLoop] = useState(true);
 
-  const activeScene = project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0];
+  const activeIdx = Math.max(
+    0,
+    project.scenes.findIndex((s) => s.id === selectedSceneId)
+  );
+  const activeScene = project.scenes[activeIdx] ?? project.scenes[0];
+  const cssFilter = buildColorGradeFilter(project.colorGrade);
   const estMb = (totalSec * (resolution.includes('3840') ? 3.8 : 1.4)).toFixed(2);
+
+  const stepClip = (delta: number) => {
+    if (project.scenes.length === 0) return;
+    const nextIdx = (activeIdx + delta + project.scenes.length) % project.scenes.length;
+    setSelectedSceneId(project.scenes[nextIdx].id);
+  };
+
+  useEffect(() => {
+    if (!isPlaying || project.scenes.length === 0) return;
+    const timer = setTimeout(() => {
+      if (activeIdx + 1 < project.scenes.length) {
+        setSelectedSceneId(project.scenes[activeIdx + 1].id);
+      } else if (loop) {
+        setSelectedSceneId(project.scenes[0].id);
+      } else {
+        setIsPlaying(false);
+      }
+    }, Math.max(1200, (activeScene?.durationSec ?? 3) * 500));
+    return () => clearTimeout(timer);
+  }, [isPlaying, activeIdx, activeScene, project.scenes, loop, setSelectedSceneId]);
 
   const applyPreset = (name: string) => {
     setPreset(name);
@@ -122,21 +152,54 @@ export function DeliverPage() {
     for (const job of queue) {
       if (job.status === 'done') continue;
       setQueue((prev) =>
-        prev.map((j) => (j.id === job.id ? { ...j, status: 'rendering', progress: 15 } : j))
+        prev.map((j) => (j.id === job.id ? { ...j, status: 'rendering', progress: 2 } : j))
       );
-      for (const p of [40, 72, 100]) {
-        await new Promise((r) => setTimeout(r, 320));
+
+      const [wStr, hStr] = job.resolution.split('x');
+      const width = Math.min(1920, Number(wStr) || 1280);
+      const height = Math.min(1080, Number(hStr) || 720);
+      const targetScenes =
+        renderRange === 'Selected Scene Only' && activeScene ? [activeScene] : project.scenes;
+
+      try {
+        if (job.mode === 'individual') {
+          for (let i = 0; i < targetScenes.length; i++) {
+            const sc = targetScenes[i];
+            const blob = await renderScenesToVideoBlob(project, [sc], {
+              width,
+              height,
+              fps: job.fps,
+              includeSubtitles: true,
+              onProgress: (p) => {
+                const overall = Math.round(((i + p / 100) / targetScenes.length) * 100);
+                setQueue((prev) =>
+                  prev.map((j) => (j.id === job.id ? { ...j, progress: overall } : j))
+                );
+              },
+            });
+            triggerBlobDownload(blob, `${job.fileName.replace(/\.[^.]+$/, '')}-scene-${sc.order}.webm`);
+          }
+        } else {
+          const blob = await renderScenesToVideoBlob(project, targetScenes, {
+            width,
+            height,
+            fps: job.fps,
+            includeSubtitles: true,
+            onProgress: (p) =>
+              setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, progress: p } : j))),
+          });
+          triggerBlobDownload(blob, `${job.fileName.replace(/\.[^.]+$/, '')}.webm`);
+        }
+
         setQueue((prev) =>
-          prev.map((j) =>
-            j.id === job.id
-              ? { ...j, progress: p, status: p === 100 ? 'done' : 'rendering' }
-              : j
-          )
+          prev.map((j) => (j.id === job.id ? { ...j, progress: 100, status: 'done' } : j))
+        );
+      } catch {
+        setQueue((prev) =>
+          prev.map((j) => (j.id === job.id ? { ...j, status: 'queued', progress: 0 } : j))
         );
       }
     }
-    // Export full project + subtitles package alongside render completion
-    exportFullProjectJson(project);
     setRendering(false);
   };
 
@@ -414,29 +477,92 @@ export function DeliverPage() {
             <span>DURATION <strong className="text-zinc-200">{toTc(totalSec, fps)}</strong></span>
           </div>
 
-          <div className="flex-1 bg-[#0b0c0f] flex items-center justify-center p-3 overflow-hidden">
+          <div className="flex-1 bg-[#0b0c0f] flex items-center justify-center p-3 overflow-hidden relative">
             {activeScene?.startFrame.imageUrl ? (
               <img
                 src={activeScene.startFrame.upscaledUrl || activeScene.startFrame.imageUrl}
                 alt={activeScene.title}
+                style={{ filter: cssFilter }}
                 className="max-h-full max-w-full object-contain"
               />
             ) : (
-              <div className="text-center text-xs text-zinc-500 space-y-1">
-                <Film className="w-7 h-7 mx-auto text-zinc-700" />
-                <div>Deliver Master Preview — {resolution} @ {fps}fps</div>
+              <div
+                style={{ filter: cssFilter }}
+                className="w-full max-w-lg aspect-video bg-[#13151b] border border-[#262a34] flex flex-col items-center justify-center text-center text-xs text-zinc-400 p-4 space-y-1"
+              >
+                <Film className="w-7 h-7 text-zinc-600" />
+                <div className="text-zinc-100 font-semibold">
+                  {activeScene ? `S${activeScene.order}: ${activeScene.title}` : 'Deliver Preview'}
+                </div>
+                <div className="text-[11px]">
+                  Master Output — {resolution} @ {fps}fps (Real WebM Video Render)
+                </div>
+              </div>
+            )}
+            {activeScene?.voiceoverText && (
+              <div className="absolute bottom-3 left-6 right-6 flex justify-center pointer-events-none">
+                <div className="bg-black/75 px-3 py-1 rounded text-xs text-zinc-100 border border-white/10">
+                  {activeScene.voiceoverText}
+                </div>
               </div>
             )}
           </div>
 
           <div className="h-8 bg-[#18191e] border-t border-[#262932] flex items-center justify-center gap-2 text-zinc-400">
-            <SkipBack className="w-3.5 h-3.5" />
-            <ChevronLeft className="w-3.5 h-3.5" />
-            <Square className="w-3 h-3 fill-current" />
-            <Play className="w-3.5 h-3.5 fill-current text-zinc-200" />
-            <ChevronRight className="w-3.5 h-3.5" />
-            <SkipForward className="w-3.5 h-3.5" />
-            <Repeat className="w-3.5 h-3.5" />
+            <button
+              onClick={() => project.scenes[0] && setSelectedSceneId(project.scenes[0].id)}
+              className="p-1 hover:text-white cursor-pointer"
+              title="First Clip"
+            >
+              <SkipBack className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => stepClip(-1)}
+              className="p-1 hover:text-white cursor-pointer"
+              title="Previous Clip"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setIsPlaying(false)}
+              className="p-1 hover:text-white cursor-pointer"
+              title="Stop"
+            >
+              <Square className="w-3 h-3 fill-current" />
+            </button>
+            <button
+              onClick={() => setIsPlaying((p) => !p)}
+              className={`p-1 rounded cursor-pointer ${
+                isPlaying ? 'bg-[#e5484d] text-white' : 'hover:text-white text-zinc-200'
+              }`}
+              title="Play / Pause Preview"
+            >
+              {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+            </button>
+            <button
+              onClick={() => stepClip(1)}
+              className="p-1 hover:text-white cursor-pointer"
+              title="Next Clip"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() =>
+                project.scenes.length > 0 &&
+                setSelectedSceneId(project.scenes[project.scenes.length - 1].id)
+              }
+              className="p-1 hover:text-white cursor-pointer"
+              title="Last Clip"
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setLoop((l) => !l)}
+              className={`p-1 rounded cursor-pointer ${loop ? 'text-cyan-400' : 'text-zinc-500'}`}
+              title="Loop Preview"
+            >
+              <Repeat className="w-3.5 h-3.5" />
+            </button>
           </div>
         </section>
 

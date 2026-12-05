@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
   ChevronLeft,
@@ -21,6 +21,7 @@ import {
   Sliders,
   Sparkles,
   Square,
+  Unlock,
   Volume2,
   VolumeX,
   Wand2,
@@ -28,6 +29,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
+import { buildColorGradeFilter } from '../utils/colorFilter';
 
 function toTimecode(sec: number, fps: number) {
   const hrs = Math.floor(sec / 3600) + 1;
@@ -71,14 +73,12 @@ export function EditPage() {
   const [activeTool, setActiveTool] = useState<'select' | 'blade'>('select');
   const [snapping, setSnapping] = useState(true);
   const [linked, setLinked] = useState(true);
+  const [timelineLocked, setTimelineLocked] = useState(false);
+  const [markers, setMarkers] = useState<{ id: string; sec: number; label: string }[]>([]);
   const [dimAudio, setDimAudio] = useState(false);
   const [monitorVol, setMonitorVol] = useState(85);
   const [viewerZoom, setViewerZoom] = useState<'Fit' | '50%' | '100%'>('Fit');
-
-  // Local transform controls for Video Inspector preview
-  const [clipZoom, setClipZoom] = useState(1.0);
-  const [clipRot, setClipRot] = useState(0);
-  const [clipOpacity, setClipOpacity] = useState(100);
+  const lastSpokenSceneRef = useRef<string | null>(null);
 
   const sceneRanges = useMemo(() => {
     let cursor = 0;
@@ -123,8 +123,88 @@ export function EditPage() {
 
   const displayScene = isPlaying ? currentRange?.scene ?? activeScene : activeScene;
 
-  const g = project.colorGrade;
-  const cssFilter = `brightness(${100 + g.exposure}%) contrast(${100 + g.contrast}%) saturate(${Math.max(0, 100 + g.saturation)}%) hue-rotate(${g.tint * 0.6}deg) sepia(${Math.max(0, g.temperature * 0.4)}%)`;
+  const clipZoom = activeScene?.transform?.zoom ?? 1;
+  const clipRot = activeScene?.transform?.rotation ?? 0;
+  const clipOpacity = activeScene?.transform?.opacity ?? 100;
+
+  const displayZoom = displayScene?.transform?.zoom ?? 1;
+  const displayRot = displayScene?.transform?.rotation ?? 0;
+  const displayOpacity = displayScene?.transform?.opacity ?? 100;
+
+  const updateTransform = (patch: Partial<{ zoom: number; rotation: number; opacity: number }>) => {
+    if (!activeScene || timelineLocked) return;
+    updateScene(activeScene.id, {
+      transform: {
+        zoom: clipZoom,
+        rotation: clipRot,
+        opacity: clipOpacity,
+        ...patch,
+      },
+    });
+  };
+
+  const handleAddMarker = () => {
+    setMarkers((prev) => [
+      ...prev,
+      { id: `mk_${Date.now()}`, sec: playheadSec, label: `M${prev.length + 1}` },
+    ]);
+  };
+
+  // Authentic DaVinci Resolve Keyboard Shortcuts: Space, J/K/L, A, B, N, M
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setIsPlaying((p) => !p);
+      } else if (e.key.toLowerCase() === 'k') {
+        setIsPlaying(false);
+      } else if (e.key.toLowerCase() === 'l') {
+        setIsPlaying(true);
+      } else if (e.key.toLowerCase() === 'j') {
+        setPlayheadSec((s) => Math.max(0, s - 1));
+      } else if (e.key.toLowerCase() === 'a') {
+        setActiveTool('select');
+      } else if (e.key.toLowerCase() === 'b') {
+        setActiveTool('blade');
+      } else if (e.key.toLowerCase() === 'n') {
+        setSnapping((v) => !v);
+      } else if (e.key.toLowerCase() === 'm') {
+        handleAddMarker();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [playheadSec]);
+
+  // Speak voiceover live when crossing scenes during playback
+  useEffect(() => {
+    if (!isPlaying) {
+      lastSpokenSceneRef.current = null;
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      return;
+    }
+    if (
+      displayScene &&
+      displayScene.id !== lastSpokenSceneRef.current &&
+      displayScene.voiceoverText.trim() &&
+      !dimAudio &&
+      monitorVol > 0 &&
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window
+    ) {
+      lastSpokenSceneRef.current = displayScene.id;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(displayScene.voiceoverText);
+      u.volume = monitorVol / 100;
+      window.speechSynthesis.speak(u);
+    }
+  }, [isPlaying, displayScene, dimAudio, monitorVol]);
+
+  const cssFilter = buildColorGradeFilter(project.colorGrade);
 
   const handleTimelineScrub = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -137,6 +217,7 @@ export function EditPage() {
   };
 
   const handleRazorSplit = (targetId?: string) => {
+    if (timelineLocked) return;
     const sc = project.scenes.find((s) => s.id === (targetId ?? activeScene?.id));
     if (!sc || sc.durationSec < 2) return;
     const half = Math.max(1, Math.floor(sc.durationSec / 2));
@@ -337,8 +418,8 @@ export function EditPage() {
           <div className="flex-1 bg-[#0b0c0f] relative flex items-center justify-center overflow-hidden p-3">
             <div
               style={{
-                transform: `scale(${clipZoom * (viewerZoom === '50%' ? 0.65 : 1)}) rotate(${clipRot}deg)`,
-                opacity: clipOpacity / 100,
+                transform: `scale(${displayZoom * (viewerZoom === '50%' ? 0.65 : 1)}) rotate(${displayRot}deg)`,
+                opacity: displayOpacity / 100,
                 filter: cssFilter,
               }}
               className="max-h-full max-w-full transition-transform duration-100 flex items-center justify-center"
@@ -471,7 +552,7 @@ export function EditPage() {
                           max={2.0}
                           step={0.05}
                           value={clipZoom}
-                          onChange={(e) => setClipZoom(Number(e.target.value))}
+                          onChange={(e) => updateTransform({ zoom: Number(e.target.value) })}
                           className="w-full accent-[#e5484d]"
                         />
                       </label>
@@ -485,7 +566,7 @@ export function EditPage() {
                           min={-45}
                           max={45}
                           value={clipRot}
-                          onChange={(e) => setClipRot(Number(e.target.value))}
+                          onChange={(e) => updateTransform({ rotation: Number(e.target.value) })}
                           className="w-full accent-[#e5484d]"
                         />
                       </label>
@@ -499,7 +580,7 @@ export function EditPage() {
                           min={0}
                           max={100}
                           value={clipOpacity}
-                          onChange={(e) => setClipOpacity(Number(e.target.value))}
+                          onChange={(e) => updateTransform({ opacity: Number(e.target.value) })}
                           className="w-full accent-[#e5484d]"
                         />
                       </label>
@@ -652,11 +733,22 @@ export function EditPage() {
           >
             <Link2 className="w-3.5 h-3.5" />
           </button>
-          <button className="p-1.5 rounded hover:text-zinc-200 cursor-pointer" title="Lock Track">
-            <Lock className="w-3.5 h-3.5" />
+          <button
+            onClick={() => setTimelineLocked((v) => !v)}
+            className={`p-1.5 rounded cursor-pointer ${
+              timelineLocked ? 'text-amber-400 bg-amber-500/15' : 'hover:text-zinc-200'
+            }`}
+            title={timelineLocked ? 'Unlock Timeline' : 'Lock Timeline'}
+          >
+            {timelineLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
           </button>
-          <button className="p-1.5 rounded hover:text-cyan-300 cursor-pointer" title="Add Marker (M)">
+          <button
+            onClick={handleAddMarker}
+            className="p-1.5 rounded hover:text-cyan-300 cursor-pointer flex items-center gap-1 text-[10px]"
+            title="Add Marker at Playhead (M)"
+          >
             <Bookmark className="w-3.5 h-3.5" />
+            {markers.length > 0 && <span className="font-mono text-cyan-300">{markers.length}</span>}
           </button>
         </div>
 
@@ -743,6 +835,20 @@ export function EditPage() {
                 >
                   {s % 4 === 0 ? toTimecode(s, project.fps) : ''}
                 </div>
+              ))}
+              {markers.map((mk) => (
+                <button
+                  key={mk.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPlayheadSec(mk.sec);
+                  }}
+                  style={{ left: `${mk.sec * pxPerSec}px` }}
+                  className="absolute top-0.5 -ml-1.5 w-3 h-3 rounded-xs bg-cyan-400 text-[7px] text-zinc-950 font-bold flex items-center justify-center z-20 cursor-pointer"
+                  title={`Jump to ${mk.label} (${toTimecode(mk.sec, project.fps)})`}
+                >
+                  ◆
+                </button>
               ))}
             </div>
 

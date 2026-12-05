@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Camera,
   ChevronLeft,
@@ -9,6 +9,7 @@ import {
   Film,
   Grid2x2,
   Layers,
+  Pause,
   Play,
   Repeat,
   RotateCcw,
@@ -133,9 +134,51 @@ export function ColorPage() {
   const [hslSat, setHslSat] = useState(50);
   const [hslLum, setHslLum] = useState(50);
   const [nodes, setNodes] = useState({ primary: true, lut: true, vignette: true });
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [loop, setLoop] = useState(true);
 
   const g = project.colorGrade;
-  const activeScene = project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0];
+  const activeIdx = Math.max(
+    0,
+    project.scenes.findIndex((s) => s.id === selectedSceneId)
+  );
+  const activeScene = project.scenes[activeIdx] ?? project.scenes[0];
+
+  const stepClip = (delta: number) => {
+    if (project.scenes.length === 0) return;
+    const nextIdx = (activeIdx + delta + project.scenes.length) % project.scenes.length;
+    setSelectedSceneId(project.scenes[nextIdx].id);
+  };
+
+  useEffect(() => {
+    if (!isPlaying || project.scenes.length === 0) return;
+    const timer = setTimeout(() => {
+      if (activeIdx + 1 < project.scenes.length) {
+        setSelectedSceneId(project.scenes[activeIdx + 1].id);
+      } else if (loop) {
+        setSelectedSceneId(project.scenes[0].id);
+      } else {
+        setIsPlaying(false);
+      }
+    }, Math.max(1200, (activeScene?.durationSec ?? 3) * 500));
+    return () => clearTimeout(timer);
+  }, [isPlaying, activeIdx, activeScene, project.scenes, loop, setSelectedSceneId]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        setBypassGrade((b) => !b);
+      } else if (e.code === 'Space') {
+        e.preventDefault();
+        setIsPlaying((p) => !p);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const wheelShiftHue = (g.lift.r + g.gamma.r + g.gain.r + offsetVal.r) * 0.25 + hslHue;
   const wheelBright = (g.gain.g + g.gamma.g + offsetVal.g) * 0.15 + (hslLum - 50) * 0.4;
@@ -322,15 +365,62 @@ export function ColorPage() {
             )}
           </div>
 
-          {/* Mini Transport Bar */}
-          <div className="h-7 bg-[#18191e] border-t border-[#262932] flex items-center justify-center gap-2 text-zinc-400">
-            <SkipBack className="w-3 h-3" />
-            <ChevronLeft className="w-3 h-3" />
-            <Square className="w-2.5 h-2.5 fill-current" />
-            <Play className="w-3 h-3 fill-current text-zinc-200" />
-            <ChevronRight className="w-3 h-3" />
-            <SkipForward className="w-3 h-3" />
-            <Repeat className="w-3 h-3" />
+          {/* Live Working Transport Bar */}
+          <div className="h-8 bg-[#18191e] border-t border-[#262932] flex items-center justify-center gap-2 text-zinc-400">
+            <button
+              onClick={() => project.scenes[0] && setSelectedSceneId(project.scenes[0].id)}
+              className="p-1 hover:text-white cursor-pointer"
+              title="First Clip"
+            >
+              <SkipBack className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => stepClip(-1)}
+              className="p-1 hover:text-white cursor-pointer"
+              title="Previous Clip"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setIsPlaying(false)}
+              className="p-1 hover:text-white cursor-pointer"
+              title="Stop"
+            >
+              <Square className="w-3 h-3 fill-current" />
+            </button>
+            <button
+              onClick={() => setIsPlaying((p) => !p)}
+              className={`p-1 rounded cursor-pointer ${
+                isPlaying ? 'bg-[#e5484d] text-white' : 'hover:text-white text-zinc-200'
+              }`}
+              title="Play / Pause Clips (Space)"
+            >
+              {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+            </button>
+            <button
+              onClick={() => stepClip(1)}
+              className="p-1 hover:text-white cursor-pointer"
+              title="Next Clip"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() =>
+                project.scenes.length > 0 &&
+                setSelectedSceneId(project.scenes[project.scenes.length - 1].id)
+              }
+              className="p-1 hover:text-white cursor-pointer"
+              title="Last Clip"
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setLoop((l) => !l)}
+              className={`p-1 rounded cursor-pointer ${loop ? 'text-cyan-400' : 'text-zinc-500'}`}
+              title="Loop Playback"
+            >
+              <Repeat className="w-3.5 h-3.5" />
+            </button>
           </div>
         </section>
 

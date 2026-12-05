@@ -63,6 +63,11 @@ export interface SceneItem {
   transition: 'cut' | 'crossfade' | 'fade-black' | 'whip-pan';
   trimStartSec: number;
   trimEndSec: number;
+  transform?: {
+    zoom: number;
+    rotation: number;
+    opacity: number;
+  };
 }
 
 export interface ColorGradeSettings {
