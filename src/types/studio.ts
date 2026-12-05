@@ -69,10 +69,52 @@ export interface SceneItem {
   flagged?: boolean;
   transform?: {
     zoom: number;
+    zoomY?: number;
+    linkZoom?: boolean;
+    posX?: number;
+    posY?: number;
     rotation: number;
+    flipH?: boolean;
+    flipV?: boolean;
     opacity: number;
   };
+  crop?: {
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+  };
+  compositeMode?: 'normal' | 'screen' | 'multiply' | 'overlay' | 'lighten';
+  speed?: number;
 }
+
+export interface OverlayClipItem {
+  id: string;
+  name: string;
+  kind: 'title' | 'lower-third' | 'solid' | 'gradient';
+  startTimeSec: number;
+  durationSec: number;
+  text?: string;
+  subtext?: string;
+  color: string;
+  bgColor: string;
+  fontSize: number;
+  posX: number;
+  posY: number;
+  opacity: number;
+  compositeMode: 'normal' | 'screen' | 'multiply' | 'overlay' | 'lighten';
+}
+
+export type TrackId = 'V2' | 'V1' | 'A1' | 'A2' | 'A3';
+
+export interface TrackStateItem {
+  locked: boolean;
+  visible: boolean;
+  muted: boolean;
+  solo: boolean;
+}
+
+export type TrackStateMap = Record<TrackId, TrackStateItem>;
 
 export interface ColorGradeSettings {
   preset: 'Neutral' | 'Teal & Orange' | 'Cyberpunk Neon' | 'Film Kodak 2383' | 'Noir B&W' | 'Warm Sunset';
@@ -174,6 +216,8 @@ export interface StudioProject {
   chatHistory: ChatMessage[];
   characters: CharacterProfile[];
   scenes: SceneItem[];
+  overlayClips?: OverlayClipItem[];
+  trackStates?: Partial<TrackStateMap>;
   colorGrade: ColorGradeSettings;
   colorStills?: ColorStillItem[];
   markers?: TimelineMarker[];

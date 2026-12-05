@@ -96,6 +96,7 @@ export async function renderScenesToVideoBlob(
   );
   const colorFilter = buildColorGradeFilter(project.colorGrade);
   const vignette = getEffectiveVignette(project.colorGrade);
+  const overlays = (project.trackStates?.V2?.visible ?? true) ? project.overlayClips ?? [] : [];
 
   // Render at real-time cadence (capped smoothly so a 15s timeline renders in ~3-5s fast mode)
   const speedMultiplier = 3; // 3x faster-than-realtime canvas encoding
@@ -146,6 +147,45 @@ export async function renderScenesToVideoBlob(
         ctx.fillText(scene.description.slice(0, 78), width / 2, height * 0.57);
       }
       ctx.restore();
+
+      // Render V2 Overlays (Titles, Lower Thirds, Solid Color Generators, Gradients) synced from Edit Page!
+      const activeOverlays = overlays.filter(
+        (ov) => elapsedTotal >= ov.startTimeSec && elapsedTotal <= ov.startTimeSec + ov.durationSec
+      );
+      for (const ov of activeOverlays) {
+        ctx.save();
+        ctx.globalAlpha = ov.opacity / 100;
+        if (ov.kind === 'solid') {
+          ctx.fillStyle = ov.bgColor;
+          ctx.fillRect(0, 0, width, height);
+        } else if (ov.kind === 'gradient') {
+          const g = ctx.createLinearGradient(0, 0, width, height);
+          g.addColorStop(0, ov.color);
+          g.addColorStop(1, ov.bgColor);
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, width, height);
+        } else if (ov.kind === 'title' || ov.kind === 'lower-third') {
+          const cx = width / 2 + (ov.posX / 100) * width;
+          const cy = height / 2 + (ov.posY / 100) * height;
+          const scaledFont = Math.round((ov.fontSize / 720) * height * 1.45);
+          ctx.font = `bold ${scaledFont}px sans-serif`;
+          ctx.textAlign = ov.kind === 'lower-third' ? 'left' : 'center';
+          if (ov.kind === 'lower-third') {
+            ctx.fillStyle = 'rgba(0,0,0,0.75)';
+            ctx.fillRect(cx - 16, cy - scaledFont, width * 0.42, scaledFont * 2.1);
+            ctx.fillStyle = ov.bgColor;
+            ctx.fillRect(cx - 16, cy - scaledFont, 6, scaledFont * 2.1);
+          }
+          ctx.fillStyle = ov.color;
+          ctx.fillText(ov.text || '', cx, cy);
+          if (ov.subtext) {
+            ctx.font = `600 ${Math.round(scaledFont * 0.42)}px sans-serif`;
+            ctx.fillStyle = '#d4d4d8';
+            ctx.fillText(ov.subtext, cx, cy + scaledFont * 0.65);
+          }
+        }
+        ctx.restore();
+      }
 
       // Vignette overlay
       if (vignette > 0) {

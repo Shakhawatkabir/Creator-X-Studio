@@ -8,10 +8,13 @@ import type {
   ColorStillItem,
   EngineSettings,
   MediaAssetItem,
+  OverlayClipItem,
   SceneItem,
   StudioPageId,
   StudioProject,
   TimelineMarker,
+  TrackId,
+  TrackStateItem,
   UIPreferences,
 } from '../types/studio';
 
@@ -394,11 +397,22 @@ interface StudioState {
   deleteColorStill: (id: string) => void;
 
   addScene: (partial?: Partial<SceneItem>) => void;
+  insertSceneAtIndex: (index: number, partial?: Partial<SceneItem>) => void;
   updateScene: (id: string, patch: Partial<SceneItem>) => void;
+  splitSceneAtOffset: (id: string, splitOffsetSec: number) => void;
+  rollEditBetweenScenes: (leftId: string, rightId: string, deltaSec: number) => void;
   duplicateScene: (id: string) => void;
   batchUpdateScenes: (ids: string[], patch: Partial<SceneItem>) => void;
   deleteScene: (id: string) => void;
   reorderScenes: (fromIndex: number, toIndex: number) => void;
+
+  // V2 Overlay / Titles / Generators Track
+  addOverlayClip: (clip: Omit<OverlayClipItem, 'id'>) => OverlayClipItem;
+  updateOverlayClip: (id: string, patch: Partial<OverlayClipItem>) => void;
+  deleteOverlayClip: (id: string) => void;
+
+  // Per-Track Resolve Header States (Lock / Visibility / Mute / Solo)
+  updateTrackState: (trackId: TrackId, patch: Partial<TrackStateItem>) => void;
   applyGeneratedPipeline: (payload: {
     title: string;
     logline: string;
@@ -739,6 +753,44 @@ export const useStudioStore = create<StudioState>()(
           };
         }),
 
+      insertSceneAtIndex: (index, partial) =>
+        set((state) => {
+          const clampedIdx = Math.max(0, Math.min(state.project.scenes.length, index));
+          const newScene: SceneItem = {
+            id: uid('scene'),
+            order: clampedIdx + 1,
+            title: partial?.title ?? `Inserted Clip ${state.project.scenes.length + 1}`,
+            description: partial?.description ?? 'Inserted at playhead (F9)',
+            visualPrompt: partial?.visualPrompt ?? '',
+            cameraMove: partial?.cameraMove ?? 'Static',
+            lighting: partial?.lighting ?? 'Cinematic lighting',
+            durationSec: partial?.durationSec ?? 4,
+            characterIds: partial?.characterIds ?? [],
+            dialogue: partial?.dialogue ?? '',
+            voiceoverText: partial?.voiceoverText ?? '',
+            sfxCues: partial?.sfxCues ?? '',
+            musicMood: partial?.musicMood ?? '',
+            startFrame: partial?.startFrame ?? { prompt: '', status: 'idle' },
+            endFrame: partial?.endFrame ?? { prompt: '', status: 'idle' },
+            videoStatus: 'idle',
+            transition: partial?.transition ?? 'cut',
+            trimStartSec: 0,
+            trimEndSec: partial?.durationSec ?? 4,
+            colorTag: partial?.colorTag ?? 'cyan',
+          };
+          const list = [...state.project.scenes];
+          list.splice(clampedIdx, 0, newScene);
+          const reordered = list.map((s, i) => ({ ...s, order: i + 1 }));
+          const updated = { ...state.project, scenes: reordered, updatedAt: nowIso() };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            selectedSceneId: newScene.id,
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
       updateScene: (id, patch) =>
         set((state) => {
           const updated = {
@@ -749,6 +801,139 @@ export const useStudioStore = create<StudioState>()(
           return {
             past: pushHistory(state.past, state.project),
             future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      splitSceneAtOffset: (id, splitOffsetSec) =>
+        set((state) => {
+          const idx = state.project.scenes.findIndex((s) => s.id === id);
+          if (idx === -1) return state;
+          const orig = state.project.scenes[idx];
+          if (orig.durationSec < 1) return state;
+          const leftDur = Math.max(0.5, Math.min(orig.durationSec - 0.5, Math.round(splitOffsetSec * 10) / 10));
+          const rightDur = Math.max(0.5, Math.round((orig.durationSec - leftDur) * 10) / 10);
+
+          const leftClip: SceneItem = {
+            ...orig,
+            durationSec: leftDur,
+            trimEndSec: orig.trimStartSec + leftDur,
+          };
+          const rightClip: SceneItem = {
+            ...orig,
+            id: uid('scene'),
+            title: `${orig.title} (Part 2)`,
+            durationSec: rightDur,
+            trimStartSec: orig.trimStartSec + leftDur,
+            trimEndSec: orig.trimEndSec,
+            startFrame: { ...orig.startFrame },
+            endFrame: { ...orig.endFrame },
+          };
+          const list = [...state.project.scenes];
+          list.splice(idx, 1, leftClip, rightClip);
+          const reordered = list.map((s, i) => ({ ...s, order: i + 1 }));
+          const updated = { ...state.project, scenes: reordered, updatedAt: nowIso() };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            selectedSceneId: rightClip.id,
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      rollEditBetweenScenes: (leftId, rightId, deltaSec) =>
+        set((state) => {
+          const left = state.project.scenes.find((s) => s.id === leftId);
+          const right = state.project.scenes.find((s) => s.id === rightId);
+          if (!left || !right) return state;
+          const clampedDelta = Math.max(-(left.durationSec - 0.5), Math.min(right.durationSec - 0.5, deltaSec));
+          if (Math.abs(clampedDelta) < 0.05) return state;
+          const nextLeftDur = Math.round((left.durationSec + clampedDelta) * 10) / 10;
+          const nextRightDur = Math.round((right.durationSec - clampedDelta) * 10) / 10;
+          const updated = {
+            ...state.project,
+            scenes: state.project.scenes.map((s) =>
+              s.id === leftId
+                ? { ...s, durationSec: nextLeftDur }
+                : s.id === rightId
+                  ? { ...s, durationSec: nextRightDur }
+                  : s
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      addOverlayClip: (clip) => {
+        const created: OverlayClipItem = { ...clip, id: uid('ovl') };
+        set((state) => {
+          const updated = {
+            ...state.project,
+            overlayClips: [...(state.project.overlayClips ?? []), created],
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return created;
+      },
+
+      updateOverlayClip: (id, patch) =>
+        set((state) => {
+          const updated = {
+            ...state.project,
+            overlayClips: (state.project.overlayClips ?? []).map((o) =>
+              o.id === id ? { ...o, ...patch } : o
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      deleteOverlayClip: (id) =>
+        set((state) => {
+          const updated = {
+            ...state.project,
+            overlayClips: (state.project.overlayClips ?? []).filter((o) => o.id !== id),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      updateTrackState: (trackId, patch) =>
+        set((state) => {
+          const defaults: TrackStateItem = { locked: false, visible: true, muted: false, solo: false };
+          const current = state.project.trackStates?.[trackId] ?? defaults;
+          const updated = {
+            ...state.project,
+            trackStates: {
+              ...(state.project.trackStates ?? {}),
+              [trackId]: { ...current, ...patch },
+            },
+            updatedAt: nowIso(),
+          };
+          return {
             project: updated,
             projects: syncProjectList(state.projects, updated),
           };
