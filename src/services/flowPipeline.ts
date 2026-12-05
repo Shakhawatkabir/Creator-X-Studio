@@ -219,7 +219,7 @@ Number of Scenes: ${req.sceneCount}
 Create 1-2 memorable characters and exactly ${req.sceneCount} connected scenes with vivid start/end frame prompts, voiceover lines, and SFX cues.`;
 
   try {
-    const raw = await generateAIText(userPrompt, systemPrompt, settings);
+    const raw = await generateAIText(userPrompt, systemPrompt, settings, 'storyboard');
     const parsed = extractJsonBlock(raw) as Record<string, unknown> | null;
     if (!parsed || !Array.isArray(parsed.scenes) || parsed.scenes.length === 0) {
       return buildSmartFallback(req);

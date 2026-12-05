@@ -1,4 +1,83 @@
 import type { EngineSettings } from '../types/studio';
+import {
+  DEFAULT_OPENROUTER_TASK_MODELS,
+  TASK_ROUTING_META,
+  type AITaskKind,
+  type OpenRouterModelInfo,
+} from '../data/openrouterModels';
+
+export interface OpenRouterKeyStatus {
+  ok: boolean;
+  source: 'settings' | 'env' | 'none';
+  label?: string;
+  isFreeTier?: boolean;
+  remainingDaily?: number;
+  dailyLimit?: number;
+  error?: string;
+}
+
+export function resolveOpenRouterKey(settings: EngineSettings): {
+  key: string;
+  source: 'settings' | 'env' | 'none';
+} {
+  const fromSettings = settings.openrouterApiKey?.trim();
+  if (fromSettings) return { key: fromSettings, source: 'settings' };
+  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+  const fromEnv = env?.VITE_OPENROUTER_API_KEY?.trim();
+  if (fromEnv) return { key: fromEnv, source: 'env' };
+  return { key: '', source: 'none' };
+}
+
+export async function testOpenRouterConnection(
+  settings: EngineSettings
+): Promise<OpenRouterKeyStatus> {
+  const { key, source } = resolveOpenRouterKey(settings);
+  if (!key) {
+    return { ok: false, source: 'none', error: 'No OpenRouter API key configured.' };
+  }
+  try {
+    const res = await fetch('https://openrouter.ai/api/v1/auth/key', {
+      headers: { Authorization: `Bearer ${key}` },
+    });
+    if (!res.ok) {
+      return { ok: false, source, error: `HTTP ${res.status} — Invalid or expired key` };
+    }
+    const json = await res.json();
+    const d = json?.data ?? {};
+    return {
+      ok: true,
+      source,
+      label: d.label,
+      isFreeTier: Boolean(d.is_free_tier),
+      remainingDaily: d.free_model_daily_requests?.remaining,
+      dailyLimit: d.free_model_daily_requests?.limit,
+    };
+  } catch {
+    return { ok: false, source, error: 'Network error reaching OpenRouter.' };
+  }
+}
+
+export async function fetchLiveOpenRouterFreeModels(): Promise<OpenRouterModelInfo[]> {
+  const res = await fetch('https://openrouter.ai/api/v1/models');
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const json = await res.json();
+  const data = Array.isArray(json?.data) ? json.data : [];
+  return data
+    .filter(
+      (m: { id?: string; pricing?: { prompt?: string; completion?: string } }) =>
+        typeof m.id === 'string' &&
+        (m.id.endsWith(':free') ||
+          m.id === 'openrouter/free' ||
+          (m.pricing?.prompt === '0' && m.pricing?.completion === '0'))
+    )
+    .map((m: { id: string; name?: string; context_length?: number }) => ({
+      id: m.id,
+      name: m.name || m.id,
+      contextK: Math.round((m.context_length ?? 128000) / 1000),
+      specialty: 'Live OpenRouter Free Model',
+      bestFor: ['story', 'storyboard', 'visual', 'reasoning', 'chat'] as AITaskKind[],
+    }));
+}
 
 export interface BridgeHealth {
   online: boolean;
@@ -40,10 +119,11 @@ export async function checkLocalBridge(settings: EngineSettings): Promise<Bridge
 export async function generateAIText(
   prompt: string,
   systemPrompt: string,
-  settings: EngineSettings
+  settings: EngineSettings,
+  taskKind: AITaskKind = 'chat'
 ): Promise<string> {
-  // 1. Local Ollama via Bridge
-  if (settings.mode !== 'web-free') {
+  // 1. Local Ollama via Bridge (when explicitly in local mode or bridge available)
+  if (settings.mode === 'local') {
     try {
       const res = await fetch(`${settings.localBridgeUrl}/api/llm/chat`, {
         method: 'POST',
@@ -60,9 +140,70 @@ export async function generateAIText(
         if (data.text) return data.text;
       }
     } catch {
-      if (settings.mode === 'local') {
-        throw new Error('Local Bridge or Ollama is offline. Run `npm.cmd run bridge` and start Ollama.');
+      throw new Error('Local Bridge or Ollama is offline. Run `npm.cmd run bridge` and start Ollama.');
+    }
+  }
+
+  // 2. OpenRouter Smart Task-Routed Free Models (with automatic failover cascade)
+  const { key: orKey } = resolveOpenRouterKey(settings);
+  if (orKey) {
+    const primaryModel =
+      settings.openrouterTaskModels?.[taskKind] || DEFAULT_OPENROUTER_TASK_MODELS[taskKind];
+    const meta = TASK_ROUTING_META.find((t) => t.key === taskKind);
+    const candidates = Array.from(
+      new Set([primaryModel, ...(meta?.fallbacks ?? []), 'openrouter/free'])
+    );
+
+    for (const modelId of candidates) {
+      try {
+        const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${orKey}`,
+            'HTTP-Referer': typeof window !== 'undefined' ? window.location.origin : 'https://creator-x-studio.vercel.app',
+            'X-Title': 'Creator X Studio',
+          },
+          body: JSON.stringify({
+            model: modelId,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: prompt },
+            ],
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const content = data?.choices?.[0]?.message?.content;
+          if (typeof content === 'string' && content.trim()) {
+            return content.trim();
+          }
+        }
+      } catch {
+        // cascade to next free model
       }
+    }
+  }
+
+  // 3. Hybrid Local Ollama fallback if OpenRouter wasn't used
+  if (settings.mode === 'hybrid') {
+    try {
+      const res = await fetch(`${settings.localBridgeUrl}/api/llm/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ollamaUrl: settings.ollamaUrl,
+          model: settings.ollamaModel,
+          system: systemPrompt,
+          prompt,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.text) return data.text;
+      }
+    } catch {
+      // fall through
     }
   }
 

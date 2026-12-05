@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
+import { DEFAULT_OPENROUTER_TASK_MODELS } from '../data/openrouterModels';
 import type {
   AudioClipItem,
   CharacterProfile,
@@ -328,6 +329,8 @@ const defaultEngineSettings: EngineSettings = {
   localAudioUrl: 'http://localhost:8000',
   upscaylBinaryPath: 'upscayl-bin',
   upscaylModel: 'realesrgan-x4plus',
+  openrouterApiKey: '',
+  openrouterTaskModels: { ...DEFAULT_OPENROUTER_TASK_MODELS },
   geminiApiKey: '',
   groqApiKey: '',
   huggingfaceToken: '',

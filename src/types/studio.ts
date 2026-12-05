@@ -527,6 +527,14 @@ export interface EngineSettings {
   localAudioUrl: string;
   upscaylBinaryPath: string;
   upscaylModel: string;
+  openrouterApiKey?: string;
+  openrouterTaskModels?: {
+    story?: string;
+    storyboard?: string;
+    visual?: string;
+    reasoning?: string;
+    chat?: string;
+  };
   geminiApiKey: string;
   groqApiKey: string;
   huggingfaceToken: string;

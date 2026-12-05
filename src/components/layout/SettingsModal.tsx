@@ -1,7 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, RefreshCw, Search, X, XCircle } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
-import { checkLocalBridge, type BridgeHealth } from '../../services/aiEngine';
+import {
+  checkLocalBridge,
+  fetchLiveOpenRouterFreeModels,
+  resolveOpenRouterKey,
+  testOpenRouterConnection,
+  type BridgeHealth,
+  type OpenRouterKeyStatus,
+} from '../../services/aiEngine';
+import {
+  DEFAULT_OPENROUTER_TASK_MODELS,
+  OPENROUTER_FREE_MODELS,
+  TASK_ROUTING_META,
+  type AITaskKind,
+  type OpenRouterModelInfo,
+} from '../../data/openrouterModels';
 import { RESOLVE_SHORTCUTS, type ResolveShortcutEntry } from '../../data/resolveShortcuts';
 
 function detectWebGlGpu(): string {
@@ -45,6 +59,10 @@ export function SettingsModal({
   const [shortcutPage, setShortcutPage] = useState<'All' | ResolveShortcutEntry['page']>('All');
   const [checking, setChecking] = useState(false);
   const [health, setHealth] = useState<BridgeHealth | null>(null);
+  const [orTesting, setOrTesting] = useState(false);
+  const [orStatus, setOrStatus] = useState<OpenRouterKeyStatus | null>(null);
+  const [orSyncing, setOrSyncing] = useState(false);
+  const [freeModels, setFreeModels] = useState<OpenRouterModelInfo[]>(OPENROUTER_FREE_MODELS);
   const [memLimit, setMemLimit] = useState(75);
   const [gpuAuto, setGpuAuto] = useState(true);
 
@@ -76,6 +94,44 @@ export function SettingsModal({
     setLocalBridgeOnline(res.online);
     setChecking(false);
   };
+
+  const handleTestOpenRouter = async () => {
+    setOrTesting(true);
+    const res = await testOpenRouterConnection(engineSettings);
+    setOrStatus(res);
+    setOrTesting(false);
+  };
+
+  const handleSyncFreeModels = async () => {
+    setOrSyncing(true);
+    try {
+      const live = await fetchLiveOpenRouterFreeModels();
+      if (live.length > 0) {
+        const mergedMap = new Map<string, OpenRouterModelInfo>();
+        OPENROUTER_FREE_MODELS.forEach((m) => mergedMap.set(m.id, m));
+        live.forEach((m) => {
+          if (!mergedMap.has(m.id)) mergedMap.set(m.id, m);
+        });
+        setFreeModels(Array.from(mergedMap.values()));
+      }
+    } catch {
+      // keep built-in catalog
+    } finally {
+      setOrSyncing(false);
+    }
+  };
+
+  const updateTaskModel = (task: AITaskKind, modelId: string) => {
+    updateEngineSettings({
+      openrouterTaskModels: {
+        ...DEFAULT_OPENROUTER_TASK_MODELS,
+        ...(engineSettings.openrouterTaskModels ?? {}),
+        [task]: modelId,
+      },
+    });
+  };
+
+  const resolvedOr = resolveOpenRouterKey(engineSettings);
 
   return (
     <div
@@ -338,24 +394,150 @@ export function SettingsModal({
             )}
 
             {topTab === 'system' && sysSection === 'cloud' && (
-              <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-3">
-                <div className="font-semibold text-zinc-100">Optional Free-Tier Cloud Keys</div>
-                <p className="text-zinc-400 text-[11px]">
-                  Leave blank to use zero-key free web endpoints (Pollinations Flux & Text) + built-in Web Audio SFX & Browser Video Renderer.
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <label className="space-y-1">
-                    <span className="text-zinc-400">Gemini API Key</span>
-                    <input type="password" value={engineSettings.geminiApiKey} onChange={(e) => updateEngineSettings({ geminiApiKey: e.target.value })} placeholder="Optional" className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
+              <div className="space-y-4">
+                {/* OpenRouter Free Models & Smart Task Routing */}
+                <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-zinc-100 flex items-center gap-2">
+                        <span>OpenRouter — Free AI Models &amp; Smart Task Routing</span>
+                        {resolvedOr.source === 'env' && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
+                            Active from .env.local
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-zinc-400 text-[11px] mt-0.5">
+                        Automatically routes each studio task to its best free OpenRouter model with instant failover.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={handleTestOpenRouter}
+                        disabled={orTesting}
+                        className="btn-studio btn-ai btn-pill px-3 py-1 text-[11px]"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${orTesting ? 'animate-spin' : ''}`} />
+                        Test Key
+                      </button>
+                      <button
+                        onClick={handleSyncFreeModels}
+                        disabled={orSyncing}
+                        className="btn-studio btn-secondary btn-pill px-3 py-1 text-[11px]"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${orSyncing ? 'animate-spin' : ''}`} />
+                        Sync Free ({freeModels.length})
+                      </button>
+                    </div>
+                  </div>
+
+                  {orStatus && (
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full ${
+                          orStatus.ok
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-rose-500/20 text-rose-300'
+                        }`}
+                      >
+                        {orStatus.ok ? (
+                          <CheckCircle2 className="w-3 h-3" />
+                        ) : (
+                          <XCircle className="w-3 h-3" />
+                        )}
+                        {orStatus.ok
+                          ? `Connected (${orStatus.label ?? 'OpenRouter'})`
+                          : orStatus.error}
+                      </span>
+                      {orStatus.ok && typeof orStatus.remainingDaily === 'number' && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#14151a] text-zinc-300 font-mono text-[10px]">
+                          Free Quota: {orStatus.remainingDaily}/{orStatus.dailyLimit} left today
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <label className="block space-y-1">
+                    <span className="text-zinc-400">
+                      OpenRouter API Key{' '}
+                      {resolvedOr.source === 'env'
+                        ? '(Override .env.local key if needed)'
+                        : '(Stored locally in browser)'}
+                    </span>
+                    <input
+                      type="password"
+                      value={engineSettings.openrouterApiKey ?? ''}
+                      onChange={(e) => updateEngineSettings({ openrouterApiKey: e.target.value })}
+                      placeholder={
+                        resolvedOr.source === 'env'
+                          ? 'Using key from .env.local (Active)'
+                          : 'sk-or-v1-...'
+                      }
+                      className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100 font-mono"
+                    />
                   </label>
-                  <label className="space-y-1">
-                    <span className="text-zinc-400">Groq API Key</span>
-                    <input type="password" value={engineSettings.groqApiKey} onChange={(e) => updateEngineSettings({ groqApiKey: e.target.value })} placeholder="Optional" className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-zinc-400">Hugging Face Token</span>
-                    <input type="password" value={engineSettings.huggingfaceToken} onChange={(e) => updateEngineSettings({ huggingfaceToken: e.target.value })} placeholder="Optional" className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
-                  </label>
+
+                  {/* Task-to-Model Smart Routing */}
+                  <div className="pt-2 border-t border-[#2f323e] space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-zinc-200">
+                        Best Free Model per Studio Task
+                      </span>
+                      <button
+                        onClick={() =>
+                          updateEngineSettings({
+                            openrouterTaskModels: { ...DEFAULT_OPENROUTER_TASK_MODELS },
+                          })
+                        }
+                        className="text-[10px] text-sky-400 hover:underline cursor-pointer"
+                      >
+                        Reset to Recommended
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {TASK_ROUTING_META.map((task) => {
+                        const selectedId =
+                          engineSettings.openrouterTaskModels?.[task.key] ||
+                          DEFAULT_OPENROUTER_TASK_MODELS[task.key];
+                        return (
+                          <label key={task.key} className="space-y-1 block">
+                            <span className="text-zinc-200 font-medium block">{task.label}</span>
+                            <span className="text-zinc-500 text-[10px] block">{task.desc}</span>
+                            <select
+                              value={selectedId}
+                              onChange={(e) => updateTaskModel(task.key, e.target.value)}
+                              className="w-full studio-input rounded px-2 py-1.5 text-[11px] text-zinc-100"
+                            >
+                              {freeModels.map((m) => (
+                                <option key={m.id} value={m.id}>
+                                  {m.name} ({m.contextK}K)
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Other Optional Cloud Keys */}
+                <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-3">
+                  <div className="font-semibold text-zinc-100">Additional Optional Free-Tier Keys</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <label className="space-y-1">
+                      <span className="text-zinc-400">Gemini API Key</span>
+                      <input type="password" value={engineSettings.geminiApiKey} onChange={(e) => updateEngineSettings({ geminiApiKey: e.target.value })} placeholder="Optional" className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-zinc-400">Groq API Key</span>
+                      <input type="password" value={engineSettings.groqApiKey} onChange={(e) => updateEngineSettings({ groqApiKey: e.target.value })} placeholder="Optional" className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-zinc-400">Hugging Face Token</span>
+                      <input type="password" value={engineSettings.huggingfaceToken} onChange={(e) => updateEngineSettings({ huggingfaceToken: e.target.value })} placeholder="Optional" className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
+                    </label>
+                  </div>
                 </div>
               </div>
             )}

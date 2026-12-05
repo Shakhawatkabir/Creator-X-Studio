@@ -305,7 +305,8 @@ export function BrainstormPage() {
       const text = await generateAIText(
         prompt,
         'You are an executive film development director. Output only the revised text without markdown chatter.',
-        engineSettings
+        engineSettings,
+        'story'
       );
       if (isScript) {
         updateProjectMeta({ storyScript: text.trim() });
