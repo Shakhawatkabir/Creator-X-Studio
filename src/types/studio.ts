@@ -48,7 +48,7 @@ export interface CharacterProfile {
   referenceImageUrl?: string;
   upscaledImageUrl?: string;
   turnaround?: CharacterTurnaround;
-  lockLevel?: 'hard' | 'soft';
+  lockLevel?: 'unlocked' | 'soft' | 'hard';
   continuityRules?: string;
   approvalStatus?: 'draft' | 'approved';
   outfitVariants?: CharacterOutfitVariant[];

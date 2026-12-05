@@ -9,6 +9,7 @@ import { CommandPaletteModal } from './components/layout/CommandPaletteModal';
 import { AICopilotDrawer } from './components/layout/AICopilotDrawer';
 import { AIChatBar } from './components/layout/AIChatBar';
 import { ResizeHandle } from './components/ui/ResizeHandle';
+import { HandoffBanner } from './components/ui/HandoffBanner';
 import { StudioErrorBoundary } from './components/ui/ErrorBoundary';
 import { useStudioStore } from './store/useStudioStore';
 import { checkLocalBridge } from './services/aiEngine';
@@ -56,6 +57,10 @@ export function App() {
     activePage,
     setActivePage,
     project,
+    projects,
+    selectedSceneId,
+    setSelectedSceneId,
+    switchProject,
     engineSettings,
     uiPreferences,
     setSettingsOpen,
@@ -91,6 +96,53 @@ export function App() {
   const resetLayout = () => {
     setAiDrawerWidth(340);
   };
+
+  // Project-scoped URL hash sync + browser Back/Forward deep-link support (Spec Section 2.1 & 2.7)
+  useEffect(() => {
+    const applyFromHash = () => {
+      const raw = window.location.hash.replace(/^#/, '');
+      if (!raw) return;
+      const params = new URLSearchParams(raw);
+      const pid = params.get('project');
+      const pg = params.get('page') as StudioPageId | null;
+      const sc = params.get('scene');
+      if (pid && pid !== project.id && projects.some((p) => p.id === pid)) {
+        switchProject(pid);
+      }
+      if (pg && PAGE_ORDER.includes(pg) && pg !== activePage) {
+        setActivePage(pg);
+      }
+      if (sc && sc !== selectedSceneId) {
+        setSelectedSceneId(sc);
+      }
+    };
+    applyFromHash();
+    window.addEventListener('hashchange', applyFromHash);
+    return () => window.removeEventListener('hashchange', applyFromHash);
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    params.set('project', project.id);
+    params.set('page', activePage);
+    if (selectedSceneId) params.set('scene', selectedSceneId);
+    const nextHash = `#${params.toString()}`;
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, '', nextHash);
+    }
+    const pageNames: Record<StudioPageId, string> = {
+      brainstorm: 'Idea',
+      storyboard: 'Board',
+      characters: 'Cast',
+      images: 'Image',
+      video: 'Video',
+      edit: 'Edit',
+      color: 'Color',
+      audio: 'Audio',
+      deliver: 'Export',
+    };
+    document.title = `${pageNames[activePage]} · ${project.title} — Creator X Studio`;
+  }, [project.id, project.title, activePage, selectedSceneId]);
 
   useEffect(() => {
     let active = true;
@@ -275,6 +327,8 @@ export function App() {
           onResetLayout={resetLayout}
           onNotify={notify}
         />
+
+        <HandoffBanner />
 
         <div className="flex-1 min-h-0 flex overflow-hidden">
           <main className="flex-1 min-w-0 min-h-0 overflow-hidden">

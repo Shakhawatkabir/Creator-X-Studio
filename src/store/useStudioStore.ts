@@ -404,6 +404,13 @@ function pushHistory(past: StudioProject[], snapshot: StudioProject): StudioProj
   return next.length > MAX_HISTORY ? next.slice(next.length - MAX_HISTORY) : next;
 }
 
+export interface HandoffContext {
+  from: StudioPageId;
+  to: StudioPageId;
+  summary: string;
+  timestamp: string;
+}
+
 interface StudioState {
   activePage: StudioPageId;
   selectedSceneId: string | null;
@@ -412,6 +419,7 @@ interface StudioState {
   settingsOpen: boolean;
   localBridgeOnline: boolean;
   saveState: 'saved' | 'saving';
+  handoffContext: HandoffContext | null;
   generationTasks: GenerationTaskItem[];
   projects: StudioProject[];
   project: StudioProject;
@@ -426,6 +434,8 @@ interface StudioState {
   setPlayheadSec: (sec: number) => void;
   setSettingsOpen: (open: boolean) => void;
   setLocalBridgeOnline: (online: boolean) => void;
+  handoffToPage: (to: StudioPageId, summary: string) => void;
+  clearHandoffContext: () => void;
   addGenerationTask: (task: Omit<GenerationTaskItem, 'id' | 'createdAt'>) => string;
   updateGenerationTask: (id: string, patch: Partial<GenerationTaskItem>) => void;
   clearCompletedTasks: () => void;
@@ -542,6 +552,7 @@ export const useStudioStore = create<StudioState>()(
       settingsOpen: false,
       localBridgeOnline: false,
       saveState: 'saved',
+      handoffContext: null,
       generationTasks: [],
       projects: initialProjects,
       project: starterProject,
@@ -556,6 +567,19 @@ export const useStudioStore = create<StudioState>()(
       setPlayheadSec: (sec) => set({ playheadSec: Math.max(0, sec) }),
       setSettingsOpen: (open) => set({ settingsOpen: open }),
       setLocalBridgeOnline: (online) => set({ localBridgeOnline: online }),
+
+      handoffToPage: (to, summary) =>
+        set((state) => ({
+          activePage: to,
+          handoffContext: {
+            from: state.activePage,
+            to,
+            summary,
+            timestamp: nowIso(),
+          },
+        })),
+
+      clearHandoffContext: () => set({ handoffContext: null }),
 
       addGenerationTask: (task) => {
         const id = uid('task');

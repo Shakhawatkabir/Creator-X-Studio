@@ -52,7 +52,7 @@ export function CharacterPage() {
     updateScene,
     addGenerationTask,
     updateGenerationTask,
-    setActivePage,
+    handoffToPage,
   } = useStudioStore();
 
   const [leftOpen, setLeftOpen] = useState(true);
@@ -300,7 +300,14 @@ export function CharacterPage() {
             <span>Bible JSON</span>
           </button>
           <button
-            onClick={() => setActivePage('images')}
+            onClick={() =>
+              handoffToPage(
+                'images',
+                selectedChar
+                  ? `Character "${selectedChar.name}" (${(selectedChar.lockLevel ?? 'hard').toUpperCase()} lock) attached for generation`
+                  : 'Cast profiles synced to Image Studio'
+              )
+            }
             className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
             <span>Open Images Studio</span>
@@ -746,9 +753,10 @@ export function CharacterPage() {
                         deleteCharacter(selectedChar.id);
                         setConfirmDeleteId(null);
                       }}
-                      className="px-1.5 py-0.5 rounded bg-[#E65A62] text-white text-[10px] font-medium"
+                      title={`Used in ${sceneUsageMap[selectedChar.id] ?? 0} scene(s)`}
+                      className="px-2 py-0.5 rounded bg-[#E65A62] text-white text-[10px] font-medium"
                     >
-                      Delete?
+                      Delete ({sceneUsageMap[selectedChar.id] ?? 0} scenes)?
                     </button>
                   ) : (
                     <button
@@ -824,15 +832,37 @@ export function CharacterPage() {
                   />
                 </div>
 
-                {/* Consistency Lock Model (Hard vs Soft) */}
+                {/* Consistency Lock Model (Unlocked | Soft Lock | Hard Lock — Guide Section 6.5) */}
                 <div className="pt-2 border-t border-[#30353E] space-y-2">
                   <label className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
                     Consistency Lock Model
                   </label>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-3 gap-1">
+                    <button
+                      onClick={() => updateCharacter(selectedChar.id, { lockLevel: 'unlocked' })}
+                      className={`h-8 rounded text-[10px] border inline-flex items-center justify-center gap-1 ${
+                        selectedChar.lockLevel === 'unlocked'
+                          ? 'border-[#69A9E8] bg-[#69A9E8]/15 text-[#69A9E8]'
+                          : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                      }`}
+                    >
+                      <Unlock className="w-3 h-3" />
+                      Unlocked
+                    </button>
+                    <button
+                      onClick={() => updateCharacter(selectedChar.id, { lockLevel: 'soft' })}
+                      className={`h-8 rounded text-[10px] border inline-flex items-center justify-center gap-1 ${
+                        selectedChar.lockLevel === 'soft'
+                          ? 'border-[#E7A33E] bg-[#E7A33E]/15 text-[#E7A33E]'
+                          : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                      }`}
+                    >
+                      <Unlock className="w-3 h-3" />
+                      Soft Lock
+                    </button>
                     <button
                       onClick={() => updateCharacter(selectedChar.id, { lockLevel: 'hard' })}
-                      className={`h-8 rounded text-[11px] border inline-flex items-center justify-center gap-1 ${
+                      className={`h-8 rounded text-[10px] border inline-flex items-center justify-center gap-1 ${
                         (selectedChar.lockLevel ?? 'hard') === 'hard'
                           ? 'border-[#35B779] bg-[#35B779]/15 text-[#35B779]'
                           : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
@@ -841,18 +871,14 @@ export function CharacterPage() {
                       <Lock className="w-3 h-3" />
                       Hard Lock
                     </button>
-                    <button
-                      onClick={() => updateCharacter(selectedChar.id, { lockLevel: 'soft' })}
-                      className={`h-8 rounded text-[11px] border inline-flex items-center justify-center gap-1 ${
-                        selectedChar.lockLevel === 'soft'
-                          ? 'border-[#E7A33E] bg-[#E7A33E]/15 text-[#E7A33E]'
-                          : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
-                      }`}
-                    >
-                      <Unlock className="w-3 h-3" />
-                      Soft Preference
-                    </button>
                   </div>
+                  <p className="text-[10px] text-[#A6ADB8]">
+                    {selectedChar.lockLevel === 'unlocked'
+                      ? 'Early exploration: free to vary identity fields across scenes.'
+                      : selectedChar.lockLevel === 'soft'
+                      ? 'Approved base identity is default; scene-specific outfit/style overrides allowed.'
+                      : 'Identity-critical traits fixed in all generation prompts; override requires unlock.'}
+                  </p>
                   <div className="space-y-1">
                     <label className="text-[11px] text-[#A6ADB8]">
                       Continuity Rules (Must Keep / Never Change)

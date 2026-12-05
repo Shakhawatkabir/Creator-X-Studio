@@ -149,16 +149,28 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
     0
   );
 
-  const getCount = (id: StudioPageId): string | null => {
+  const getCount = (id: StudioPageId): { value: string; tooltip: string } | null => {
     switch (id) {
       case 'storyboard':
-        return `${project.scenes.length}`;
+        return {
+          value: `${project.scenes.length}`,
+          tooltip: `${project.scenes.length} storyboard shots in current project`,
+        };
       case 'characters':
-        return `${project.characters.length}`;
+        return {
+          value: `${project.characters.length}`,
+          tooltip: `${project.characters.length} character profiles in cast`,
+        };
       case 'images':
-        return `${readyFrames}/${project.scenes.length * 2}`;
+        return {
+          value: `${readyFrames}/${project.scenes.length * 2}`,
+          tooltip: `${readyFrames} of ${project.scenes.length * 2} required shot frame slots ready`,
+        };
       case 'audio':
-        return `${project.audioClips.length}`;
+        return {
+          value: `${project.audioClips.length}`,
+          tooltip: `${project.audioClips.length} audio clips on timeline`,
+        };
       default:
         return null;
     }
@@ -178,10 +190,11 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
 
       {/* Center: Studio Workflow Page Dock */}
       <nav
+        role="tablist"
         aria-label="Studio Workflow Dock"
         className="flex items-center justify-center gap-1 overflow-x-auto h-full"
       >
-        {DOCK_PAGES.map((page) => {
+        {DOCK_PAGES.map((page, idx) => {
           const Icon = page.icon;
           const isActive = activePage === page.id;
           const count = getCount(page.id);
@@ -189,9 +202,22 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
           return (
             <button
               key={page.id}
+              role="tab"
+              aria-selected={isActive}
               onClick={() => setActivePage(page.id)}
-              title={`${page.step}. ${page.fullTitle} (Alt+${page.step})`}
-              className={`relative h-full min-w-[64px] px-3 flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  const next = DOCK_PAGES[(idx + 1) % DOCK_PAGES.length];
+                  setActivePage(next.id);
+                } else if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  const prev = DOCK_PAGES[(idx - 1 + DOCK_PAGES.length) % DOCK_PAGES.length];
+                  setActivePage(prev.id);
+                }
+              }}
+              title={`${page.step}. ${page.fullTitle} (Alt+${page.step})${count ? ` — ${count.tooltip}` : ''}`}
+              className={`relative h-full min-w-[64px] px-3 flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F04B5B] ${
                 isActive
                   ? 'bg-[#22262D] text-[#F2F4F7]'
                   : 'text-[#A6ADB8] hover:text-[#F2F4F7] hover:bg-[#191C21]'
@@ -205,13 +231,14 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
                 />
                 {count && (
                   <span
+                    title={count.tooltip}
                     className={`hidden xl:inline-flex items-center justify-center absolute -top-1.5 -right-3.5 text-[9px] font-mono px-1 min-w-[16px] h-[14px] rounded-full border ${
                       isActive
                         ? 'bg-[#F04B5B] border-[#F04B5B] text-white'
                         : 'bg-[#191C21] border-[#30353E] text-[#A6ADB8]'
                     }`}
                   >
-                    {count}
+                    {count.value}
                   </span>
                 )}
               </div>

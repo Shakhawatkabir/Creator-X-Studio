@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -102,7 +104,7 @@ export function StoryboardPage() {
     appendSceneFrameVersion,
     addGenerationTask,
     updateGenerationTask,
-    setActivePage,
+    handoffToPage,
   } = useStudioStore();
 
   const [leftOpen, setLeftOpen] = useState(true);
@@ -168,6 +170,16 @@ export function StoryboardPage() {
           sceneId: s.id,
           order: idx + 1,
           message: `S${String(idx + 1).padStart(2, '0')} "${s.title}" has no start frame.`,
+        });
+      } else if (
+        s.videoVersions?.[0]?.sourceStartUrl &&
+        s.startFrame.imageUrl &&
+        s.videoVersions[0].sourceStartUrl !== s.startFrame.imageUrl
+      ) {
+        warnings.push({
+          sceneId: s.id,
+          order: idx + 1,
+          message: `S${String(idx + 1).padStart(2, '0')} "${s.title}": Source frame changed after clip render — review in Video.`,
         });
       } else if (project.characters.length > 0 && s.characterIds.length === 0) {
         warnings.push({
@@ -350,7 +362,12 @@ export function StoryboardPage() {
             <span>CSV</span>
           </button>
           <button
-            onClick={() => setActivePage('characters')}
+            onClick={() =>
+              handoffToPage(
+                'characters',
+                `${project.scenes.length} storyboard shots ready for cast assignment`
+              )
+            }
             className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
             <span>Sync Characters</span>
@@ -461,11 +478,39 @@ export function StoryboardPage() {
                         <p className="text-[12px] font-medium text-[#F2F4F7] truncate">
                           {scene.title}
                         </p>
-                        <span
-                          className={`mt-1 inline-flex items-center gap-1 text-[9px] px-1.5 py-0.5 rounded border ${badge.cls}`}
-                        >
-                          {badge.label}
-                        </span>
+                        <div className="flex items-center justify-between gap-1 mt-1">
+                          <span
+                            className={`inline-flex items-center gap-1 text-[9px] px-1.5 py-0.5 rounded border ${badge.cls}`}
+                          >
+                            {badge.label}
+                          </span>
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              disabled={realIndex === 0}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                reorderScenes(realIndex, realIndex - 1);
+                              }}
+                              title="Move shot up"
+                              aria-label="Move shot up"
+                              className="p-0.5 rounded text-[#A6ADB8] hover:text-[#F2F4F7] disabled:opacity-25"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              disabled={realIndex === project.scenes.length - 1}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                reorderScenes(realIndex, realIndex + 1);
+                              }}
+                              title="Move shot down"
+                              aria-label="Move shot down"
+                              className="p-0.5 rounded text-[#A6ADB8] hover:text-[#F2F4F7] disabled:opacity-25"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   );
@@ -649,7 +694,10 @@ export function StoryboardPage() {
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setSelectedSceneId(scene.id);
-                                setActivePage('images');
+                                handoffToPage(
+                                  'images',
+                                  `Shot S${String(scene.order).padStart(2, '0')} "${scene.title}" preloaded with camera & cast context`
+                                );
                               }}
                               className="h-7 px-2 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#A6ADB8] hover:text-[#F2F4F7]"
                             >
@@ -1140,14 +1188,24 @@ export function StoryboardPage() {
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <button
-                      onClick={() => setActivePage('images')}
+                      onClick={() =>
+                        handoffToPage(
+                          'images',
+                          `Shot S${String(selectedScene.order).padStart(2, '0')} "${selectedScene.title}" sent to Image Studio`
+                        )
+                      }
                       className="h-8 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center justify-center gap-1.5"
                     >
                       <ImageIcon className="w-3.5 h-3.5 text-[#A6ADB8]" />
                       <span>Send to Images</span>
                     </button>
                     <button
-                      onClick={() => setActivePage('video')}
+                      onClick={() =>
+                        handoffToPage(
+                          'video',
+                          `Shot S${String(selectedScene.order).padStart(2, '0')} "${selectedScene.title}" sent to Video Motion`
+                        )
+                      }
                       className="h-8 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center justify-center gap-1.5"
                     >
                       <Video className="w-3.5 h-3.5 text-[#A6ADB8]" />

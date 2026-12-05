@@ -174,7 +174,7 @@ export function BrainstormPage() {
     setStoryVersionStatus,
     addGenerationTask,
     updateGenerationTask,
-    setActivePage,
+    handoffToPage,
   } = useStudioStore();
 
   const brief: CreativeBrief = useMemo(
@@ -190,6 +190,8 @@ export function BrainstormPage() {
   const [activeTab, setActiveTab] = useState<MainTab>('idea');
   const [navSearch, setNavSearch] = useState('');
   const [buildingPipeline, setBuildingPipeline] = useState(false);
+  const [stageGenerating, setStageGenerating] = useState<'brief' | 'story' | 'script' | null>(null);
+  const [pendingTemplate, setPendingTemplate] = useState<(typeof TEMPLATE_LIBRARY)[number] | null>(null);
   const [rewriting, setRewriting] = useState<'expand' | 'shorten' | null>(null);
   const [chatInput, setChatInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
@@ -259,15 +261,19 @@ export function BrainstormPage() {
     );
   }, [versions, navSearch]);
 
-  const handleApplyTemplate = (tpl: (typeof TEMPLATE_LIBRARY)[number]) => {
+  const applyTemplateNow = (tpl: (typeof TEMPLATE_LIBRARY)[number], mode: 'replace' | 'merge') => {
     if (project.ideaNotes.trim() || project.storyScript.trim()) {
       saveStoryVersion(`Auto-backup before ${tpl.name}`, 'draft');
     }
+    const nextIdea =
+      mode === 'merge' && project.ideaNotes.trim()
+        ? `${project.ideaNotes.trim()}\n\n[${tpl.name} Template]\n${tpl.idea}`
+        : tpl.idea;
     updateProjectMeta({
       genre: tpl.genre,
       aspectRatio: tpl.aspect,
-      ideaNotes: tpl.idea,
-      logline: tpl.idea,
+      ideaNotes: nextIdea,
+      logline: mode === 'merge' && project.logline.trim() ? project.logline : tpl.idea,
       creativeBrief: {
         ...brief,
         goal: tpl.goal,
@@ -276,8 +282,78 @@ export function BrainstormPage() {
         targetDurationSec: tpl.durationSec,
       },
     });
+    setPendingTemplate(null);
     setActiveTab('idea');
-    flashNotice(`Applied "${tpl.name}" template (previous draft saved in Version History).`);
+    flashNotice(`Applied "${tpl.name}" (${mode}) — prior draft saved in Version History.`);
+  };
+
+  const handleApplyTemplate = (tpl: (typeof TEMPLATE_LIBRARY)[number]) => {
+    if (project.ideaNotes.trim().length > 12) {
+      setPendingTemplate(tpl);
+      return;
+    }
+    applyTemplateNow(tpl, 'replace');
+  };
+
+  const handleDistinctStageGenerate = async (stage: 'brief' | 'story' | 'script') => {
+    if (stageGenerating || buildingPipeline) return;
+    const baseIdea = project.ideaNotes.trim() || project.logline.trim();
+    if (!baseIdea) {
+      flashNotice('আপনার ভিডিওর আইডিয়া লিখুন আগে (Enter an idea first).');
+      return;
+    }
+    setStageGenerating(stage);
+    saveStoryVersion(`Before Generate ${stage}`, 'draft');
+    const labelMap = {
+      brief: 'Generate Creative Brief',
+      story: 'Generate Story Treatment',
+      script: 'Generate Screenplay Script',
+    };
+    const taskId = addGenerationTask({
+      workspace: 'brainstorm',
+      label: labelMap[stage],
+      status: 'processing',
+      model: 'OpenRouter Free (Story)',
+      promptSnapshot: baseIdea.slice(0, 120),
+    });
+    try {
+      const prompt =
+        stage === 'brief'
+          ? `Create a concise, actionable creative production brief goal & visual style direction for a ${brief.targetDurationSec}s ${project.genre} video (${project.aspectRatio}, Tone: ${brief.toneTags.join(', ')}).\nIdea: ${baseIdea}\nReturn 2 short paragraphs: Goal and Visual Style Reference.`
+          : stage === 'story'
+          ? `Write a compelling 3-act story treatment (Beginning, Middle, Climax, Ending) for a ${brief.targetDurationSec}s ${project.genre} film.\nIdea: ${baseIdea}\nGoal: ${brief.goal}\nTone: ${brief.toneTags.join(', ')}`
+          : `Write a clean, formatted screenplay/voiceover script with scene headings (INT./EXT.), visual action, and crisp dialogue/VO for a ${brief.targetDurationSec}s ${project.genre} video.\nIdea: ${baseIdea}\nLogline: ${project.logline}`;
+      const text = await generateAIText(
+        prompt,
+        'You are a senior film development director. Output only clean, ready-to-edit production text.',
+        engineSettings,
+        'story'
+      );
+      if (stage === 'brief') {
+        const parts = text.split(/\n\n+/);
+        updateBrief({
+          goal: parts[0]?.trim() || text.trim(),
+          styleRef: parts[1]?.trim() || brief.styleRef,
+        });
+        setActiveTab('brief');
+      } else if (stage === 'story') {
+        updateProjectMeta({ ideaNotes: text.trim() });
+        setActiveTab('story');
+      } else {
+        updateProjectMeta({ storyScript: text.trim() });
+        setActiveTab('script');
+      }
+      updateGenerationTask(taskId, { status: 'completed' });
+      flashNotice(`${labelMap[stage]} complete (prior version preserved).`);
+    } catch (err) {
+      updateGenerationTask(taskId, {
+        status: 'failed',
+        error: err instanceof Error ? err.message : 'Generation failed',
+      });
+      flashNotice(`${labelMap[stage]} failed. Check AI engine settings.`);
+    } finally {
+      setStageGenerating(null);
+    }
   };
 
   const handleRewriteText = async (mode: 'expand' | 'shorten') => {
@@ -407,7 +483,10 @@ export function BrainstormPage() {
 
   const handleApproveAndOpenStoryboard = () => {
     saveStoryVersion('Approved for Storyboard', 'approved');
-    setActivePage('storyboard');
+    handoffToPage(
+      'storyboard',
+      `${project.scenes.length} scenes (${totalSceneDuration}s) approved from Brainstorm`
+    );
   };
 
   return (
@@ -662,10 +741,57 @@ export function BrainstormPage() {
             </div>
           </div>
 
+          {/* Template Replace / Merge Confirmation Strip (Guide Section 4.3) */}
+          {pendingTemplate && (
+            <div className="shrink-0 px-4 py-2 bg-[#E7A33E]/10 border-b border-[#E7A33E]/35 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="text-[#F2F4F7]">
+                Apply <strong>{pendingTemplate.name}</strong> template? You already have an active draft.
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => applyTemplateNow(pendingTemplate, 'merge')}
+                  className="h-6 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[#F2F4F7]"
+                >
+                  Merge with Draft
+                </button>
+                <button
+                  onClick={() => applyTemplateNow(pendingTemplate, 'replace')}
+                  className="h-6 px-2.5 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-white font-medium"
+                >
+                  Replace (Backup Saved)
+                </button>
+                <button
+                  onClick={() => setPendingTemplate(null)}
+                  className="h-6 px-2 text-[#A6ADB8] hover:text-[#F2F4F7]"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Tab Content Area */}
           <div className="flex-1 overflow-y-auto p-5 select-text">
             {activeTab === 'idea' && (
               <div className="max-w-4xl mx-auto space-y-4">
+                {!project.ideaNotes.trim() && (
+                  <div className="p-4 rounded bg-[#191C21] border border-dashed border-[#30353E] space-y-2.5">
+                    <p className="text-[13px] font-medium text-[#F2F4F7]">
+                      আপনার ভিডিওর আইডিয়া লিখুন। চাইলে একটি starter template দিয়ে শুরু করুন।
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {TEMPLATE_LIBRARY.slice(0, 4).map((tpl) => (
+                        <button
+                          key={tpl.id}
+                          onClick={() => applyTemplateNow(tpl, 'replace')}
+                          className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                        >
+                          {tpl.name} ({tpl.durationSec}s)
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
@@ -709,13 +835,36 @@ export function BrainstormPage() {
                   />
                 </div>
 
-                <div className="p-3.5 rounded bg-[#191C21] border border-[#30353E] flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-[12px] text-[#A6ADB8]">
-                    Ready to turn this concept into a structured script, character sheet, and shot list?
+                <div className="p-3.5 rounded bg-[#191C21] border border-[#30353E] flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      onClick={() => handleDistinctStageGenerate('brief')}
+                      disabled={stageGenerating !== null || buildingPipeline}
+                      className="h-8 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] disabled:opacity-50 text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
+                    >
+                      {stageGenerating === 'brief' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>1. Generate Brief</span>
+                    </button>
+                    <button
+                      onClick={() => handleDistinctStageGenerate('story')}
+                      disabled={stageGenerating !== null || buildingPipeline}
+                      className="h-8 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] disabled:opacity-50 text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
+                    >
+                      {stageGenerating === 'story' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>2. Generate Story</span>
+                    </button>
+                    <button
+                      onClick={() => handleDistinctStageGenerate('script')}
+                      disabled={stageGenerating !== null || buildingPipeline}
+                      className="h-8 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] disabled:opacity-50 text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
+                    >
+                      {stageGenerating === 'script' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>3. Generate Script</span>
+                    </button>
                   </div>
                   <button
                     onClick={handleGenerateScriptAndScenes}
-                    disabled={buildingPipeline}
+                    disabled={buildingPipeline || stageGenerating !== null}
                     className="h-8 px-3.5 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] disabled:opacity-50 text-[12px] font-medium text-white inline-flex items-center gap-1.5"
                   >
                     {buildingPipeline ? (
@@ -723,7 +872,7 @@ export function BrainstormPage() {
                     ) : (
                       <Sparkles className="w-3.5 h-3.5" />
                     )}
-                    <span>{buildingPipeline ? 'Generating Pipeline...' : 'Generate Script & Scenes'}</span>
+                    <span>{buildingPipeline ? 'Building Outline...' : 'Create Scene Outline'}</span>
                   </button>
                 </div>
               </div>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Download,
@@ -61,7 +62,7 @@ export function VideoStudioPage() {
     addGenerationTask,
     updateGenerationTask,
     clearCompletedTasks,
-    setActivePage,
+    handoffToPage,
   } = useStudioStore();
 
   const [leftOpen, setLeftOpen] = useState(true);
@@ -85,10 +86,13 @@ export function VideoStudioPage() {
   const [motionIntensity, setMotionIntensity] = useState<MotionIntensity>('balanced');
   const [seed, setSeed] = useState<number>(() => Math.floor(Math.random() * 900000) + 100000);
 
-  // Structured Motion Prompt Composer (Spec 9.4)
+  // Structured Motion Prompt Composer (Guide Section 8.4)
   const [subjectAction, setSubjectAction] = useState('');
   const [envMotion, setEnvMotion] = useState('Subtle ambient atmosphere, rain/light particles');
+  const [fixedElements, setFixedElements] = useState('Face identity, outfit, background architecture');
+  const [endState, setEndState] = useState('Subject settles cleanly into target end framing');
   const [timingNote, setTimingNote] = useState('Smooth continuous pacing');
+  const [showEditHandoff, setShowEditHandoff] = useState(false);
 
   const [rendering, setRendering] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -166,12 +170,25 @@ export function VideoStudioPage() {
       subjectAction.trim(),
       envMotion.trim(),
       `Camera: ${selectedScene.cameraMove}`,
+      fixedElements.trim() ? `Keep Fixed: ${fixedElements.trim()}` : '',
+      endState.trim() ? `End State: ${endState.trim()}` : '',
       `Intensity: ${motionIntensity}`,
       timingNote.trim(),
     ]
       .filter(Boolean)
       .join(' · ');
-  }, [selectedScene, subjectAction, envMotion, motionIntensity, timingNote]);
+  }, [selectedScene, subjectAction, envMotion, fixedElements, endState, motionIntensity, timingNote]);
+
+  const sourceFrameChanged = Boolean(
+    selectedScene?.videoVersions?.[0]?.sourceStartUrl &&
+      selectedScene?.startFrame.imageUrl &&
+      selectedScene.videoVersions[0].sourceStartUrl !== selectedScene.startFrame.imageUrl
+  );
+
+  const totalReadyDuration = useMemo(
+    () => Math.round(readyClips.reduce((acc, s) => acc + s.durationSec, 0)),
+    [readyClips]
+  );
 
   const handleUsePreviousLastFrame = () => {
     if (!selectedScene || !prevScene || !prevCarryFrameUrl) return;
@@ -366,7 +383,7 @@ export function VideoStudioPage() {
             </span>
           )}
           <button
-            onClick={() => setActivePage('edit')}
+            onClick={() => setShowEditHandoff((v) => !v)}
             className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
             <span>Send Approved Clips to Edit</span>
@@ -610,6 +627,59 @@ export function VideoStudioPage() {
             </div>
           ) : (
             <div className="max-w-5xl w-full mx-auto space-y-4">
+              {/* Send to Edit Handoff Preview Bar (Guide Section 8.8) */}
+              {showEditHandoff && (
+                <div className="p-3 rounded bg-[#191C21] border border-[#F04B5B]/50 flex flex-wrap items-center justify-between gap-3 text-[12px]">
+                  <div className="space-y-0.5">
+                    <div className="font-semibold text-[#F2F4F7]">
+                      Edit Handoff Package Preview (Non-Destructive)
+                    </div>
+                    <div className="text-[11px] text-[#A6ADB8]">
+                      {readyClips.length}/{project.scenes.length} rendered clips ({totalReadyDuration}s ready) ·{' '}
+                      {project.aspectRatio} · {outputFps}fps — Video originals remain untouched.
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setShowEditHandoff(false)}
+                      className="h-7 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#A6ADB8] hover:text-[#F2F4F7]"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowEditHandoff(false);
+                        handoffToPage(
+                          'edit',
+                          `${readyClips.length} video clip(s) (${totalReadyDuration}s · ${project.aspectRatio}) linked to Edit timeline`
+                        );
+                      }}
+                      className="h-7 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[11px] font-medium text-white inline-flex items-center gap-1"
+                    >
+                      <span>Confirm &amp; Open Edit</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Source-Version-Changed Warning (Guide Section 8.2 & 8.9) */}
+              {sourceFrameChanged && (
+                <div className="p-2.5 rounded bg-[#E7A33E]/10 border border-[#E7A33E]/35 flex items-center justify-between gap-2 text-[11px] text-[#E7A33E]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <strong>Source version changed:</strong> This shot&apos;s First Frame was updated after the active clip was generated. Regenerate to sync.
+                  </span>
+                  <button
+                    onClick={handleGenerateClip}
+                    disabled={rendering}
+                    className="h-6 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[#F2F4F7] shrink-0 disabled:opacity-40"
+                  >
+                    Re-render Clip
+                  </button>
+                </div>
+              )}
+
               {/* Ordered First Frame -> Last Frame Keyframe Bar (Spec 9.3 & Rule 9.6 #21) */}
               <section className="p-3 rounded bg-[#191C21] border border-[#30353E] space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -919,6 +989,24 @@ export function VideoStudioPage() {
                     </select>
                   </div>
                   <div className="space-y-1">
+                    <label className="text-[11px] text-[#A6ADB8]">What Must Stay Fixed</label>
+                    <input
+                      value={fixedElements}
+                      onChange={(e) => setFixedElements(e.target.value)}
+                      placeholder="Face identity, outfit, background..."
+                      className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A6ADB8]">Target End State</label>
+                    <input
+                      value={endState}
+                      onChange={(e) => setEndState(e.target.value)}
+                      placeholder="Where subject/camera settles at clip end..."
+                      className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                    />
+                  </div>
+                  <div className="space-y-1">
                     <label className="text-[11px] text-[#A6ADB8]">Timing &amp; Pacing</label>
                     <input
                       value={timingNote}
@@ -1056,7 +1144,7 @@ export function VideoStudioPage() {
         </div>
 
         <button
-          onClick={() => setActivePage('edit')}
+          onClick={() => setShowEditHandoff(true)}
           className="h-7 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white shrink-0 inline-flex items-center gap-1.5"
         >
           <span>Open in Edit</span>

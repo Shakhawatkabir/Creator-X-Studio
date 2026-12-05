@@ -3,6 +3,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Columns2,
+  Copy,
   Download,
   History,
   Image as ImageIcon,
@@ -48,7 +49,7 @@ export function ImageStudioPage() {
     addGenerationTask,
     updateGenerationTask,
     clearCompletedTasks,
-    setActivePage,
+    handoffToPage,
   } = useStudioStore();
 
   const [leftOpen, setLeftOpen] = useState(true);
@@ -381,7 +382,14 @@ export function ImageStudioPage() {
             </span>
           )}
           <button
-            onClick={() => setActivePage('video')}
+            onClick={() =>
+              handoffToPage(
+                'video',
+                selectedScene
+                  ? `Shot S${String(selectedScene.order).padStart(2, '0')} "${selectedScene.title}" approved frames ready for motion`
+                  : 'Approved keyframes ready in Video studio'
+              )
+            }
             className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
             <span>Send Approved to Video</span>
@@ -619,6 +627,20 @@ export function ImageStudioPage() {
                 </button>
               )}
               <button
+                onClick={() => {
+                  const snap = activeAsset?.prompt || promptText;
+                  if (snap && navigator.clipboard) {
+                    navigator.clipboard.writeText(snap).catch(() => {});
+                    flash('Copied exact prompt snapshot to clipboard.');
+                  }
+                }}
+                disabled={!promptText && !activeAsset?.prompt}
+                title="Copy exact prompt snapshot"
+                className="h-7 px-2 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[#A6ADB8] hover:text-[#F2F4F7] disabled:opacity-40"
+              >
+                <Copy className="w-3.5 h-3.5" />
+              </button>
+              <button
                 onClick={handleDownloadActive}
                 disabled={!activeUrl}
                 title="Download Active Image"
@@ -790,7 +812,14 @@ export function ImageStudioPage() {
                         {selectedScene.approvalStatus === 'approved' ? 'Approved' : 'Approve Shot'}
                       </button>
                       <button
-                        onClick={() => setActivePage('video')}
+                        onClick={() =>
+                          handoffToPage(
+                            'video',
+                            `Shot S${String(selectedScene.order).padStart(2, '0')} ${
+                              activeSlot === 'startFrame' ? 'Start Frame A' : 'End Frame B'
+                            } ready as Video keyframe`
+                          )
+                        }
                         className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center gap-1"
                       >
                         <Video className="w-3 h-3 text-[#A6ADB8]" />
