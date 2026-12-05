@@ -70,6 +70,13 @@ export function DeliverPage() {
   const [fileName, setFileName] = useState(
     project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'untitled'
   );
+
+  useEffect(() => {
+    setFileName(
+      project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'untitled'
+    );
+    setFps(project.fps);
+  }, [project.id, project.fps]);
   const [location, setLocation] = useState('C:/CreatorX/Exports');
   const [renderMode, setRenderMode] = useState<'single' | 'individual'>('single');
   const [exportVideo, setExportVideo] = useState(true);

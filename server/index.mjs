@@ -25,7 +25,6 @@ async function checkBinary(bin) {
     await execFileAsync(bin, ['-h']);
     return true;
   } catch (err) {
-    // Some binaries like upscayl-bin/ffmpeg return non-zero on -h but still exist
     return err?.code !== 'ENOENT';
   }
 }
@@ -44,6 +43,15 @@ async function readBody(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
   return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+}
+
+async function decodeImageBuffer(imageUrl) {
+  if (imageUrl.startsWith('data:')) {
+    const base64 = imageUrl.split(',')[1] || '';
+    return Buffer.from(base64, 'base64');
+  }
+  const imgRes = await fetch(imageUrl);
+  return Buffer.from(await imgRes.arrayBuffer());
 }
 
 const server = http.createServer(async (req, res) => {
@@ -90,7 +98,19 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { text: data.response || '' });
     }
 
-    // 3. Local Upscayl-NCNN (Real-ESRGAN Vulkan) 4x Upscaler
+    // 3. Local ComfyUI Health-Checked Image Generation Dispatch
+    if (req.method === 'POST' && url.pathname === '/api/image/generate') {
+      const { comfyUiUrl = 'http://localhost:8188' } = await readBody(req);
+      const alive = await checkHttp(`${comfyUiUrl}/system_stats`);
+      if (!alive) {
+        return sendJson(res, 503, { error: 'ComfyUI is not running at ' + comfyUiUrl });
+      }
+      return sendJson(res, 501, {
+        error: 'ComfyUI detected! Load a Flux/SDXL API workflow JSON in ComfyUI to enable direct local generation.',
+      });
+    }
+
+    // 4. Local Upscayl-NCNN (Real-ESRGAN Vulkan — works on Intel Arc, NVIDIA, AMD!)
     if (req.method === 'POST' && url.pathname === '/api/upscayl') {
       const { imageUrl, binaryPath = 'upscayl-bin', model = 'realesrgan-x4plus' } =
         await readBody(req);
@@ -100,8 +120,7 @@ const server = http.createServer(async (req, res) => {
       const inputPath = path.join(tmpDir, 'input.png');
       const outputPath = path.join(tmpDir, 'output.png');
 
-      const imgRes = await fetch(imageUrl);
-      const buf = Buffer.from(await imgRes.arrayBuffer());
+      const buf = await decodeImageBuffer(imageUrl);
       await fs.writeFile(inputPath, buf);
 
       await execFileAsync(binaryPath, ['-i', inputPath, '-o', outputPath, '-n', model]);
@@ -120,5 +139,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`[Creator X Local Bridge] Running on http://localhost:${PORT}`);
-  console.log('  - Ready to orchestrate Ollama, ComfyUI, Upscayl-NCNN, Local Audio & FFmpeg');
+  console.log('  - Ready to orchestrate Ollama, ComfyUI, Upscayl-NCNN (Vulkan), Local Audio & FFmpeg');
 });

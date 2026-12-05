@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Bot,
@@ -52,6 +52,11 @@ export function BrainstormPage() {
   const [leftWidth, setLeftWidth] = useState(400);
   const [leftTab, setLeftTab] = useState<'flow' | 'script'>('flow');
   const [ideaInput, setIdeaInput] = useState(project.ideaNotes || '');
+
+  useEffect(() => {
+    setIdeaInput(project.ideaNotes || '');
+    setLastPipelineMeta(null);
+  }, [project.id]);
   const [stylePreset, setStylePreset] = useState(STYLE_PRESETS[1]);
   const [tone, setTone] = useState(TONE_PRESETS[0]);
   const [sceneCount, setSceneCount] = useState(5);

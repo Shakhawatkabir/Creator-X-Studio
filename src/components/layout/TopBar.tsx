@@ -681,7 +681,7 @@ export function TopBar({
                     : isBrand
                       ? 'text-zinc-100 font-bold hover:bg-white/[0.06]'
                       : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'
-                } ${!isBrand && menuName !== 'File' && menuName !== 'Edit' && menuName !== 'Help' ? 'hidden xl:inline-flex' : ''}`}
+                } ${!isBrand && menuName !== 'File' && menuName !== 'Edit' && menuName !== 'Help' ? 'hidden md:inline-flex' : ''}`}
               >
                 {isBrand && (
                   <span className="relative flex items-center justify-center w-3.5 h-3.5 shrink-0">

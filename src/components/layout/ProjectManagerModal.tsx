@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Cloud,
@@ -39,6 +39,10 @@ export function ProjectManagerModal({
   const [libraryTab, setLibraryTab] = useState<'local' | 'network' | 'cloud'>('local');
   const [sidebarWidth, setSidebarWidth] = useState(240);
   const [selectedId, setSelectedId] = useState<string>(activeProject.id);
+
+  useEffect(() => {
+    setSelectedId(activeProject.id);
+  }, [activeProject.id]);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [cardScale, setCardScale] = useState<number>(4); // columns: 3, 4, 5
   const [search, setSearch] = useState('');

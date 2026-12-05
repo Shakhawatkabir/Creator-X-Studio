@@ -60,6 +60,8 @@ export function EditPage() {
     addMarker,
     insertSceneAtIndex,
     splitSceneAtOffset,
+    deleteScene,
+    deleteOverlayClip,
     setActivePage,
   } = useStudioStore();
 
@@ -91,6 +93,7 @@ export function EditPage() {
   const [monitorVol, setMonitorVol] = useState(85);
   const [viewerZoom, setViewerZoom] = useState<'Fit' | '50%' | '100%'>('Fit');
   const lastSpokenSceneRef = useRef<string | null>(null);
+  const videoElRef = useRef<HTMLVideoElement | null>(null);
 
   const isPlaying = shuttleRate !== 0;
 
@@ -269,11 +272,31 @@ export function EditPage() {
         setMarkOut(playheadSec);
       } else if (e.altKey && key === 'x') {
         clearInOut();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        if (selectedOverlayId) {
+          deleteOverlayClip(selectedOverlayId);
+          setSelectedOverlayId(null);
+        } else if (activeScene && project.scenes.length > 1 && !v1Locked) {
+          deleteScene(activeScene.id);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [playheadSec, project.fps, totalSec, currentRange, v1Locked]);
+  }, [playheadSec, project.fps, project.scenes.length, totalSec, currentRange, v1Locked, selectedOverlayId, activeScene, deleteOverlayClip, deleteScene]);
+
+  // Keep HTML5 <video> synced with Play / Pause when a scene has a generated/uploaded video clip
+  useEffect(() => {
+    const vid = videoElRef.current;
+    if (!vid) return;
+    if (shuttleRate !== 0) {
+      vid.playbackRate = Math.min(4, Math.max(0.25, Math.abs(shuttleRate)));
+      vid.play().catch(() => {});
+    } else {
+      vid.pause();
+    }
+  }, [shuttleRate, displayScene?.videoUrl]);
 
   // Live Voiceover Playback when Shuttle == 1x
   useEffect(() => {
@@ -485,7 +508,17 @@ export function EditPage() {
                     transformOverlay ? 'ring-1 ring-cyan-400' : ''
                   }`}
                 >
-                  {displayScene?.startFrame.imageUrl ? (
+                  {displayScene?.videoUrl ? (
+                    <video
+                      ref={videoElRef}
+                      key={displayScene.videoUrl}
+                      src={displayScene.videoUrl}
+                      muted={dimAudio || monitorVol === 0}
+                      loop
+                      playsInline
+                      className="max-h-[340px] max-w-full object-contain rounded-xs shadow-2xl"
+                    />
+                  ) : displayScene?.startFrame.imageUrl ? (
                     <img
                       src={displayScene.startFrame.upscaledUrl || displayScene.startFrame.imageUrl}
                       alt={displayScene.title}

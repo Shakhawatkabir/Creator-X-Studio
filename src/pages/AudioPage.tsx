@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Mic, Music2, Play, Plus, Trash2, Volume2, VolumeX, Waves } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Mic, Music2, Play, Plus, Trash2, Upload, Volume2, VolumeX, Waves } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import type { AudioClipItem } from '../types/studio';
 
 type SfxPresetId = 'rain' | 'boom' | 'click' | 'whoosh' | 'drone';
 
@@ -81,7 +82,7 @@ function playProceduralSfx(id: SfxPresetId) {
 }
 
 export function AudioPage() {
-  const { project, addAudioClip, updateAudioClip, deleteAudioClip } = useStudioStore();
+  const { project, addAudioClip, updateAudioClip, deleteAudioClip, addMediaAsset } = useStudioStore();
   const [leftWidth, setLeftWidth] = useState(410);
   const [voText, setVoText] = useState(project.scenes[0]?.voiceoverText ?? '');
   const [voRate, setVoRate] = useState(0.96);
@@ -89,6 +90,51 @@ export function AudioPage() {
     `Cinematic ${project.genre} soundtrack, atmospheric synth, emotional build`
   );
   const [masterVol, setMasterVol] = useState(88);
+  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    setVoText(project.scenes[0]?.voiceoverText ?? '');
+    setMusicPrompt(`Cinematic ${project.genre} soundtrack, atmospheric synth, emotional build`);
+  }, [project.id, project.genre]);
+
+  const handleUploadAudio = (file?: File) => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    addMediaAsset({ name: file.name, kind: 'audio', url, bin: 'Uploaded' });
+    addAudioClip({
+      name: file.name.replace(/\.[^.]+$/, ''),
+      type: 'music',
+      promptOrText: `Uploaded file: ${file.name}`,
+      audioUrl: url,
+      startTimeSec: 0,
+      durationSec: 15,
+      volume: 82,
+      muted: false,
+      solo: false,
+    });
+  };
+
+  const handleAuditionClip = (clip: AudioClipItem) => {
+    if (clip.muted) return;
+    if (clip.audioUrl) {
+      audioPlayerRef.current?.pause();
+      const el = new Audio(clip.audioUrl);
+      el.volume = Math.min(1, (clip.volume / 100) * (masterVol / 100));
+      audioPlayerRef.current = el;
+      el.play().catch(() => {});
+      return;
+    }
+    if (clip.type === 'voiceover') {
+      handlePreviewVoice(clip.promptOrText);
+      return;
+    }
+    const lower = `${clip.name} ${clip.promptOrText}`.toLowerCase();
+    if (lower.includes('rain')) playProceduralSfx('rain');
+    else if (lower.includes('boom') || lower.includes('bass')) playProceduralSfx('boom');
+    else if (lower.includes('click') || lower.includes('boot')) playProceduralSfx('click');
+    else if (lower.includes('whoosh') || lower.includes('wind')) playProceduralSfx('whoosh');
+    else playProceduralSfx('drone');
+  };
 
   const handlePreviewVoice = (text: string) => {
     if (!text.trim() || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -105,9 +151,20 @@ export function AudioPage() {
         <span className="font-semibold text-zinc-200">
           8. Fairlight Sound Studio — Voiceover • Music • Live SFX Library • Console
         </span>
-        <span className="font-mono text-[10px] text-emerald-400">
-          48 kHz • 24-bit Stereo • {project.audioClips.length} Channels
-        </span>
+        <div className="flex items-center gap-2">
+          <label className="btn-studio btn-secondary btn-pill px-3 py-0.5 text-[10px] cursor-pointer">
+            <Upload className="w-3 h-3 text-cyan-400" /> Import MP3 / WAV
+            <input
+              type="file"
+              accept="audio/*"
+              className="hidden"
+              onChange={(e) => handleUploadAudio(e.target.files?.[0])}
+            />
+          </label>
+          <span className="font-mono text-[10px] text-emerald-400">
+            48 kHz • {project.audioClips.length} Ch
+          </span>
+        </div>
       </div>
 
       {/* Resizable Split Workspace */}
@@ -288,9 +345,18 @@ export function AudioPage() {
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className={`font-mono font-bold uppercase ${accent}`}>A{idx + 1}</span>
-                      <button onClick={() => deleteAudioClip(clip.id)} className="btn-studio btn-ghost p-0.5 hover:!text-rose-400">
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          onClick={() => handleAuditionClip(clip)}
+                          className="btn-studio btn-ghost p-0.5 !text-emerald-400"
+                          title="Audition / Play Channel"
+                        >
+                          <Play className="w-3 h-3 fill-current" />
+                        </button>
+                        <button onClick={() => deleteAudioClip(clip.id)} className="btn-studio btn-ghost p-0.5 hover:!text-rose-400">
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
                     <div className="font-semibold text-zinc-100 truncate" title={clip.name}>
                       {clip.name}

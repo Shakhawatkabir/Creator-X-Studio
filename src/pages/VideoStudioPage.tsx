@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Clapperboard, Download, Film, Loader2, Play, Sparkles } from 'lucide-react';
+import { Clapperboard, Download, Film, Layers, Loader2, Play, Sparkles, Upload } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { renderScenesToVideoBlob, triggerBlobDownload } from '../utils/videoRenderer';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
@@ -13,13 +13,42 @@ const MOTION_PRESETS = [
 ];
 
 export function VideoStudioPage() {
-  const { project, selectedSceneId, setSelectedSceneId, updateScene } = useStudioStore();
+  const { project, selectedSceneId, setSelectedSceneId, updateScene, addMediaAsset } = useStudioStore();
   const [leftWidth, setLeftWidth] = useState(255);
   const [engine, setEngine] = useState('Web Motion Animator (Instant Real WebM)');
   const [progress, setProgress] = useState(0);
   const [rendering, setRendering] = useState(false);
 
   const scene = project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0];
+
+  const handleUploadLocalVideo = (file?: File) => {
+    if (!scene || !file) return;
+    const url = URL.createObjectURL(file);
+    addMediaAsset({ name: file.name, kind: 'video', url, bin: 'Uploaded' });
+    updateScene(scene.id, { videoUrl: url, videoStatus: 'ready' });
+  };
+
+  const handleBatchGenerateAll = async () => {
+    if (rendering || project.scenes.length === 0) return;
+    setRendering(true);
+    try {
+      for (let i = 0; i < project.scenes.length; i++) {
+        const sc = project.scenes[i];
+        updateScene(sc.id, { videoStatus: 'generating' });
+        const blob = await renderScenesToVideoBlob(project, [sc], {
+          width: project.aspectRatio === '9:16' ? 720 : 1280,
+          height: project.aspectRatio === '9:16' ? 1280 : 720,
+          fps: project.fps,
+          includeSubtitles: true,
+          onProgress: (p) =>
+            setProgress(Math.round(((i + p / 100) / project.scenes.length) * 100)),
+        });
+        updateScene(sc.id, { videoUrl: URL.createObjectURL(blob), videoStatus: 'ready' });
+      }
+    } finally {
+      setRendering(false);
+    }
+  };
 
   const handleGenerateClip = async () => {
     if (!scene || rendering) return;
@@ -70,6 +99,25 @@ export function VideoStudioPage() {
             <option>Local ComfyUI — LTX-Video / LTX-2</option>
             <option>Local ComfyUI — HunyuanVideo</option>
           </select>
+
+          <label className="btn-studio btn-secondary btn-pill px-3 py-1 text-[11px] cursor-pointer" title="Upload MP4 / WebM Clip from PC">
+            <Upload className="w-3.5 h-3.5 text-cyan-400" /> Upload
+            <input
+              type="file"
+              accept="video/*"
+              className="hidden"
+              onChange={(e) => handleUploadLocalVideo(e.target.files?.[0])}
+            />
+          </label>
+
+          <button
+            onClick={handleBatchGenerateAll}
+            disabled={rendering}
+            className="btn-studio btn-ai btn-pill px-3 py-1 text-[11px]"
+            title="Generate video clips for every scene in this project"
+          >
+            <Layers className="w-3.5 h-3.5" /> Batch All
+          </button>
 
           <button
             onClick={handleGenerateClip}
