@@ -1,8 +1,16 @@
 import { useRef, useState } from 'react';
-import { Eye, EyeOff, Flag, Lock, Unlock, Zap } from 'lucide-react';
+import { Eye, EyeOff, Flag, Lock, Subtitles, Unlock, Zap } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { getClipColorClasses } from '../../utils/colorFilter';
-import type { AudioClipItem, OverlayClipItem, SceneItem, TrackId } from '../../types/studio';
+import { generateFallbackPeaks } from '../../utils/audioTools';
+import type {
+  AudioClipItem,
+  OverlayClipItem,
+  SceneItem,
+  SubtitleCue,
+  TrackId,
+} from '../../types/studio';
+import type { TimelineContextTarget } from './EditContextMenu';
 
 export type EditToolMode = 'select' | 'trim' | 'blade';
 
@@ -20,6 +28,8 @@ type DragState =
   | { kind: 'v1-roll'; leftId: string; rightId: string; startX: number }
   | { kind: 'v2-move'; id: string; startX: number; origStart: number }
   | { kind: 'v2-trim'; id: string; startX: number; origDur: number }
+  | { kind: 'st1-move'; id: string; startX: number; origStart: number }
+  | { kind: 'st1-trim'; id: string; startX: number; origDur: number }
   | { kind: 'audio-move'; id: string; startX: number; origStart: number }
   | { kind: 'audio-trim'; id: string; startX: number; origDur: number };
 
@@ -31,8 +41,11 @@ export function EditTimeline({
   sceneRanges,
   totalSec,
   selectedOverlayId,
+  selectedSubtitleId,
   onSelectScene,
   onSelectOverlay,
+  onSelectSubtitle,
+  onOpenContextMenu,
 }: {
   height: number;
   pxPerSec: number;
@@ -41,8 +54,11 @@ export function EditTimeline({
   sceneRanges: { scene: SceneItem; start: number; end: number }[];
   totalSec: number;
   selectedOverlayId: string | null;
+  selectedSubtitleId: string | null;
   onSelectScene: (id: string) => void;
   onSelectOverlay: (id: string | null) => void;
+  onSelectSubtitle: (id: string | null) => void;
+  onOpenContextMenu: (target: TimelineContextTarget) => void;
 }) {
   const {
     project,
@@ -50,18 +66,24 @@ export function EditTimeline({
     playheadSec,
     setPlayheadSec,
     updateScene,
+    insertSceneAtIndex,
     splitSceneAtOffset,
     rollEditBetweenScenes,
     reorderScenes,
+    addOverlayClip,
     updateOverlayClip,
+    updateSubtitleCue,
+    addAudioClip,
     updateAudioClip,
     updateTrackState,
   } = useStudioStore();
 
   const [drag, setDrag] = useState<DragState | null>(null);
   const [snapGuideSec, setSnapGuideSec] = useState<number | null>(null);
+  const [dropTrackHighlight, setDropTrackHighlight] = useState<TrackId | null>(null);
   const rulerRef = useRef<HTMLDivElement>(null);
 
+  const subtitles = project.subtitles ?? [];
   const overlays = project.overlayClips ?? [];
   const markers = project.markers ?? [];
   const voClips = project.audioClips.filter((c) => c.type === 'voiceover');
@@ -95,6 +117,98 @@ export function EditTimeline({
     return Math.max(0, Math.round(rawSec * 4) / 4);
   };
 
+  const getDropTimeSec = (e: React.DragEvent<HTMLDivElement>) => {
+    const rect = rulerRef.current?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();
+    const raw = Math.max(0, (e.clientX - rect.left) / pxPerSec);
+    return Math.round(raw * 4) / 4;
+  };
+
+  const handleTrackDragOver = (trackId: TrackId, e: React.DragEvent<HTMLDivElement>) => {
+    if (e.dataTransfer.types.includes('application/x-creatorx-drag')) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      setDropTrackHighlight(trackId);
+    }
+  };
+
+  const handleTrackDrop = (trackId: TrackId, e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDropTrackHighlight(null);
+    const raw = e.dataTransfer.getData('application/x-creatorx-drag');
+    if (!raw) return;
+
+    try {
+      const payload = JSON.parse(raw);
+      const dropSec = getDropTimeSec(e);
+
+      if (payload.dragType === 'v2-preset' && payload.preset && !getTrack('V2').locked) {
+        const created = addOverlayClip({
+          ...payload.preset,
+          startTimeSec: dropSec,
+        });
+        onSelectSubtitle(null);
+        onSelectOverlay(created.id);
+        return;
+      }
+
+      if (payload.dragType === 'transition' && payload.transition && !getTrack('V1').locked) {
+        const hit = sceneRanges.find((r) => dropSec >= r.start && dropSec <= r.end);
+        if (hit) updateScene(hit.scene.id, { transition: payload.transition });
+        return;
+      }
+
+      if (payload.dragType === 'scene-clone' && payload.sceneId && !getTrack('V1').locked) {
+        const src = project.scenes.find((s) => s.id === payload.sceneId);
+        if (!src) return;
+        const idx = sceneRanges.findIndex((r) => dropSec < r.end);
+        insertSceneAtIndex(idx === -1 ? project.scenes.length : idx + 1, {
+          title: `${src.title} (Cut)`,
+          description: src.description,
+          visualPrompt: src.visualPrompt,
+          cameraMove: src.cameraMove,
+          lighting: src.lighting,
+          durationSec: src.durationSec,
+          startFrame: { ...src.startFrame },
+          endFrame: { ...src.endFrame },
+          videoUrl: src.videoUrl,
+          videoMediaId: src.videoMediaId,
+          colorTag: src.colorTag,
+        });
+        return;
+      }
+
+      if (payload.dragType === 'media') {
+        if (payload.kind === 'audio' || trackId === 'A1' || trackId === 'A2' || trackId === 'A3') {
+          addAudioClip({
+            name: payload.name || 'Imported Audio',
+            type: trackId === 'A1' ? 'voiceover' : trackId === 'A3' ? 'sfx' : 'music',
+            promptOrText: `Dropped from Media Pool: ${payload.name}`,
+            audioUrl: payload.url,
+            audioMediaId: payload.mediaId,
+            startTimeSec: dropSec,
+            durationSec: 6,
+            volume: 82,
+            muted: false,
+            solo: false,
+          });
+        } else if (!getTrack('V1').locked) {
+          const idx = sceneRanges.findIndex((r) => dropSec < r.end);
+          insertSceneAtIndex(idx === -1 ? project.scenes.length : idx + 1, {
+            title: (payload.name || 'Media Clip').replace(/\.[^.]+$/, ''),
+            durationSec: 5,
+            ...(payload.kind === 'video'
+              ? { videoUrl: payload.url, videoMediaId: payload.mediaId, videoStatus: 'ready' }
+              : {
+                  startFrame: { prompt: payload.name || 'Uploaded image', imageUrl: payload.url, status: 'ready' },
+                }),
+          });
+        }
+      }
+    } catch {
+      // ignore invalid drag data
+    }
+  };
+
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!drag) return;
 
@@ -126,6 +240,12 @@ export function EditTimeline({
     } else if (drag.kind === 'v2-trim' && !getTrack('V2').locked) {
       const nextDur = Math.max(0.5, Math.round((drag.origDur + dxSec) * 4) / 4);
       updateOverlayClip(drag.id, { durationSec: nextDur });
+    } else if (drag.kind === 'st1-move' && !getTrack('ST1').locked) {
+      const nextStart = applySnap(Math.max(0, drag.origStart + dxSec));
+      updateSubtitleCue(drag.id, { startTimeSec: nextStart });
+    } else if (drag.kind === 'st1-trim' && !getTrack('ST1').locked) {
+      const nextDur = Math.max(0.5, Math.round((drag.origDur + dxSec) * 4) / 4);
+      updateSubtitleCue(drag.id, { durationSec: nextDur });
     } else if (drag.kind === 'audio-move') {
       const nextStart = applySnap(Math.max(0, drag.origStart + dxSec));
       updateAudioClip(drag.id, { startTimeSec: nextStart });
@@ -143,44 +263,84 @@ export function EditTimeline({
   const renderAudioRow = (
     trackId: 'A1' | 'A2' | 'A3',
     clips: AudioClipItem[],
-    colorCls: string
+    colorCls: string,
+    waveBarCls: string
   ) => {
     const tr = getTrack(trackId);
+    const isDrop = dropTrackHighlight === trackId;
     return (
-      <div className={`h-9 border-b border-[#22242d] relative ${tr.muted ? 'opacity-45' : ''}`}>
-        {clips.map((c) => (
-          <div
-            key={c.id}
-            onPointerDown={(e) => {
-              if (tr.locked) return;
-              e.stopPropagation();
-              setDrag({ kind: 'audio-move', id: c.id, startX: e.clientX, origStart: c.startTimeSec });
-            }}
-            style={{
-              left: `${c.startTimeSec * pxPerSec}px`,
-              width: `${Math.max(40, c.durationSec * pxPerSec - 2)}px`,
-            }}
-            className={`absolute top-1 bottom-1 rounded-xs border px-1.5 flex items-center text-[9px] truncate select-none group ${
-              tr.locked ? 'cursor-not-allowed' : 'cursor-grab active:cursor-grabbing'
-            } ${colorCls}`}
-          >
-            <span className="truncate pointer-events-none">{c.name}</span>
-            {!tr.locked && (
-              <div
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  setDrag({ kind: 'audio-trim', id: c.id, startX: e.clientX, origDur: c.durationSec });
-                }}
-                className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize hover:bg-white/30"
-                title="Drag edge to trim audio duration"
-              />
-            )}
-          </div>
-        ))}
+      <div
+        onDragOver={(e) => handleTrackDragOver(trackId, e)}
+        onDragLeave={() => setDropTrackHighlight(null)}
+        onDrop={(e) => handleTrackDrop(trackId, e)}
+        className={`h-10 border-b border-[#22242d] relative transition-colors ${
+          tr.muted ? 'opacity-45' : ''
+        } ${isDrop ? 'bg-cyan-500/15 ring-1 ring-inset ring-cyan-400/60' : ''}`}
+      >
+        {clips.map((c, idx) => {
+          const peaks = c.waveformPeaks?.length
+            ? c.waveformPeaks
+            : generateFallbackPeaks(36, idx * 7 + c.name.length);
+          const hasDuck = (c.volumeKeyframes?.length ?? 0) > 2;
+          return (
+            <div
+              key={c.id}
+              onPointerDown={(e) => {
+                if (tr.locked || e.button !== 0) return;
+                e.stopPropagation();
+                setDrag({ kind: 'audio-move', id: c.id, startX: e.clientX, origStart: c.startTimeSec });
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onOpenContextMenu({ kind: 'audio', audioId: c.id, x: e.clientX, y: e.clientY });
+              }}
+              style={{
+                left: `${c.startTimeSec * pxPerSec}px`,
+                width: `${Math.max(46, c.durationSec * pxPerSec - 2)}px`,
+              }}
+              className={`absolute top-1 bottom-1 rounded-xs border overflow-hidden select-none group ${
+                tr.locked ? 'cursor-not-allowed' : 'cursor-grab active:cursor-grabbing'
+              } ${c.muted ? 'opacity-45' : ''} ${colorCls}`}
+            >
+              {/* Live Waveform Visualization Bars */}
+              <div className="absolute inset-0 flex items-end gap-[1px] px-0.5 pb-0.5 opacity-45 pointer-events-none">
+                {peaks.map((pk, pIdx) => (
+                  <div
+                    key={pIdx}
+                    style={{ height: `${Math.max(12, Math.round(pk * 92))}%` }}
+                    className={`flex-1 rounded-t-[1px] ${waveBarCls}`}
+                  />
+                ))}
+              </div>
+
+              <div className="relative z-10 px-1.5 py-0.5 flex items-center justify-between gap-1 text-[9px] pointer-events-none">
+                <span className="truncate font-medium drop-shadow">{c.name}</span>
+                {hasDuck && (
+                  <span className="px-1 rounded bg-black/55 text-[7px] text-amber-300 font-mono shrink-0">
+                    DUCK
+                  </span>
+                )}
+              </div>
+
+              {!tr.locked && (
+                <div
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    setDrag({ kind: 'audio-trim', id: c.id, startX: e.clientX, origDur: c.durationSec });
+                  }}
+                  className="absolute right-0 top-0 bottom-0 w-2 z-20 cursor-ew-resize hover:bg-white/30"
+                  title="Drag edge to trim audio duration"
+                />
+              )}
+            </div>
+          );
+        })}
       </div>
     );
   };
 
+  const st1State = getTrack('ST1');
   const v2State = getTrack('V2');
   const v1State = getTrack('V1');
 
@@ -198,6 +358,24 @@ export function EditTimeline({
           {/* Big Timecode Header */}
           <div className="h-7 border-b border-[#2c2f3a] flex items-center justify-center resolve-timecode text-sm font-bold text-zinc-100 bg-[#18191e]">
             {toTimecode(playheadSec, project.fps)}
+          </div>
+
+          {/* ST1 Subtitle Track Header */}
+          <div className="h-8 border-b border-[#252832] px-2 flex items-center justify-between text-[10px]">
+            <div className="flex items-center gap-1.5">
+              <span className="px-1.5 py-0.5 rounded-xs bg-[#332914] border border-amber-500/60 font-mono font-bold text-amber-200 text-[9px]">
+                ST1
+              </span>
+              <span className="text-zinc-400 text-[9px] truncate">Captions ({subtitles.length})</span>
+            </div>
+            <div className="flex items-center gap-1 text-zinc-500">
+              <button onClick={() => updateTrackState('ST1', { locked: !st1State.locked })} className={`p-0.5 cursor-pointer ${st1State.locked ? 'text-amber-400' : 'hover:text-zinc-200'}`} title="Lock ST1">
+                {st1State.locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+              </button>
+              <button onClick={() => updateTrackState('ST1', { visible: !st1State.visible })} className={`p-0.5 cursor-pointer ${!st1State.visible ? 'text-rose-400' : 'text-zinc-300 hover:text-white'}`} title="Toggle ST1 Visibility">
+                {st1State.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+              </button>
+            </div>
           </div>
 
           {/* V2 Track Header */}
@@ -249,7 +427,7 @@ export function EditTimeline({
           ).map(([id, sub, col]) => {
             const st = getTrack(id);
             return (
-              <div key={id} className="h-9 border-b border-[#252832] px-2 flex items-center justify-between text-[9px]">
+              <div key={id} className="h-10 border-b border-[#252832] px-2 flex items-center justify-between text-[9px]">
                 <div className="flex items-center gap-1">
                   <span className={`font-mono font-bold ${col}`}>{id}</span>
                   <span className="text-zinc-500">{sub}</span>
@@ -326,19 +504,85 @@ export function EditTimeline({
             ))}
           </div>
 
-          {/* V2 OVERLAY / TITLES / SOLID COLOR GENERATORS TRACK (Resolve Purple!) */}
-          <div className={`h-9 border-b border-[#232630] relative ${!v2State.visible ? 'opacity-35' : ''}`}>
+          {/* ST1 SUBTITLE TRACK (Editable Timed Captions) */}
+          <div className={`h-8 border-b border-[#232630] relative ${!st1State.visible ? 'opacity-35' : ''}`}>
+            {subtitles.map((sub: SubtitleCue) => {
+              const isSel = selectedSubtitleId === sub.id;
+              return (
+                <div
+                  key={sub.id}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    onSelectOverlay(null);
+                    onSelectSubtitle(sub.id);
+                    if (!st1State.locked) {
+                      setDrag({ kind: 'st1-move', id: sub.id, startX: e.clientX, origStart: sub.startTimeSec });
+                    }
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onOpenContextMenu({ kind: 'st1', subtitleId: sub.id, x: e.clientX, y: e.clientY });
+                  }}
+                  style={{
+                    left: `${sub.startTimeSec * pxPerSec}px`,
+                    width: `${Math.max(44, sub.durationSec * pxPerSec - 2)}px`,
+                  }}
+                  className={`absolute top-1 bottom-1 rounded-xs border px-1.5 flex items-center gap-1 text-[9px] truncate select-none ${
+                    st1State.locked ? 'cursor-not-allowed' : 'cursor-grab active:cursor-grabbing'
+                  } ${
+                    isSel
+                      ? 'bg-[#6b5320] border-[#facc15] text-white shadow'
+                      : 'bg-[#403317] border-[#785e24] text-amber-100 hover:border-amber-300'
+                  }`}
+                >
+                  <Subtitles className="w-2.5 h-2.5 shrink-0 opacity-80" />
+                  <span className="truncate">{sub.text}</span>
+                  {!st1State.locked && (
+                    <div
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        onSelectOverlay(null);
+                        onSelectSubtitle(sub.id);
+                        setDrag({ kind: 'st1-trim', id: sub.id, startX: e.clientX, origDur: sub.durationSec });
+                      }}
+                      className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize hover:bg-white/35"
+                      title="Drag edge to trim caption duration"
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* V2 OVERLAY / TITLES / SOLID COLOR GENERATORS TRACK */}
+          <div
+            onDragOver={(e) => handleTrackDragOver('V2', e)}
+            onDragLeave={() => setDropTrackHighlight(null)}
+            onDrop={(e) => handleTrackDrop('V2', e)}
+            className={`h-9 border-b border-[#232630] relative transition-colors ${
+              !v2State.visible ? 'opacity-35' : ''
+            } ${dropTrackHighlight === 'V2' ? 'bg-violet-500/15 ring-1 ring-inset ring-violet-400/60' : ''}`}
+          >
             {overlays.map((ov: OverlayClipItem) => {
               const isSel = selectedOverlayId === ov.id;
               return (
                 <div
                   key={ov.id}
                   onPointerDown={(e) => {
+                    if (e.button !== 0) return;
                     e.stopPropagation();
+                    onSelectSubtitle(null);
                     onSelectOverlay(ov.id);
                     if (!v2State.locked) {
                       setDrag({ kind: 'v2-move', id: ov.id, startX: e.clientX, origStart: ov.startTimeSec });
                     }
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onOpenContextMenu({ kind: 'v2', overlayId: ov.id, x: e.clientX, y: e.clientY });
                   }}
                   style={{
                     left: `${ov.startTimeSec * pxPerSec}px`,
@@ -360,6 +604,7 @@ export function EditTimeline({
                     <div
                       onPointerDown={(e) => {
                         e.stopPropagation();
+                        onSelectSubtitle(null);
                         onSelectOverlay(ov.id);
                         setDrag({ kind: 'v2-trim', id: ov.id, startX: e.clientX, origDur: ov.durationSec });
                       }}
@@ -372,19 +617,28 @@ export function EditTimeline({
             })}
           </div>
 
-          {/* V1 MAIN VIDEO TRACK (Interactive Trim, Roll Edit, Exact-Position Blade Cut!) */}
-          <div className={`h-14 border-b border-[#232630] relative ${!v1State.visible ? 'opacity-35' : ''}`}>
+          {/* V1 MAIN VIDEO TRACK (Drag-Drop, Right-Click Menu, Trim, Roll Edit, Blade Cut, Keyframe Diamonds) */}
+          <div
+            onDragOver={(e) => handleTrackDragOver('V1', e)}
+            onDragLeave={() => setDropTrackHighlight(null)}
+            onDrop={(e) => handleTrackDrop('V1', e)}
+            className={`h-14 border-b border-[#232630] relative transition-colors ${
+              !v1State.visible ? 'opacity-35' : ''
+            } ${dropTrackHighlight === 'V1' ? 'bg-cyan-500/15 ring-1 ring-inset ring-cyan-400/60' : ''}`}
+          >
             {sceneRanges.map(({ scene, start }, idx) => {
               const thumb = scene.startFrame.upscaledUrl || scene.startFrame.imageUrl;
               const tagCls = getClipColorClasses(scene.colorTag);
               const nextScene = sceneRanges[idx + 1]?.scene;
-              const isSelected = !selectedOverlayId && selectedSceneId === scene.id;
+              const isSelected = !selectedOverlayId && !selectedSubtitleId && selectedSceneId === scene.id;
+              const clipWidth = Math.max(44, scene.durationSec * pxPerSec - 2);
 
               return (
                 <div
                   key={scene.id}
                   onClick={(e) => {
                     onSelectOverlay(null);
+                    onSelectSubtitle(null);
                     if (toolMode === 'blade' && !v1State.locked) {
                       const rect = e.currentTarget.getBoundingClientRect();
                       const clickOffsetSec = (e.clientX - rect.left) / pxPerSec;
@@ -394,10 +648,18 @@ export function EditTimeline({
                       setPlayheadSec(start);
                     }
                   }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onSelectOverlay(null);
+                    onSelectSubtitle(null);
+                    onSelectScene(scene.id);
+                    onOpenContextMenu({ kind: 'v1', sceneId: scene.id, x: e.clientX, y: e.clientY });
+                  }}
                   onDoubleClick={() => !v1State.locked && idx > 0 && reorderScenes(idx, idx - 1)}
                   style={{
                     left: `${start * pxPerSec}px`,
-                    width: `${Math.max(44, scene.durationSec * pxPerSec - 2)}px`,
+                    width: `${clipWidth}px`,
                   }}
                   className={`absolute top-1 bottom-1 rounded-xs overflow-hidden text-left border flex items-center transition-colors ${
                     toolMode === 'blade' ? 'cursor-crosshair' : 'cursor-pointer'
@@ -419,6 +681,9 @@ export function EditTimeline({
                     <div className="text-[10px] font-semibold truncate flex items-center gap-1">
                       <span>S{scene.order} {scene.title}</span>
                       {scene.flagged && <Flag className="w-2.5 h-2.5 text-amber-400 fill-amber-400 shrink-0" />}
+                      {scene.colorGrade && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 shrink-0" title="Custom Per-Clip Color Grade" />
+                      )}
                     </div>
                     <div className="text-[8px] opacity-75 font-mono truncate">
                       {scene.durationSec}s • {scene.transition}
@@ -426,12 +691,27 @@ export function EditTimeline({
                     </div>
                   </div>
 
+                  {/* Keyframe Diamond Markers along bottom edge of clip */}
+                  {(scene.keyframes ?? []).map((kf) => (
+                    <span
+                      key={kf.id}
+                      style={{
+                        left: `${Math.min(clipWidth - 8, Math.max(4, kf.timeSec * pxPerSec))}px`,
+                      }}
+                      className="absolute bottom-0.5 text-[8px] leading-none text-amber-300 drop-shadow pointer-events-none"
+                      title={`Keyframe @ ${kf.timeSec}s`}
+                    >
+                      ◆
+                    </span>
+                  ))}
+
                   {/* Interactive Right-Edge Trim / Roll Trim Handle */}
                   {!v1State.locked && toolMode !== 'blade' && (
                     <div
                       onPointerDown={(e) => {
                         e.stopPropagation();
                         onSelectOverlay(null);
+                        onSelectSubtitle(null);
                         onSelectScene(scene.id);
                         if (toolMode === 'trim' && nextScene) {
                           setDrag({
@@ -466,10 +746,10 @@ export function EditTimeline({
             })}
           </div>
 
-          {/* A1 / A2 / A3 AUDIO TRACKS */}
-          {renderAudioRow('A1', voClips, 'bg-[#173f2f] border-[#297557] text-emerald-100')}
-          {renderAudioRow('A2', musicClips, 'bg-[#423216] border-[#785c26] text-amber-100')}
-          {renderAudioRow('A3', sfxClips, 'bg-[#163a40] border-[#266973] text-teal-100')}
+          {/* A1 / A2 / A3 AUDIO TRACKS WITH LIVE WAVEFORM BARS */}
+          {renderAudioRow('A1', voClips, 'bg-[#153628] border-[#297557] text-emerald-100', 'bg-emerald-400')}
+          {renderAudioRow('A2', musicClips, 'bg-[#3b2c13] border-[#785c26] text-amber-100', 'bg-amber-400')}
+          {renderAudioRow('A3', sfxClips, 'bg-[#143338] border-[#266973] text-teal-100', 'bg-teal-400')}
 
           {/* Magnetic Snap Guide Line */}
           {snapGuideSec != null && (

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Clapperboard, Download, Film, Layers, Loader2, Play, Sparkles, Upload } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { renderScenesToVideoBlob, triggerBlobDownload } from '../utils/videoRenderer';
+import { saveMediaBlob } from '../utils/mediaDb';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 
 const MOTION_PRESETS = [
@@ -21,11 +22,11 @@ export function VideoStudioPage() {
 
   const scene = project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0];
 
-  const handleUploadLocalVideo = (file?: File) => {
+  const handleUploadLocalVideo = async (file?: File) => {
     if (!scene || !file) return;
-    const url = URL.createObjectURL(file);
-    addMediaAsset({ name: file.name, kind: 'video', url, bin: 'Uploaded' });
-    updateScene(scene.id, { videoUrl: url, videoStatus: 'ready' });
+    const { mediaId, objectUrl } = await saveMediaBlob(file, file.name);
+    addMediaAsset({ name: file.name, kind: 'video', url: objectUrl, mediaId, bin: 'Uploaded' });
+    updateScene(scene.id, { videoUrl: objectUrl, videoMediaId: mediaId, videoStatus: 'ready' });
   };
 
   const handleBatchGenerateAll = async () => {
@@ -40,10 +41,12 @@ export function VideoStudioPage() {
           height: project.aspectRatio === '9:16' ? 1280 : 720,
           fps: project.fps,
           includeSubtitles: true,
+          includeAudio: false,
           onProgress: (p) =>
             setProgress(Math.round(((i + p / 100) / project.scenes.length) * 100)),
         });
-        updateScene(sc.id, { videoUrl: URL.createObjectURL(blob), videoStatus: 'ready' });
+        const { mediaId, objectUrl } = await saveMediaBlob(blob, `scene-${sc.order}.webm`);
+        updateScene(sc.id, { videoUrl: objectUrl, videoMediaId: mediaId, videoStatus: 'ready' });
       }
     } finally {
       setRendering(false);
@@ -61,10 +64,11 @@ export function VideoStudioPage() {
         height: project.aspectRatio === '9:16' ? 1280 : 720,
         fps: project.fps,
         includeSubtitles: true,
+        includeAudio: false,
         onProgress: setProgress,
       });
-      const url = URL.createObjectURL(blob);
-      updateScene(scene.id, { videoUrl: url, videoStatus: 'ready' });
+      const { mediaId, objectUrl } = await saveMediaBlob(blob, `scene-${scene.order}.webm`);
+      updateScene(scene.id, { videoUrl: objectUrl, videoMediaId: mediaId, videoStatus: 'ready' });
     } catch {
       updateScene(scene.id, { videoStatus: 'error' });
     } finally {

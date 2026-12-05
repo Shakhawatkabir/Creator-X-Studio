@@ -1,5 +1,17 @@
 import { useState } from 'react';
-import { Dices, Download, Link2, Plus, RefreshCw, Sparkles, Trash2, Upload, ZoomIn } from 'lucide-react';
+import {
+  Check,
+  Dices,
+  Download,
+  Grid2x2,
+  Link2,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  Upload,
+  ZoomIn,
+} from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIImage, upscaleImageLocal } from '../services/aiEngine';
 import { exportCharacterBibleJson } from '../utils/exporters';
@@ -18,6 +30,7 @@ export function CharacterPage() {
   } = useStudioStore();
   const [leftWidth, setLeftWidth] = useState(265);
   const [generating, setGenerating] = useState(false);
+  const [turnaroundLoading, setTurnaroundLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const activeChar =
@@ -64,6 +77,55 @@ export function CharacterPage() {
       setNotice(`Upscaled via ${res.engine}!`);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Start local bridge + Upscayl binary.');
+    }
+  };
+
+  const handleGenerateTurnaround = async () => {
+    if (!activeChar || turnaroundLoading) return;
+    setTurnaroundLoading(true);
+    setNotice(`Generating 4-angle consistency turnaround sheet (Seed #${activeChar.seed})...`);
+    try {
+      const base =
+        activeChar.visualPrompt ||
+        `${activeChar.name}, ${activeChar.appearance}, wearing ${activeChar.outfit}`;
+      const angles: { key: 'front' | 'side' | 'threeQuarter' | 'expressions'; prompt: string; offset: number }[] = [
+        {
+          key: 'front',
+          prompt: `Character design sheet FRONT VIEW symmetrical studio portrait, ${base}, neutral studio lighting, clean background`,
+          offset: 0,
+        },
+        {
+          key: 'side',
+          prompt: `Character design sheet SIDE PROFILE VIEW, ${base}, exact same face and outfit, studio reference sheet`,
+          offset: 1,
+        },
+        {
+          key: 'threeQuarter',
+          prompt: `Character design sheet 3/4 THREE-QUARTER HERO ANGLE, ${base}, cinematic film lighting, consistent identity`,
+          offset: 2,
+        },
+        {
+          key: 'expressions',
+          prompt: `Character facial expression sheet (happy, angry, focused, surprised), ${base}, consistent face and hairstyle, concept art grid`,
+          offset: 3,
+        },
+      ];
+
+      const results = await Promise.all(
+        angles.map(async (a) => [
+          a.key,
+          await generateAIImage(a.prompt, { width: 768, height: 768, seed: activeChar.seed + a.offset }, engineSettings),
+        ] as const)
+      );
+
+      const turnaround = Object.fromEntries(results) as NonNullable<typeof activeChar.turnaround>;
+      updateCharacter(activeChar.id, {
+        turnaround,
+        referenceImageUrl: activeChar.referenceImageUrl || turnaround.front,
+      });
+      setNotice('4-Angle Turnaround Sheet locked for cross-scene consistency!');
+    } finally {
+      setTurnaroundLoading(false);
     }
   };
 
@@ -258,6 +320,79 @@ export function CharacterPage() {
                         <Download className="w-3.5 h-3.5" />
                       </a>
                     )}
+                  </div>
+
+                  {/* 4-Angle Consistency Turnaround Sheet */}
+                  <div className="studio-surface rounded-lg p-3 space-y-2.5 mt-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-zinc-200 flex items-center gap-1.5">
+                        <Grid2x2 className="w-3.5 h-3.5 text-cyan-400" /> Turnaround Sheet (4 Angles)
+                      </span>
+                      <button
+                        onClick={handleGenerateTurnaround}
+                        disabled={turnaroundLoading}
+                        className="btn-studio btn-ai btn-pill px-2.5 py-1 text-[10px]"
+                      >
+                        {turnaroundLoading ? (
+                          <RefreshCw className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3 h-3" />
+                        )}
+                        {turnaroundLoading ? 'Generating...' : 'Generate 4-Angle Sheet'}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      {(
+                        [
+                          ['front', 'Front View'],
+                          ['side', 'Side Profile'],
+                          ['threeQuarter', '3/4 Hero'],
+                          ['expressions', 'Expressions'],
+                        ] as const
+                      ).map(([angleKey, label]) => {
+                        const url = activeChar.turnaround?.[angleKey];
+                        return (
+                          <div
+                            key={angleKey}
+                            className="rounded-md bg-[#0b0c10] border border-[#262934] overflow-hidden flex flex-col"
+                          >
+                            <div className="aspect-square flex items-center justify-center overflow-hidden relative group">
+                              {url ? (
+                                <>
+                                  <img src={url} alt={label} className="w-full h-full object-cover" />
+                                  <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5">
+                                    <button
+                                      onClick={() => updateCharacter(activeChar.id, { referenceImageUrl: url })}
+                                      className="btn-studio btn-primary btn-pill px-2 py-0.5 text-[9px]"
+                                      title="Use as Main Character Reference"
+                                    >
+                                      <Check className="w-2.5 h-2.5" /> Main Ref
+                                    </button>
+                                    <a
+                                      href={url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      download={`${activeChar.name}-${angleKey}.png`}
+                                      className="btn-studio btn-secondary p-1"
+                                      title="Download Angle"
+                                    >
+                                      <Download className="w-3 h-3" />
+                                    </a>
+                                  </div>
+                                </>
+                              ) : (
+                                <span className="text-[10px] text-zinc-600">{label}</span>
+                              )}
+                            </div>
+                            <div className="px-2 py-1 text-[9px] text-zinc-400 bg-[#13141a] flex items-center justify-between">
+                              <span>{label}</span>
+                              <span className="font-mono text-zinc-600">#{activeChar.seed}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>

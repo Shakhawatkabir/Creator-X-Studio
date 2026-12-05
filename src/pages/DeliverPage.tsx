@@ -22,13 +22,20 @@ import {
   Users,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
-import { buildColorGradeFilter, getClipColorClasses } from '../utils/colorFilter';
+import {
+  buildColorGradeFilter,
+  getClipColorClasses,
+  getEffectiveColorGrade,
+} from '../utils/colorFilter';
 import { renderScenesToVideoBlob, triggerBlobDownload } from '../utils/videoRenderer';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import {
   exportAllPromptsTxt,
   exportCharacterBibleJson,
+  exportCmx3600Edl,
+  exportColorCubeLut,
   exportColorPresetJson,
+  exportDaVinciFcpxml,
   exportFullProjectJson,
   exportIdeaAndStoryMarkdown,
   exportStoryboardCsv,
@@ -57,7 +64,14 @@ function toTc(sec: number, fps: number) {
 }
 
 export function DeliverPage() {
-  const { project, uiPreferences, localBridgeOnline, selectedSceneId, setSelectedSceneId } = useStudioStore();
+  const {
+    project,
+    uiPreferences,
+    engineSettings,
+    localBridgeOnline,
+    selectedSceneId,
+    setSelectedSceneId,
+  } = useStudioStore();
   const totalSec = Math.max(1, project.scenes.reduce((acc, s) => acc + s.durationSec, 0));
 
   // Resizable dimensions
@@ -80,6 +94,7 @@ export function DeliverPage() {
   const [location, setLocation] = useState('C:/CreatorX/Exports');
   const [renderMode, setRenderMode] = useState<'single' | 'individual'>('single');
   const [exportVideo, setExportVideo] = useState(true);
+  const [exportAudio, setExportAudio] = useState(true);
   const [format, setFormat] = useState('MP4');
   const [codec, setCodec] = useState('H.264');
   const [resolution, setResolution] = useState('1920x1080');
@@ -112,7 +127,7 @@ export function DeliverPage() {
     }
     return project.scenes;
   };
-  const cssFilter = buildColorGradeFilter(project.colorGrade);
+  const cssFilter = buildColorGradeFilter(getEffectiveColorGrade(project, activeScene));
   const estMb = (totalSec * (resolution.includes('3840') ? 3.8 : 1.4)).toFixed(2);
 
   const stepClip = (delta: number) => {
@@ -157,6 +172,39 @@ export function DeliverPage() {
     ]);
   };
 
+  const maybeTranscodeViaFfmpeg = async (
+    webmBlob: Blob,
+    job: RenderJob,
+    baseName: string
+  ): Promise<{ blob: Blob; filename: string }> => {
+    if (localBridgeOnline && (job.format === 'MP4' || job.format === 'QuickTime')) {
+      try {
+        const params = new URLSearchParams({
+          format: job.format,
+          codec: job.codec,
+          fps: String(job.fps),
+          quality,
+        });
+        const res = await fetch(
+          `${engineSettings.localBridgeUrl}/api/render/transcode?${params.toString()}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'video/webm' },
+            body: webmBlob,
+          }
+        );
+        if (res.ok) {
+          const outBlob = await res.blob();
+          const ext = job.format === 'QuickTime' ? 'mov' : 'mp4';
+          return { blob: outBlob, filename: `${baseName}.${ext}` };
+        }
+      } catch {
+        // Gracefully fall back to direct browser WebM download
+      }
+    }
+    return { blob: webmBlob, filename: `${baseName}.webm` };
+  };
+
   const handleRenderAll = async () => {
     if (rendering || queue.length === 0) return;
     setRendering(true);
@@ -167,6 +215,7 @@ export function DeliverPage() {
       const width = Math.min(1920, Number(wStr) || 1280);
       const height = Math.min(1080, Number(hStr) || 720);
       const targetScenes = getScenesForRenderRange();
+      const baseName = job.fileName.replace(/\.[^.]+$/, '');
 
       try {
         if (job.mode === 'individual') {
@@ -177,12 +226,14 @@ export function DeliverPage() {
               height,
               fps: job.fps,
               includeSubtitles: true,
+              includeAudio: exportAudio,
               onProgress: (p) => {
                 const overall = Math.round(((i + p / 100) / targetScenes.length) * 100);
                 setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, progress: overall } : j)));
               },
             });
-            triggerBlobDownload(blob, `${job.fileName.replace(/\.[^.]+$/, '')}-scene-${sc.order}.webm`);
+            const finalOut = await maybeTranscodeViaFfmpeg(blob, job, `${baseName}-scene-${sc.order}`);
+            triggerBlobDownload(finalOut.blob, finalOut.filename);
           }
         } else {
           const blob = await renderScenesToVideoBlob(project, targetScenes, {
@@ -190,9 +241,11 @@ export function DeliverPage() {
             height,
             fps: job.fps,
             includeSubtitles: true,
+            includeAudio: exportAudio,
             onProgress: (p) => setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, progress: p } : j))),
           });
-          triggerBlobDownload(blob, `${job.fileName.replace(/\.[^.]+$/, '')}.webm`);
+          const finalOut = await maybeTranscodeViaFfmpeg(blob, job, baseName);
+          triggerBlobDownload(finalOut.blob, finalOut.filename);
         }
 
         setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, progress: 100, status: 'done' } : j)));
@@ -349,14 +402,44 @@ export function DeliverPage() {
             )}
 
             {settingsTab === 'audio' && (
-              <div className="studio-surface rounded-lg p-3 space-y-1 text-[11px] text-zinc-300">
-                <div>Codec: AAC / Linear PCM</div>
+              <div className="studio-surface rounded-lg p-3 space-y-2 text-[11px] text-zinc-300">
+                <label className="flex items-center gap-2 text-zinc-100 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={exportAudio}
+                    onChange={(e) => setExportAudio(e.target.checked)}
+                    className="accent-[#e5484d]"
+                  />
+                  Export Audio (Mux Fairlight Tracks A1–A3 into Final Video)
+                </label>
+                <div className="text-zinc-400">Codec: Opus / AAC (via Local FFmpeg) • 192 kbps</div>
                 <div className="text-zinc-500">48000 Hz • Stereo Bus • {project.audioClips.length} tracks</div>
               </div>
             )}
 
             {settingsTab === 'file' && (
               <div className="space-y-2 text-[11px]">
+                <button
+                  onClick={() => exportDaVinciFcpxml(project)}
+                  className="w-full btn-studio btn-ai justify-between px-3 py-2"
+                >
+                  <span>Open in DaVinci Resolve (.fcpxml)</span>
+                  <Download className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => exportCmx3600Edl(project)}
+                  className="w-full btn-studio btn-secondary justify-between px-3 py-2"
+                >
+                  <span>Export CMX 3600 Edit List (.edl)</span>
+                  <Download className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => exportColorCubeLut(project)}
+                  className="w-full btn-studio btn-secondary justify-between px-3 py-2"
+                >
+                  <span>Export 3D Color LUT (.cube)</span>
+                  <Download className="w-3.5 h-3.5" />
+                </button>
                 <button onClick={() => exportSubtitlesSrt(project)} className="w-full btn-studio btn-secondary py-2">
                   Download Subtitles (.srt)
                 </button>
@@ -369,12 +452,15 @@ export function DeliverPage() {
             {settingsTab === 'assets' && (
               <div className="space-y-1.5 text-[11px]">
                 {[
+                  { label: 'DaVinci Resolve Timeline (.fcpxml)', icon: Film, fn: () => exportDaVinciFcpxml(project) },
+                  { label: 'CMX 3600 Edit Decision List (.edl)', icon: Film, fn: () => exportCmx3600Edl(project) },
+                  { label: 'Industry 3D Color LUT (.cube)', icon: Palette, fn: () => exportColorCubeLut(project) },
                   { label: 'Idea, Story & Scenes (.md)', icon: FileText, fn: () => exportIdeaAndStoryMarkdown(project) },
                   { label: 'All AI Prompts Pack (.txt)', icon: FileText, fn: () => exportAllPromptsTxt(project) },
                   { label: 'Storyboard Sheet (.csv)', icon: FileSpreadsheet, fn: () => exportStoryboardCsv(project) },
                   { label: 'Character Bible (.json)', icon: Users, fn: () => exportCharacterBibleJson(project) },
-                  { label: 'Subtitles / VO (.srt)', icon: Subtitles, fn: () => exportSubtitlesSrt(project) },
-                  { label: 'Color LUT Preset (.json)', icon: Palette, fn: () => exportColorPresetJson(project) },
+                  { label: 'Subtitles / ST1 (.srt)', icon: Subtitles, fn: () => exportSubtitlesSrt(project) },
+                  { label: 'Color Preset (.json)', icon: Palette, fn: () => exportColorPresetJson(project) },
                   { label: 'Full Studio Backup (.json)', icon: FileJson, fn: () => exportFullProjectJson(project) },
                 ].map(({ label, icon: Icon, fn }) => (
                   <button

@@ -17,12 +17,20 @@ import {
   SkipBack,
   SkipForward,
   Square,
+  Trash2,
+  Upload,
   Workflow,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import type { ColorGradeSettings } from '../types/studio';
-import { exportColorPresetJson } from '../utils/exporters';
-import { buildColorGradeFilter, getClipColorClasses, getEffectiveVignette } from '../utils/colorFilter';
+import { exportColorCubeLut, exportColorPresetJson } from '../utils/exporters';
+import { parseCubeLutToGradePatch } from '../utils/lutCube';
+import {
+  buildColorGradeFilter,
+  getClipColorClasses,
+  getEffectiveColorGrade,
+  getEffectiveVignette,
+} from '../utils/colorFilter';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 
 const PRESETS: Record<ColorGradeSettings['preset'], Partial<ColorGradeSettings>> = {
@@ -117,15 +125,23 @@ export function ColorPage() {
     setSelectedSceneId,
     updateColorGrade,
     resetColorGrade,
+    updateSceneColorGrade,
+    resetSceneColorGrade,
+    copyClipGradeToAll,
+    addCustomLut,
+    deleteCustomLut,
     addColorStill,
   } = useStudioStore();
 
   // Resizable panel dimensions
-  const [leftWidth, setLeftWidth] = useState(220);
+  const [leftWidth, setLeftWidth] = useState(225);
   const [rightWidth, setRightWidth] = useState(250);
-  const [deckHeight, setDeckHeight] = useState(224);
+  const [deckHeight, setDeckHeight] = useState(236);
 
   const [leftTab, setLeftTab] = useState<'gallery' | 'luts'>('luts');
+  const [gradeScope, setGradeScope] = useState<'timeline' | 'clip'>('timeline');
+  const [midToolTab, setMidToolTab] = useState<'hsl' | 'curves'>('hsl');
+  const [lutNotice, setLutNotice] = useState<string | null>(null);
   const [showLeft, setShowLeft] = useState(true);
   const [showClips, setShowClips] = useState(true);
   const [showNodes, setShowNodes] = useState(true);
@@ -135,17 +151,63 @@ export function ColorPage() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
 
-  const g = project.colorGrade;
+  const activeIdx = Math.max(0, project.scenes.findIndex((s) => s.id === selectedSceneId));
+  const activeScene = project.scenes[activeIdx] ?? project.scenes[0];
+
+  // Live effective grade depending on Timeline vs Per-Clip mode!
+  const g =
+    gradeScope === 'clip' && activeScene
+      ? getEffectiveColorGrade(project, activeScene)
+      : project.colorGrade;
+
+  const applyGradePatch = (patch: Partial<ColorGradeSettings>) => {
+    if (gradeScope === 'clip' && activeScene) {
+      updateSceneColorGrade(activeScene.id, patch);
+    } else {
+      updateColorGrade(patch);
+    }
+  };
+
+  const handleResetGrade = () => {
+    if (gradeScope === 'clip' && activeScene) {
+      resetSceneColorGrade(activeScene.id);
+    } else {
+      resetColorGrade();
+    }
+  };
+
+  const handleImportCubeLut = (file?: File) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = parseCubeLutToGradePatch(
+          String(reader.result || ''),
+          file.name.replace(/\.cube$/i, '')
+        );
+        addCustomLut({ name: parsed.title, size: parsed.size, patch: parsed.patch });
+        applyGradePatch(parsed.patch);
+        setLeftTab('luts');
+        setShowLeft(true);
+        setLutNotice(`Loaded .cube LUT "${parsed.title}" (${parsed.size}³)`);
+        setTimeout(() => setLutNotice(null), 3200);
+      } catch (err) {
+        setLutNotice(err instanceof Error ? err.message : 'Invalid .cube file');
+        setTimeout(() => setLutNotice(null), 3200);
+      }
+    };
+    reader.readAsText(file);
+  };
+
   const stills = project.colorStills ?? [];
+  const customLuts = project.customLuts ?? [];
   const offsetVal = g.offset ?? { r: 0, g: 0, b: 0 };
+  const curves = g.curves ?? { shadow: 0, midtone: 0, highlight: 0 };
   const hslHue = g.hslHue ?? 0;
   const hslSat = g.hslSat ?? 50;
   const hslLum = g.hslLum ?? 50;
   const bypassGrade = Boolean(g.bypass);
   const nodes = g.nodes ?? { primary: true, lut: true, vignette: true };
-
-  const activeIdx = Math.max(0, project.scenes.findIndex((s) => s.id === selectedSceneId));
-  const activeScene = project.scenes[activeIdx] ?? project.scenes[0];
 
   const stepClip = (delta: number) => {
     if (project.scenes.length === 0) return;
@@ -227,12 +289,76 @@ export function ColorPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <button onClick={handleGrabStill} className="btn-studio btn-secondary btn-pill px-3 py-1 text-[11px]">
-            <Camera className="w-3 h-3 text-cyan-400" /> Grab Still
+          {/* Resolve Clip vs Timeline Grade Switcher */}
+          <div className="flex items-center bg-[#101116] border border-[#2d303c] rounded-full p-0.5 text-[10px]">
+            <button
+              onClick={() => setGradeScope('timeline')}
+              className={`px-2.5 py-0.5 rounded-full cursor-pointer transition-colors ${
+                gradeScope === 'timeline' ? 'bg-[#e5484d] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+              title="Grade entire Timeline across all scenes"
+            >
+              Timeline
+            </button>
+            <button
+              onClick={() => setGradeScope('clip')}
+              className={`px-2.5 py-0.5 rounded-full cursor-pointer transition-colors ${
+                gradeScope === 'clip' ? 'bg-cyan-500 text-zinc-950 font-semibold' : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+              title="Grade only the currently selected Clip independently"
+            >
+              Per-Clip {activeScene ? `(S${activeScene.order})` : ''}
+            </button>
+          </div>
+
+          {gradeScope === 'clip' && activeScene?.colorGrade && (
+            <button
+              onClick={() => copyClipGradeToAll(activeScene.id)}
+              className="btn-studio btn-secondary btn-pill px-2.5 py-1 text-[10px] !text-cyan-300"
+              title="Copy this clip's grade to the whole timeline"
+            >
+              Apply to All
+            </button>
+          )}
+
+          {lutNotice && <span className="text-[10px] text-cyan-300">{lutNotice}</span>}
+
+          <button onClick={handleGrabStill} className="btn-studio btn-secondary btn-pill px-2.5 py-1 text-[11px]">
+            <Camera className="w-3 h-3 text-cyan-400" /> Still
           </button>
-          <button onClick={() => exportColorPresetJson(project)} className="btn-studio btn-secondary btn-pill px-3 py-1 text-[11px]">
-            <Download className="w-3 h-3" /> Export LUT
+
+          <label className="btn-studio btn-secondary btn-pill px-2.5 py-1 text-[11px] cursor-pointer" title="Import industry-standard .cube 3D LUT file">
+            <Upload className="w-3 h-3 text-amber-400" /> Import .cube
+            <input
+              type="file"
+              accept=".cube,.CUBE"
+              className="hidden"
+              onChange={(e) => handleImportCubeLut(e.target.files?.[0])}
+            />
+          </label>
+
+          <button
+            onClick={() =>
+              exportColorCubeLut(
+                project,
+                g,
+                gradeScope === 'clip' && activeScene ? `S${activeScene.order}` : ''
+              )
+            }
+            className="btn-studio btn-primary btn-pill px-2.5 py-1 text-[11px]"
+            title="Export standard 17x17x17 .cube 3D LUT (opens natively in real DaVinci Resolve & Premiere!)"
+          >
+            <Download className="w-3 h-3" /> Export .cube
           </button>
+
+          <button
+            onClick={() => exportColorPresetJson(project)}
+            className="btn-studio btn-ghost px-2 py-1 text-[10px]"
+            title="Export JSON preset"
+          >
+            .json
+          </button>
+
           <button
             onClick={() => setShowNodes((v) => !v)}
             className={`btn-studio px-2.5 py-1 text-[11px] ${showNodes ? 'btn-ghost-active' : 'btn-ghost'}`}
@@ -252,27 +378,55 @@ export function ColorPage() {
               </div>
               <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
                 {leftTab === 'luts' ? (
-                  (Object.keys(PRESETS) as ColorGradeSettings['preset'][]).map((preset) => (
-                    <button
-                      key={preset}
-                      onClick={() => updateColorGrade({ preset, ...PRESETS[preset] })}
-                      className={`w-full btn-studio justify-start px-3 py-2 text-[11px] ${
-                        g.preset === preset ? 'btn-primary' : 'btn-secondary'
-                      }`}
-                    >
-                      {preset}
-                    </button>
-                  ))
+                  <>
+                    {(Object.keys(PRESETS) as ColorGradeSettings['preset'][]).map((preset) => (
+                      <button
+                        key={preset}
+                        onClick={() => applyGradePatch({ preset, ...PRESETS[preset], customLutName: undefined })}
+                        className={`w-full btn-studio justify-start px-3 py-2 text-[11px] ${
+                          g.preset === preset && !g.customLutName ? 'btn-primary' : 'btn-secondary'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                    {customLuts.length > 0 && (
+                      <div className="pt-2 mt-2 border-t border-[#292c36] space-y-1">
+                        <div className="text-[9px] uppercase tracking-wider text-amber-400 font-semibold px-1">
+                          Imported .cube LUTs ({customLuts.length})
+                        </div>
+                        {customLuts.map((lut) => (
+                          <div key={lut.id} className="flex items-center gap-1">
+                            <button
+                              onClick={() => applyGradePatch(lut.patch)}
+                              className={`flex-1 btn-studio justify-start px-2.5 py-1.5 text-[10px] truncate ${
+                                g.customLutName === lut.name ? 'btn-ai' : 'btn-secondary'
+                              }`}
+                            >
+                              {lut.name} ({lut.size}³)
+                            </button>
+                            <button
+                              onClick={() => deleteCustomLut(lut.id)}
+                              className="btn-studio btn-ghost p-1 hover:!text-rose-400"
+                              title="Remove LUT"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 ) : stills.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center text-center text-xs text-zinc-600 p-4">
                     <p>No stills created</p>
-                    <p className="text-[10px] mt-1">Click Grab Still to save a look.</p>
+                    <p className="text-[10px] mt-1">Click Still to save a look.</p>
                   </div>
                 ) : (
                   stills.map((st) => (
                     <button
                       key={st.id}
-                      onClick={() => updateColorGrade(st.grade)}
+                      onClick={() => applyGradePatch(st.grade)}
                       className="w-full btn-studio btn-secondary justify-start px-3 py-2 text-[11px]"
                     >
                       {st.name}
@@ -306,7 +460,7 @@ export function ColorPage() {
                 <Columns2 className="w-3 h-3" /> Wipe
               </button>
               <button
-                onClick={() => updateColorGrade({ bypass: !bypassGrade })}
+                onClick={() => applyGradePatch({ bypass: !bypassGrade })}
                 className={`btn-studio btn-pill px-2.5 py-0.5 text-[10px] ${
                   bypassGrade ? 'btn-primary' : 'btn-secondary'
                 }`}
@@ -316,7 +470,7 @@ export function ColorPage() {
                 {bypassGrade ? 'Bypassed' : 'Grade ON'}
               </button>
               <button
-                onClick={resetColorGrade}
+                onClick={handleResetGrade}
                 className="btn-studio btn-secondary btn-pill px-2.5 py-0.5 text-[10px]"
               >
                 <RotateCcw className="w-3 h-3" /> Reset
@@ -461,7 +615,7 @@ export function ColorPage() {
                     <div key={key} className="flex items-center">
                       <button
                         onClick={() =>
-                          updateColorGrade({ nodes: { ...nodes, [key]: !nodes[key] } })
+                          applyGradePatch({ nodes: { ...nodes, [key]: !nodes[key] } })
                         }
                         className={`w-16 rounded-md border p-1.5 text-left transition-all cursor-pointer ${
                           enabled
@@ -503,6 +657,9 @@ export function ColorPage() {
                   {thumb ? <img src={thumb} alt="" className="w-full h-full object-cover" /> : <Film className="w-3 h-3 text-zinc-600" />}
                 </div>
                 <span className="text-[10px] font-mono">0{s.order} {s.title.slice(0, 12)}</span>
+                {s.colorGrade && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" title="Custom Per-Clip Grade Active" />
+                )}
               </button>
             );
           })}
@@ -532,61 +689,132 @@ export function ColorPage() {
           </div>
 
           <div className="flex-1 px-2 py-2 flex items-center justify-around gap-1 overflow-x-auto">
-            <ResolveColorWheel label="Lift" value={g.lift} onChange={(lift) => updateColorGrade({ lift })} onReset={() => updateColorGrade({ lift: { r: 0, g: 0, b: 0 } })} />
-            <ResolveColorWheel label="Gamma" value={g.gamma} onChange={(gamma) => updateColorGrade({ gamma })} onReset={() => updateColorGrade({ gamma: { r: 0, g: 0, b: 0 } })} />
-            <ResolveColorWheel label="Gain" value={g.gain} onChange={(gain) => updateColorGrade({ gain })} onReset={() => updateColorGrade({ gain: { r: 0, g: 0, b: 0 } })} />
+            <ResolveColorWheel label="Lift" value={g.lift} onChange={(lift) => applyGradePatch({ lift })} onReset={() => applyGradePatch({ lift: { r: 0, g: 0, b: 0 } })} />
+            <ResolveColorWheel label="Gamma" value={g.gamma} onChange={(gamma) => applyGradePatch({ gamma })} onReset={() => applyGradePatch({ gamma: { r: 0, g: 0, b: 0 } })} />
+            <ResolveColorWheel label="Gain" value={g.gain} onChange={(gain) => applyGradePatch({ gain })} onReset={() => applyGradePatch({ gain: { r: 0, g: 0, b: 0 } })} />
             <ResolveColorWheel
               label="Offset"
               value={offsetVal}
-              onChange={(offset) => updateColorGrade({ offset })}
-              onReset={() => updateColorGrade({ offset: { r: 0, g: 0, b: 0 } })}
+              onChange={(offset) => applyGradePatch({ offset })}
+              onReset={() => applyGradePatch({ offset: { r: 0, g: 0, b: 0 } })}
             />
           </div>
 
           <div className="px-2.5 py-1.5 border-t border-[#252831] bg-[#131419] grid grid-cols-4 gap-2 text-[9px] text-zinc-400">
-            <label className="flex items-center gap-1.5"><span>Exp</span><input type="range" min={-60} max={60} value={g.exposure} onChange={(e) => updateColorGrade({ exposure: Number(e.target.value) })} className="w-full" /></label>
-            <label className="flex items-center gap-1.5"><span>Cont</span><input type="range" min={-60} max={60} value={g.contrast} onChange={(e) => updateColorGrade({ contrast: Number(e.target.value) })} className="w-full" /></label>
-            <label className="flex items-center gap-1.5"><span>Sat</span><input type="range" min={-100} max={100} value={g.saturation} onChange={(e) => updateColorGrade({ saturation: Number(e.target.value) })} className="w-full" /></label>
-            <label className="flex items-center gap-1.5"><span>Temp</span><input type="range" min={-100} max={100} value={g.temperature} onChange={(e) => updateColorGrade({ temperature: Number(e.target.value) })} className="w-full" /></label>
+            <label className="flex items-center gap-1.5"><span>Exp</span><input type="range" min={-60} max={60} value={g.exposure} onChange={(e) => applyGradePatch({ exposure: Number(e.target.value) })} className="w-full" /></label>
+            <label className="flex items-center gap-1.5"><span>Cont</span><input type="range" min={-60} max={60} value={g.contrast} onChange={(e) => applyGradePatch({ contrast: Number(e.target.value) })} className="w-full" /></label>
+            <label className="flex items-center gap-1.5"><span>Sat</span><input type="range" min={-100} max={100} value={g.saturation} onChange={(e) => applyGradePatch({ saturation: Number(e.target.value) })} className="w-full" /></label>
+            <label className="flex items-center gap-1.5"><span>Temp</span><input type="range" min={-100} max={100} value={g.temperature} onChange={(e) => applyGradePatch({ temperature: Number(e.target.value) })} className="w-full" /></label>
           </div>
         </div>
 
         <div className="lg:col-span-4 border-r border-[#292c36] flex flex-col overflow-hidden">
           <div className="resolve-panel-header px-2.5 py-1 flex items-center justify-between text-[10px] text-zinc-300">
-            <span className="font-semibold">Qualifier - HSL</span>
-            <span className="text-zinc-500">Matte Finesse</span>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setMidToolTab('hsl')}
+                className={`px-2 py-0.5 rounded cursor-pointer ${
+                  midToolTab === 'hsl' ? 'bg-[#e5484d] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                Qualifier - HSL
+              </button>
+              <button
+                onClick={() => setMidToolTab('curves')}
+                className={`px-2 py-0.5 rounded cursor-pointer ${
+                  midToolTab === 'curves' ? 'bg-[#e5484d] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                RGB Curves
+              </button>
+            </div>
+            <span className="text-zinc-500">{gradeScope === 'clip' ? 'Clip Node' : 'Timeline'}</span>
           </div>
 
-          <div className="flex-1 grid grid-cols-12 gap-2 p-2.5 text-[10px] overflow-hidden">
-            <div className="col-span-7 space-y-2 flex flex-col justify-center">
-              <div className="space-y-1">
-                <div className="flex justify-between text-zinc-300"><span>Hue</span><span className="font-mono text-zinc-400">{hslHue}°</span></div>
-                <div className="h-2 rounded-full" style={{ background: 'linear-gradient(to right, #ef4444, #f59e0b, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444)' }} />
-                <input type="range" min={-180} max={180} value={hslHue} onChange={(e) => updateColorGrade({ hslHue: Number(e.target.value) })} className="w-full" />
+          {midToolTab === 'hsl' ? (
+            <div className="flex-1 grid grid-cols-12 gap-2 p-2.5 text-[10px] overflow-hidden">
+              <div className="col-span-7 space-y-2 flex flex-col justify-center">
+                <div className="space-y-1">
+                  <div className="flex justify-between text-zinc-300"><span>Hue</span><span className="font-mono text-zinc-400">{hslHue}°</span></div>
+                  <div className="h-2 rounded-full" style={{ background: 'linear-gradient(to right, #ef4444, #f59e0b, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444)' }} />
+                  <input type="range" min={-180} max={180} value={hslHue} onChange={(e) => applyGradePatch({ hslHue: Number(e.target.value) })} className="w-full" />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex justify-between text-zinc-300"><span>Saturation</span><span className="font-mono text-zinc-400">{hslSat}</span></div>
+                  <div className="h-2 rounded-full" style={{ background: 'linear-gradient(to right, #3f3f46, #7c3aed)' }} />
+                  <input type="range" min={0} max={100} value={hslSat} onChange={(e) => applyGradePatch({ hslSat: Number(e.target.value) })} className="w-full" />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex justify-between text-zinc-300"><span>Luminance</span><span className="font-mono text-zinc-400">{hslLum}</span></div>
+                  <div className="h-2 rounded-full" style={{ background: 'linear-gradient(to right, #09090b, #e4e4e7)' }} />
+                  <input type="range" min={0} max={100} value={hslLum} onChange={(e) => applyGradePatch({ hslLum: Number(e.target.value) })} className="w-full" />
+                </div>
               </div>
-              <div className="space-y-1">
-                <div className="flex justify-between text-zinc-300"><span>Saturation</span><span className="font-mono text-zinc-400">{hslSat}</span></div>
-                <div className="h-2 rounded-full" style={{ background: 'linear-gradient(to right, #3f3f46, #7c3aed)' }} />
-                <input type="range" min={0} max={100} value={hslSat} onChange={(e) => updateColorGrade({ hslSat: Number(e.target.value) })} className="w-full" />
-              </div>
-              <div className="space-y-1">
-                <div className="flex justify-between text-zinc-300"><span>Luminance</span><span className="font-mono text-zinc-400">{hslLum}</span></div>
-                <div className="h-2 rounded-full" style={{ background: 'linear-gradient(to right, #09090b, #e4e4e7)' }} />
-                <input type="range" min={0} max={100} value={hslLum} onChange={(e) => updateColorGrade({ hslLum: Number(e.target.value) })} className="w-full" />
-              </div>
-            </div>
 
-            <div className="col-span-5 border-l border-[#262933] pl-2.5 space-y-3 flex flex-col justify-center text-[10px] text-zinc-400">
-              <label className="space-y-1">
-                <div className="flex justify-between"><span>Tint</span><span className="font-mono text-zinc-200">{g.tint}</span></div>
-                <input type="range" min={-100} max={100} value={g.tint} onChange={(e) => updateColorGrade({ tint: Number(e.target.value) })} className="w-full" />
-              </label>
-              <label className="space-y-1">
-                <div className="flex justify-between"><span>Vignette</span><span className="font-mono text-zinc-200">{g.vignette}</span></div>
-                <input type="range" min={0} max={100} value={g.vignette} onChange={(e) => updateColorGrade({ vignette: Number(e.target.value) })} className="w-full" />
-              </label>
+              <div className="col-span-5 border-l border-[#262933] pl-2.5 space-y-3 flex flex-col justify-center text-[10px] text-zinc-400">
+                <label className="space-y-1">
+                  <div className="flex justify-between"><span>Tint</span><span className="font-mono text-zinc-200">{g.tint}</span></div>
+                  <input type="range" min={-100} max={100} value={g.tint} onChange={(e) => applyGradePatch({ tint: Number(e.target.value) })} className="w-full" />
+                </label>
+                <label className="space-y-1">
+                  <div className="flex justify-between"><span>Vignette</span><span className="font-mono text-zinc-200">{g.vignette}</span></div>
+                  <input type="range" min={0} max={100} value={g.vignette} onChange={(e) => applyGradePatch({ vignette: Number(e.target.value) })} className="w-full" />
+                </label>
+              </div>
             </div>
-          </div>
+          ) : (
+            /* INTERACTIVE RGB TONE CURVE SPLINE EDITOR */
+            <div className="flex-1 grid grid-cols-12 gap-2.5 p-2.5 text-[10px] overflow-hidden">
+              <div className="col-span-6 bg-[#0b0c10] border border-[#282b36] rounded p-1.5 flex items-center justify-center">
+                <svg viewBox="0 0 100 100" className="w-full h-full max-h-36">
+                  {/* Grid */}
+                  {[25, 50, 75].map((p) => (
+                    <g key={p}>
+                      <line x1={p} y1={0} x2={p} y2={100} stroke="#232632" strokeWidth="0.7" />
+                      <line x1={0} y1={p} x2={100} y2={p} stroke="#232632" strokeWidth="0.7" />
+                    </g>
+                  ))}
+                  <line x1={0} y1={100} x2={100} y2={0} stroke="#3f4354" strokeDasharray="2 2" strokeWidth="0.8" />
+                  {/* Live Cubic Tone Curve */}
+                  <path
+                    d={`M 0 ${Math.max(4, Math.min(98, 100 - curves.shadow * 0.5))} C 28 ${Math.max(
+                      4,
+                      Math.min(96, 75 - curves.shadow * 0.9)
+                    )}, 50 ${Math.max(4, Math.min(96, 50 - curves.midtone * 0.9))}, 100 ${Math.max(
+                      2,
+                      Math.min(94, 0 - curves.highlight * 0.4 + 4)
+                    )}`}
+                    fill="none"
+                    stroke="#22d3ee"
+                    strokeWidth="2.2"
+                  />
+                  <circle cx={25} cy={Math.max(5, Math.min(95, 75 - curves.shadow * 0.85))} r="2.8" fill="#f25f64" />
+                  <circle cx={50} cy={Math.max(5, Math.min(95, 50 - curves.midtone * 0.85))} r="2.8" fill="#facc15" />
+                  <circle cx={75} cy={Math.max(5, Math.min(95, 25 - curves.highlight * 0.85))} r="2.8" fill="#22d3ee" />
+                </svg>
+              </div>
+              <div className="col-span-6 space-y-2 flex flex-col justify-center">
+                <label className="space-y-0.5">
+                  <div className="flex justify-between text-zinc-300"><span>Highlights</span><span className="font-mono text-cyan-300">{curves.highlight}</span></div>
+                  <input type="range" min={-40} max={40} value={curves.highlight} onChange={(e) => applyGradePatch({ curves: { ...curves, highlight: Number(e.target.value) } })} className="w-full" />
+                </label>
+                <label className="space-y-0.5">
+                  <div className="flex justify-between text-zinc-300"><span>Midtones</span><span className="font-mono text-amber-300">{curves.midtone}</span></div>
+                  <input type="range" min={-40} max={40} value={curves.midtone} onChange={(e) => applyGradePatch({ curves: { ...curves, midtone: Number(e.target.value) } })} className="w-full" />
+                </label>
+                <label className="space-y-0.5">
+                  <div className="flex justify-between text-zinc-300"><span>Shadows</span><span className="font-mono text-rose-300">{curves.shadow}</span></div>
+                  <input type="range" min={-40} max={40} value={curves.shadow} onChange={(e) => applyGradePatch({ curves: { ...curves, shadow: Number(e.target.value) } })} className="w-full" />
+                </label>
+                <button
+                  onClick={() => applyGradePatch({ curves: { shadow: 0, midtone: 0, highlight: 0 } })}
+                  className="btn-studio btn-secondary py-1 text-[10px]"
+                >
+                  Reset Curve
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="lg:col-span-3 flex flex-col overflow-hidden">

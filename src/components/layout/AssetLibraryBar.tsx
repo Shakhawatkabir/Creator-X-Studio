@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Camera,
+  Database,
   Film,
   Flag,
   FolderKanban,
@@ -16,6 +17,8 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { getClipColorClasses } from '../../utils/colorFilter';
+import { deleteMediaBlob, formatBytes, getMediaStorageStats, saveMediaBlob } from '../../utils/mediaDb';
+import { extractWaveformPeaksFromBlob } from '../../utils/audioTools';
 
 type LibraryBin = 'all' | 'scenes' | 'cast' | 'media' | 'audio' | 'stills';
 
@@ -46,7 +49,13 @@ export function AssetLibraryBar({
 
   const [bin, setBin] = useState<LibraryBin>('all');
   const [search, setSearch] = useState('');
+  const [dbStats, setDbStats] = useState<{ count: number; totalBytes: number }>({ count: 0, totalBytes: 0 });
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    getMediaStorageStats().then(setDbStats);
+  }, [open, project.mediaLibrary?.length, project.audioClips.length]);
 
   if (!open) return null;
 
@@ -54,7 +63,7 @@ export function AssetLibraryBar({
   const activeScene =
     project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0];
 
-  const handleUploadFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUploadFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     for (const file of files) {
       const kind = file.type.startsWith('video/')
@@ -63,31 +72,36 @@ export function AssetLibraryBar({
           ? 'audio'
           : 'image';
 
-      if (kind === 'image') {
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === 'string') {
-            addMediaAsset({
-              name: file.name,
-              kind: 'image',
-              url: reader.result,
-              bin: 'Uploaded',
-            });
-          }
-        };
-        reader.readAsDataURL(file);
-      } else {
-        const url = URL.createObjectURL(file);
-        addMediaAsset({
-          name: file.name,
-          kind,
-          url,
-          bin: 'Uploaded',
+      // Save all uploaded files permanently to IndexedDB!
+      const { mediaId, objectUrl } = await saveMediaBlob(file, file.name);
+      addMediaAsset({
+        name: file.name,
+        kind,
+        url: objectUrl,
+        mediaId,
+        bin: 'Uploaded',
+      });
+
+      if (kind === 'audio') {
+        const { peaks, durationSec } = await extractWaveformPeaksFromBlob(file);
+        addAudioClip({
+          name: file.name.replace(/\.[^.]+$/, ''),
+          type: 'music',
+          promptOrText: `Imported file: ${file.name}`,
+          audioUrl: objectUrl,
+          audioMediaId: mediaId,
+          waveformPeaks: peaks,
+          startTimeSec: 0,
+          durationSec,
+          volume: 82,
+          muted: false,
+          solo: false,
         });
       }
     }
     e.target.value = '';
     setBin('media');
+    getMediaStorageStats().then(setDbStats);
   };
 
   const getSceneStartSec = (sceneId: string) => {
@@ -271,7 +285,22 @@ export function AssetLibraryBar({
                 {mediaAssets.map((item) => (
                   <div
                     key={item.id}
-                    className="p-2 rounded-md bg-[#111217] border border-[#272a35] space-y-1.5"
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData(
+                        'application/x-creatorx-drag',
+                        JSON.stringify({
+                          dragType: 'media',
+                          kind: item.kind,
+                          name: item.name,
+                          url: item.url,
+                          mediaId: item.mediaId,
+                        })
+                      );
+                      e.dataTransfer.effectAllowed = 'copy';
+                    }}
+                    title="Drag onto Edit Timeline or click buttons below"
+                    className="p-2 rounded-md bg-[#111217] border border-[#272a35] space-y-1.5 cursor-grab active:cursor-grabbing hover:border-cyan-500/50"
                   >
                     <div className="flex items-center gap-2">
                       {item.kind === 'image' ? (
@@ -287,10 +316,16 @@ export function AssetLibraryBar({
                       )}
                       <div className="min-w-0 flex-1">
                         <div className="text-[11px] text-zinc-200 truncate">{item.name}</div>
-                        <div className="text-[9px] text-zinc-500 uppercase">{item.kind}</div>
+                        <div className="text-[9px] text-zinc-500 uppercase">
+                          {item.kind} {item.mediaId ? '• Vault' : ''}
+                        </div>
                       </div>
                       <button
-                        onClick={() => deleteMediaAsset(item.id)}
+                        onClick={() => {
+                          if (item.mediaId) deleteMediaBlob(item.mediaId);
+                          deleteMediaAsset(item.id);
+                          getMediaStorageStats().then(setDbStats);
+                        }}
                         className="text-zinc-600 hover:text-rose-400 cursor-pointer"
                       >
                         <Trash2 className="w-3 h-3" />
@@ -325,7 +360,11 @@ export function AssetLibraryBar({
                     {item.kind === 'video' && activeScene && (
                       <button
                         onClick={() =>
-                          updateScene(activeScene.id, { videoUrl: item.url, videoStatus: 'ready' })
+                          updateScene(activeScene.id, {
+                            videoUrl: item.url,
+                            videoMediaId: item.mediaId,
+                            videoStatus: 'ready',
+                          })
                         }
                         className="w-full btn-studio btn-secondary py-0.5 text-[9px]"
                       >
@@ -340,6 +379,7 @@ export function AssetLibraryBar({
                             type: 'music',
                             promptOrText: 'Imported audio file',
                             audioUrl: item.url,
+                            audioMediaId: item.mediaId,
                             startTimeSec: 0,
                             durationSec: 10,
                             volume: 80,
@@ -455,6 +495,16 @@ export function AssetLibraryBar({
             </div>
           </div>
         )}
+      </div>
+
+      {/* IndexedDB Media Vault Status Footer */}
+      <div className="px-3 py-1.5 border-t border-[#262933] bg-[#121318] flex items-center justify-between text-[9px] text-zinc-500">
+        <span className="flex items-center gap-1">
+          <Database className="w-3 h-3 text-emerald-400" /> IndexedDB Vault
+        </span>
+        <span className="font-mono text-zinc-400">
+          {dbStats.count} files • {formatBytes(dbStats.totalBytes)}
+        </span>
       </div>
     </aside>
   );

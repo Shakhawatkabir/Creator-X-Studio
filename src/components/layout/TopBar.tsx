@@ -18,6 +18,9 @@ import {
 import { useStudioStore } from '../../store/useStudioStore';
 import {
   exportAllPromptsTxt,
+  exportCmx3600Edl,
+  exportColorCubeLut,
+  exportDaVinciFcpxml,
   exportFullProjectJson,
   exportIdeaAndStoryMarkdown,
   exportSubtitlesSrt,
@@ -224,6 +227,27 @@ export function TopBar({
           action: () => {
             exportSubtitlesSrt(project);
             onNotify('Exported Subtitles (.srt).');
+          },
+        },
+        {
+          label: 'Export to DaVinci Resolve (.fcpxml)',
+          action: () => {
+            exportDaVinciFcpxml(project);
+            onNotify('Exported Resolve Timeline (.fcpxml)!');
+          },
+        },
+        {
+          label: 'Export CMX 3600 EDL (.edl)',
+          action: () => {
+            exportCmx3600Edl(project);
+            onNotify('Exported Edit Decision List (.edl)!');
+          },
+        },
+        {
+          label: 'Export 3D Color LUT (.cube)',
+          action: () => {
+            exportColorCubeLut(project);
+            onNotify('Exported 3D Color LUT (.cube)!');
           },
         },
         { type: 'divider' },

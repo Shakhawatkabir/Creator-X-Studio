@@ -30,13 +30,21 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { useStudioStore } from '../store/useStudioStore';
-import { buildColorGradeFilter, getEffectiveVignette } from '../utils/colorFilter';
+import { defaultSubtitleStyle, useStudioStore } from '../store/useStudioStore';
+import {
+  buildColorGradeFilter,
+  getEffectiveColorGrade,
+  getEffectiveVignette,
+} from '../utils/colorFilter';
+import { evaluateSceneTransformAt, upsertClipKeyframe } from '../utils/keyframes';
+import { buildAutoDuckKeyframes } from '../utils/audioTools';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { EditLeftPanel, type EditLeftTab } from '../components/edit/EditLeftPanel';
 import { EditInspector } from '../components/edit/EditInspector';
 import { EditMixerPanel } from '../components/edit/EditMixerPanel';
 import { EditTimeline, type EditToolMode } from '../components/edit/EditTimeline';
+import { EditContextMenu, type TimelineContextTarget } from '../components/edit/EditContextMenu';
+import type { SceneItem } from '../types/studio';
 
 function toTimecode(sec: number, fps: number) {
   const hrs = Math.floor(sec / 3600) + 1;
@@ -60,8 +68,13 @@ export function EditPage() {
     addMarker,
     insertSceneAtIndex,
     splitSceneAtOffset,
+    duplicateScene,
+    updateScene,
     deleteScene,
     deleteOverlayClip,
+    deleteSubtitleCue,
+    updateAudioClip,
+    deleteAudioClip,
     setActivePage,
   } = useStudioStore();
 
@@ -78,8 +91,14 @@ export function EditPage() {
   const [dualViewer, setDualViewer] = useState(false);
   const [transformOverlay, setTransformOverlay] = useState(false);
 
-  // Selection & editing modes
+  // Selection, context menu & editing modes
   const [selectedOverlayId, setSelectedOverlayId] = useState<string | null>(null);
+  const [selectedSubtitleId, setSelectedSubtitleId] = useState<string | null>(null);
+  const [contextTarget, setContextTarget] = useState<TimelineContextTarget | null>(null);
+  const [copiedAttrs, setCopiedAttrs] = useState<Pick<
+    SceneItem,
+    'transform' | 'crop' | 'compositeMode' | 'speed' | 'colorGrade' | 'keyframes'
+  > | null>(null);
   const [toolMode, setToolMode] = useState<EditToolMode>('select');
   const [snapping, setSnapping] = useState(true);
   const [linked, setLinked] = useState(true);
@@ -110,6 +129,7 @@ export function EditPage() {
   const totalSec = Math.max(1, sceneRanges[sceneRanges.length - 1]?.end ?? 1);
   const markers = project.markers ?? [];
   const overlays = project.overlayClips ?? [];
+  const subtitles = project.subtitles ?? [];
 
   // Multi-speed J/K/L shuttle playback engine
   useEffect(() => {
@@ -152,8 +172,17 @@ export function EditPage() {
   const displayScene = isPlaying ? currentRange?.scene ?? activeScene : currentRange?.scene ?? activeScene;
 
   const activeOverlay = overlays.find((o) => o.id === selectedOverlayId);
+  const activeSubtitle = subtitles.find((s) => s.id === selectedSubtitleId);
+  const activeRange = sceneRanges.find((r) => r.scene.id === activeScene?.id) ?? currentRange;
+  const localPlayheadSec = activeRange
+    ? Math.max(0, Math.min(activeRange.scene.durationSec, playheadSec - activeRange.start))
+    : 0;
+  const displayLocalSec = currentRange
+    ? Math.max(0, Math.min(currentRange.scene.durationSec, playheadSec - currentRange.start))
+    : 0;
 
-  // Active V2 overlays visible at current playheadSec
+  // Active V2 overlays & ST1 subtitles visible at current playheadSec
+  const st1Visible = project.trackStates?.ST1?.visible ?? true;
   const v2Visible = project.trackStates?.V2?.visible ?? true;
   const v1Visible = project.trackStates?.V1?.visible ?? true;
   const v1Locked = project.trackStates?.V1?.locked ?? false;
@@ -162,6 +191,36 @@ export function EditPage() {
   const visibleOverlaysAtPlayhead = v2Visible
     ? overlays.filter((o) => playheadSec >= o.startTimeSec && playheadSec <= o.startTimeSec + o.durationSec)
     : [];
+  const activeSubAtPlayhead = st1Visible
+    ? subtitles.find((s) => playheadSec >= s.startTimeSec && playheadSec <= s.startTimeSec + s.durationSec)
+    : undefined;
+  const subStyle = project.subtitleStyle ?? defaultSubtitleStyle;
+
+  const handleCopyAttributes = (sceneId: string) => {
+    const sc = project.scenes.find((s) => s.id === sceneId);
+    if (!sc) return;
+    setCopiedAttrs({
+      transform: sc.transform ? { ...sc.transform } : undefined,
+      crop: sc.crop ? { ...sc.crop } : undefined,
+      compositeMode: sc.compositeMode,
+      speed: sc.speed,
+      colorGrade: sc.colorGrade ? { ...sc.colorGrade } : undefined,
+      keyframes: sc.keyframes ? sc.keyframes.map((k) => ({ ...k })) : undefined,
+    });
+  };
+
+  const handlePasteAttributes = (sceneId: string) => {
+    if (!copiedAttrs || v1Locked) return;
+    updateScene(sceneId, { ...copiedAttrs });
+  };
+
+  const handleAutoDuckMusic = () => {
+    const voClips = project.audioClips.filter((c) => c.type === 'voiceover');
+    const musicClips = project.audioClips.filter((c) => c.type === 'music');
+    for (const mus of musicClips) {
+      updateAudioClip(mus.id, { volumeKeyframes: buildAutoDuckKeyframes(mus, voClips, 24) });
+    }
+  };
 
   // Split at exact playhead (Resolve Ctrl+\)
   const handleSplitAtPlayhead = () => {
@@ -270,11 +329,20 @@ export function EditPage() {
         setMarkIn(playheadSec);
       } else if (key === 'o') {
         setMarkOut(playheadSec);
+      } else if (e.altKey && key === 'c' && activeScene) {
+        e.preventDefault();
+        handleCopyAttributes(activeScene.id);
+      } else if (e.altKey && key === 'v' && activeScene && copiedAttrs) {
+        e.preventDefault();
+        handlePasteAttributes(activeScene.id);
       } else if (e.altKey && key === 'x') {
         clearInOut();
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
-        if (selectedOverlayId) {
+        if (selectedSubtitleId) {
+          deleteSubtitleCue(selectedSubtitleId);
+          setSelectedSubtitleId(null);
+        } else if (selectedOverlayId) {
           deleteOverlayClip(selectedOverlayId);
           setSelectedOverlayId(null);
         } else if (activeScene && project.scenes.length > 1 && !v1Locked) {
@@ -292,12 +360,15 @@ export function EditPage() {
     currentRange,
     v1Locked,
     selectedOverlayId,
+    selectedSubtitleId,
+    copiedAttrs,
     activeScene,
     prevZoom,
     pxPerSec,
     sceneRanges,
     markers,
     deleteOverlayClip,
+    deleteSubtitleCue,
     deleteScene,
   ]);
 
@@ -337,14 +408,15 @@ export function EditPage() {
     }
   }, [shuttleRate, a1Muted, displayScene, dimAudio, monitorVol]);
 
-  // Live V1 Clip Visual Props
-  const tr = displayScene?.transform ?? { zoom: 1, zoomY: 1, posX: 0, posY: 0, rotation: 0, flipH: false, flipV: false, opacity: 100 };
+  // Live V1 Clip Visual Props (Keyframe-Animated + Per-Clip Color Grade!)
+  const tr = evaluateSceneTransformAt(displayScene, displayLocalSec);
   const crop = displayScene?.crop ?? { left: 0, right: 0, top: 0, bottom: 0 };
-  const cssFilter = buildColorGradeFilter(project.colorGrade);
-  const vignetteStrength = getEffectiveVignette(project.colorGrade);
+  const effectiveGrade = getEffectiveColorGrade(project, displayScene);
+  const cssFilter = buildColorGradeFilter(effectiveGrade);
+  const vignetteStrength = getEffectiveVignette(effectiveGrade);
 
   const scaleX = tr.zoom * (tr.flipH ? -1 : 1) * (viewerZoom === '50%' ? 0.65 : 1);
-  const scaleY = (tr.zoomY ?? tr.zoom) * (tr.flipV ? -1 : 1) * (viewerZoom === '50%' ? 0.65 : 1);
+  const scaleY = tr.zoomY * (tr.flipV ? -1 : 1) * (viewerZoom === '50%' ? 0.65 : 1);
 
   return (
     <div className="h-full flex flex-col bg-[#131419] overflow-hidden select-none">
@@ -624,14 +696,37 @@ export function EditPage() {
                 />
               )}
 
-              {/* Subtitles */}
-              {uiPreferences.showSubtitleRegions && displayScene?.voiceoverText && (
-                <div className="absolute bottom-3 left-6 right-6 flex justify-center pointer-events-none z-20">
-                  <div className="bg-black/75 backdrop-blur-xs px-3.5 py-1 rounded text-xs text-zinc-100 border border-white/10">
-                    {displayScene.voiceoverText}
+              {/* ST1 Timed Subtitles or Voiceover Fallback with Reels / Cinema Styling */}
+              {uiPreferences.showSubtitleRegions &&
+                st1Visible &&
+                (activeSubAtPlayhead?.text || (subtitles.length === 0 && displayScene?.voiceoverText)) && (
+                  <div
+                    style={{ bottom: `${subStyle.posY}%` }}
+                    className="absolute left-6 right-6 flex justify-center pointer-events-none z-20"
+                  >
+                    <div
+                      style={{
+                        fontSize: `${Math.max(12, Math.round(subStyle.fontSize * 0.65))}px`,
+                        color: subStyle.preset === 'reels-pop' ? subStyle.accentColor : subStyle.color,
+                        textShadow:
+                          subStyle.preset === 'cyber-glow'
+                            ? `0 0 12px ${subStyle.accentColor}, 0 2px 4px #000`
+                            : '0 2px 4px rgba(0,0,0,0.95)',
+                      }}
+                      className={`px-3.5 py-1 rounded text-center max-w-[85%] leading-snug ${
+                        subStyle.preset === 'cinema'
+                          ? 'bg-black/75 backdrop-blur-xs border border-white/10 font-medium'
+                          : subStyle.preset === 'reels-pop'
+                            ? 'bg-black/85 font-extrabold uppercase tracking-wide border border-amber-400/40 shadow-xl'
+                            : subStyle.preset === 'netflix-bold'
+                              ? 'font-extrabold tracking-tight'
+                              : 'bg-black/55 font-bold'
+                      }`}
+                    >
+                      {activeSubAtPlayhead?.text || displayScene?.voiceoverText}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
             </div>
           </div>
 
@@ -714,7 +809,10 @@ export function EditPage() {
               width={rightWidth}
               activeScene={activeScene}
               activeOverlay={activeOverlay}
+              activeSubtitle={activeSubtitle}
+              localPlayheadSec={localPlayheadSec}
               onClearOverlaySelection={() => setSelectedOverlayId(null)}
+              onClearSubtitleSelection={() => setSelectedSubtitleId(null)}
               timelineLocked={v1Locked}
             />
           </>
@@ -871,7 +969,7 @@ export function EditPage() {
         </div>
       </div>
 
-      {/* MULTI-TRACK DIRECT-MANIPULATION TIMELINE (V2 + V1 + A1 + A2 + A3) */}
+      {/* MULTI-TRACK DIRECT-MANIPULATION TIMELINE (ST1 + V2 + V1 + A1 + A2 + A3) */}
       <EditTimeline
         height={timelineHeight}
         pxPerSec={pxPerSec}
@@ -880,8 +978,81 @@ export function EditPage() {
         sceneRanges={sceneRanges}
         totalSec={totalSec}
         selectedOverlayId={selectedOverlayId}
+        selectedSubtitleId={selectedSubtitleId}
         onSelectScene={(id) => setSelectedSceneId(id)}
         onSelectOverlay={(id) => setSelectedOverlayId(id)}
+        onSelectSubtitle={(id) => setSelectedSubtitleId(id)}
+        onOpenContextMenu={(t) => setContextTarget(t)}
+      />
+
+      {/* RESOLVE 21 RIGHT-CLICK CONTEXT MENU */}
+      <EditContextMenu
+        target={contextTarget}
+        hasCopiedAttrs={Boolean(copiedAttrs)}
+        isAudioMuted={
+          contextTarget?.kind === 'audio'
+            ? project.audioClips.find((a) => a.id === contextTarget.audioId)?.muted
+            : false
+        }
+        isSceneFlagged={
+          contextTarget?.kind === 'v1'
+            ? project.scenes.find((s) => s.id === contextTarget.sceneId)?.flagged
+            : false
+        }
+        onClose={() => setContextTarget(null)}
+        onSplitScene={(id) => {
+          const range = sceneRanges.find((r) => r.scene.id === id);
+          if (!range) return;
+          const off = playheadSec - range.start;
+          splitSceneAtOffset(
+            id,
+            off >= 0.4 && off <= range.scene.durationSec - 0.4 ? off : range.scene.durationSec / 2
+          );
+        }}
+        onDuplicateScene={(id) => duplicateScene(id)}
+        onCopyAttrs={handleCopyAttributes}
+        onPasteAttrs={handlePasteAttributes}
+        onSetSpeed={(id, sp) => updateScene(id, { speed: sp })}
+        onToggleFlag={(id) => {
+          const sc = project.scenes.find((s) => s.id === id);
+          if (sc) updateScene(id, { flagged: !sc.flagged });
+        }}
+        onSetColorTag={(id, tag) => updateScene(id, { colorTag: tag })}
+        onAddKeyframe={(id) => {
+          const sc = project.scenes.find((s) => s.id === id);
+          const range = sceneRanges.find((r) => r.scene.id === id);
+          if (!sc || !range) return;
+          const loc = Math.max(0, Math.min(sc.durationSec, playheadSec - range.start));
+          const evalT = evaluateSceneTransformAt(sc, loc);
+          updateScene(id, {
+            keyframes: upsertClipKeyframe(sc.keyframes, loc, {
+              zoom: evalT.zoom,
+              posX: evalT.posX,
+              posY: evalT.posY,
+              rotation: evalT.rotation,
+              opacity: evalT.opacity,
+            }),
+          });
+        }}
+        onOpenColor={(id) => {
+          setSelectedSceneId(id);
+          setActivePage('color');
+        }}
+        onDeleteScene={(id) => project.scenes.length > 1 && deleteScene(id)}
+        onDeleteOverlay={(id) => {
+          deleteOverlayClip(id);
+          setSelectedOverlayId(null);
+        }}
+        onDeleteSubtitle={(id) => {
+          deleteSubtitleCue(id);
+          setSelectedSubtitleId(null);
+        }}
+        onToggleAudioMute={(id) => {
+          const clip = project.audioClips.find((a) => a.id === id);
+          if (clip) updateAudioClip(id, { muted: !clip.muted });
+        }}
+        onAutoDuckMusic={handleAutoDuckMusic}
+        onDeleteAudio={(id) => deleteAudioClip(id)}
       />
     </div>
   );

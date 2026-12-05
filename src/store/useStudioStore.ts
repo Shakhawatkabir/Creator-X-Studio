@@ -6,12 +6,15 @@ import type {
   ChatMessage,
   ColorGradeSettings,
   ColorStillItem,
+  CustomLutItem,
   EngineSettings,
   MediaAssetItem,
   OverlayClipItem,
   SceneItem,
   StudioPageId,
   StudioProject,
+  SubtitleCue,
+  SubtitleStyle,
   TimelineMarker,
   TrackId,
   TrackStateItem,
@@ -37,7 +40,16 @@ export const defaultColorGrade: ColorGradeSettings = {
   hslSat: 50,
   hslLum: 50,
   bypass: false,
+  curves: { shadow: 0, midtone: 0, highlight: 0 },
   nodes: { primary: true, lut: true, vignette: true },
+};
+
+export const defaultSubtitleStyle: SubtitleStyle = {
+  preset: 'cinema',
+  fontSize: 24,
+  color: '#ffffff',
+  accentColor: '#facc15',
+  posY: 10,
 };
 
 function createBlankProject(
@@ -333,13 +345,15 @@ function sanitizeProjectForStorage(proj: StudioProject): StudioProject {
     scenes: proj.scenes.map((s) => ({
       ...s,
       videoUrl: s.videoUrl?.startsWith('blob:') ? undefined : s.videoUrl,
-      videoStatus: s.videoUrl?.startsWith('blob:') ? 'idle' : s.videoStatus,
+      videoStatus: s.videoUrl?.startsWith('blob:') && !s.videoMediaId ? 'idle' : s.videoStatus,
     })),
     audioClips: proj.audioClips.map((a) => ({
       ...a,
       audioUrl: a.audioUrl?.startsWith('blob:') ? undefined : a.audioUrl,
     })),
-    mediaLibrary: (proj.mediaLibrary ?? []).filter((m) => !m.url.startsWith('blob:')),
+    mediaLibrary: (proj.mediaLibrary ?? [])
+      .filter((m) => !m.url.startsWith('blob:') || Boolean(m.mediaId))
+      .map((m) => (m.url.startsWith('blob:') ? { ...m, url: '' } : m)),
   };
 }
 
@@ -450,6 +464,13 @@ interface StudioState {
   updateOverlayClip: (id: string, patch: Partial<OverlayClipItem>) => void;
   deleteOverlayClip: (id: string) => void;
 
+  // ST1 Subtitle Track (Editable Timed Captions + Reels/Cinema Styles)
+  addSubtitleCue: (cue: Omit<SubtitleCue, 'id'>) => SubtitleCue;
+  updateSubtitleCue: (id: string, patch: Partial<SubtitleCue>) => void;
+  deleteSubtitleCue: (id: string) => void;
+  autoGenerateSubtitlesFromScenes: () => void;
+  updateSubtitleStyle: (patch: Partial<SubtitleStyle>) => void;
+
   // Per-Track Resolve Header States (Lock / Visibility / Mute / Solo)
   updateTrackState: (trackId: TrackId, patch: Partial<TrackStateItem>) => void;
   applyGeneratedPipeline: (payload: {
@@ -470,6 +491,12 @@ interface StudioState {
 
   updateColorGrade: (patch: Partial<ColorGradeSettings>) => void;
   resetColorGrade: () => void;
+  updateSceneColorGrade: (sceneId: string, patch: Partial<ColorGradeSettings>) => void;
+  resetSceneColorGrade: (sceneId: string) => void;
+  copyClipGradeToAll: (sceneId: string) => void;
+  addCustomLut: (lut: Omit<CustomLutItem, 'id' | 'createdAt'>) => void;
+  deleteCustomLut: (id: string) => void;
+  hydrateProjectMediaUrls: (urlMap: Record<string, string>) => void;
 
   addAudioClip: (clip: Omit<AudioClipItem, 'id'>) => void;
   updateAudioClip: (id: string, patch: Partial<AudioClipItem>) => void;
@@ -960,6 +987,123 @@ export const useStudioStore = create<StudioState>()(
           };
         }),
 
+      addSubtitleCue: (cue) => {
+        const created: SubtitleCue = { ...cue, id: uid('sub') };
+        set((state) => {
+          const updated = {
+            ...state.project,
+            subtitles: [...(state.project.subtitles ?? []), created].sort(
+              (a, b) => a.startTimeSec - b.startTimeSec
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return created;
+      },
+
+      updateSubtitleCue: (id, patch) =>
+        set((state) => {
+          const updated = {
+            ...state.project,
+            subtitles: (state.project.subtitles ?? [])
+              .map((s) => (s.id === id ? { ...s, ...patch } : s))
+              .sort((a, b) => a.startTimeSec - b.startTimeSec),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      deleteSubtitleCue: (id) =>
+        set((state) => {
+          const updated = {
+            ...state.project,
+            subtitles: (state.project.subtitles ?? []).filter((s) => s.id !== id),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      autoGenerateSubtitlesFromScenes: () =>
+        set((state) => {
+          let cursor = 0;
+          const cues: SubtitleCue[] = [];
+          for (const sc of state.project.scenes) {
+            const raw = (sc.voiceoverText || sc.dialogue || '').trim();
+            if (raw) {
+              // Split long sentences cleanly into punchy subtitle chunks
+              const words = raw.split(/\s+/);
+              if (words.length > 12 && sc.durationSec >= 3) {
+                const mid = Math.ceil(words.length / 2);
+                const halfDur = Math.round((sc.durationSec / 2) * 10) / 10;
+                cues.push({
+                  id: uid('sub'),
+                  startTimeSec: Math.round(cursor * 10) / 10,
+                  durationSec: halfDur,
+                  text: words.slice(0, mid).join(' '),
+                });
+                cues.push({
+                  id: uid('sub'),
+                  startTimeSec: Math.round((cursor + halfDur) * 10) / 10,
+                  durationSec: Math.max(0.5, Math.round((sc.durationSec - halfDur) * 10) / 10),
+                  text: words.slice(mid).join(' '),
+                });
+              } else {
+                cues.push({
+                  id: uid('sub'),
+                  startTimeSec: Math.round(cursor * 10) / 10,
+                  durationSec: sc.durationSec,
+                  text: raw,
+                });
+              }
+            }
+            cursor += sc.durationSec;
+          }
+          const updated = {
+            ...state.project,
+            subtitles: cues,
+            subtitleStyle: state.project.subtitleStyle ?? defaultSubtitleStyle,
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      updateSubtitleStyle: (patch) =>
+        set((state) => {
+          const updated = {
+            ...state.project,
+            subtitleStyle: {
+              ...(state.project.subtitleStyle ?? defaultSubtitleStyle),
+              ...patch,
+            },
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
       updateTrackState: (trackId, patch) =>
         set((state) => {
           const defaults: TrackStateItem = { locked: false, visible: true, muted: false, solo: false };
@@ -1165,6 +1309,121 @@ export const useStudioStore = create<StudioState>()(
             future: [],
             project: updated,
             projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      updateSceneColorGrade: (sceneId, patch) =>
+        set((state) => {
+          const updated = {
+            ...state.project,
+            scenes: state.project.scenes.map((s) =>
+              s.id === sceneId
+                ? {
+                    ...s,
+                    colorGrade: {
+                      ...(s.colorGrade ?? state.project.colorGrade),
+                      ...patch,
+                    },
+                  }
+                : s
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      resetSceneColorGrade: (sceneId) =>
+        set((state) => {
+          const updated = {
+            ...state.project,
+            scenes: state.project.scenes.map((s) =>
+              s.id === sceneId ? { ...s, colorGrade: undefined } : s
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      copyClipGradeToAll: (sceneId) =>
+        set((state) => {
+          const src = state.project.scenes.find((s) => s.id === sceneId);
+          const gradeToCopy = src?.colorGrade ?? state.project.colorGrade;
+          const updated = {
+            ...state.project,
+            colorGrade: { ...gradeToCopy },
+            scenes: state.project.scenes.map((s) => ({ ...s, colorGrade: undefined })),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      addCustomLut: (lut) =>
+        set((state) => {
+          const created: CustomLutItem = { ...lut, id: uid('lut'), createdAt: nowIso() };
+          const updated = {
+            ...state.project,
+            customLuts: [created, ...(state.project.customLuts ?? [])],
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      deleteCustomLut: (id) =>
+        set((state) => {
+          const updated = {
+            ...state.project,
+            customLuts: (state.project.customLuts ?? []).filter((l) => l.id !== id),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      hydrateProjectMediaUrls: (urlMap) =>
+        set((state) => {
+          if (Object.keys(urlMap).length === 0) return state;
+          const hydrateProj = (p: StudioProject): StudioProject => ({
+            ...p,
+            scenes: p.scenes.map((s) =>
+              s.videoMediaId && urlMap[s.videoMediaId]
+                ? { ...s, videoUrl: urlMap[s.videoMediaId], videoStatus: 'ready' }
+                : s
+            ),
+            audioClips: p.audioClips.map((a) =>
+              a.audioMediaId && urlMap[a.audioMediaId]
+                ? { ...a, audioUrl: urlMap[a.audioMediaId] }
+                : a
+            ),
+            mediaLibrary: (p.mediaLibrary ?? []).map((m) =>
+              m.mediaId && urlMap[m.mediaId] ? { ...m, url: urlMap[m.mediaId] } : m
+            ),
+          });
+          const nextProject = hydrateProj(state.project);
+          return {
+            project: nextProject,
+            projects: state.projects.map(hydrateProj),
           };
         }),
 

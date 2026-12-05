@@ -11,7 +11,7 @@ const PORT = Number(process.env.PORT || 4310);
 async function checkHttp(url) {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1200);
+    const timer = setTimeout(() => controller.abort(), 1400);
     const res = await fetch(url, { signal: controller.signal });
     clearTimeout(timer);
     return res.ok;
@@ -20,9 +20,9 @@ async function checkHttp(url) {
   }
 }
 
-async function checkBinary(bin) {
+async function checkBinary(bin, args = ['-h']) {
   try {
-    await execFileAsync(bin, ['-h']);
+    await execFileAsync(bin, args);
     return true;
   } catch (err) {
     return err?.code !== 'ENOENT';
@@ -39,10 +39,26 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-async function readBody(req) {
+function sendBinary(res, status, buffer, contentType) {
+  res.writeHead(status, {
+    'Content-Type': contentType,
+    'Content-Length': buffer.length,
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+  });
+  res.end(buffer);
+}
+
+async function readRawBuffer(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
-  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+  return Buffer.concat(chunks);
+}
+
+async function readBody(req) {
+  const buf = await readRawBuffer(req);
+  return JSON.parse(buf.toString('utf8') || '{}');
 }
 
 async function decodeImageBuffer(imageUrl) {
@@ -52,6 +68,123 @@ async function decodeImageBuffer(imageUrl) {
   }
   const imgRes = await fetch(imageUrl);
   return Buffer.from(await imgRes.arrayBuffer());
+}
+
+/**
+ * Discovers installed checkpoint models inside a running ComfyUI instance.
+ */
+async function discoverComfyCheckpoints(comfyUiUrl) {
+  try {
+    const res = await fetch(`${comfyUiUrl}/object_info/CheckpointLoaderSimple`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    const list = data?.CheckpointLoaderSimple?.input?.required?.ckpt_name?.[0];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Submits a standard txt2img ComfyUI API workflow, polls history until completion,
+ * downloads the generated PNG, and returns a base64 data URL.
+ */
+async function runComfyTxt2Img({ comfyUiUrl, prompt, negativePrompt, width, height, seed, checkpoint }) {
+  const checkpoints = await discoverComfyCheckpoints(comfyUiUrl);
+  const ckptName = checkpoint || checkpoints[0];
+  if (!ckptName) {
+    throw new Error(
+      'ComfyUI is running, but no checkpoint (.safetensors) was found in models/checkpoints/.'
+    );
+  }
+
+  const workflow = {
+    '3': {
+      class_type: 'KSampler',
+      inputs: {
+        seed: Number(seed) || Math.floor(Math.random() * 1_000_000),
+        steps: 20,
+        cfg: 7.0,
+        sampler_name: 'euler',
+        scheduler: 'normal',
+        denoise: 1,
+        model: ['4', 0],
+        positive: ['6', 0],
+        negative: ['7', 0],
+        latent_image: ['5', 0],
+      },
+    },
+    '4': {
+      class_type: 'CheckpointLoaderSimple',
+      inputs: { ckpt_name: ckptName },
+    },
+    '5': {
+      class_type: 'EmptyLatentImage',
+      inputs: {
+        width: Math.max(512, Math.min(1536, Math.round((width || 1024) / 64) * 64)),
+        height: Math.max(512, Math.min(1536, Math.round((height || 576) / 64) * 64)),
+        batch_size: 1,
+      },
+    },
+    '6': {
+      class_type: 'CLIPTextEncode',
+      inputs: {
+        text: prompt || 'cinematic film still, atmospheric lighting',
+        clip: ['4', 1],
+      },
+    },
+    '7': {
+      class_type: 'CLIPTextEncode',
+      inputs: {
+        text: negativePrompt || 'blurry, low quality, distorted, watermark, text',
+        clip: ['4', 1],
+      },
+    },
+    '8': {
+      class_type: 'VAEDecode',
+      inputs: { samples: ['3', 0], vae: ['4', 2] },
+    },
+    '9': {
+      class_type: 'SaveImage',
+      inputs: { filename_prefix: 'CreatorXStudio', images: ['8', 0] },
+    },
+  };
+
+  const queueRes = await fetch(`${comfyUiUrl}/prompt`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: workflow }),
+  });
+  if (!queueRes.ok) {
+    throw new Error(`ComfyUI rejected workflow (${queueRes.status})`);
+  }
+  const { prompt_id: promptId } = await queueRes.json();
+  if (!promptId) throw new Error('ComfyUI did not return prompt_id');
+
+  // Poll up to 90 seconds for ComfyUI completion
+  const deadline = Date.now() + 90_000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 900));
+    const histRes = await fetch(`${comfyUiUrl}/history/${promptId}`);
+    if (!histRes.ok) continue;
+    const hist = await histRes.json();
+    const entry = hist?.[promptId];
+    const images = entry?.outputs?.['9']?.images;
+    if (Array.isArray(images) && images.length > 0) {
+      const img = images[0];
+      const viewUrl = `${comfyUiUrl}/view?filename=${encodeURIComponent(img.filename)}&subfolder=${encodeURIComponent(
+        img.subfolder || ''
+      )}&type=${encodeURIComponent(img.type || 'output')}`;
+      const viewRes = await fetch(viewUrl);
+      if (!viewRes.ok) throw new Error('Failed to download ComfyUI output image');
+      const buf = Buffer.from(await viewRes.arrayBuffer());
+      return {
+        imageUrl: `data:image/png;base64,${buf.toString('base64')}`,
+        engine: `ComfyUI (${ckptName})`,
+      };
+    }
+  }
+  throw new Error('ComfyUI generation timed out after 90s');
 }
 
 const server = http.createServer(async (req, res) => {
@@ -74,11 +207,21 @@ const server = http.createServer(async (req, res) => {
         checkHttp('http://localhost:8188/system_stats'),
         checkHttp('http://localhost:8000/health'),
         checkBinary('upscayl-bin'),
-        checkBinary('ffmpeg'),
+        checkBinary('ffmpeg', ['-version']),
       ]);
+      const comfyCheckpoints = comfyui ? await discoverComfyCheckpoints('http://localhost:8188') : [];
       return sendJson(res, 200, {
         online: true,
-        services: { ollama, comfyui, localAudio, upscayl, ffmpeg },
+        platform: process.platform,
+        services: {
+          ollama,
+          comfyui,
+          comfyCheckpoints,
+          localAudio: localAudio || process.platform === 'win32',
+          windowsTts: process.platform === 'win32',
+          upscayl,
+          ffmpeg,
+        },
       });
     }
 
@@ -98,16 +241,24 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { text: data.response || '' });
     }
 
-    // 3. Local ComfyUI Health-Checked Image Generation Dispatch
+    // 3. Real Local ComfyUI txt2img API Workflow Dispatch
     if (req.method === 'POST' && url.pathname === '/api/image/generate') {
-      const { comfyUiUrl = 'http://localhost:8188' } = await readBody(req);
+      const body = await readBody(req);
+      const comfyUiUrl = body.comfyUiUrl || 'http://localhost:8188';
       const alive = await checkHttp(`${comfyUiUrl}/system_stats`);
       if (!alive) {
         return sendJson(res, 503, { error: 'ComfyUI is not running at ' + comfyUiUrl });
       }
-      return sendJson(res, 501, {
-        error: 'ComfyUI detected! Load a Flux/SDXL API workflow JSON in ComfyUI to enable direct local generation.',
+      const result = await runComfyTxt2Img({
+        comfyUiUrl,
+        prompt: body.prompt,
+        negativePrompt: body.negativePrompt,
+        width: body.width,
+        height: body.height,
+        seed: body.seed,
+        checkpoint: body.checkpoint,
       });
+      return sendJson(res, 200, result);
     }
 
     // 4. Local Upscayl-NCNN (Real-ESRGAN Vulkan — works on Intel Arc, NVIDIA, AMD!)
@@ -120,15 +271,101 @@ const server = http.createServer(async (req, res) => {
       const inputPath = path.join(tmpDir, 'input.png');
       const outputPath = path.join(tmpDir, 'output.png');
 
-      const buf = await decodeImageBuffer(imageUrl);
-      await fs.writeFile(inputPath, buf);
+      try {
+        const buf = await decodeImageBuffer(imageUrl);
+        await fs.writeFile(inputPath, buf);
+        await execFileAsync(binaryPath, ['-i', inputPath, '-o', outputPath, '-n', model]);
+        const outBuf = await fs.readFile(outputPath);
+        const dataUrl = `data:image/png;base64,${outBuf.toString('base64')}`;
+        return sendJson(res, 200, { upscaledUrl: dataUrl, engine: `upscayl-ncnn (${model})` });
+      } finally {
+        await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+      }
+    }
 
-      await execFileAsync(binaryPath, ['-i', inputPath, '-o', outputPath, '-n', model]);
-      const outBuf = await fs.readFile(outputPath);
-      const dataUrl = `data:image/png;base64,${outBuf.toString('base64')}`;
+    // 5. Real Downloadable WAV TTS (Tries Kokoro/OpenAI localAudioUrl -> falls back to built-in Windows SAPI WAV!)
+    if (req.method === 'POST' && url.pathname === '/api/audio/tts') {
+      const { text = '', rate = 1.0, localAudioUrl = 'http://localhost:8000' } = await readBody(req);
+      const cleanText = String(text).trim();
+      if (!cleanText) return sendJson(res, 400, { error: 'text is required' });
 
-      await fs.rm(tmpDir, { recursive: true, force: true });
-      return sendJson(res, 200, { upscaledUrl: dataUrl, engine: `upscayl-ncnn (${model})` });
+      // 5a. Try Kokoro / OpenAI-compatible local TTS server first
+      try {
+        const ttsRes = await fetch(`${localAudioUrl}/v1/audio/speech`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'kokoro', voice: 'af_bella', input: cleanText, speed: rate }),
+        });
+        if (ttsRes.ok) {
+          const buf = Buffer.from(await ttsRes.arrayBuffer());
+          return sendBinary(res, 200, buf, ttsRes.headers.get('content-type') || 'audio/wav');
+        }
+      } catch {
+        // fall through to Windows built-in SAPI WAV synthesizer
+      }
+
+      // 5b. Zero-install Windows SAPI SpeechSynthesizer -> real 44.1kHz WAV!
+      if (process.platform === 'win32') {
+        const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'creatorx-tts-'));
+        const wavPath = path.join(tmpDir, 'voiceover.wav');
+        const txtPath = path.join(tmpDir, 'script.txt');
+        try {
+          await fs.writeFile(txtPath, cleanText, 'utf8');
+          const sapiRate = Math.max(-5, Math.min(5, Math.round((Number(rate) - 1) * 10)));
+          const psCmd = [
+            'Add-Type -AssemblyName System.Speech;',
+            '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;',
+            `$s.Rate = ${sapiRate};`,
+            `$s.SetOutputToWaveFile('${wavPath.replace(/'/g, "''")}');`,
+            `$txt = Get-Content -Raw -Encoding UTF8 '${txtPath.replace(/'/g, "''")}';`,
+            '$s.Speak($txt);',
+            '$s.Dispose();',
+          ].join(' ');
+          await execFileAsync('powershell.exe', ['-NoProfile', '-Command', psCmd]);
+          const wavBuf = await fs.readFile(wavPath);
+          return sendBinary(res, 200, wavBuf, 'audio/wav');
+        } finally {
+          await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+        }
+      }
+
+      return sendJson(res, 503, { error: 'No local TTS service detected on port 8000.' });
+    }
+
+    // 6. Local FFmpeg Hardware/Software Transcoder (WebM -> True H.264/H.265 MP4 or ProRes MOV!)
+    if (req.method === 'POST' && url.pathname === '/api/render/transcode') {
+      const hasFfmpeg = await checkBinary('ffmpeg', ['-version']);
+      if (!hasFfmpeg) {
+        return sendJson(res, 503, { error: 'FFmpeg is not installed in PATH.' });
+      }
+      const format = url.searchParams.get('format') || 'MP4';
+      const codec = url.searchParams.get('codec') || 'H.264';
+      const quality = Math.max(14, Math.min(35, Number(url.searchParams.get('quality') || 22)));
+      const inputBuf = await readRawBuffer(req);
+      if (inputBuf.length === 0) return sendJson(res, 400, { error: 'Empty video payload' });
+
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'creatorx-ff-'));
+      const inPath = path.join(tmpDir, 'in.webm');
+      const isMov = format === 'QuickTime';
+      const outPath = path.join(tmpDir, isMov ? 'out.mov' : 'out.mp4');
+
+      try {
+        await fs.writeFile(inPath, inputBuf);
+        const args = ['-y', '-i', inPath];
+        if (isMov || codec.includes('ProRes')) {
+          args.push('-c:v', 'prores_ks', '-profile:v', '2', '-c:a', 'pcm_s16le', outPath);
+        } else if (codec === 'H.265') {
+          args.push('-c:v', 'libx265', '-crf', String(quality), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', outPath);
+        } else {
+          args.push('-c:v', 'libx264', '-crf', String(quality), '-preset', 'fast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-c:a', 'aac', '-b:a', '192k', outPath);
+        }
+
+        await execFileAsync('ffmpeg', args);
+        const outBuf = await fs.readFile(outPath);
+        return sendBinary(res, 200, outBuf, isMov ? 'video/quicktime' : 'video/mp4');
+      } finally {
+        await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+      }
     }
 
     sendJson(res, 404, { error: 'Not found' });
@@ -139,5 +376,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`[Creator X Local Bridge] Running on http://localhost:${PORT}`);
-  console.log('  - Ready to orchestrate Ollama, ComfyUI, Upscayl-NCNN (Vulkan), Local Audio & FFmpeg');
+  console.log('  - Ready: Ollama LLM | ComfyUI API Workflow | Upscayl-NCNN Vulkan | Local WAV TTS | FFmpeg MP4/ProRes');
 });

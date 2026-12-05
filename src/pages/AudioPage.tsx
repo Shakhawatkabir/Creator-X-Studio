@@ -1,35 +1,42 @@
 import { useEffect, useRef, useState } from 'react';
-import { Mic, Music2, Play, Plus, Trash2, Upload, Volume2, VolumeX, Waves } from 'lucide-react';
+import {
+  Download,
+  Loader2,
+  Mic,
+  Music2,
+  Play,
+  Plus,
+  Sparkles,
+  Square,
+  Trash2,
+  Upload,
+  Volume2,
+  VolumeX,
+  Wand2,
+  Waves,
+} from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import { saveMediaBlob } from '../utils/mediaDb';
+import {
+  buildAutoDuckKeyframes,
+  extractWaveformPeaksFromBlob,
+  generateFallbackPeaks,
+  getSharedAudioContext,
+  inferSfxPreset,
+  renderProceduralSfxToWavBlob,
+  type SfxPresetId,
+} from '../utils/audioTools';
+import { triggerBlobDownload } from '../utils/videoRenderer';
 import type { AudioClipItem } from '../types/studio';
 
-type SfxPresetId = 'rain' | 'boom' | 'click' | 'whoosh' | 'drone';
-
-const SFX_LIBRARY: { id: SfxPresetId; name: string; tag: string; prompt: string }[] = [
-  { id: 'rain', name: 'Monsoon Rain Bed', tag: 'Ambience', prompt: 'Heavy monsoon rain on rooftop' },
-  { id: 'boom', name: 'Cinematic Sub-Bass Boom', tag: 'Impact', prompt: 'Deep cinema trailer bass drop' },
-  { id: 'click', name: 'Sci-Fi Boot & Click', tag: 'UI / Tech', prompt: 'Mechanical cartridge click + boot chime' },
-  { id: 'whoosh', name: 'Fast Transition Whoosh', tag: 'Transition', prompt: 'Airy cinematic whip-pan whoosh' },
-  { id: 'drone', name: 'Dark Cyberpunk Drone', tag: 'Atmosphere', prompt: 'Low brooding analog synth pad drone' },
+const SFX_LIBRARY: { id: SfxPresetId; name: string; tag: string; prompt: string; dur: number }[] = [
+  { id: 'rain', name: 'Monsoon Rain Bed', tag: 'Ambience', prompt: 'Heavy monsoon rain on rooftop', dur: 4 },
+  { id: 'boom', name: 'Cinematic Sub-Bass Boom', tag: 'Impact', prompt: 'Deep cinema trailer bass drop', dur: 2 },
+  { id: 'click', name: 'Sci-Fi Boot & Click', tag: 'UI / Tech', prompt: 'Mechanical cartridge click + boot chime', dur: 1 },
+  { id: 'whoosh', name: 'Fast Transition Whoosh', tag: 'Transition', prompt: 'Airy cinematic whip-pan whoosh', dur: 1.5 },
+  { id: 'drone', name: 'Dark Cyberpunk Drone', tag: 'Atmosphere', prompt: 'Low brooding analog synth pad drone', dur: 4 },
 ];
-
-let sharedAudioCtx: AudioContext | null = null;
-
-function getSharedAudioContext(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtx) return null;
-  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
-    sharedAudioCtx = new AudioCtx();
-  }
-  if (sharedAudioCtx.state === 'suspended') {
-    sharedAudioCtx.resume().catch(() => {});
-  }
-  return sharedAudioCtx;
-}
 
 function playProceduralSfx(id: SfxPresetId) {
   const ctx = getSharedAudioContext();
@@ -97,58 +104,285 @@ function playProceduralSfx(id: SfxPresetId) {
 }
 
 export function AudioPage() {
-  const { project, addAudioClip, updateAudioClip, deleteAudioClip, addMediaAsset } = useStudioStore();
-  const [leftWidth, setLeftWidth] = useState(410);
+  const {
+    project,
+    playheadSec,
+    engineSettings,
+    addAudioClip,
+    updateAudioClip,
+    deleteAudioClip,
+    addMediaAsset,
+  } = useStudioStore();
+
+  const [leftWidth, setLeftWidth] = useState(420);
   const [voText, setVoText] = useState(project.scenes[0]?.voiceoverText ?? '');
   const [voRate, setVoRate] = useState(0.96);
   const [musicPrompt, setMusicPrompt] = useState(
     `Cinematic ${project.genre} soundtrack, atmospheric synth, emotional build`
   );
   const [masterVol, setMasterVol] = useState(88);
+  const [recording, setRecording] = useState(false);
+  const [recordSec, setRecordSec] = useState(0);
+  const [liveVu, setLiveVu] = useState(0);
+  const [playingClipId, setPlayingClipId] = useState<string | null>(null);
+  const [ttsLoading, setTtsLoading] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
+  const mediaRecRef = useRef<MediaRecorder | null>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const recChunksRef = useRef<BlobPart[]>([]);
+  const vuRafRef = useRef<number>(0);
 
   useEffect(() => {
     setVoText(project.scenes[0]?.voiceoverText ?? '');
     setMusicPrompt(`Cinematic ${project.genre} soundtrack, atmospheric synth, emotional build`);
   }, [project.id, project.genre]);
 
-  const handleUploadAudio = (file?: File) => {
+  useEffect(() => {
+    if (!recording) return;
+    const t0 = Date.now();
+    const timer = setInterval(() => {
+      setRecordSec(Math.round(((Date.now() - t0) / 1000) * 10) / 10);
+    }, 100);
+    return () => clearInterval(timer);
+  }, [recording]);
+
+  useEffect(() => {
+    return () => {
+      cancelAnimationFrame(vuRafRef.current);
+      micStreamRef.current?.getTracks().forEach((t) => t.stop());
+      audioPlayerRef.current?.pause();
+    };
+  }, []);
+
+  const flash = (msg: string) => {
+    setStatusMsg(msg);
+    setTimeout(() => setStatusMsg((cur) => (cur === msg ? null : cur)), 3600);
+  };
+
+  // Upload MP3/WAV -> IndexedDB + Real Waveform Extraction
+  const handleUploadAudio = async (file?: File) => {
     if (!file) return;
-    const url = URL.createObjectURL(file);
-    addMediaAsset({ name: file.name, kind: 'audio', url, bin: 'Uploaded' });
+    const { mediaId, objectUrl } = await saveMediaBlob(file, file.name);
+    const { peaks, durationSec } = await extractWaveformPeaksFromBlob(file);
+    addMediaAsset({ name: file.name, kind: 'audio', url: objectUrl, mediaId, bin: 'Uploaded' });
     addAudioClip({
       name: file.name.replace(/\.[^.]+$/, ''),
       type: 'music',
       promptOrText: `Uploaded file: ${file.name}`,
-      audioUrl: url,
+      audioUrl: objectUrl,
+      audioMediaId: mediaId,
+      waveformPeaks: peaks,
       startTimeSec: 0,
-      durationSec: 15,
+      durationSec,
       volume: 82,
       muted: false,
       solo: false,
     });
+    flash(`Imported "${file.name}" (${durationSec}s) into IndexedDB Vault!`);
+  };
+
+  // Live Microphone Recording -> IndexedDB + Real Waveform + A1 Voiceover Track
+  const handleToggleMicRecord = async () => {
+    if (recording) {
+      mediaRecRef.current?.stop();
+      setRecording(false);
+      cancelAnimationFrame(vuRafRef.current);
+      setLiveVu(0);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micStreamRef.current = stream;
+
+      // Live AnalyserNode for real-time dB VU meter!
+      const ctx = getSharedAudioContext();
+      if (ctx) {
+        const src = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        src.connect(analyser);
+        const freq = new Uint8Array(analyser.frequencyBinCount);
+        const pollVu = () => {
+          analyser.getByteTimeDomainData(freq);
+          let peak = 0;
+          for (let i = 0; i < freq.length; i++) {
+            const v = Math.abs(freq[i] - 128) / 128;
+            if (v > peak) peak = v;
+          }
+          setLiveVu(Math.min(100, Math.round(peak * 170)));
+          vuRafRef.current = requestAnimationFrame(pollVu);
+        };
+        vuRafRef.current = requestAnimationFrame(pollVu);
+      }
+
+      const rec = new MediaRecorder(stream);
+      recChunksRef.current = [];
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) recChunksRef.current.push(e.data);
+      };
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(recChunksRef.current, { type: rec.mimeType || 'audio/webm' });
+        const name = `Mic VO Take ${project.audioClips.filter((c) => c.type === 'voiceover').length + 1}`;
+        const { mediaId, objectUrl } = await saveMediaBlob(blob, `${name}.webm`);
+        const { peaks, durationSec } = await extractWaveformPeaksFromBlob(blob);
+        addMediaAsset({ name: `${name}.webm`, kind: 'audio', url: objectUrl, mediaId, bin: 'Generated' });
+        addAudioClip({
+          name,
+          type: 'voiceover',
+          promptOrText: voText || 'Live microphone voiceover recording',
+          audioUrl: objectUrl,
+          audioMediaId: mediaId,
+          waveformPeaks: peaks,
+          startTimeSec: Math.round(playheadSec * 10) / 10,
+          durationSec,
+          volume: 94,
+          muted: false,
+          solo: false,
+        });
+        flash(`Recorded "${name}" (${durationSec}s) — ready for video export!`);
+      };
+
+      mediaRecRef.current = rec;
+      setRecordSec(0);
+      setRecording(true);
+      rec.start();
+    } catch {
+      flash('Microphone permission denied or no mic detected.');
+    }
+  };
+
+  // Real Downloadable AI TTS via Local Bridge (Kokoro / Edge-TTS / Windows SAPI WAV)
+  const handleGenerateTtsFile = async () => {
+    if (!voText.trim() || ttsLoading) return;
+    setTtsLoading(true);
+    try {
+      const res = await fetch(`${engineSettings.localBridgeUrl}/api/audio/tts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: voText,
+          rate: voRate,
+          localAudioUrl: engineSettings.localAudioUrl,
+        }),
+      });
+      if (!res.ok) throw new Error('Local TTS Bridge offline');
+      const blob = await res.blob();
+      const name = `AI VO — ${voText.slice(0, 18)}`;
+      const { mediaId, objectUrl } = await saveMediaBlob(blob, `${name}.wav`);
+      const { peaks, durationSec } = await extractWaveformPeaksFromBlob(blob);
+      addMediaAsset({ name: `${name}.wav`, kind: 'audio', url: objectUrl, mediaId, bin: 'Generated' });
+      addAudioClip({
+        name,
+        type: 'voiceover',
+        promptOrText: voText,
+        audioUrl: objectUrl,
+        audioMediaId: mediaId,
+        waveformPeaks: peaks,
+        startTimeSec: Math.round(playheadSec * 10) / 10,
+        durationSec,
+        volume: 94,
+        muted: false,
+        solo: false,
+      });
+      flash(`Generated downloadable WAV voiceover (${durationSec}s) via Local TTS!`);
+    } catch {
+      // Fallback: still add browser VO clip and suggest starting bridge or mic recording
+      addAudioClip({
+        name: `VO — ${voText.slice(0, 20)}`,
+        type: 'voiceover',
+        promptOrText: voText,
+        startTimeSec: Math.round(playheadSec * 10) / 10,
+        durationSec: Math.max(3, Math.round(voText.split(/\s+/).length * 0.45)),
+        volume: 90,
+        muted: false,
+        solo: false,
+      });
+      flash('Added Web VO cue (start `npm.cmd run bridge` or use Record Mic for real WAV export!).');
+    } finally {
+      setTtsLoading(false);
+    }
+  };
+
+  // Synthesize SFX Preset to Real Exportable WAV Blob -> IndexedDB!
+  const handleAddRealSfx = async (sfx: (typeof SFX_LIBRARY)[number]) => {
+    const { blob, peaks } = await renderProceduralSfxToWavBlob(sfx.id, sfx.dur);
+    const { mediaId, objectUrl } = await saveMediaBlob(blob, `${sfx.name}.wav`);
+    addAudioClip({
+      name: `SFX — ${sfx.name}`,
+      type: 'sfx',
+      promptOrText: sfx.prompt,
+      audioUrl: objectUrl,
+      audioMediaId: mediaId,
+      waveformPeaks: peaks,
+      startTimeSec: Math.round(playheadSec * 10) / 10,
+      durationSec: sfx.dur,
+      volume: 74,
+      muted: false,
+      solo: false,
+    });
+    flash(`Synthesized real WAV "${sfx.name}" — auto-muxes in Deliver!`);
+  };
+
+  // 1-Click Auto-Duck All Music Under Voiceover
+  const handleAutoDuckMusic = () => {
+    const voClips = project.audioClips.filter((c) => c.type === 'voiceover');
+    const musClips = project.audioClips.filter((c) => c.type === 'music');
+    if (voClips.length === 0 || musClips.length === 0) {
+      flash('Add at least 1 Voiceover and 1 Music track to Auto-Duck.');
+      return;
+    }
+    for (const m of musClips) {
+      updateAudioClip(m.id, { volumeKeyframes: buildAutoDuckKeyframes(m, voClips, 24) });
+    }
+    flash(`Auto-Ducked ${musClips.length} music track(s) smoothly under ${voClips.length} VO clip(s)!`);
   };
 
   const handleAuditionClip = (clip: AudioClipItem) => {
     if (clip.muted) return;
+    if (playingClipId === clip.id) {
+      audioPlayerRef.current?.pause();
+      setPlayingClipId(null);
+      setLiveVu(0);
+      return;
+    }
     if (clip.audioUrl) {
       audioPlayerRef.current?.pause();
       const el = new Audio(clip.audioUrl);
       el.volume = Math.min(1, (clip.volume / 100) * (masterVol / 100));
       audioPlayerRef.current = el;
-      el.play().catch(() => {});
+      setPlayingClipId(clip.id);
+      setLiveVu(Math.round((clip.volume / 100) * 85));
+      el.onended = () => {
+        setPlayingClipId(null);
+        setLiveVu(0);
+      };
+      el.play().catch(() => setPlayingClipId(null));
       return;
     }
     if (clip.type === 'voiceover') {
       handlePreviewVoice(clip.promptOrText);
       return;
     }
-    const lower = `${clip.name} ${clip.promptOrText}`.toLowerCase();
-    if (lower.includes('rain')) playProceduralSfx('rain');
-    else if (lower.includes('boom') || lower.includes('bass')) playProceduralSfx('boom');
-    else if (lower.includes('click') || lower.includes('boot')) playProceduralSfx('click');
-    else if (lower.includes('whoosh') || lower.includes('wind')) playProceduralSfx('whoosh');
-    else playProceduralSfx('drone');
+    playProceduralSfx(inferSfxPreset(`${clip.name} ${clip.promptOrText}`));
+  };
+
+  const handleDownloadClipAudio = async (clip: AudioClipItem) => {
+    if (clip.audioUrl) {
+      const res = await fetch(clip.audioUrl);
+      const blob = await res.blob();
+      const ext = blob.type.includes('wav') ? 'wav' : blob.type.includes('mp3') ? 'mp3' : 'webm';
+      triggerBlobDownload(blob, `${clip.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${ext}`);
+    } else if (clip.type === 'sfx') {
+      const { blob } = await renderProceduralSfxToWavBlob(
+        inferSfxPreset(`${clip.name} ${clip.promptOrText}`),
+        clip.durationSec
+      );
+      triggerBlobDownload(blob, `${clip.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.wav`);
+    }
   };
 
   const handlePreviewVoice = (text: string) => {
@@ -161,12 +395,41 @@ export function AudioPage() {
 
   return (
     <div className="h-full flex flex-col bg-[#0f1014] overflow-hidden select-none">
-      {/* Unified Resolve 21 Sub-Header */}
+      {/* Unified Resolve 21 Fairlight Sub-Header */}
       <div className="min-h-9 resolve-subbar px-3 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
-        <span className="font-semibold text-zinc-200">
-          8. Fairlight Sound Studio — Voiceover • Music • Live SFX Library • Console
-        </span>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-semibold text-zinc-200 truncate">
+            8. Fairlight Sound Studio — Mic Rec • WAV TTS • SFX Synth • Waveforms • Console
+          </span>
+          {statusMsg && <span className="text-[10px] text-cyan-300 truncate">{statusMsg}</span>}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            onClick={handleToggleMicRecord}
+            className={`btn-studio btn-pill px-3 py-0.5 text-[10px] ${
+              recording ? 'btn-primary animate-pulse' : 'btn-secondary'
+            }`}
+            title="Record live Microphone Voiceover directly to A1 track & IndexedDB"
+          >
+            {recording ? (
+              <>
+                <Square className="w-3 h-3 fill-current" /> Stop Rec ({recordSec.toFixed(1)}s)
+              </>
+            ) : (
+              <>
+                <Mic className="w-3 h-3 text-rose-400" /> Record Mic VO
+              </>
+            )}
+          </button>
+
+          <button
+            onClick={handleAutoDuckMusic}
+            className="btn-studio btn-ai btn-pill px-3 py-0.5 text-[10px]"
+            title="Automatically lower Music volume whenever Voiceover plays"
+          >
+            <Wand2 className="w-3 h-3" /> Auto-Duck Music
+          </button>
+
           <label className="btn-studio btn-secondary btn-pill px-3 py-0.5 text-[10px] cursor-pointer">
             <Upload className="w-3 h-3 text-cyan-400" /> Import MP3 / WAV
             <input
@@ -187,21 +450,30 @@ export function AudioPage() {
         {/* LEFT: Resizable Sound Library & Generators */}
         <aside
           style={{ width: `${leftWidth}px` }}
-          className="shrink-0 bg-[#16171c] flex flex-col overflow-hidden text-xs min-w-[280px]"
+          className="shrink-0 bg-[#16171c] flex flex-col overflow-hidden text-xs min-w-[290px]"
         >
           <div className="resolve-panel-header px-3 py-1.5 font-semibold text-zinc-300 text-[10px] uppercase tracking-wider">
-            VO, Music & Playable SFX Library
+            VO Recorder, WAV TTS & Playable SFX Synth
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-3">
-            {/* Voiceover */}
+            {/* Voiceover + Real WAV TTS + Live Mic VU */}
             <div className="studio-surface rounded-lg p-3 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-zinc-100 flex items-center gap-1.5">
-                  <Mic className="w-3.5 h-3.5 text-emerald-400" /> Voiceover (Kokoro / F5-TTS / Web)
+                  <Mic className="w-3.5 h-3.5 text-emerald-400" /> Voiceover & WAV TTS
                 </span>
                 <span className="text-[10px] font-mono text-zinc-400">{voRate.toFixed(2)}x</span>
               </div>
+
+              {/* Live Mic / Playback VU Bar */}
+              <div className="h-2 bg-[#0a0b0e] rounded-full border border-[#262933] overflow-hidden p-0.5">
+                <div
+                  style={{ width: `${Math.max(2, liveVu)}%` }}
+                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-500 transition-all duration-75"
+                />
+              </div>
+
               <textarea
                 rows={2}
                 value={voText}
@@ -209,7 +481,7 @@ export function AudioPage() {
                 placeholder="Type narration or character dialogue..."
                 className="w-full studio-input rounded-md p-2 text-zinc-100 resize-none"
               />
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <input
                   type="range"
                   min={0.6}
@@ -217,39 +489,34 @@ export function AudioPage() {
                   step={0.04}
                   value={voRate}
                   onChange={(e) => setVoRate(Number(e.target.value))}
-                  className="w-20"
+                  className="w-16"
                 />
                 <button
                   onClick={() => handlePreviewVoice(voText)}
-                  className="flex-1 btn-studio btn-secondary btn-pill py-1.5 text-[11px]"
+                  className="btn-studio btn-secondary btn-pill px-2.5 py-1.5 text-[11px]"
                 >
-                  <Play className="w-3 h-3 text-emerald-400" /> Audition
+                  <Play className="w-3 h-3 text-emerald-400" /> Preview
                 </button>
                 <button
-                  onClick={() => {
-                    if (!voText.trim()) return;
-                    addAudioClip({
-                      name: `VO — ${voText.slice(0, 20)}`,
-                      type: 'voiceover',
-                      promptOrText: voText,
-                      startTimeSec: 0,
-                      durationSec: 5,
-                      volume: 90,
-                      muted: false,
-                      solo: false,
-                    });
-                  }}
-                  className="btn-studio btn-primary btn-pill px-3 py-1.5 text-[11px]"
+                  onClick={handleGenerateTtsFile}
+                  disabled={ttsLoading}
+                  className="flex-1 btn-studio btn-primary btn-pill px-3 py-1.5 text-[11px]"
+                  title="Generate downloadable WAV audio via Local Bridge (Windows SAPI / Kokoro) and add to A1"
                 >
-                  <Plus className="w-3.5 h-3.5" /> Add
+                  {ttsLoading ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3 h-3" />
+                  )}
+                  Generate WAV VO
                 </button>
               </div>
             </div>
 
-            {/* Live SFX Library */}
+            {/* Live SFX Library (Synthesizes REAL exportable WAV blobs!) */}
             <div className="studio-surface rounded-lg p-3 space-y-2">
               <div className="font-semibold text-zinc-100 flex items-center gap-1.5">
-                <Waves className="w-3.5 h-3.5 text-teal-400" /> Instant SFX Library (Click ▶ to Hear)
+                <Waves className="w-3.5 h-3.5 text-teal-400" /> Procedural WAV SFX Library (Exportable!)
               </div>
               <div className="space-y-1.5">
                 {SFX_LIBRARY.map((sfx) => (
@@ -264,7 +531,9 @@ export function AudioPage() {
                           {sfx.tag}
                         </span>
                       </div>
-                      <div className="text-[10px] text-zinc-500 truncate">{sfx.prompt}</div>
+                      <div className="text-[10px] text-zinc-500 truncate">
+                        {sfx.dur}s WAV • {sfx.prompt}
+                      </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <button
@@ -275,20 +544,9 @@ export function AudioPage() {
                         <Play className="w-3 h-3" />
                       </button>
                       <button
-                        onClick={() =>
-                          addAudioClip({
-                            name: `SFX — ${sfx.name}`,
-                            type: 'sfx',
-                            promptOrText: sfx.prompt,
-                            startTimeSec: 0,
-                            durationSec: 4,
-                            volume: 70,
-                            muted: false,
-                            solo: false,
-                          })
-                        }
+                        onClick={() => handleAddRealSfx(sfx)}
                         className="btn-studio btn-secondary p-1.5"
-                        title="Add to Console"
+                        title="Synthesize WAV & Add to Console"
                       >
                         <Plus className="w-3 h-3" />
                       </button>
@@ -301,7 +559,7 @@ export function AudioPage() {
             {/* AI Music */}
             <div className="studio-surface rounded-lg p-3 space-y-2">
               <div className="font-semibold text-zinc-100 flex items-center gap-1.5">
-                <Music2 className="w-3.5 h-3.5 text-amber-400" /> AI Music (ACE-Step / MusicGen)
+                <Music2 className="w-3.5 h-3.5 text-amber-400" /> AI Music Bed (Drone / Uploaded / ACE-Step)
               </div>
               <input
                 value={musicPrompt}
@@ -309,21 +567,27 @@ export function AudioPage() {
                 className="w-full studio-input rounded-md px-2.5 py-1.5 text-zinc-100"
               />
               <button
-                onClick={() =>
+                onClick={async () => {
+                  const { blob, peaks } = await renderProceduralSfxToWavBlob('drone', 8);
+                  const { mediaId, objectUrl } = await saveMediaBlob(blob, `${project.genre}-score.wav`);
                   addAudioClip({
                     name: `Music — ${project.genre}`,
                     type: 'music',
                     promptOrText: musicPrompt,
+                    audioUrl: objectUrl,
+                    audioMediaId: mediaId,
+                    waveformPeaks: peaks,
                     startTimeSec: 0,
-                    durationSec: 15,
-                    volume: 68,
+                    durationSec: 12,
+                    volume: 65,
                     muted: false,
                     solo: false,
-                  })
-                }
+                  });
+                  flash('Added playable synth music bed with real waveform!');
+                }}
                 className="w-full btn-studio btn-ai btn-pill py-1.5 text-xs"
               >
-                + Add AI Music Track
+                + Generate Playable Music Bed (.wav)
               </button>
             </div>
           </div>
@@ -331,15 +595,15 @@ export function AudioPage() {
 
         <ResizeHandle
           direction="horizontal"
-          onDelta={(dx) => setLeftWidth((w) => Math.max(280, Math.min(620, w + dx)))}
-          onReset={() => setLeftWidth(410)}
+          onDelta={(dx) => setLeftWidth((w) => Math.max(290, Math.min(620, w + dx)))}
+          onReset={() => setLeftWidth(420)}
         />
 
-        {/* RIGHT: Fairlight Vertical Mixing Console */}
+        {/* RIGHT: Fairlight Vertical Mixing Console with Live Waveforms & Animated VU */}
         <section className="flex-1 bg-[#111216] flex flex-col min-w-[280px] overflow-hidden">
           <div className="resolve-panel-header px-3 py-1.5 flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold text-zinc-300">
             <span>Fairlight Mixing Console</span>
-            <span className="text-zinc-500">M = Mute • S = Solo</span>
+            <span className="text-zinc-500">M = Mute • S = Solo • WAV Mux Ready</span>
           </div>
 
           <div className="flex-1 overflow-x-auto p-3 flex gap-2.5 items-stretch">
@@ -350,12 +614,22 @@ export function AudioPage() {
                   : clip.type === 'music'
                     ? 'text-amber-400'
                     : 'text-teal-400';
-              const meterHeight = clip.muted ? 4 : Math.max(8, clip.volume * 0.88);
+              const isPlayingThis = playingClipId === clip.id;
+              const meterHeight = clip.muted
+                ? 4
+                : isPlayingThis
+                  ? Math.min(96, Math.max(20, liveVu))
+                  : Math.max(8, clip.volume * 0.72);
+              const peaks = clip.waveformPeaks?.length
+                ? clip.waveformPeaks.slice(0, 18)
+                : generateFallbackPeaks(18, idx * 5 + 3);
 
               return (
                 <div
                   key={clip.id}
-                  className="w-28 shrink-0 studio-panel rounded-lg flex flex-col justify-between p-2.5 text-[10px]"
+                  className={`w-32 shrink-0 studio-panel rounded-lg flex flex-col justify-between p-2.5 text-[10px] ${
+                    isPlayingThis ? 'ring-1 ring-emerald-400/70' : ''
+                  }`}
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
@@ -363,11 +637,24 @@ export function AudioPage() {
                       <div className="flex items-center gap-0.5">
                         <button
                           onClick={() => handleAuditionClip(clip)}
-                          className="btn-studio btn-ghost p-0.5 !text-emerald-400"
-                          title="Audition / Play Channel"
+                          className={`btn-studio btn-ghost p-0.5 ${isPlayingThis ? '!text-rose-400' : '!text-emerald-400'}`}
+                          title={isPlayingThis ? 'Stop' : 'Audition / Play Channel'}
                         >
-                          <Play className="w-3 h-3 fill-current" />
+                          {isPlayingThis ? (
+                            <Square className="w-3 h-3 fill-current" />
+                          ) : (
+                            <Play className="w-3 h-3 fill-current" />
+                          )}
                         </button>
+                        {(clip.audioUrl || clip.type === 'sfx') && (
+                          <button
+                            onClick={() => handleDownloadClipAudio(clip)}
+                            className="btn-studio btn-ghost p-0.5 hover:!text-cyan-300"
+                            title="Download Audio File"
+                          >
+                            <Download className="w-3 h-3" />
+                          </button>
+                        )}
                         <button onClick={() => deleteAudioClip(clip.id)} className="btn-studio btn-ghost p-0.5 hover:!text-rose-400">
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -376,6 +663,19 @@ export function AudioPage() {
                     <div className="font-semibold text-zinc-100 truncate" title={clip.name}>
                       {clip.name}
                     </div>
+                    {/* Mini Waveform Strip */}
+                    <div className="h-6 bg-[#0a0b0e] border border-[#252832] rounded px-1 flex items-end gap-[1px] py-0.5">
+                      {peaks.map((p, i) => (
+                        <div
+                          key={i}
+                          style={{ height: `${Math.max(15, Math.round(p * 100))}%` }}
+                          className={`flex-1 rounded-t-[1px] ${
+                            clip.audioUrl ? 'bg-emerald-400/75' : 'bg-zinc-600/60'
+                          }`}
+                        />
+                      ))}
+                    </div>
+
                     <div className="flex gap-1 pt-0.5">
                       <button
                         onClick={() => updateAudioClip(clip.id, { muted: !clip.muted })}
@@ -398,11 +698,11 @@ export function AudioPage() {
                     </div>
                   </div>
 
-                  <div className="flex-1 my-3 flex items-center justify-center gap-3">
-                    <div className="w-2.5 h-36 bg-[#0a0b0e] rounded-full border border-[#262933] flex flex-col justify-end overflow-hidden p-0.5">
+                  <div className="flex-1 my-2 flex items-center justify-center gap-3">
+                    <div className="w-2.5 h-32 bg-[#0a0b0e] rounded-full border border-[#262933] flex flex-col justify-end overflow-hidden p-0.5">
                       <div
                         style={{ height: `${meterHeight}%` }}
-                        className="w-full rounded-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all duration-150"
+                        className="w-full rounded-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all duration-100"
                       />
                     </div>
                     <input
@@ -411,13 +711,16 @@ export function AudioPage() {
                       max={100}
                       value={clip.volume}
                       onChange={(e) => updateAudioClip(clip.id, { volume: Number(e.target.value) })}
-                      className="h-32"
+                      className="h-28"
                       style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
                     />
                   </div>
 
-                  <div className="text-center font-mono text-zinc-200 bg-[#101116] py-1 rounded-md border border-[#262933]">
-                    {clip.muted ? 'MUTE' : `${clip.volume}%`}
+                  <div className="text-center font-mono text-zinc-200 bg-[#101116] py-1 rounded-md border border-[#262933] flex items-center justify-center gap-1">
+                    <span>{clip.muted ? 'MUTE' : `${clip.volume}%`}</span>
+                    {(clip.volumeKeyframes?.length ?? 0) > 2 && (
+                      <span className="text-[8px] px-1 rounded bg-amber-500/20 text-amber-300">DUCK</span>
+                    )}
                   </div>
                 </div>
               );
@@ -445,8 +748,14 @@ export function AudioPage() {
                       className="w-2 h-36 bg-[#0a0b0e] rounded-full border border-[#262933] flex flex-col justify-end overflow-hidden p-0.5"
                     >
                       <div
-                        style={{ height: `${masterVol * 0.85}%` }}
-                        className="w-full rounded-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all"
+                        style={{
+                          height: `${
+                            liveVu > 0
+                              ? Math.min(98, Math.round((liveVu * masterVol) / 100) + (ch === 1 ? -4 : 0))
+                              : masterVol * 0.8
+                          }%`,
+                        }}
+                        className="w-full rounded-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all duration-75"
                       />
                     </div>
                   ))}

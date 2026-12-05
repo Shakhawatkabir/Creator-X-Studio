@@ -21,6 +21,13 @@ export interface ChatMessage {
   linkedAction?: 'generated-storyboard' | 'generated-characters' | 'prompt-pack';
 }
 
+export interface CharacterTurnaround {
+  front?: string;
+  side?: string;
+  threeQuarter?: string;
+  expressions?: string;
+}
+
 export interface CharacterProfile {
   id: string;
   name: string;
@@ -34,7 +41,47 @@ export interface CharacterProfile {
   seed: number;
   referenceImageUrl?: string;
   upscaledImageUrl?: string;
+  turnaround?: CharacterTurnaround;
   updatedAt: string;
+}
+
+export interface ClipKeyframe {
+  id: string;
+  timeSec: number;
+  zoom?: number;
+  posX?: number;
+  posY?: number;
+  rotation?: number;
+  opacity?: number;
+}
+
+export interface VolumeKeyframe {
+  timeSec: number;
+  value: number; // 0..100
+}
+
+export interface SubtitleCue {
+  id: string;
+  startTimeSec: number;
+  durationSec: number;
+  text: string;
+  speaker?: string;
+}
+
+export interface SubtitleStyle {
+  preset: 'cinema' | 'reels-pop' | 'netflix-bold' | 'cyber-glow';
+  fontSize: number;
+  color: string;
+  accentColor: string;
+  posY: number; // percentage from bottom (5..45)
+}
+
+export interface CustomLutItem {
+  id: string;
+  name: string;
+  size: number;
+  patch: Partial<ColorGradeSettings>;
+  createdAt: string;
 }
 
 export interface SceneFrameAsset {
@@ -61,6 +108,7 @@ export interface SceneItem {
   startFrame: SceneFrameAsset;
   endFrame: SceneFrameAsset;
   videoUrl?: string;
+  videoMediaId?: string;
   videoStatus: 'idle' | 'generating' | 'ready' | 'error';
   transition: 'cut' | 'crossfade' | 'fade-black' | 'whip-pan';
   trimStartSec: number;
@@ -86,6 +134,8 @@ export interface SceneItem {
   };
   compositeMode?: 'normal' | 'screen' | 'multiply' | 'overlay' | 'lighten';
   speed?: number;
+  keyframes?: ClipKeyframe[];
+  colorGrade?: ColorGradeSettings;
 }
 
 export interface OverlayClipItem {
@@ -105,7 +155,7 @@ export interface OverlayClipItem {
   compositeMode: 'normal' | 'screen' | 'multiply' | 'overlay' | 'lighten';
 }
 
-export type TrackId = 'V2' | 'V1' | 'A1' | 'A2' | 'A3';
+export type TrackId = 'ST1' | 'V2' | 'V1' | 'A1' | 'A2' | 'A3';
 
 export interface TrackStateItem {
   locked: boolean;
@@ -132,6 +182,12 @@ export interface ColorGradeSettings {
   hslSat?: number;
   hslLum?: number;
   bypass?: boolean;
+  curves?: {
+    shadow: number;    // -40 to 40
+    midtone: number;   // -40 to 40
+    highlight: number; // -40 to 40
+  };
+  customLutName?: string;
   nodes?: {
     primary: boolean;
     lut: boolean;
@@ -159,6 +215,7 @@ export interface MediaAssetItem {
   name: string;
   kind: 'image' | 'video' | 'audio';
   url: string;
+  mediaId?: string;
   bin: 'Master' | 'Uploaded' | 'Generated';
   createdAt: string;
 }
@@ -170,6 +227,9 @@ export interface AudioClipItem {
   sceneId?: string;
   promptOrText: string;
   audioUrl?: string;
+  audioMediaId?: string;
+  waveformPeaks?: number[];
+  volumeKeyframes?: VolumeKeyframe[];
   startTimeSec: number;
   durationSec: number;
   volume: number; // 0 to 100
@@ -217,9 +277,12 @@ export interface StudioProject {
   characters: CharacterProfile[];
   scenes: SceneItem[];
   overlayClips?: OverlayClipItem[];
+  subtitles?: SubtitleCue[];
+  subtitleStyle?: SubtitleStyle;
   trackStates?: Partial<TrackStateMap>;
   colorGrade: ColorGradeSettings;
   colorStills?: ColorStillItem[];
+  customLuts?: CustomLutItem[];
   markers?: TimelineMarker[];
   mediaLibrary?: MediaAssetItem[];
   markInSec?: number | null;

@@ -11,6 +11,7 @@ import {
   Plus,
   Search,
   Sparkles,
+  Subtitles,
   Trash2,
   Type,
   Unlock,
@@ -61,6 +62,8 @@ export function EditLeftPanel({
     addScene,
     updateScene,
     addOverlayClip,
+    addSubtitleCue,
+    autoGenerateSubtitlesFromScenes,
     addAudioClip,
     deleteMarker,
     updateTrackState,
@@ -78,6 +81,7 @@ export function EditLeftPanel({
   };
 
   const trackList: { id: TrackId; label: string; kind: 'video' | 'audio' }[] = [
+    { id: 'ST1', label: 'Subtitle 1 (Timed Captions)', kind: 'video' },
     { id: 'V2', label: 'Video 2 (Titles / Generators)', kind: 'video' },
     { id: 'V1', label: 'Video 1 (Main Scenes)', kind: 'video' },
     { id: 'A1', label: 'Audio 1 (Voiceover)', kind: 'audio' },
@@ -139,8 +143,17 @@ export function EditLeftPanel({
                   return (
                     <button
                       key={scene.id}
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData(
+                          'application/x-creatorx-drag',
+                          JSON.stringify({ dragType: 'scene-clone', sceneId: scene.id })
+                        );
+                        e.dataTransfer.effectAllowed = 'copy';
+                      }}
                       onClick={() => onSelectScene(scene.id, start)}
-                      className={`rounded overflow-hidden border text-left transition-all cursor-pointer ${
+                      title="Click to jump or drag onto V1 timeline to insert a copy"
+                      className={`rounded overflow-hidden border text-left transition-all cursor-grab active:cursor-grabbing ${
                         selectedSceneId === scene.id
                           ? 'border-[#e5484d] bg-[#262934]'
                           : 'border-[#2d303c] bg-[#14151a] hover:border-zinc-500'
@@ -176,6 +189,29 @@ export function EditLeftPanel({
               <Type className="w-3 h-3 text-cyan-400" /> Titles (Add to V2 at Playhead)
             </div>
             <button
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData(
+                  'application/x-creatorx-drag',
+                  JSON.stringify({
+                    dragType: 'v2-preset',
+                    preset: {
+                      name: 'Text Title',
+                      kind: 'title',
+                      durationSec: 4,
+                      text: project.title.toUpperCase(),
+                      subtext: 'DIRECTED IN CREATOR X STUDIO',
+                      color: '#ffffff',
+                      bgColor: 'transparent',
+                      fontSize: 34,
+                      posX: 0,
+                      posY: 0,
+                      opacity: 100,
+                      compositeMode: 'normal',
+                    },
+                  })
+                );
+              }}
               onClick={() =>
                 addV2Preset({
                   name: 'Text Title',
@@ -192,12 +228,36 @@ export function EditLeftPanel({
                   compositeMode: 'normal',
                 })
               }
-              className="w-full btn-studio btn-secondary justify-between px-3 py-2 text-[11px]"
+              title="Click to add at playhead or Drag onto V2 track"
+              className="w-full btn-studio btn-secondary justify-between px-3 py-2 text-[11px] cursor-grab"
             >
               <span>Cinematic Center Title</span>
               <Plus className="w-3 h-3 text-cyan-400" />
             </button>
             <button
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData(
+                  'application/x-creatorx-drag',
+                  JSON.stringify({
+                    dragType: 'v2-preset',
+                    preset: {
+                      name: 'Lower Third',
+                      kind: 'lower-third',
+                      durationSec: 4,
+                      text: activeScene?.title || 'Scene Title',
+                      subtext: activeScene?.cameraMove || 'LOCATION • NIGHT',
+                      color: '#ffffff',
+                      bgColor: '#e5484d',
+                      fontSize: 20,
+                      posX: -28,
+                      posY: 32,
+                      opacity: 95,
+                      compositeMode: 'normal',
+                    },
+                  })
+                );
+              }}
               onClick={() =>
                 addV2Preset({
                   name: 'Lower Third',
@@ -214,10 +274,38 @@ export function EditLeftPanel({
                   compositeMode: 'normal',
                 })
               }
-              className="w-full btn-studio btn-secondary justify-between px-3 py-2 text-[11px]"
+              title="Click to add at playhead or Drag onto V2 track"
+              className="w-full btn-studio btn-secondary justify-between px-3 py-2 text-[11px] cursor-grab"
             >
               <span>Clean Lower Third</span>
               <Plus className="w-3 h-3 text-cyan-400" />
+            </button>
+          </div>
+
+          {/* ST1 Subtitles & Animated Captions */}
+          <div className="space-y-1.5">
+            <div className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold flex items-center gap-1">
+              <Subtitles className="w-3 h-3 text-amber-400" /> Subtitles Track (ST1)
+            </div>
+            <button
+              onClick={() => autoGenerateSubtitlesFromScenes()}
+              className="w-full btn-studio btn-ai justify-between px-3 py-2 text-[11px]"
+            >
+              <span>Auto-Generate ST1 Captions</span>
+              <Sparkles className="w-3 h-3" />
+            </button>
+            <button
+              onClick={() =>
+                addSubtitleCue({
+                  startTimeSec: Math.round(playheadSec * 10) / 10,
+                  durationSec: 3,
+                  text: 'New subtitle line...',
+                })
+              }
+              className="w-full btn-studio btn-secondary justify-between px-3 py-2 text-[11px]"
+            >
+              <span>+ Add Caption at Playhead</span>
+              <Plus className="w-3 h-3 text-amber-400" />
             </button>
           </div>
 
@@ -227,6 +315,28 @@ export function EditLeftPanel({
               <Palette className="w-3 h-3 text-violet-400" /> Generators (Add to V2)
             </div>
             <button
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData(
+                  'application/x-creatorx-drag',
+                  JSON.stringify({
+                    dragType: 'v2-preset',
+                    preset: {
+                      name: 'Solid Color',
+                      kind: 'solid',
+                      durationSec: 5,
+                      text: '',
+                      color: '#ffffff',
+                      bgColor: '#000000',
+                      fontSize: 24,
+                      posX: 0,
+                      posY: 0,
+                      opacity: 85,
+                      compositeMode: 'normal',
+                    },
+                  })
+                );
+              }}
               onClick={() =>
                 addV2Preset({
                   name: 'Solid Color',
@@ -242,12 +352,35 @@ export function EditLeftPanel({
                   compositeMode: 'normal',
                 })
               }
-              className="w-full btn-studio btn-secondary justify-between px-3 py-2 text-[11px]"
+              title="Click or Drag onto V2"
+              className="w-full btn-studio btn-secondary justify-between px-3 py-2 text-[11px] cursor-grab"
             >
               <span>Solid Color (5s)</span>
               <Plus className="w-3 h-3 text-violet-400" />
             </button>
             <button
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData(
+                  'application/x-creatorx-drag',
+                  JSON.stringify({
+                    dragType: 'v2-preset',
+                    preset: {
+                      name: 'Cinema Gradient',
+                      kind: 'gradient',
+                      durationSec: 5,
+                      text: '',
+                      color: '#22d3ee',
+                      bgColor: '#1e1b4b',
+                      fontSize: 24,
+                      posX: 0,
+                      posY: 0,
+                      opacity: 45,
+                      compositeMode: 'screen',
+                    },
+                  })
+                );
+              }}
               onClick={() =>
                 addV2Preset({
                   name: 'Cinema Gradient',
@@ -263,23 +396,32 @@ export function EditLeftPanel({
                   compositeMode: 'screen',
                 })
               }
-              className="w-full btn-studio btn-secondary justify-between px-3 py-2 text-[11px]"
+              title="Click or Drag onto V2"
+              className="w-full btn-studio btn-secondary justify-between px-3 py-2 text-[11px] cursor-grab"
             >
               <span>Light Leak / Gradient</span>
               <Plus className="w-3 h-3 text-violet-400" />
             </button>
           </div>
 
-          {/* Video Transitions */}
+          {/* Video Transitions (Click or Drag onto any V1 clip!) */}
           <div className="space-y-1.5">
             <div className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-amber-400" /> Video Transitions (Active V1)
+              <Sparkles className="w-3 h-3 text-amber-400" /> Video Transitions (Drag to V1)
             </div>
             {TRANSITIONS.map((tr) => (
               <button
                 key={tr.id}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(
+                    'application/x-creatorx-drag',
+                    JSON.stringify({ dragType: 'transition', transition: tr.id })
+                  );
+                }}
                 onClick={() => activeScene && updateScene(activeScene.id, { transition: tr.id })}
-                className={`w-full btn-studio justify-between px-3 py-2 text-[11px] ${
+                title="Click to apply to active clip or Drag directly onto any V1 clip"
+                className={`w-full btn-studio justify-between px-3 py-2 text-[11px] cursor-grab ${
                   activeScene?.transition === tr.id ? 'btn-primary' : 'btn-secondary'
                 }`}
               >

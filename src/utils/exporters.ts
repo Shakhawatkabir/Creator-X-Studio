@@ -1,4 +1,5 @@
-import type { StudioProject } from '../types/studio';
+import type { ColorGradeSettings, StudioProject } from '../types/studio';
+import { generateCubeLutString } from './lutCube';
 
 function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type: mime });
@@ -126,23 +127,167 @@ export function exportSubtitlesSrt(project: StudioProject) {
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
   };
 
-  let cursor = 0;
-  let idx = 1;
   const blocks: string[] = [];
 
-  for (const scene of project.scenes) {
-    const text = (scene.voiceoverText || scene.dialogue || '').trim();
-    if (text) {
-      blocks.push(`${idx}\n${fmt(cursor)} --> ${fmt(cursor + scene.durationSec)}\n${text}\n`);
-      idx++;
+  if (project.subtitles && project.subtitles.length > 0) {
+    project.subtitles.forEach((sub, i) => {
+      blocks.push(
+        `${i + 1}\n${fmt(sub.startTimeSec)} --> ${fmt(sub.startTimeSec + sub.durationSec)}\n${sub.text}\n`
+      );
+    });
+  } else {
+    let cursor = 0;
+    let idx = 1;
+    for (const scene of project.scenes) {
+      const text = (scene.voiceoverText || scene.dialogue || '').trim();
+      if (text) {
+        blocks.push(`${idx}\n${fmt(cursor)} --> ${fmt(cursor + scene.durationSec)}\n${text}\n`);
+        idx++;
+      }
+      cursor += scene.durationSec;
     }
-    cursor += scene.durationSec;
   }
 
   downloadTextFile(
     `${slugify(project.title)}-subtitles.srt`,
     blocks.join('\n') || '1\n00:00:00,000 --> 00:00:05,000\nNo voiceover or dialogue text yet.\n'
   );
+}
+
+export function exportColorCubeLut(
+  project: StudioProject,
+  gradeOverride?: ColorGradeSettings,
+  labelSuffix = ''
+) {
+  const grade = gradeOverride ?? project.colorGrade;
+  const title = `${project.title}${labelSuffix ? ` - ${labelSuffix}` : ''} (${grade.preset})`;
+  const cubeText = generateCubeLutString(grade, title, 17);
+  downloadTextFile(`${slugify(project.title)}${labelSuffix ? `-${slugify(labelSuffix)}` : ''}.cube`, cubeText);
+}
+
+function escapeXml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+/**
+ * Exports a genuine Final Cut Pro XML v1.10 (`.fcpxml`) timeline directly importable
+ * into real DaVinci Resolve 21 (`File -> Import -> Timeline...`) and Premiere Pro!
+ */
+export function exportDaVinciFcpxml(project: StudioProject) {
+  const fps = project.fps || 24;
+  const [width, height] =
+    project.aspectRatio === '9:16'
+      ? [1080, 1920]
+      : project.aspectRatio === '1:1'
+        ? [1080, 1080]
+        : [1920, 1080];
+
+  const toRational = (sec: number) => `${Math.round(sec * fps)}/${fps}s`;
+  const totalSec = Math.max(1, project.scenes.reduce((a, s) => a + s.durationSec, 0));
+
+  let cursor = 0;
+  const spineClips = project.scenes
+    .map((sc) => {
+      const start = cursor;
+      cursor += sc.durationSec;
+      const safeTitle = escapeXml(`S${sc.order} ${sc.title}`);
+      const note = escapeXml(sc.visualPrompt || sc.description || '');
+      const markersXml = (project.markers ?? [])
+        .filter((m) => m.sec >= start && m.sec < cursor)
+        .map(
+          (m) =>
+            `            <marker start="${toRational(m.sec - start)}" duration="1/${fps}s" value="${escapeXml(m.label)}"/>`
+        )
+        .join('\n');
+
+      return `          <gap name="${safeTitle}" offset="${toRational(start)}" duration="${toRational(sc.durationSec)}" start="0s">
+            <note>${note}</note>
+${markersXml ? `${markersXml}\n` : ''}          </gap>`;
+    })
+    .join('\n');
+
+  const overlayTitlesXml = (project.overlayClips ?? [])
+    .map(
+      (ov, idx) =>
+        `          <!-- V2 Overlay ${idx + 1}: ${escapeXml(ov.name)} (${ov.startTimeSec}s + ${ov.durationSec}s) "${escapeXml(ov.text || ov.kind)}" -->`
+    )
+    .join('\n');
+
+  const audioNotesXml = project.audioClips
+    .map(
+      (a, idx) =>
+        `          <!-- Audio ${idx + 1} [${a.type.toUpperCase()}]: ${escapeXml(a.name)} @ ${a.startTimeSec}s (${a.durationSec}s, vol ${a.volume}%) -->`
+    )
+    .join('\n');
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+<fcpxml version="1.10">
+  <resources>
+    <format id="r1" name="FFVideoFormat${height}p${fps}" frameDuration="1/${fps}s" width="${width}" height="${height}" colorSpace="1-1-1 (Rec. 709)"/>
+  </resources>
+  <library>
+    <event name="${escapeXml(project.title)}">
+      <project name="${escapeXml(project.title)} — Timeline 1">
+        <sequence format="r1" duration="${toRational(totalSec)}" tcStart="3600s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">
+          <spine>
+${spineClips}
+${overlayTitlesXml}
+${audioNotesXml}
+          </spine>
+        </sequence>
+      </project>
+    </event>
+  </library>
+</fcpxml>`;
+
+  downloadTextFile(`${slugify(project.title)}-resolve.fcpxml`, xml, 'application/xml;charset=utf-8');
+}
+
+/**
+ * Exports an industry-standard CMX 3600 `.edl` Edit Decision List for DaVinci Resolve / Avid / Premiere.
+ */
+export function exportCmx3600Edl(project: StudioProject) {
+  const fps = project.fps || 24;
+  const toTc = (sec: number) => {
+    const h = Math.floor(sec / 3600) + 1;
+    const m = Math.floor((sec % 3600) / 60);
+    const s = Math.floor(sec % 60);
+    const f = Math.floor((sec - Math.floor(sec)) * fps);
+    return [h, m, s, f].map((n) => String(n).padStart(2, '0')).join(':');
+  };
+
+  const lines: string[] = [
+    `TITLE: ${project.title.toUpperCase()}`,
+    `FCM: NON-DROP FRAME`,
+    '',
+  ];
+
+  let recCursor = 0;
+  project.scenes.forEach((sc, idx) => {
+    const num = String(idx + 1).padStart(3, '0');
+    const reel = `AX${String(sc.order).padStart(3, '0')}`;
+    const srcIn = toTc(sc.trimStartSec || 0);
+    const srcOut = toTc((sc.trimStartSec || 0) + sc.durationSec);
+    const recIn = toTc(recCursor);
+    const recOut = toTc(recCursor + sc.durationSec);
+    const transCode = sc.transition === 'cut' ? 'C       ' : 'D    024';
+
+    lines.push(`${num}  ${reel}      V     ${transCode} ${srcIn} ${srcOut} ${recIn} ${recOut}`);
+    lines.push(`* FROM CLIP NAME: S${sc.order}_${sc.title.replace(/\s+/g, '_')}`);
+    if (sc.voiceoverText) {
+      lines.push(`* COMMENT: VO - ${sc.voiceoverText.slice(0, 100)}`);
+    }
+    lines.push('');
+    recCursor += sc.durationSec;
+  });
+
+  downloadTextFile(`${slugify(project.title)}-timeline.edl`, lines.join('\n'));
 }
 
 export function exportCharacterBibleJson(project: StudioProject) {

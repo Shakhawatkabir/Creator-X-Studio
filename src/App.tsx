@@ -14,6 +14,7 @@ import { StudioErrorBoundary } from './components/ui/ErrorBoundary';
 import { useStudioStore } from './store/useStudioStore';
 import { checkLocalBridge } from './services/aiEngine';
 import { exportFullProjectJson } from './utils/exporters';
+import { getMediaObjectUrl } from './utils/mediaDb';
 import type { StudioPageId } from './types/studio';
 
 // Code-split each of the 9 Resolve pages for ultra-fast Vercel loads & zero chunk warnings
@@ -63,6 +64,7 @@ export function App() {
     undo,
     redo,
     autoColorBalance,
+    hydrateProjectMediaUrls,
   } = useStudioStore();
 
   const [projectsOpen, setProjectsOpen] = useState(!uiPreferences.reloadLastProjectOnStartup);
@@ -104,6 +106,37 @@ export function App() {
       active = false;
     };
   }, [engineSettings.localBridgeUrl, setLocalBridgeOnline]);
+
+  // Automatically re-hydrate persistent IndexedDB video/audio/image Blobs on boot & project switch
+  useEffect(() => {
+    let cancelled = false;
+    const neededIds = new Set<string>();
+    for (const s of project.scenes) {
+      if (s.videoMediaId && !s.videoUrl) neededIds.add(s.videoMediaId);
+    }
+    for (const a of project.audioClips) {
+      if (a.audioMediaId && !a.audioUrl) neededIds.add(a.audioMediaId);
+    }
+    for (const m of project.mediaLibrary ?? []) {
+      if (m.mediaId && !m.url) neededIds.add(m.mediaId);
+    }
+    if (neededIds.size === 0) return;
+
+    Promise.all(
+      Array.from(neededIds).map(async (id) => [id, await getMediaObjectUrl(id)] as const)
+    ).then((pairs) => {
+      if (cancelled) return;
+      const map: Record<string, string> = {};
+      for (const [id, url] of pairs) {
+        if (url) map[id] = url;
+      }
+      if (Object.keys(map).length > 0) hydrateProjectMediaUrls(map);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [project.id, project.scenes.length, project.audioClips.length, hydrateProjectMediaUrls]);
 
   // Global Resolve 21 Keyboard Shortcuts
   useEffect(() => {
