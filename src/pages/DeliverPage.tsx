@@ -33,6 +33,7 @@ import {
 import { renderScenesToVideoBlob, triggerBlobDownload } from '../utils/videoRenderer';
 import { renderMasterAudioToWavBlob } from '../utils/audioTools';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import { CanvasViewport } from '../components/ui/CanvasViewport';
 import type { DataBurnInSettings } from '../types/studio';
 import {
   exportAllPromptsTxt,
@@ -141,6 +142,16 @@ export function DeliverPage() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
   const [bypassPreviewGrade, setBypassPreviewGrade] = useState(false);
+  const [canvasFullScreen, setCanvasFullScreen] = useState(false);
+
+  useEffect(() => {
+    if (!canvasFullScreen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCanvasFullScreen(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [canvasFullScreen]);
 
   const activeIdx = Math.max(0, project.scenes.findIndex((s) => s.id === selectedSceneId));
   const activeScene = project.scenes[activeIdx] ?? project.scenes[0];
@@ -827,8 +838,14 @@ export function DeliverPage() {
           onReset={() => setLeftWidth(340)}
         />
 
-        {/* CENTER: Deliver Viewer */}
-        <section className="flex-1 bg-[#121317] flex flex-col min-w-[260px] overflow-hidden">
+        {/* CENTER: Deliver Viewer (Strict Main Canvas + Scroll Zoom + Full Screen) */}
+        <section
+          className={
+            canvasFullScreen
+              ? 'fixed inset-0 z-[120] bg-[#050608] flex flex-col overflow-hidden'
+              : 'flex-1 bg-[#121317] flex flex-col min-w-[260px] overflow-hidden'
+          }
+        >
           <div className="h-8 resolve-panel-header px-3 flex items-center justify-between text-[10px] resolve-timecode text-zinc-400">
             <div className="flex gap-4">
               <span>IN <strong className="text-cyan-300">{toTc(inSec, fps)}</strong></span>
@@ -837,10 +854,11 @@ export function DeliverPage() {
             <span>DUR <strong className="text-zinc-200">{toTc(rangeDuration, fps)}</strong></span>
           </div>
 
-          <div
-            className={`flex-1 flex items-center justify-center p-3 overflow-hidden relative transition-colors ${
-              uiPreferences.grayViewerBackground ? 'bg-[#282a30]' : 'bg-[#0a0b0e]'
-            }`}
+          <CanvasViewport
+            aspectRatio={project.aspectRatio}
+            grayBg={uiPreferences.grayViewerBackground}
+            fullScreen={canvasFullScreen}
+            onToggleFullScreen={() => setCanvasFullScreen((v) => !v)}
           >
             {uiPreferences.showSafeAreaGuides && (
               <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
@@ -854,12 +872,12 @@ export function DeliverPage() {
                 src={activeScene.startFrame.upscaledUrl || activeScene.startFrame.imageUrl}
                 alt={activeScene.title}
                 style={{ filter: cssFilter }}
-                className="max-h-full max-w-full object-contain rounded"
+                className="w-full h-full object-contain"
               />
             ) : (
               <div
                 style={{ filter: cssFilter }}
-                className="w-full max-w-lg aspect-video bg-[#13151c] border border-[#272b37] rounded flex flex-col items-center justify-center text-center text-xs text-zinc-400 p-4 space-y-1"
+                className="w-full h-full bg-[#13151c] flex flex-col items-center justify-center text-center text-xs text-zinc-400 p-4 space-y-1"
               >
                 <Film className="w-7 h-7 text-zinc-600" />
                 <div className="text-zinc-100 font-semibold">
@@ -869,16 +887,16 @@ export function DeliverPage() {
               </div>
             )}
             {activeScene?.voiceoverText && (
-              <div className="absolute bottom-3 left-6 right-6 flex justify-center pointer-events-none">
+              <div className="absolute bottom-3 left-4 right-4 flex justify-center pointer-events-none">
                 <div className="bg-black/75 px-3 py-1 rounded-md text-xs text-zinc-100 border border-white/10">
                   {activeScene.voiceoverText}
                 </div>
               </div>
             )}
 
-            {/* Live Data Burn-In Preview Overlay */}
+            {/* Live Data Burn-In Preview Overlay (Strictly Inside Main Canvas) */}
             {burnIn.enabled && (
-              <div className="pointer-events-none absolute inset-3 z-20 font-mono text-[10px] text-zinc-100">
+              <div className="pointer-events-none absolute inset-2 z-20 font-mono text-[10px] text-zinc-100">
                 {burnIn.showProjectTitle && (
                   <div className="absolute top-1 left-1 bg-black/70 px-1.5 py-0.5 rounded-sm uppercase">
                     {project.title}
@@ -908,7 +926,7 @@ export function DeliverPage() {
                 )}
               </div>
             )}
-          </div>
+          </CanvasViewport>
 
           <div className="h-9 bg-[#17181e] border-t border-[#262933] flex items-center justify-center gap-1.5">
             <button onClick={() => project.scenes[0] && setSelectedSceneId(project.scenes[0].id)} className="btn-studio btn-ghost p-1.5" title="First">

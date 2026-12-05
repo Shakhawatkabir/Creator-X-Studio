@@ -32,6 +32,7 @@ import {
   getEffectiveVignette,
 } from '../utils/colorFilter';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import { CanvasViewport } from '../components/ui/CanvasViewport';
 import { ColorScopesCanvas, type ScopeMode } from '../components/color/ColorScopesCanvas';
 import { ColorMidDeck, type ColorMidTab } from '../components/color/ColorMidDeck';
 
@@ -170,6 +171,16 @@ export function ColorPage() {
   const [wipePos, setWipePos] = useState(50);
   const [isPlaying, setIsPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
+  const [canvasFullScreen, setCanvasFullScreen] = useState(false);
+
+  useEffect(() => {
+    if (!canvasFullScreen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCanvasFullScreen(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [canvasFullScreen]);
 
   const activeIdx = Math.max(0, project.scenes.findIndex((s) => s.id === selectedSceneId));
   const activeScene = project.scenes[activeIdx] ?? project.scenes[0];
@@ -622,8 +633,14 @@ export function ColorPage() {
           </>
         )}
 
-        {/* Center Graded Viewer */}
-        <section className="flex-1 bg-[#121317] flex flex-col min-w-[260px] overflow-hidden">
+        {/* Center Graded Viewer (Strict Main Canvas + Scroll Zoom + Full Screen) */}
+        <section
+          className={
+            canvasFullScreen
+              ? 'fixed inset-0 z-[120] bg-[#050608] flex flex-col overflow-hidden'
+              : 'flex-1 bg-[#121317] flex flex-col min-w-[260px] overflow-hidden'
+          }
+        >
           <div className="h-8 resolve-panel-header px-3 flex items-center justify-between gap-2 text-[10px]">
             <span className="text-zinc-300 font-medium truncate">
               {activeScene ? `Clip 0${activeScene.order}: ${activeScene.title}` : 'Color Monitor'}
@@ -657,10 +674,11 @@ export function ColorPage() {
             </div>
           </div>
 
-          <div
-            className={`flex-1 relative flex items-center justify-center overflow-hidden p-2 transition-colors ${
-              uiPreferences.grayViewerBackground ? 'bg-[#282a30]' : 'bg-[#0a0b0e]'
-            }`}
+          <CanvasViewport
+            aspectRatio={project.aspectRatio}
+            grayBg={uiPreferences.grayViewerBackground}
+            fullScreen={canvasFullScreen}
+            onToggleFullScreen={() => setCanvasFullScreen((v) => !v)}
           >
             {uiPreferences.showSafeAreaGuides && (
               <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
@@ -675,13 +693,13 @@ export function ColorPage() {
                   <img
                     src={activeScene.startFrame.upscaledUrl || activeScene.startFrame.imageUrl}
                     alt="Original"
-                    className="max-h-full max-w-full object-contain absolute"
+                    className="w-full h-full object-contain absolute inset-0"
                   />
                   <img
                     src={activeScene.startFrame.upscaledUrl || activeScene.startFrame.imageUrl}
                     alt="Graded"
                     style={{ filter: cssFilter, clipPath: `inset(0 ${100 - wipePos}% 0 0)` }}
-                    className="max-h-full max-w-full object-contain absolute"
+                    className="w-full h-full object-contain absolute inset-0"
                   />
                   <div
                     style={{ left: `${wipePos}%` }}
@@ -701,13 +719,13 @@ export function ColorPage() {
                   src={activeScene.startFrame.upscaledUrl || activeScene.startFrame.imageUrl}
                   alt="Graded"
                   style={{ filter: cssFilter }}
-                  className="max-h-full max-w-full object-contain rounded"
+                  className="w-full h-full object-contain"
                 />
               )
             ) : (
               <div
                 style={{ filter: cssFilter }}
-                className="w-[460px] max-w-full aspect-video bg-gradient-to-br from-cyan-900/60 via-zinc-900 to-amber-900/60 border border-[#2a2d38] rounded flex flex-col items-center justify-center text-xs text-zinc-200 p-4 text-center"
+                className="w-full h-full bg-gradient-to-br from-cyan-900/60 via-zinc-900 to-amber-900/60 flex flex-col items-center justify-center text-xs text-zinc-200 p-4 text-center"
               >
                 <span className="font-semibold">Live Color Reference Monitor</span>
                 <span className="text-[10px] text-zinc-400 mt-1">
@@ -752,7 +770,7 @@ export function ColorPage() {
                 QUALIFIER HIGHLIGHT (Shift+H)
               </span>
             )}
-          </div>
+          </CanvasViewport>
 
           {/* Live Transport */}
           <div className="h-9 bg-[#17181e] border-t border-[#262933] flex items-center justify-center gap-1.5">
