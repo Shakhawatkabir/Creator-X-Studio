@@ -111,42 +111,64 @@ export function ColorMidDeck({
         </div>
       </div>
 
-      {/* 1. QUALIFIER (HSL + Clean Black/White + Blur Radius + Highlight Shift+H) */}
+      {/* 1. QUALIFIER - HSL (Exact Resolve 21 Hue/Sat/Lum Gradient Bars + Matte Finesse Column) */}
       {activeTab === 'hsl' && (
-        <div className="flex-1 grid grid-cols-12 gap-2 p-2.5 text-[10px] overflow-y-auto">
-          <div className="col-span-7 space-y-1.5 flex flex-col justify-center">
-            <div className="space-y-0.5">
-              <div className="flex justify-between text-zinc-300"><span>Hue</span><span className="font-mono text-zinc-400">{hslHue}°</span></div>
-              <div className="h-1.5 rounded-full" style={{ background: 'linear-gradient(to right, #ef4444, #f59e0b, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444)' }} />
+        <div className="flex-1 grid grid-cols-12 gap-2.5 p-2.5 text-[10px] overflow-y-auto">
+          <div className="col-span-7 space-y-2 flex flex-col justify-center">
+            <div className="space-y-1">
+              <div className="flex justify-between text-zinc-200 font-medium">
+                <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />Hue</span>
+                <span className="font-mono text-[9px] text-zinc-400">Center {hslHue}.0°</span>
+              </div>
+              <div
+                className="h-3 rounded-xs border border-black/70 shadow-inner"
+                style={{ background: 'linear-gradient(to right, #ec4899, #ef4444, #f59e0b, #eab308, #22c55e, #06b6d4, #3b82f6, #8b5cf6)' }}
+              />
               <input type="range" min={-180} max={180} value={hslHue} onChange={(e) => onPatchGrade({ hslHue: Number(e.target.value) })} className="w-full" />
             </div>
-            <div className="space-y-0.5">
-              <div className="flex justify-between text-zinc-300"><span>Saturation</span><span className="font-mono text-zinc-400">{hslSat}</span></div>
-              <div className="h-1.5 rounded-full" style={{ background: 'linear-gradient(to right, #3f3f46, #7c3aed)' }} />
+            <div className="space-y-1">
+              <div className="flex justify-between text-zinc-200 font-medium">
+                <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-violet-400" />Saturation</span>
+                <span className="font-mono text-[9px] text-zinc-400">Low {hslSat}.0</span>
+              </div>
+              <div
+                className="h-3 rounded-xs border border-black/70 shadow-inner"
+                style={{ background: 'linear-gradient(to right, #52525b, #7e22ce)' }}
+              />
               <input type="range" min={0} max={100} value={hslSat} onChange={(e) => onPatchGrade({ hslSat: Number(e.target.value) })} className="w-full" />
             </div>
-            <div className="space-y-0.5">
-              <div className="flex justify-between text-zinc-300"><span>Luminance</span><span className="font-mono text-zinc-400">{hslLum}</span></div>
-              <div className="h-1.5 rounded-full" style={{ background: 'linear-gradient(to right, #09090b, #e4e4e7)' }} />
+            <div className="space-y-1">
+              <div className="flex justify-between text-zinc-200 font-medium">
+                <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-zinc-200" />Luminance</span>
+                <span className="font-mono text-[9px] text-zinc-400">Low {hslLum}.0</span>
+              </div>
+              <div
+                className="h-3 rounded-xs border border-black/70 shadow-inner"
+                style={{ background: 'linear-gradient(to right, #09090b, #a1a1aa, #f4f4f5)' }}
+              />
               <input type="range" min={0} max={100} value={hslLum} onChange={(e) => onPatchGrade({ hslLum: Number(e.target.value) })} className="w-full" />
             </div>
           </div>
 
-          <div className="col-span-5 border-l border-[#262933] pl-2 space-y-1.5 flex flex-col justify-center text-[9px] text-zinc-400">
+          <div className="col-span-5 border-l border-[#262933] pl-2.5 space-y-1.5 flex flex-col justify-center text-[9px] text-zinc-400">
+            <div className="flex items-center justify-between text-zinc-200 font-semibold border-b border-[#252831] pb-0.5">
+              <span>Matte Finesse</span>
+              <span className="text-[8px] font-mono text-zinc-500">1 | 2</span>
+            </div>
             <label className="space-y-0.5">
-              <div className="flex justify-between"><span>Clean Black</span><span className="font-mono text-zinc-200">{clean.cleanBlack}</span></div>
+              <div className="flex justify-between"><span>Clean Black</span><span className="font-mono text-zinc-200">{clean.cleanBlack.toFixed(1)}</span></div>
               <input type="range" min={0} max={100} value={clean.cleanBlack} onChange={(e) => onPatchGrade({ qualifierClean: { ...clean, cleanBlack: Number(e.target.value) } })} className="w-full" />
             </label>
             <label className="space-y-0.5">
-              <div className="flex justify-between"><span>Clean White</span><span className="font-mono text-zinc-200">{clean.cleanWhite}</span></div>
+              <div className="flex justify-between"><span>Clean White</span><span className="font-mono text-zinc-200">{clean.cleanWhite.toFixed(1)}</span></div>
               <input type="range" min={0} max={100} value={clean.cleanWhite} onChange={(e) => onPatchGrade({ qualifierClean: { ...clean, cleanWhite: Number(e.target.value) } })} className="w-full" />
             </label>
             <label className="space-y-0.5">
-              <div className="flex justify-between"><span>Blur Radius</span><span className="font-mono text-zinc-200">{clean.blurRadius}</span></div>
+              <div className="flex justify-between"><span>Blur Radius</span><span className="font-mono text-zinc-200">{clean.blurRadius.toFixed(1)}</span></div>
               <input type="range" min={0} max={40} value={clean.blurRadius} onChange={(e) => onPatchGrade({ qualifierClean: { ...clean, blurRadius: Number(e.target.value) } })} className="w-full" />
             </label>
             <label className="space-y-0.5">
-              <div className="flex justify-between"><span>Tint / Vig</span><span className="font-mono text-zinc-200">{grade.tint}/{grade.vignette}</span></div>
+              <div className="flex justify-between"><span>In/Out Ratio</span><span className="font-mono text-zinc-200">{grade.vignette.toFixed(1)}</span></div>
               <input type="range" min={0} max={100} value={grade.vignette} onChange={(e) => onPatchGrade({ vignette: Number(e.target.value) })} className="w-full" />
             </label>
           </div>

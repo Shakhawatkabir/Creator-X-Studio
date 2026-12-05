@@ -114,10 +114,11 @@ function ResolveColorWheel({
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-0.5 w-full text-[8px] font-mono text-center">
-        <div className="bg-[#101116] border-b border-rose-500/70 py-0.5 text-zinc-300">{(value.r / 100).toFixed(2)}</div>
-        <div className="bg-[#101116] border-b border-emerald-500/70 py-0.5 text-zinc-300">{(value.g / 100).toFixed(2)}</div>
-        <div className="bg-[#101116] border-b border-sky-500/70 py-0.5 text-zinc-300">{(value.b / 100).toFixed(2)}</div>
+      <div className="grid grid-cols-4 gap-0.5 w-full text-[8px] font-mono text-center">
+        <div className="bg-[#101116] border-b border-rose-500/80 py-0.5 text-zinc-200">{(value.r / 100).toFixed(2)}</div>
+        <div className="bg-[#101116] border-b border-emerald-500/80 py-0.5 text-zinc-200">{(value.g / 100).toFixed(2)}</div>
+        <div className="bg-[#101116] border-b border-sky-500/80 py-0.5 text-zinc-200">{(value.b / 100).toFixed(2)}</div>
+        <div className="bg-[#101116] border-b border-zinc-400/70 py-0.5 text-zinc-200">{(masterY / 100).toFixed(2)}</div>
       </div>
 
       {/* Master Luminance Wheel Slider (Adjusts Y luminance without changing hue!) */}
@@ -923,13 +924,13 @@ export function ColorPage() {
       {/* VERTICAL RESIZE HANDLE FOR BOTTOM GRADING DECK */}
       <ResizeHandle
         direction="vertical"
-        onDelta={(dy) => setDeckHeight((h) => Math.max(185, Math.min(340, h - dy)))}
-        onReset={() => setDeckHeight(224)}
+        onDelta={(dy) => setDeckHeight((h) => Math.max(200, Math.min(360, h - dy)))}
+        onReset={() => setDeckHeight(248)}
       />
 
-      {/* RESIZABLE BOTTOM 3-PANE GRADING DECK */}
+      {/* RESIZABLE BOTTOM 3-PANE GRADING DECK (Exact Resolve 21 Primaries | Qualifier/Curves | Scopes) */}
       <div
-        style={{ height: `${deckHeight}px` }}
+        style={{ height: `${Math.max(236, deckHeight)}px` }}
         className="grid grid-cols-1 lg:grid-cols-12 bg-[#17181e] shrink-0 overflow-hidden"
       >
         <div className="lg:col-span-5 border-r border-[#292c36] flex flex-col overflow-hidden">
@@ -939,7 +940,7 @@ export function ColorPage() {
                 onClick={() => applyGradePatch({ wheelMode: 'primary' })}
                 className={`px-2 py-0.5 rounded cursor-pointer ${wheelMode === 'primary' ? 'bg-[#e5484d] text-white font-semibold' : 'text-zinc-400 hover:text-white'}`}
               >
-                Primary Wheels
+                Primaries - Color Wheels
               </button>
               <button
                 onClick={() => applyGradePatch({ wheelMode: 'log' })}
@@ -949,22 +950,73 @@ export function ColorPage() {
                 Log Wheels
               </button>
             </div>
-            <div className="flex items-center gap-2 font-mono text-[9px] text-zinc-400">
-              {wheelMode === 'log' ? (
-                <>
-                  <span>Low {logRange.low.toFixed(2)}</span>
-                  <span>High {logRange.high.toFixed(2)}</span>
-                </>
-              ) : (
-                <>
-                  <span>Temp {g.temperature}</span>
-                  <span>Cont {(1 + g.contrast / 100).toFixed(2)}</span>
-                </>
-              )}
-            </div>
+            <span className="font-mono text-[9px] text-zinc-500">
+              {wheelMode === 'log' ? `Low ${logRange.low.toFixed(2)} • High ${logRange.high.toFixed(2)}` : 'YRGB'}
+            </span>
           </div>
 
-          <div className="flex-1 px-2 py-1.5 flex items-center justify-around gap-1 overflow-x-auto">
+          {/* Resolve 21 Primaries Top Numeric Bar: Temp | Tint | Contrast | Pivot | Mid/Detail */}
+          {wheelMode === 'primary' && (
+            <div className="px-2 py-1 border-b border-[#252831] bg-[#131419] flex flex-wrap items-center justify-between gap-1.5 text-[9px] text-zinc-400">
+              <label className="flex items-center gap-1">
+                <span>Temp</span>
+                <input
+                  type="number"
+                  value={g.temperature}
+                  onChange={(e) => applyGradePatch({ temperature: Math.max(-100, Math.min(100, Number(e.target.value) || 0)) })}
+                  className="w-11 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                <span>Tint</span>
+                <input
+                  type="number"
+                  value={g.tint}
+                  onChange={(e) => applyGradePatch({ tint: Math.max(-100, Math.min(100, Number(e.target.value) || 0)) })}
+                  className="w-11 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                <span>Contrast</span>
+                <input
+                  type="number"
+                  step={0.05}
+                  value={Number((1 + g.contrast / 100).toFixed(2))}
+                  onChange={(e) => applyGradePatch({ contrast: Math.max(-60, Math.min(60, Math.round((Number(e.target.value) - 1) * 100))) })}
+                  className="w-12 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                <span>Pivot</span>
+                <input
+                  type="number"
+                  step={0.02}
+                  value={Number((0.435 + (g.curves?.midtone ?? 0) / 100).toFixed(3))}
+                  onChange={(e) =>
+                    applyGradePatch({
+                      curves: {
+                        shadow: g.curves?.shadow ?? 0,
+                        highlight: g.curves?.highlight ?? 0,
+                        midtone: Math.max(-40, Math.min(40, Math.round((Number(e.target.value) - 0.435) * 100))),
+                      },
+                    })
+                  }
+                  className="w-12 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                <span>Exp</span>
+                <input
+                  type="number"
+                  value={g.exposure}
+                  onChange={(e) => applyGradePatch({ exposure: Math.max(-60, Math.min(60, Number(e.target.value) || 0)) })}
+                  className="w-11 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                />
+              </label>
+            </div>
+          )}
+
+          <div className="flex-1 px-2 py-1 flex items-center justify-around gap-1 overflow-x-auto">
             <ResolveColorWheel
               label={wheelMode === 'log' ? 'Shadow' : 'Lift'}
               value={g.lift}
@@ -1005,11 +1057,91 @@ export function ColorPage() {
               <label className="flex items-center gap-1.5"><span>High Range</span><input type="range" min={0.5} max={0.95} step={0.02} value={logRange.high} onChange={(e) => applyGradePatch({ logRange: { ...logRange, high: Number(e.target.value) } })} className="w-full" /></label>
             </div>
           ) : (
-            <div className="px-2.5 py-1.5 border-t border-[#252831] bg-[#131419] grid grid-cols-4 gap-2 text-[9px] text-zinc-400">
-              <label className="flex items-center gap-1.5"><span>Exp</span><input type="range" min={-60} max={60} value={g.exposure} onChange={(e) => applyGradePatch({ exposure: Number(e.target.value) })} className="w-full" /></label>
-              <label className="flex items-center gap-1.5"><span>Cont</span><input type="range" min={-60} max={60} value={g.contrast} onChange={(e) => applyGradePatch({ contrast: Number(e.target.value) })} className="w-full" /></label>
-              <label className="flex items-center gap-1.5"><span>Sat</span><input type="range" min={-100} max={100} value={g.saturation} onChange={(e) => applyGradePatch({ saturation: Number(e.target.value) })} className="w-full" /></label>
-              <label className="flex items-center gap-1.5"><span>Temp</span><input type="range" min={-100} max={100} value={g.temperature} onChange={(e) => applyGradePatch({ temperature: Number(e.target.value) })} className="w-full" /></label>
+            <div className="px-2 py-1 border-t border-[#252831] bg-[#131419] flex flex-wrap items-center justify-between gap-1.5 text-[9px] text-zinc-400">
+              <label className="flex items-center gap-1">
+                <span>Col Boost</span>
+                <input
+                  type="number"
+                  value={g.hueCurves?.satVsSat ?? 0}
+                  onChange={(e) =>
+                    applyGradePatch({
+                      hueCurves: {
+                        hueVsHue: g.hueCurves?.hueVsHue ?? 0,
+                        hueVsSat: g.hueCurves?.hueVsSat ?? 0,
+                        hueVsLum: g.hueCurves?.hueVsLum ?? 0,
+                        lumVsSat: g.hueCurves?.lumVsSat ?? 0,
+                        satVsSat: Math.max(-50, Math.min(50, Number(e.target.value) || 0)),
+                      },
+                    })
+                  }
+                  className="w-10 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                <span>Shad</span>
+                <input
+                  type="number"
+                  value={g.curves?.shadow ?? 0}
+                  onChange={(e) =>
+                    applyGradePatch({
+                      curves: {
+                        shadow: Math.max(-40, Math.min(40, Number(e.target.value) || 0)),
+                        midtone: g.curves?.midtone ?? 0,
+                        highlight: g.curves?.highlight ?? 0,
+                      },
+                    })
+                  }
+                  className="w-10 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                <span>Hi/Light</span>
+                <input
+                  type="number"
+                  value={g.curves?.highlight ?? 0}
+                  onChange={(e) =>
+                    applyGradePatch({
+                      curves: {
+                        shadow: g.curves?.shadow ?? 0,
+                        midtone: g.curves?.midtone ?? 0,
+                        highlight: Math.max(-40, Math.min(40, Number(e.target.value) || 0)),
+                      },
+                    })
+                  }
+                  className="w-10 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                <span>Sat</span>
+                <input
+                  type="number"
+                  value={Number((50 + g.saturation / 2).toFixed(0))}
+                  onChange={(e) =>
+                    applyGradePatch({ saturation: Math.max(-100, Math.min(100, (Number(e.target.value) - 50) * 2)) })
+                  }
+                  className="w-11 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                <span>Hue</span>
+                <input
+                  type="number"
+                  value={Number((50 + (g.hslHue ?? 0) / 4).toFixed(0))}
+                  onChange={(e) =>
+                    applyGradePatch({ hslHue: Math.max(-180, Math.min(180, (Number(e.target.value) - 50) * 4)) })
+                  }
+                  className="w-11 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                <span>Vig</span>
+                <input
+                  type="number"
+                  value={g.vignette}
+                  onChange={(e) => applyGradePatch({ vignette: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
+                  className="w-10 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                />
+              </label>
             </div>
           )}
         </div>

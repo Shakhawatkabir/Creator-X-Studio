@@ -107,8 +107,19 @@ export function DeliverPage() {
   const [codec, setCodec] = useState('H.264');
   const [resolution, setResolution] = useState('1920x1080');
   const [fps, setFps] = useState<number>(project.fps);
-  const [quality, setQuality] = useState('22');
+  const [quality, setQuality] = useState('26');
   const [renderRange, setRenderRange] = useState('Entire Timeline');
+  const [encoder, setEncoder] = useState<'Auto' | 'Native' | 'Intel QuickSync'>('Auto');
+  const [networkOptimization, setNetworkOptimization] = useState(true);
+  const [chaptersFromMarkers, setChaptersFromMarkers] = useState(false);
+  const [encodingProfile, setEncodingProfile] = useState<'Auto' | 'Main' | 'High' | 'High 4:2:2'>('Auto');
+  const [keyFrameMode, setKeyFrameMode] = useState<'auto' | 'every'>('auto');
+  const [keyFrameEvery, setKeyFrameEvery] = useState(30);
+  const [frameReordering, setFrameReordering] = useState(true);
+  const [rateControl, setRateControl] = useState<'ICQ' | 'CBR' | 'VBR'>('ICQ');
+  const [encodePreset, setEncodePreset] = useState<'Balance' | 'Quality' | 'Speed'>('Balance');
+  const [entropyMode, setEntropyMode] = useState<'Auto' | 'CABAC' | 'CAVLC'>('Auto');
+  const [deliverZoom, setDeliverZoom] = useState(28);
   const [audioCodec, setAudioCodec] = useState<'AAC' | 'Linear PCM (WAV)' | 'Opus'>('AAC');
   const [audioBitrate, setAudioBitrate] = useState<'192' | '320'>('320');
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -499,6 +510,20 @@ export function DeliverPage() {
                 </div>
 
                 <div className="grid grid-cols-12 items-center gap-2">
+                  <span className="col-span-4 text-right text-zinc-400">Encoder</span>
+                  <select value={encoder} onChange={(e) => setEncoder(e.target.value as typeof encoder)} className="col-span-8 studio-input rounded-md px-2 py-1 text-zinc-100">
+                    <option value="Auto">Auto</option>
+                    <option value="Native">Native (Software)</option>
+                    <option value="Intel QuickSync">Intel QuickSync / Arc GPU</option>
+                  </select>
+                </div>
+
+                <label className="flex items-center gap-2 pl-[33%] text-[10px] text-zinc-300 cursor-pointer">
+                  <input type="checkbox" checked={networkOptimization} onChange={(e) => setNetworkOptimization(e.target.checked)} className="accent-[#e5484d]" />
+                  Network Optimization
+                </label>
+
+                <div className="grid grid-cols-12 items-center gap-2">
                   <span className="col-span-4 text-right text-zinc-400">Resolution</span>
                   <select value={resolution} onChange={(e) => setResolution(e.target.value)} className="col-span-8 studio-input rounded-md px-2 py-1 text-zinc-100">
                     <option value="1920x1080">1920 x 1080 (Full HD)</option>
@@ -508,6 +533,16 @@ export function DeliverPage() {
                   </select>
                 </div>
 
+                <label className="flex items-center gap-2 pl-[33%] text-[10px] text-zinc-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={resolution === '1080x1920'}
+                    onChange={(e) => setResolution(e.target.checked ? '1080x1920' : '1920x1080')}
+                    className="accent-[#e5484d]"
+                  />
+                  Use vertical resolution
+                </label>
+
                 <div className="grid grid-cols-12 items-center gap-2">
                   <span className="col-span-4 text-right text-zinc-400">Frame Rate</span>
                   <select value={fps} onChange={(e) => setFps(Number(e.target.value))} className="col-span-8 studio-input rounded-md px-2 py-1 text-zinc-100">
@@ -515,9 +550,80 @@ export function DeliverPage() {
                   </select>
                 </div>
 
-                <div className="grid grid-cols-12 items-center gap-2">
-                  <span className="col-span-4 text-right text-zinc-400">ICQ Quality</span>
-                  <input value={quality} onChange={(e) => setQuality(e.target.value)} className="col-span-8 studio-input rounded-md px-2 py-1 font-mono text-zinc-100" />
+                <label className="flex items-center gap-2 pl-[33%] text-[10px] text-zinc-300 cursor-pointer">
+                  <input type="checkbox" checked={chaptersFromMarkers} onChange={(e) => setChaptersFromMarkers(e.target.checked)} className="accent-[#e5484d]" />
+                  Chapters from Markers ({project.markers?.length ?? 0})
+                </label>
+
+                <div className="border-t border-[#262934] pt-2 space-y-2">
+                  <div className="grid grid-cols-12 items-center gap-2">
+                    <span className="col-span-4 text-right text-zinc-400">Profile</span>
+                    <select value={encodingProfile} onChange={(e) => setEncodingProfile(e.target.value as typeof encodingProfile)} className="col-span-8 studio-input rounded-md px-2 py-1 text-zinc-100">
+                      <option value="Auto">Auto</option>
+                      <option value="Main">Main</option>
+                      <option value="High">High</option>
+                      <option value="High 4:2:2">High 4:2:2</option>
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-12 items-start gap-2 text-[10px]">
+                    <span className="col-span-4 text-right text-zinc-400 pt-0.5">Key Frames</span>
+                    <div className="col-span-8 space-y-1 text-zinc-300">
+                      <label className="flex items-center gap-1.5 cursor-pointer">
+                        <input type="radio" checked={keyFrameMode === 'auto'} onChange={() => setKeyFrameMode('auto')} className="accent-[#e5484d]" />
+                        Automatic
+                      </label>
+                      <label className="flex items-center gap-1.5 cursor-pointer">
+                        <input type="radio" checked={keyFrameMode === 'every'} onChange={() => setKeyFrameMode('every')} className="accent-[#e5484d]" />
+                        Every
+                        <input
+                          type="number"
+                          min={1}
+                          max={240}
+                          value={keyFrameEvery}
+                          onChange={(e) => setKeyFrameEvery(Math.max(1, Number(e.target.value) || 30))}
+                          className="w-12 studio-input rounded px-1 py-0.5 font-mono text-center text-zinc-100"
+                        />
+                        frames
+                      </label>
+                      <label className="flex items-center gap-1.5 cursor-pointer pt-0.5">
+                        <input type="checkbox" checked={frameReordering} onChange={(e) => setFrameReordering(e.target.checked)} className="accent-[#e5484d]" />
+                        Frame reordering
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-12 items-center gap-2">
+                    <span className="col-span-4 text-right text-zinc-400">Rate Control</span>
+                    <select value={rateControl} onChange={(e) => setRateControl(e.target.value as typeof rateControl)} className="col-span-8 studio-input rounded-md px-2 py-1 text-zinc-100">
+                      <option value="ICQ">Intelligent Constant-quality</option>
+                      <option value="CBR">Constant Bitrate</option>
+                      <option value="VBR">Variable Bitrate</option>
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-12 items-center gap-2">
+                    <span className="col-span-4 text-right text-zinc-400">ICQ Quality</span>
+                    <input value={quality} onChange={(e) => setQuality(e.target.value)} className="col-span-8 studio-input rounded-md px-2 py-1 font-mono text-zinc-100" />
+                  </div>
+
+                  <div className="grid grid-cols-12 items-center gap-2">
+                    <span className="col-span-4 text-right text-zinc-400">Preset</span>
+                    <select value={encodePreset} onChange={(e) => setEncodePreset(e.target.value as typeof encodePreset)} className="col-span-8 studio-input rounded-md px-2 py-1 text-zinc-100">
+                      <option value="Balance">Balance</option>
+                      <option value="Quality">Quality</option>
+                      <option value="Speed">Speed</option>
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-12 items-center gap-2">
+                    <span className="col-span-4 text-right text-zinc-400">Entropy</span>
+                    <select value={entropyMode} onChange={(e) => setEntropyMode(e.target.value as typeof entropyMode)} className="col-span-8 studio-input rounded-md px-2 py-1 text-zinc-100">
+                      <option value="Auto">Auto</option>
+                      <option value="CABAC">CABAC</option>
+                      <option value="CAVLC">CAVLC</option>
+                    </select>
+                  </div>
                 </div>
 
                 {/* Data Burn-In Panel (Resolve Workspace -> Data Burn-In) */}
@@ -905,50 +1011,99 @@ export function DeliverPage() {
         onReset={() => setBottomHeight(124)}
       />
 
-      {/* RESIZABLE BOTTOM DELIVER TIMELINE */}
+      {/* RESIZABLE BOTTOM DELIVER TIMELINE (Multi-Track V1 + A1-A3 View like Resolve 21) */}
       <section
-        style={{ height: `${bottomHeight}px` }}
+        style={{ height: `${Math.max(132, bottomHeight)}px` }}
         className="bg-[#111216] flex flex-col shrink-0 overflow-hidden"
       >
-        <div className="h-7 resolve-panel-header px-3 flex items-center justify-center gap-3 text-[11px]">
-          <span className="text-zinc-400">Render</span>
-          <select
-            value={renderRange}
-            onChange={(e) => setRenderRange(e.target.value)}
-            className="studio-input rounded px-2 py-0.5 text-zinc-200 text-[11px]"
-          >
-            <option>Entire Timeline</option>
-            <option>In/Out Range</option>
-            <option>Selected Scene Only</option>
-          </select>
+        <div className="h-7 resolve-panel-header px-3 flex items-center justify-between gap-3 text-[11px]">
+          <div className="flex items-center gap-2">
+            <span className="text-zinc-400">Render</span>
+            <select
+              value={renderRange}
+              onChange={(e) => setRenderRange(e.target.value)}
+              className="studio-input rounded px-2 py-0.5 text-zinc-200 text-[11px]"
+            >
+              <option>Entire Timeline</option>
+              <option>In/Out Range</option>
+              <option>Selected Scene Only</option>
+            </select>
+          </div>
+          <div className="flex items-center gap-2 text-[10px] text-zinc-400">
+            <span>−</span>
+            <input
+              type="range"
+              min={16}
+              max={64}
+              value={deliverZoom}
+              onChange={(e) => setDeliverZoom(Number(e.target.value))}
+              className="w-24"
+              title="Deliver Timeline Zoom"
+            />
+            <span>+</span>
+          </div>
         </div>
 
-        <div className="flex-1 flex overflow-x-auto">
-          <div className="w-36 shrink-0 bg-[#17181e] border-r border-[#292c36] flex items-center justify-center resolve-timecode text-sm font-bold text-zinc-200">
-            01:00:00:00
+        <div className="flex-1 flex overflow-x-auto overflow-y-auto">
+          <div className="w-36 shrink-0 bg-[#17181e] border-r border-[#292c36] flex flex-col justify-between py-1.5 px-2 text-[9px] font-mono">
+            <div className="resolve-timecode text-xs font-bold text-zinc-200 text-center pb-1 border-b border-[#252831]">
+              01:00:00:00
+            </div>
+            <div className="flex items-center justify-between text-sky-300"><span>V1</span><span className="text-zinc-500">{project.scenes.length} clips</span></div>
+            <div className="flex items-center justify-between text-emerald-300"><span>A1–A3</span><span className="text-zinc-500">2.0 • {project.audioClips.length}</span></div>
           </div>
-          <div className="flex-1 p-2 flex items-center gap-1.5 min-w-max">
-            {project.scenes.map((s) => {
-              const tagCls = getClipColorClasses(s.colorTag);
-              return (
-                <button
-                  key={s.id}
-                  onClick={() => setSelectedSceneId(s.id)}
-                  style={{ width: `${Math.max(96, s.durationSec * 28)}px` }}
-                  className={`h-12 rounded-sm px-2 text-left border cursor-pointer truncate flex items-center gap-1.5 ${
-                    activeScene?.id === s.id
-                      ? 'bg-[#2a4a6b] border-[#e5484d] text-white'
-                      : `${tagCls.bg} text-sky-100`
-                  }`}
-                >
-                  <span className={`w-1 h-8 rounded-full shrink-0 ${tagCls.bar}`} />
-                  <div className="min-w-0 truncate">
-                    <div className="text-[10px] font-semibold truncate">S{s.order} {s.title}</div>
-                    <div className="text-[9px] font-mono opacity-70">{s.durationSec}s</div>
+          <div className="flex-1 p-1.5 flex flex-col justify-center gap-1.5 min-w-max">
+            {/* V1 Video Row */}
+            <div className="flex items-center gap-1">
+              {project.scenes.map((s) => {
+                const tagCls = getClipColorClasses(s.colorTag);
+                return (
+                  <button
+                    key={s.id}
+                    onClick={() => setSelectedSceneId(s.id)}
+                    style={{ width: `${Math.max(84, s.durationSec * deliverZoom)}px` }}
+                    className={`h-10 rounded-sm px-2 text-left border cursor-pointer truncate flex items-center gap-1.5 ${
+                      activeScene?.id === s.id
+                        ? 'bg-[#2a4a6b] border-[#e5484d] text-white'
+                        : `${tagCls.bg} text-sky-100`
+                    }`}
+                  >
+                    <span className={`w-1 h-6 rounded-full shrink-0 ${tagCls.bar}`} />
+                    <div className="min-w-0 truncate">
+                      <div className="text-[10px] font-semibold truncate">S{s.order} {s.title}</div>
+                      <div className="text-[8px] font-mono opacity-70">{s.durationSec}s</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            {/* A1-A3 Audio Row */}
+            <div className="flex items-center gap-1">
+              {project.audioClips.length === 0 ? (
+                <div className="h-6 px-2 rounded-sm bg-[#14161c] border border-dashed border-[#272a36] text-[9px] text-zinc-500 flex items-center">
+                  No audio tracks — add VO/Music in Fairlight
+                </div>
+              ) : (
+                project.audioClips.map((c) => (
+                  <div
+                    key={c.id}
+                    style={{ width: `${Math.max(84, c.durationSec * deliverZoom)}px` }}
+                    className={`h-6 rounded-sm px-2 border text-[9px] flex items-center justify-between truncate ${
+                      c.muted
+                        ? 'bg-[#191a20] border-[#2a2d36] text-zinc-500 line-through'
+                        : c.type === 'voiceover'
+                          ? 'bg-[#17352b] border-emerald-500/45 text-emerald-100'
+                          : c.type === 'music'
+                            ? 'bg-[#362915] border-amber-500/45 text-amber-100'
+                            : 'bg-[#143038] border-teal-500/45 text-teal-100'
+                    }`}
+                  >
+                    <span className="truncate">{c.name}</span>
+                    <span className="font-mono text-[8px] opacity-75 ml-1">{c.volume}%</span>
                   </div>
-                </button>
-              );
-            })}
+                ))
+              )}
+            </div>
           </div>
         </div>
       </section>

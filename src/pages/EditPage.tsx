@@ -1417,16 +1417,6 @@ export function EditPage() {
             />
           </>
         )}
-
-        {/* OPTIONAL INLINE EDIT MIXER (Shift+5) */}
-        {showMixer && (
-          <EditMixerPanel
-            monitorVol={monitorVol}
-            dimAudio={dimAudio}
-            onChangeMonitorVol={setMonitorVol}
-            onClose={() => setShowMixer(false)}
-          />
-        )}
       </div>
 
       {/* VERTICAL RESIZE HANDLE */}
@@ -1622,25 +1612,38 @@ export function EditPage() {
         </div>
       </div>
 
-      {/* MULTI-TRACK DIRECT-MANIPULATION TIMELINE (ST1 + V2 + V1 + A1 + A2 + A3) */}
-      <EditTimeline
-        height={timelineHeight}
-        pxPerSec={pxPerSec}
-        toolMode={toolMode}
-        snapping={snapping}
-        videoTrackHeight={videoTrackHeight}
-        audioTrackHeight={audioTrackHeight}
-        showWaveforms={showWaveforms}
-        showGainLine={showGainLine}
-        sceneRanges={sceneRanges}
-        totalSec={totalSec}
-        selectedOverlayId={selectedOverlayId}
-        selectedSubtitleId={selectedSubtitleId}
-        onSelectScene={(id) => setSelectedSceneId(id)}
-        onSelectOverlay={(id) => setSelectedOverlayId(id)}
-        onSelectSubtitle={(id) => setSelectedSubtitleId(id)}
-        onOpenContextMenu={(t) => setContextTarget(t)}
-      />
+      {/* BOTTOM ROW: MULTI-TRACK TIMELINE + RESOLVE 21 DOCKED INLINE MIXER (Shift+5) */}
+      <div className="flex shrink-0 overflow-hidden">
+        <div className="flex-1 min-w-0">
+          <EditTimeline
+            height={timelineHeight}
+            pxPerSec={pxPerSec}
+            toolMode={toolMode}
+            snapping={snapping}
+            videoTrackHeight={videoTrackHeight}
+            audioTrackHeight={audioTrackHeight}
+            showWaveforms={showWaveforms}
+            showGainLine={showGainLine}
+            sceneRanges={sceneRanges}
+            totalSec={totalSec}
+            selectedOverlayId={selectedOverlayId}
+            selectedSubtitleId={selectedSubtitleId}
+            onSelectScene={(id) => setSelectedSceneId(id)}
+            onSelectOverlay={(id) => setSelectedOverlayId(id)}
+            onSelectSubtitle={(id) => setSelectedSubtitleId(id)}
+            onOpenContextMenu={(t) => setContextTarget(t)}
+          />
+        </div>
+        {showMixer && (
+          <EditMixerPanel
+            height={timelineHeight}
+            monitorVol={monitorVol}
+            dimAudio={dimAudio}
+            onChangeMonitorVol={setMonitorVol}
+            onClose={() => setShowMixer(false)}
+          />
+        )}
+      </div>
 
       {/* RESOLVE 21 RIGHT-CLICK CONTEXT MENU */}
       <EditContextMenu

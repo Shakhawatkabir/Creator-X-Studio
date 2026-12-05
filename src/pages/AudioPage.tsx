@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   Download,
+  Film,
   Loader2,
   Mic,
   Music2,
   Play,
   Plus,
+  RotateCcw,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -19,6 +22,7 @@ import {
 import { useStudioStore } from '../store/useStudioStore';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { FairlightChannelProcessor } from '../components/audio/FairlightChannelProcessor';
+import { buildColorGradeFilter, getEffectiveColorGrade } from '../utils/colorFilter';
 import { saveMediaBlob } from '../utils/mediaDb';
 import {
   buildAutoDuckKeyframes,
@@ -106,9 +110,22 @@ function playProceduralSfx(id: SfxPresetId) {
   }
 }
 
+const FAIRLIGHT_FX_CATALOG: { id: string; name: string; tag: string; desc: string }[] = [
+  { id: 'voice-chain', name: 'Chain FX (Voice Cleanup)', tag: 'Macro', desc: 'HPF 85Hz + EQ + 3.5:1 Comp + Limiter' },
+  { id: 'dialogue', name: 'Dialogue Processor', tag: 'AI Voice', desc: 'Broadcast Dialogue Leveler + Voice Isolation' },
+  { id: 'eq', name: 'Fairlight EQ', tag: 'EQ', desc: '4-band Parametric EQ + High-Pass Rumble Cut' },
+  { id: 'de-esser', name: 'De-Esser', tag: 'EQ', desc: 'Tames harsh 6–10kHz sibilance on vocals' },
+  { id: 'de-hummer', name: 'De-Hummer (50/60Hz)', tag: 'Clean', desc: 'Removes AC hum & low room rumble' },
+  { id: 'compressor', name: 'Multiband Compressor', tag: 'Dynamics', desc: 'Smooth 4:1 vocal/mix dynamics leveling' },
+  { id: 'limiter', name: 'Limiter (-1.0 dBTP)', tag: 'Master', desc: 'Broadcast True Peak brickwall ceiling' },
+  { id: 'noise-reduction', name: 'Noise Reduction', tag: 'Clean', desc: 'Reduces background hiss & fan noise' },
+  { id: 'reverb', name: 'Reverb (Room / Hall)', tag: 'Space', desc: 'Natural cinema room ambience' },
+];
+
 export function AudioPage() {
   const {
     project,
+    selectedSceneId,
     playheadSec,
     engineSettings,
     addAudioClip,
@@ -117,8 +134,10 @@ export function AudioPage() {
     addMediaAsset,
   } = useStudioStore();
 
-  const [leftWidth, setLeftWidth] = useState(360);
-  const [rightWidth, setRightWidth] = useState(300);
+  const [leftWidth, setLeftWidth] = useState(340);
+  const [rightWidth, setRightWidth] = useState(295);
+  const [leftTab, setLeftTab] = useState<'tools' | 'fx'>('tools');
+  const [showMeters, setShowMeters] = useState(true);
   const [showChannelDsp, setShowChannelDsp] = useState(true);
   const [loudnessTarget, setLoudnessTarget] = useState<'-14' | '-23'>('-14');
   const [liveShortTermLufs, setLiveShortTermLufs] = useState(-48);
@@ -155,6 +174,45 @@ export function AudioPage() {
 
   const activeAudioClip =
     project.audioClips.find((c) => c.id === selectedClipId) ?? project.audioClips[0];
+  const activeVideoScene =
+    project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0];
+  const videoPreviewFilter = buildColorGradeFilter(getEffectiveColorGrade(project, activeVideoScene));
+
+  const applyFairlightFxPreset = (fxId: string) => {
+    if (!activeAudioClip) {
+      flash('Select an audio channel first.');
+      return;
+    }
+    const eq = activeAudioClip.eq ?? { enabled: false, hpfEnabled: false, hpfHz: 85, lowMidDb: 0, presenceDb: 0, highShelfDb: 0 };
+    const dyn = activeAudioClip.dynamics ?? { compEnabled: false, thresholdDb: -18, ratio: 3.5, attackMs: 12, releaseMs: 150, gateEnabled: false, gateThresholdDb: -42, limiterEnabled: true, limiterCeilingDb: -1.0 };
+    const fx = activeAudioClip.fairlightFx ?? { dialogueLeveler: false, voiceIsolation: false, noiseReduction: 0, reverbMix: 0 };
+
+    if (fxId === 'voice-chain') {
+      updateAudioClip(activeAudioClip.id, {
+        eq: { enabled: true, hpfEnabled: true, hpfHz: 85, lowMidDb: -3, presenceDb: 3, highShelfDb: -1.5 },
+        dynamics: { ...dyn, compEnabled: true, thresholdDb: -18, ratio: 3.5, gateEnabled: true, limiterEnabled: true, limiterCeilingDb: -1.0 },
+        fairlightFx: { dialogueLeveler: true, voiceIsolation: true, noiseReduction: 35, reverbMix: 8 },
+      });
+    } else if (fxId === 'dialogue') {
+      updateAudioClip(activeAudioClip.id, { fairlightFx: { ...fx, dialogueLeveler: true, voiceIsolation: true } });
+    } else if (fxId === 'eq') {
+      updateAudioClip(activeAudioClip.id, { eq: { ...eq, enabled: true, hpfEnabled: true, presenceDb: 2.5 } });
+    } else if (fxId === 'de-esser') {
+      updateAudioClip(activeAudioClip.id, { eq: { ...eq, enabled: true, highShelfDb: -4 } });
+    } else if (fxId === 'de-hummer') {
+      updateAudioClip(activeAudioClip.id, { eq: { ...eq, enabled: true, hpfEnabled: true, hpfHz: 100 } });
+    } else if (fxId === 'compressor') {
+      updateAudioClip(activeAudioClip.id, { dynamics: { ...dyn, compEnabled: true, thresholdDb: -20, ratio: 4 } });
+    } else if (fxId === 'limiter') {
+      updateAudioClip(activeAudioClip.id, { dynamics: { ...dyn, limiterEnabled: true, limiterCeilingDb: -1.0 } });
+    } else if (fxId === 'noise-reduction') {
+      updateAudioClip(activeAudioClip.id, { fairlightFx: { ...fx, noiseReduction: Math.max(45, fx.noiseReduction) } });
+    } else if (fxId === 'reverb') {
+      updateAudioClip(activeAudioClip.id, { fairlightFx: { ...fx, reverbMix: Math.max(24, fx.reverbMix) } });
+    }
+    setShowChannelDsp(true);
+    flash(`Applied Fairlight FX "${fxId}" to ${activeAudioClip.name}!`);
+  };
 
   // Official DaVinci Resolve Fairlight Keyboard Shortcuts (`DaVinci Resolve Keys.txt`)
   useEffect(() => {
@@ -630,13 +688,22 @@ export function AudioPage() {
             />
           </label>
           <button
+            onClick={() => setShowMeters((v) => !v)}
+            className={`btn-studio btn-pill px-2.5 py-0.5 text-[10px] ${
+              showMeters ? 'btn-ghost-active' : 'btn-secondary'
+            }`}
+            title="Toggle Fairlight Meter Bridge & Video Monitor"
+          >
+            <Activity className="w-3 h-3" /> Meters
+          </button>
+          <button
             onClick={() => setShowChannelDsp((v) => !v)}
             className={`btn-studio btn-pill px-2.5 py-0.5 text-[10px] ${
               showChannelDsp ? 'btn-ghost-active' : 'btn-secondary'
             }`}
             title="Toggle Fairlight Channel DSP (EQ / Compressor / Limiter / Fairlight FX)"
           >
-            <SlidersHorizontal className="w-3 h-3" /> Channel DSP
+            <SlidersHorizontal className="w-3 h-3" /> Inspector
           </button>
           <span className="font-mono text-[10px] text-emerald-400">
             48 kHz • {project.audioClips.length} Ch
@@ -646,15 +713,48 @@ export function AudioPage() {
 
       {/* Resizable Split Workspace */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* LEFT: Resizable Sound Library & Generators */}
+        {/* LEFT: Resizable Fairlight Sound Library / Fairlight FX */}
         <aside
           style={{ width: `${leftWidth}px` }}
-          className="shrink-0 bg-[#16171c] flex flex-col overflow-hidden text-xs min-w-[290px]"
+          className="shrink-0 bg-[#16171c] flex flex-col overflow-hidden text-xs min-w-[270px]"
         >
-          <div className="resolve-panel-header px-3 py-1.5 font-semibold text-zinc-300 text-[10px] uppercase tracking-wider">
-            VO Recorder, WAV TTS & Playable SFX Synth
+          <div className="resolve-panel-header px-2 py-1 flex items-center gap-1 text-[10px] font-semibold">
+            <button
+              onClick={() => setLeftTab('tools')}
+              className={`flex-1 py-1 rounded cursor-pointer ${leftTab === 'tools' ? 'bg-[#e5484d] text-white' : 'text-zinc-400 hover:text-zinc-200'}`}
+            >
+              VO / SFX / Music
+            </button>
+            <button
+              onClick={() => setLeftTab('fx')}
+              className={`flex-1 py-1 rounded cursor-pointer ${leftTab === 'fx' ? 'bg-[#e5484d] text-white' : 'text-zinc-400 hover:text-zinc-200'}`}
+            >
+              Fairlight FX
+            </button>
           </div>
 
+          {leftTab === 'fx' ? (
+            <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+              <div className="text-[10px] text-zinc-400 px-1 pb-1">
+                Click any Fairlight FX to apply to <strong className="text-zinc-200">{activeAudioClip?.name ?? 'selected track'}</strong>:
+              </div>
+              {FAIRLIGHT_FX_CATALOG.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => applyFairlightFxPreset(item.id)}
+                  className="w-full text-left p-2 rounded-md bg-[#121318] hover:bg-[#1f222d] border border-[#282b36] hover:border-cyan-500/50 transition-colors cursor-pointer space-y-0.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[11px] text-zinc-100">{item.name}</span>
+                    <span className="text-[8px] font-mono px-1.5 py-0.5 rounded bg-[#232632] text-cyan-300">
+                      {item.tag}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-zinc-500">{item.desc}</div>
+                </button>
+              ))}
+            </div>
+          ) : (
           <div className="flex-1 overflow-y-auto p-3 space-y-3">
             {/* Voiceover + Real WAV TTS + Live Mic VU */}
             <div className="studio-surface rounded-lg p-3 space-y-2.5">
@@ -790,16 +890,118 @@ export function AudioPage() {
               </button>
             </div>
           </div>
+          )}
         </aside>
 
         <ResizeHandle
           direction="horizontal"
-          onDelta={(dx) => setLeftWidth((w) => Math.max(290, Math.min(620, w + dx)))}
-          onReset={() => setLeftWidth(420)}
+          onDelta={(dx) => setLeftWidth((w) => Math.max(270, Math.min(540, w + dx)))}
+          onReset={() => setLeftWidth(340)}
         />
 
-        {/* CENTER: Fairlight Audio Timeline Strip + Mixing Console + Broadcast LUFS Meter */}
+        {/* CENTER: Resolve 21 Fairlight Meter Bridge + Video Monitor + Multi-Track Strip + Mixing Console */}
         <section className="flex-1 bg-[#111216] flex flex-col min-w-[280px] overflow-hidden">
+          {/* TOP: RESOLVE 21 METER BRIDGE + LOUDNESS BS.1770-4 + MINI VIDEO MONITOR */}
+          {showMeters && (
+            <div className="h-32 bg-[#14151a] border-b border-[#262933] flex items-stretch shrink-0 overflow-hidden">
+              {/* Multi-Channel Meter Bridge */}
+              <div className="flex-1 px-3 py-2 flex items-stretch gap-3 overflow-x-auto border-r border-[#262933]">
+                <div className="flex items-end gap-2">
+                  {project.audioClips.slice(0, 8).map((c, i) => {
+                    const lvl = c.muted
+                      ? 4
+                      : playingClipId === c.id
+                        ? Math.max(18, liveVu)
+                        : Math.round(c.volume * 0.55);
+                    return (
+                      <div key={c.id} className="flex flex-col items-center gap-1 h-full">
+                        <span className="text-[8px] font-mono text-zinc-500">{i + 1}</span>
+                        <div className="flex-1 w-2.5 bg-[#0a0b0e] border border-[#252832] rounded-xs flex flex-col justify-end p-[1px]">
+                          <div
+                            style={{ height: `${lvl}%` }}
+                            className="w-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all duration-75"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Bus 1 & Control Room Meter */}
+                <div className="border-l border-[#262933] pl-3 flex items-stretch gap-3">
+                  <div className="flex flex-col items-center gap-1">
+                    <span className="text-[8px] font-mono text-cyan-300">Bus 1</span>
+                    <div className="flex-1 flex gap-0.5">
+                      {[0, 1].map((ch) => (
+                        <div key={ch} className="w-2 bg-[#0a0b0e] border border-[#252832] rounded-xs flex flex-col justify-end p-[1px]">
+                          <div
+                            style={{
+                              height: `${
+                                liveVu > 0
+                                  ? Math.min(98, Math.round((liveVu * masterVol) / 100) + (ch === 1 ? -4 : 0))
+                                  : Math.round(masterVol * 0.6)
+                              }%`,
+                            }}
+                            className="w-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Loudness BS.1770-4 Readout */}
+                  <div className="flex flex-col justify-between text-[9px] font-mono min-w-[125px]">
+                    <div className="flex items-center justify-between text-zinc-400">
+                      <span>BS.1770-4</span>
+                      <button
+                        onClick={() => {
+                          setLiveIntegratedLufs(Number(loudnessTarget) - 0.4);
+                          setLiveTruePeak(-1.4);
+                        }}
+                        className="text-zinc-500 hover:text-white cursor-pointer"
+                        title="Reset Loudness"
+                      >
+                        <RotateCcw className="w-2.5 h-2.5" />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[8px]">
+                      <span className="text-zinc-500">Short</span>
+                      <span className="text-right text-zinc-200">{playingClipId ? `${liveShortTermLufs.toFixed(1)}` : '-∞'}</span>
+                      <span className="text-zinc-500">Integ</span>
+                      <span className="text-right text-emerald-400 font-bold">{liveIntegratedLufs.toFixed(1)}</span>
+                      <span className="text-zinc-500">TP</span>
+                      <span className={`text-right ${liveTruePeak > -1 ? 'text-rose-400' : 'text-cyan-300'}`}>{liveTruePeak.toFixed(1)}</span>
+                    </div>
+                    <div className="flex gap-1 text-[8px]">
+                      <button onClick={() => setLoudnessTarget('-14')} className={`flex-1 rounded py-0.5 cursor-pointer ${loudnessTarget === '-14' ? 'bg-cyan-500/25 text-cyan-200' : 'bg-[#0c0d11] text-zinc-500'}`}>-14 Web</button>
+                      <button onClick={() => setLoudnessTarget('-23')} className={`flex-1 rounded py-0.5 cursor-pointer ${loudnessTarget === '-23' ? 'bg-cyan-500/25 text-cyan-200' : 'bg-[#0c0d11] text-zinc-500'}`}>-23 TV</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Top-Right Mini Video Sync Monitor (Exact Resolve 21 Fairlight Video Window) */}
+              <div className="w-52 shrink-0 bg-black relative flex items-center justify-center overflow-hidden">
+                {activeVideoScene?.startFrame.imageUrl ? (
+                  <img
+                    src={activeVideoScene.startFrame.upscaledUrl || activeVideoScene.startFrame.imageUrl}
+                    alt={activeVideoScene.title}
+                    style={{ filter: videoPreviewFilter }}
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <div className="text-center text-[9px] text-zinc-500 space-y-1">
+                    <Film className="w-5 h-5 mx-auto text-zinc-700" />
+                    <div>Video Sync Monitor</div>
+                  </div>
+                )}
+                <span className="absolute top-1 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[8px] font-mono text-zinc-300">
+                  S{activeVideoScene?.order ?? 1} • Video Sync
+                </span>
+              </div>
+            </div>
+          )}
+
           <div className="resolve-panel-header px-3 py-1.5 flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold text-zinc-300">
             <span>Fairlight Mixing Console & Multi-Track Gain Line</span>
             <span className="text-zinc-500">M = Mute • S = Solo • Drag Gain Line on Clips • Live WebAudio DSP</span>
@@ -986,15 +1188,26 @@ export function AudioPage() {
                     <div className="font-semibold text-zinc-100 truncate" title={clip.name}>
                       {clip.name}
                     </div>
-                    {/* Active Fairlight DSP Indicators + Bus Tag */}
+                    {/* Active Fairlight DSP Order Pills + Mini Dynamics Knee Curve */}
                     <div className="flex flex-wrap items-center gap-1 text-[8px] font-mono">
+                      <span className={`px-1 rounded border ${hasFx ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' : 'bg-[#101116] border-[#262933] text-zinc-600'}`}>FX</span>
+                      <span className={`px-1 rounded border ${hasComp || hasLim ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300' : 'bg-[#101116] border-[#262933] text-zinc-600'}`}>DY</span>
                       <span className={`px-1 rounded border ${hasEq ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300' : 'bg-[#101116] border-[#262933] text-zinc-600'}`}>EQ</span>
-                      <span className={`px-1 rounded border ${hasComp ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' : 'bg-[#101116] border-[#262933] text-zinc-600'}`}>DYN</span>
-                      <span className={`px-1 rounded border ${hasLim ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300' : 'bg-[#101116] border-[#262933] text-zinc-600'}`}>LIM</span>
-                      {hasFx && <span className="px-1 rounded bg-purple-500/20 border border-purple-500/40 text-purple-300">FX</span>}
                     </div>
-                    <div className="text-[8px] text-zinc-500 truncate">
-                      Out: <span className="text-zinc-300">{clip.bus ?? 'Bus 1 (Main)'}</span>
+                    {/* Resolve 21 Mini Dynamics Transfer Curve Box */}
+                    <div className="h-7 bg-[#0b0c10] border border-[#252832] rounded px-1 py-0.5 flex items-center justify-between gap-1">
+                      <svg viewBox="0 0 40 24" className="w-10 h-full shrink-0">
+                        <line x1={0} y1={24} x2={40} y2={0} stroke="#2a2d3a" strokeWidth="0.8" />
+                        <polyline
+                          points={hasComp ? '0,24 22,10 40,6' : '0,24 40,0'}
+                          fill="none"
+                          stroke={hasComp ? '#facc15' : '#52525b'}
+                          strokeWidth="1.6"
+                        />
+                      </svg>
+                      <span className="text-[7px] font-mono text-zinc-500 truncate">
+                        {clip.bus?.replace(' (Main)', '') ?? 'Bus 1'}
+                      </span>
                     </div>
                     {/* Mini Waveform Strip */}
                     <div className="h-6 bg-[#0a0b0e] border border-[#252832] rounded px-1 flex items-end gap-[1px] py-0.5">
