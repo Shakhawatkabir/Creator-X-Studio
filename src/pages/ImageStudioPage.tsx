@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   Loader2,
   Lock,
+  Maximize2,
   PanelLeft,
   PanelRight,
   RefreshCw,
@@ -23,6 +24,7 @@ import {
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIImage, upscaleImageLocal } from '../services/aiEngine';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
 import type { FrameVersionItem, SceneItem, StudioProject } from '../types/studio';
 
 type SlotKey = 'startFrame' | 'endFrame';
@@ -86,6 +88,7 @@ export function ImageStudioPage() {
   const [upscaling, setUpscaling] = useState(false);
   const [showUpscaleCompare, setShowUpscaleCompare] = useState(false);
   const [compareSplit, setCompareSplit] = useState(50);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -641,6 +644,15 @@ export function ImageStudioPage() {
                 <Copy className="w-3.5 h-3.5" />
               </button>
               <button
+                onClick={() => setLightboxOpen(true)}
+                disabled={!activeUrl}
+                title="Full-Screen Zoom & Review"
+                className="h-7 px-2.5 rounded bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] text-white inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Zoom</span>
+              </button>
+              <button
                 onClick={handleDownloadActive}
                 disabled={!activeUrl}
                 title="Download Active Image"
@@ -1152,6 +1164,42 @@ export function ImageStudioPage() {
           )}
         </div>
       </footer>
+
+      {selectedScene && activeUrl && (
+        <MediaLightboxModal
+          open={lightboxOpen}
+          onClose={() => setLightboxOpen(false)}
+          title={`S${String(selectedScene.order).padStart(2, '0')} · ${selectedScene.title} (${
+            activeSlot === 'startFrame' ? 'Start A' : 'End B'
+          })`}
+          mediaType="image"
+          mediaUrl={activeUrl}
+          prompt={promptText}
+          approved={selectedScene.approvalStatus === 'approved'}
+          versions={slotVersions.map((v, i) => ({
+            id: v.id,
+            label: `v${slotVersions.length - i}`,
+            url: v.url,
+            prompt: v.prompt,
+            model: v.model,
+          }))}
+          onPromptChange={(next) => {
+            setPromptText(next);
+            updateScene(selectedScene.id, {
+              [activeSlot]: { ...selectedScene[activeSlot], prompt: next },
+            });
+          }}
+          onSelectVersion={(ver) => {
+            const match = slotVersions.find((v) => v.id === ver.id);
+            if (match) handleRestoreVersion(match);
+          }}
+          onApprove={() => updateScene(selectedScene.id, { approvalStatus: 'approved' })}
+          onReject={() => updateScene(selectedScene.id, { approvalStatus: 'draft' })}
+          onRegenerate={async (nextPrompt) => {
+            await runGenerateForSlot(selectedScene, activeSlot, nextPrompt);
+          }}
+        />
+      )}
     </div>
   );
 }

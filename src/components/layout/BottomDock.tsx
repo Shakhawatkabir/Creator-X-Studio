@@ -177,7 +177,7 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
   };
 
   return (
-    <footer className="h-[58px] bg-[#14161B] border-t border-[#30353E] px-3 flex items-center justify-between gap-2 shrink-0 select-none">
+    <footer className="h-[58px] bg-[#14161B]/88 backdrop-blur-xl border-t border-white/[0.08] px-3 flex items-center justify-between gap-2 shrink-0 select-none">
       {/* Far Left: Project Manager Home */}
       <button
         onClick={onOpenProjects}

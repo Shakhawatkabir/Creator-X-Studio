@@ -16,6 +16,7 @@ import {
   LayoutGrid,
   List,
   Loader2,
+  Maximize2,
   PanelLeft,
   PanelRight,
   Plus,
@@ -32,6 +33,7 @@ import { useStudioStore } from '../store/useStudioStore';
 import { generateAIImage } from '../services/aiEngine';
 import { exportStoryboardCsv } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
 import type { SceneItem } from '../types/studio';
 
 type ViewMode = 'grid' | 'strip' | 'list' | 'presentation';
@@ -119,6 +121,7 @@ export function StoryboardPage() {
   const [generatingIds, setGeneratingIds] = useState<Record<string, boolean>>({});
   const [batchGenerating, setBatchGenerating] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -457,11 +460,29 @@ export function StoryboardPage() {
                       <GripVertical className="w-3.5 h-3.5 text-[#A6ADB8]/50 shrink-0 cursor-grab" />
                       <div className="w-12 h-7 rounded bg-[#101216] border border-[#30353E] overflow-hidden shrink-0 flex items-center justify-center">
                         {scene.startFrame.imageUrl ? (
-                          <img
-                            src={scene.startFrame.imageUrl}
-                            alt={scene.title}
-                            className="w-full h-full object-cover"
-                          />
+                          <>
+                            <img
+                              src={scene.startFrame.imageUrl}
+                              alt={scene.title}
+                              onDoubleClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedSceneId(scene.id);
+                                setLightboxOpen(true);
+                              }}
+                              className="w-full h-full object-cover"
+                            />
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedSceneId(scene.id);
+                                setLightboxOpen(true);
+                              }}
+                              title="Full-Screen Zoom & Review"
+                              className="absolute bottom-2 right-2 p-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white hover:bg-black/80 cursor-pointer"
+                            >
+                              <Maximize2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
                         ) : (
                           <ImageIcon className="w-3 h-3 text-[#A6ADB8]/40" />
                         )}
@@ -622,11 +643,29 @@ export function StoryboardPage() {
                     >
                       <div className="aspect-video bg-[#101216] relative overflow-hidden border-b border-[#30353E]">
                         {scene.startFrame.imageUrl ? (
-                          <img
-                            src={scene.startFrame.imageUrl}
-                            alt={scene.title}
-                            className="w-full h-full object-cover"
-                          />
+                          <>
+                            <img
+                              src={scene.startFrame.imageUrl}
+                              alt={scene.title}
+                              onDoubleClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedSceneId(scene.id);
+                                setLightboxOpen(true);
+                              }}
+                              className="w-full h-full object-cover"
+                            />
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedSceneId(scene.id);
+                                setLightboxOpen(true);
+                              }}
+                              title="Full-Screen Zoom & Review"
+                              className="absolute bottom-2 right-2 p-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white hover:bg-black/80 cursor-pointer"
+                            >
+                              <Maximize2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
                         ) : (
                           <div className="w-full h-full flex flex-col items-center justify-center text-[#A6ADB8]/50 gap-1.5">
                             <ImageIcon className="w-6 h-6" />
@@ -741,11 +780,29 @@ export function StoryboardPage() {
                     >
                       <div className="aspect-video bg-[#101216] border-b border-[#30353E] relative">
                         {scene.startFrame.imageUrl ? (
-                          <img
-                            src={scene.startFrame.imageUrl}
-                            alt={scene.title}
-                            className="w-full h-full object-cover"
-                          />
+                          <>
+                            <img
+                              src={scene.startFrame.imageUrl}
+                              alt={scene.title}
+                              onDoubleClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedSceneId(scene.id);
+                                setLightboxOpen(true);
+                              }}
+                              className="w-full h-full object-cover"
+                            />
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedSceneId(scene.id);
+                                setLightboxOpen(true);
+                              }}
+                              title="Full-Screen Zoom & Review"
+                              className="absolute bottom-2 right-2 p-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white hover:bg-black/80 cursor-pointer"
+                            >
+                              <Maximize2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
                         ) : (
                           <div className="w-full h-full flex items-center justify-center text-[#A6ADB8]/40">
                             <ImageIcon className="w-6 h-6" />
@@ -1262,6 +1319,51 @@ export function StoryboardPage() {
           </button>
         </div>
       </footer>
+
+      {selectedScene?.startFrame.imageUrl && (
+        <MediaLightboxModal
+          open={lightboxOpen}
+          onClose={() => setLightboxOpen(false)}
+          title={`S${String(selectedScene.order).padStart(2, '0')} · ${selectedScene.title}`}
+          mediaType="image"
+          mediaUrl={selectedScene.startFrame.upscaledUrl || selectedScene.startFrame.imageUrl}
+          prompt={selectedScene.startFrame.prompt || selectedScene.visualPrompt || selectedScene.description}
+          approved={selectedScene.approvalStatus === 'approved'}
+          versions={(selectedScene.frameVersions ?? [])
+            .filter((v) => v.slot === 'startFrame')
+            .map((v, i, arr) => ({
+              id: v.id,
+              label: `v${arr.length - i}`,
+              url: v.url,
+              prompt: v.prompt,
+              model: v.model,
+            }))}
+          onPromptChange={(next) =>
+            updateScene(selectedScene.id, {
+              visualPrompt: next,
+              startFrame: { ...selectedScene.startFrame, prompt: next },
+            })
+          }
+          onSelectVersion={(ver) =>
+            updateScene(selectedScene.id, {
+              startFrame: { ...selectedScene.startFrame, imageUrl: ver.url, status: 'ready' },
+            })
+          }
+          onApprove={() => updateScene(selectedScene.id, { approvalStatus: 'approved' })}
+          onReject={() => updateScene(selectedScene.id, { approvalStatus: 'draft' })}
+          onRegenerate={async (nextPrompt) => {
+            updateScene(selectedScene.id, {
+              visualPrompt: nextPrompt,
+              startFrame: { ...selectedScene.startFrame, prompt: nextPrompt },
+            });
+            await handleGenerateFrame({
+              ...selectedScene,
+              visualPrompt: nextPrompt,
+              startFrame: { ...selectedScene.startFrame, prompt: nextPrompt },
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

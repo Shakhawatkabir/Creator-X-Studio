@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   CheckCircle2,
-  Circle,
   Cpu,
   Download,
   Loader2,
@@ -49,49 +49,81 @@ export function ProductionStageBar() {
   const isFirstFive = STAGES.some((s) => s.id === activePage);
   const currentStage = STAGES.find((s) => s.id === activePage) ?? null;
 
-  const readiness = useMemo<Record<PreProdStageId, { ready: boolean; hint: string }>>(() => {
-    const hasIdea = Boolean(
-      (project.ideaNotes.trim().length > 10 || project.storyScript.trim().length > 10) &&
-        project.scenes.length > 0
-    );
-    const hasBoard = Boolean(
-      project.scenes.length > 0 && project.scenes.every((s) => Boolean(s.title.trim()))
-    );
-    const hasCast = Boolean(
-      project.characters.length > 0 &&
-        project.characters.some((c) => Boolean(c.appearance.trim() || c.referenceImageUrl))
-    );
-    const readyFrames = project.scenes.filter(
-      (s) => Boolean(s.startFrame.imageUrl || s.endFrame.imageUrl)
+  const readiness = useMemo<
+    Record<PreProdStageId, { ready: boolean; warning?: string; hint: string }>
+  >(() => {
+    const hasIdeaText = project.ideaNotes.trim().length > 10 || project.storyScript.trim().length > 10;
+    const hasScenes = project.scenes.length > 0;
+    const hasIdea = hasIdeaText && hasScenes;
+
+    const missingSceneDesc = project.scenes.filter((s) => !s.description.trim()).length;
+    const hasBoard = hasScenes && missingSceneDesc === 0;
+
+    const hasChars = project.characters.length > 0;
+    const charsWithDetails = project.characters.filter(
+      (c) => Boolean(c.appearance.trim() || c.referenceImageUrl)
     ).length;
-    const hasImages = readyFrames > 0;
+    const hasCast = hasChars && charsWithDetails > 0;
+
+    const readyFrames = project.scenes.filter((s) =>
+      Boolean(s.startFrame.imageUrl || s.endFrame.imageUrl)
+    ).length;
+    const hasImages = hasScenes && readyFrames === project.scenes.length;
+
     const readyClips = project.scenes.filter((s) => Boolean(s.videoUrl)).length;
-    const hasVideo = readyClips > 0;
+    const staleClips = project.scenes.filter(
+      (s) =>
+        s.videoVersions?.[0]?.sourceStartUrl &&
+        s.startFrame.imageUrl &&
+        s.videoVersions[0].sourceStartUrl !== s.startFrame.imageUrl
+    ).length;
+    const hasVideo = hasScenes && readyClips > 0 && staleClips === 0;
 
     return {
       brainstorm: {
         ready: hasIdea,
-        hint: hasIdea ? `${project.scenes.length} scenes drafted` : 'Write idea & generate outline',
+        warning: !hasIdeaText
+          ? 'আইডিয়া বা স্ক্রিপ্ট এখনো লেখা হয়নি'
+          : !hasScenes
+          ? 'কমপক্ষে ১টি সিন তৈরি করুন'
+          : undefined,
+        hint: hasIdea ? `${project.scenes.length} scenes ready` : 'Write idea & outline',
       },
       storyboard: {
         ready: hasBoard,
-        hint: hasBoard ? `${project.scenes.length} shots blocked` : 'Add shots & camera moves',
+        warning: !hasScenes
+          ? 'স্টোরিবোর্ডে কোনো শট নেই'
+          : missingSceneDesc > 0
+          ? `${missingSceneDesc}টি শটে ডেসক্রিপশন বাকি`
+          : undefined,
+        hint: hasBoard ? `${project.scenes.length} shots ready` : 'Complete shot details',
       },
       characters: {
         ready: hasCast,
+        warning: !hasChars
+          ? 'কোনো ক্যারেক্টার যোগ করা হয়নি'
+          : charsWithDetails === 0
+          ? 'ক্যারেক্টারের বিবরণ বা ছবি বাকি'
+          : undefined,
         hint: hasCast ? `${project.characters.length} cast ready` : 'Add character profile',
       },
       images: {
         ready: hasImages,
-        hint: hasImages
-          ? `${readyFrames}/${project.scenes.length} shots framed`
-          : 'Generate keyframe images',
+        warning:
+          readyFrames < project.scenes.length
+            ? `${project.scenes.length - readyFrames}টি শটের ইমেজ জেনারেট বাকি`
+            : undefined,
+        hint: `${readyFrames}/${project.scenes.length} frames ready`,
       },
       video: {
         ready: hasVideo,
-        hint: hasVideo
-          ? `${readyClips}/${project.scenes.length} motion clips ready`
-          : 'Generate video clips',
+        warning:
+          staleClips > 0
+            ? `${staleClips}টি ক্লিপের সোর্স ফ্রেম বদলেছে — রিজেনারেট করুন`
+            : readyClips === 0
+            ? 'এখনো কোনো ভিডিও ক্লিপ তৈরি হয়নি'
+            : undefined,
+        hint: `${readyClips}/${project.scenes.length} clips ready`,
       },
     };
   }, [project]);
@@ -100,15 +132,15 @@ export function ProductionStageBar() {
 
   const approvals = project.stageApprovals ?? {};
   const isCurrentApproved = Boolean(approvals[currentStage.id]?.approved);
-  const isCurrentReady = readiness[currentStage.id].ready;
+  const currentInfo = readiness[currentStage.id];
   const activeAgent = agentRunLogs.find((r) => r.status === 'running');
   const powerTier = engineSettings.agentPowerTier ?? 'balanced';
 
   const handleApproveAndNext = () => {
-    setStageApproval(currentStage.id, true, readiness[currentStage.id].hint);
+    setStageApproval(currentStage.id, true, currentInfo.hint);
     handoffToPage(
       currentStage.nextPage,
-      `Stage ${currentStage.num} (${currentStage.label}) approved — ${readiness[currentStage.id].hint}`
+      `Stage ${currentStage.num} (${currentStage.label}) approved — ${currentInfo.hint}`
     );
   };
 
@@ -130,81 +162,88 @@ export function ProductionStageBar() {
   };
 
   return (
-    <div className="shrink-0 h-10 bg-[#14171D] border-b border-[#2A2F3A] px-3 flex items-center justify-between gap-3 select-none">
-      {/* Left: 5-Stage Sequential Pipeline with Green Signals */}
+    <div className="shrink-0 min-h-11 bg-[#14171E]/85 backdrop-blur-xl border-b border-white/[0.08] px-3.5 py-1.5 flex flex-wrap items-center justify-between gap-2.5 select-none">
+      {/* Left: Apple Frosted-Glass 5-Stage Bar with Red / Green Signals */}
       <div className="flex items-center gap-1 overflow-x-auto min-w-0">
         {STAGES.map((st, idx) => {
           const isActive = st.id === activePage;
           const approved = Boolean(approvals[st.id]?.approved);
-          const ready = readiness[st.id].ready;
+          const info = readiness[st.id];
+          const hasWarning = !approved && Boolean(info.warning);
+
           return (
             <div key={st.id} className="flex items-center gap-1 shrink-0">
               <button
                 onClick={() => setActivePage(st.id)}
                 title={`${st.num} ${st.label}: ${
-                  approved ? 'Approved' : ready ? 'Ready for approval' : readiness[st.id].hint
+                  approved ? 'Approved ✓' : info.warning ? info.warning : info.hint
                 }`}
-                className={`h-7 px-2.5 rounded-md border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                className={`h-7 px-3 rounded-full border text-[11px] font-medium inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                   isActive
-                    ? 'border-[#F04B5B] bg-[#22262F] text-[#F2F4F7]'
+                    ? 'border-white/25 bg-white/12 text-white shadow-sm'
                     : approved
-                    ? 'border-[#35B779]/40 bg-[#35B779]/10 text-[#35B779] hover:bg-[#35B779]/15'
-                    : ready
-                    ? 'border-[#35B779]/30 bg-[#1B2126] text-[#F2F4F7] hover:bg-[#222830]'
-                    : 'border-[#2A2F3A] bg-[#191C21] text-[#A6ADB8] hover:text-[#F2F4F7]'
+                    ? 'border-[#30D158]/35 bg-[#30D158]/10 text-[#30D158] hover:bg-[#30D158]/15'
+                    : hasWarning
+                    ? 'border-[#FF453A]/35 bg-[#FF453A]/10 text-white/85 hover:bg-[#FF453A]/15'
+                    : 'border-white/10 bg-white/[0.04] text-white/75 hover:text-white'
                 }`}
               >
+                {/* Signal Lamp: Green (Approved/Ready) vs Red (Warning/Incomplete) */}
                 {approved ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#35B779]" />
-                ) : ready ? (
-                  <span className="relative flex h-2.5 w-2.5">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#35B779] opacity-60" />
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#35B779]" />
+                  <span className="w-2 h-2 rounded-full bg-[#30D158] shadow-[0_0_8px_#30D158]" />
+                ) : info.ready ? (
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#30D158] opacity-70" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[#30D158]" />
                   </span>
                 ) : (
-                  <Circle className="w-3 h-3 text-[#A6ADB8]/50" />
+                  <span className="w-2 h-2 rounded-full bg-[#FF453A] shadow-[0_0_8px_#FF453A]" />
                 )}
-                <span className="font-mono text-[10px] opacity-75">{st.num}</span>
+                <span className="font-mono text-[10px] opacity-65">{st.num}</span>
                 <span>{st.label}</span>
               </button>
               {idx < STAGES.length - 1 && (
-                <ArrowRight className="w-3 h-3 text-[#30353E] shrink-0" />
+                <ArrowRight className="w-3 h-3 text-white/20 shrink-0" />
               )}
             </div>
           );
         })}
+
+        {/* Current Page Warning Pill (when Red Signal is active) */}
+        {!isCurrentApproved && currentInfo.warning && (
+          <span className="hidden lg:inline-flex items-center gap-1.5 ml-2 px-2.5 py-1 rounded-full bg-[#FF453A]/15 border border-[#FF453A]/35 text-[11px] text-[#FF6961] shrink-0">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>{currentInfo.warning}</span>
+          </span>
+        )}
       </div>
 
-      {/* Right: Green Signal Approval Gate + Agent Power Pill + Bundle Export/Import */}
+      {/* Right: Agent Power Pill + Organized Bundle + Approval CTA */}
       <div className="flex items-center gap-2 shrink-0">
         {bundleMsg && (
-          <span className="hidden xl:inline text-[11px] text-[#69A9E8] px-2 py-0.5 rounded bg-[#22262D] border border-[#30353E]">
+          <span className="hidden xl:inline text-[11px] text-[#64B5FF] px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10">
             {bundleMsg}
           </span>
         )}
 
-        {/* Live Agent Power / Activity Indicator */}
         <button
           onClick={() => setSettingsOpen(true)}
-          title="Configure AI Agents & Power Tier (Eco / Balanced / Ultra)"
-          className="hidden md:inline-flex h-7 px-2.5 rounded-md bg-[#1D2129] hover:bg-[#252A34] border border-[#30353E] text-[11px] text-[#A6ADB8] hover:text-[#F2F4F7] items-center gap-1.5 cursor-pointer"
+          title="AI Agents & Power Level (Eco / Balanced / Ultra)"
+          className="hidden md:inline-flex h-7 px-2.5 rounded-full bg-white/[0.06] hover:bg-white/10 border border-white/10 text-[11px] text-white/80 items-center gap-1.5 cursor-pointer"
         >
           {activeAgent ? (
             <>
-              <Loader2 className="w-3 h-3 animate-spin text-[#F04B5B]" />
-              <span className="text-[#F2F4F7] truncate max-w-[140px]">
-                {activeAgent.agentName}
-              </span>
+              <Loader2 className="w-3 h-3 animate-spin text-[#0A84FF]" />
+              <span className="truncate max-w-[130px]">{activeAgent.agentName}</span>
             </>
           ) : (
             <>
-              <Cpu className="w-3.5 h-3.5 text-[#69A9E8]" />
-              <span className="capitalize">AI: {powerTier}</span>
+              <Cpu className="w-3.5 h-3.5 text-[#64B5FF]" />
+              <span className="capitalize">{powerTier}</span>
             </>
           )}
         </button>
 
-        {/* Organized Project Bundle Export / Import */}
         <input
           ref={fileRef}
           type="file"
@@ -217,8 +256,8 @@ export function ProductionStageBar() {
         />
         <button
           onClick={() => fileRef.current?.click()}
-          title="Import Organized Project Bundle (.cxproj.json)"
-          className="h-7 px-2 rounded-md bg-[#1D2129] hover:bg-[#252A34] border border-[#30353E] text-[#A6ADB8] hover:text-[#F2F4F7] inline-flex items-center gap-1 text-[11px] cursor-pointer"
+          title="Import Project Bundle (.cxproj.json)"
+          className="h-7 px-2.5 rounded-full bg-white/[0.06] hover:bg-white/10 border border-white/10 text-white/80 inline-flex items-center gap-1 text-[11px] cursor-pointer"
         >
           <Upload className="w-3.5 h-3.5" />
           <span className="hidden xl:inline">Import</span>
@@ -226,23 +265,23 @@ export function ProductionStageBar() {
         <button
           onClick={() => {
             exportOrganizedProjectBundle(project);
-            setBundleMsg('Exported organized .cxproj.json bundle');
+            setBundleMsg('Exported .cxproj.json');
             setTimeout(() => setBundleMsg(null), 3000);
           }}
           title="Export Organized Project Bundle (.cxproj.json)"
-          className="h-7 px-2 rounded-md bg-[#1D2129] hover:bg-[#252A34] border border-[#30353E] text-[#A6ADB8] hover:text-[#F2F4F7] inline-flex items-center gap-1 text-[11px] cursor-pointer"
+          className="h-7 px-2.5 rounded-full bg-white/[0.06] hover:bg-white/10 border border-white/10 text-white/80 inline-flex items-center gap-1 text-[11px] cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" />
-          <span className="hidden xl:inline">Bundle</span>
+          <span className="hidden xl:inline">Export</span>
         </button>
 
-        {/* User Approval Gate CTA */}
+        {/* User Approval Gate */}
         {isCurrentApproved ? (
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => setStageApproval(currentStage.id, false)}
-              title="Click to unlock / edit approval"
-              className="h-7 px-2.5 rounded-md bg-[#35B779]/15 border border-[#35B779]/40 text-[#35B779] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+              title="Click to unlock / revise"
+              className="h-7 px-2.5 rounded-full bg-[#30D158]/15 border border-[#30D158]/40 text-[#30D158] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Approved</span>
@@ -251,10 +290,10 @@ export function ProductionStageBar() {
               onClick={() =>
                 handoffToPage(
                   currentStage.nextPage,
-                  `Continuing from approved Stage ${currentStage.num} (${currentStage.label})`
+                  `Stage ${currentStage.num} (${currentStage.label}) approved`
                 )
               }
-              className="h-7 px-2.5 rounded-md bg-[#F04B5B] hover:bg-[#DC3D4D] text-white text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+              className="h-7 px-3 rounded-full bg-white text-black hover:bg-white/90 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
             >
               <span>Next: {currentStage.nextLabel}</span>
               <ArrowRight className="w-3 h-3" />
@@ -264,20 +303,20 @@ export function ProductionStageBar() {
           <button
             onClick={handleApproveAndNext}
             title={
-              isCurrentReady
-                ? `Green Signal! Approve Stage ${currentStage.num} and proceed to ${currentStage.nextLabel}`
-                : `${readiness[currentStage.id].hint} — or click to approve & continue anyway`
+              currentInfo.ready
+                ? `Green Signal! Approve ${currentStage.label} & go to ${currentStage.nextLabel}`
+                : `${currentInfo.warning ?? 'Incomplete'} — click to approve anyway`
             }
-            className={`h-7 px-3 rounded-md text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-              isCurrentReady
-                ? 'bg-[#35B779] hover:bg-[#2EA36B] text-[#0B120E]'
-                : 'bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[#F2F4F7]'
+            className={`h-7 px-3.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              currentInfo.ready
+                ? 'bg-[#30D158] hover:bg-[#28BD4D] text-black shadow-[0_0_16px_rgba(48,209,88,0.28)]'
+                : 'bg-white/10 hover:bg-white/15 border border-white/15 text-white'
             }`}
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span>
-              {isCurrentReady
-                ? `Approve ${currentStage.label} → ${currentStage.nextLabel}`
+              {currentInfo.ready
+                ? `Approve → ${currentStage.nextLabel}`
                 : `Approve & Next`}
             </span>
           </button>

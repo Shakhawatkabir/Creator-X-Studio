@@ -25,6 +25,7 @@ import { useStudioStore } from '../store/useStudioStore';
 import { renderScenesToVideoBlob } from '../utils/videoRenderer';
 import { saveMediaBlob } from '../utils/mediaDb';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
 import type { SceneItem, VideoVersionItem } from '../types/studio';
 
 type SourceTab = 'scenes' | 'images' | 'clips' | 'queue';
@@ -93,6 +94,7 @@ export function VideoStudioPage() {
   const [endState, setEndState] = useState('Subject settles cleanly into target end framing');
   const [timingNote, setTimingNote] = useState('Smooth continuous pacing');
   const [showEditHandoff, setShowEditHandoff] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
   const [rendering, setRendering] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -825,6 +827,15 @@ export function VideoStudioPage() {
 
                   <div className="flex items-center gap-1.5">
                     <button
+                      onClick={() => setLightboxOpen(true)}
+                      disabled={!selectedScene.videoUrl}
+                      title="Full-Screen Zoom & Review Clip"
+                      className="h-7 px-2.5 rounded bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] text-white inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                    >
+                      <Maximize2 className="w-3 h-3" />
+                      <span>Full Screen</span>
+                    </button>
+                    <button
                       onClick={() => uploadVideoRef.current?.click()}
                       className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center gap-1"
                     >
@@ -1151,6 +1162,37 @@ export function VideoStudioPage() {
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </footer>
+
+      {selectedScene?.videoUrl && (
+        <MediaLightboxModal
+          open={lightboxOpen}
+          onClose={() => setLightboxOpen(false)}
+          title={`S${String(selectedScene.order).padStart(2, '0')} · ${selectedScene.title} (Video Clip)`}
+          mediaType="video"
+          mediaUrl={selectedScene.videoUrl}
+          prompt={composedMotionPrompt}
+          approved={selectedScene.approvalStatus === 'approved'}
+          versions={clipVersions
+            .filter((v) => Boolean(v.url))
+            .map((v, i, arr) => ({
+              id: v.id,
+              label: `v${arr.length - i}`,
+              url: v.url!,
+              prompt: v.prompt,
+              model: v.model,
+            }))}
+          onPromptChange={(next) => setSubjectAction(next)}
+          onSelectVersion={(ver) => {
+            const match = clipVersions.find((v) => v.id === ver.id);
+            if (match) handleRestoreVideoVersion(match);
+          }}
+          onApprove={() => updateScene(selectedScene.id, { approvalStatus: 'approved' })}
+          onReject={() => updateScene(selectedScene.id, { approvalStatus: 'draft' })}
+          onRegenerate={async () => {
+            await handleGenerateClip();
+          }}
+        />
+      )}
     </div>
   );
 }

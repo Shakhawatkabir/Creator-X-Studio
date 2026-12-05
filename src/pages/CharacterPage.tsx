@@ -7,6 +7,7 @@ import {
   Film,
   Loader2,
   Lock,
+  Maximize2,
   PanelLeft,
   PanelRight,
   Plus,
@@ -25,6 +26,7 @@ import { useStudioStore } from '../store/useStudioStore';
 import { generateAIImage, upscaleImageLocal } from '../services/aiEngine';
 import { exportCharacterBibleJson } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
 import type { CharacterProfile, CharacterTurnaround } from '../types/studio';
 
 type CharFilter = 'all' | 'incomplete' | 'approved';
@@ -67,6 +69,7 @@ export function CharacterPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [newOutfitName, setNewOutfitName] = useState('');
   const [newOutfitDesc, setNewOutfitDesc] = useState('');
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const uploadTargetRef = useRef<'primary' | TurnaroundSlot>('primary');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -480,11 +483,21 @@ export function CharacterPage() {
                 <div className="space-y-2">
                   <div className="aspect-square rounded bg-[#101216] border border-[#30353E] overflow-hidden relative flex items-center justify-center">
                     {selectedChar.upscaledImageUrl || selectedChar.referenceImageUrl ? (
-                      <img
-                        src={selectedChar.upscaledImageUrl || selectedChar.referenceImageUrl}
-                        alt={selectedChar.name}
-                        className="w-full h-full object-cover"
-                      />
+                      <>
+                        <img
+                          src={selectedChar.upscaledImageUrl || selectedChar.referenceImageUrl}
+                          alt={selectedChar.name}
+                          onDoubleClick={() => setLightboxOpen(true)}
+                          className="w-full h-full object-cover cursor-zoom-in"
+                        />
+                        <button
+                          onClick={() => setLightboxOpen(true)}
+                          title="Full-Screen Zoom & Review"
+                          className="absolute bottom-2 right-2 p-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white hover:bg-black/80 cursor-pointer"
+                        >
+                          <Maximize2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
                     ) : (
                       <div className="text-center text-[#A6ADB8]/50 space-y-1">
                         <User className="w-8 h-8 mx-auto" />
@@ -999,6 +1012,24 @@ export function CharacterPage() {
           </button>
         )}
       </footer>
+
+      {selectedChar && (selectedChar.upscaledImageUrl || selectedChar.referenceImageUrl) && (
+        <MediaLightboxModal
+          open={lightboxOpen}
+          onClose={() => setLightboxOpen(false)}
+          title={`${selectedChar.name} · Primary Portrait`}
+          mediaType="image"
+          mediaUrl={(selectedChar.upscaledImageUrl || selectedChar.referenceImageUrl)!}
+          prompt={selectedChar.visualPrompt || buildBasePrompt(selectedChar)}
+          approved={selectedChar.approvalStatus === 'approved'}
+          onPromptChange={(next) => updateCharacter(selectedChar.id, { visualPrompt: next })}
+          onApprove={() => updateCharacter(selectedChar.id, { approvalStatus: 'approved' })}
+          onReject={() => updateCharacter(selectedChar.id, { approvalStatus: 'draft' })}
+          onRegenerate={async () => {
+            await handleGenerateImage('primary');
+          }}
+        />
+      )}
     </div>
   );
 }
