@@ -57,7 +57,7 @@ function toTc(sec: number, fps: number) {
 }
 
 export function DeliverPage() {
-  const { project, localBridgeOnline, selectedSceneId, setSelectedSceneId } = useStudioStore();
+  const { project, uiPreferences, localBridgeOnline, selectedSceneId, setSelectedSceneId } = useStudioStore();
   const totalSec = Math.max(1, project.scenes.reduce((acc, s) => acc + s.durationSec, 0));
 
   // Resizable dimensions
@@ -412,7 +412,18 @@ export function DeliverPage() {
             <span>DUR <strong className="text-zinc-200">{toTc(rangeDuration, fps)}</strong></span>
           </div>
 
-          <div className="flex-1 bg-[#0a0b0e] flex items-center justify-center p-3 overflow-hidden relative">
+          <div
+            className={`flex-1 flex items-center justify-center p-3 overflow-hidden relative transition-colors ${
+              uiPreferences.grayViewerBackground ? 'bg-[#282a30]' : 'bg-[#0a0b0e]'
+            }`}
+          >
+            {uiPreferences.showSafeAreaGuides && (
+              <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+                <div className="w-[90%] h-[90%] border border-white/25 relative">
+                  <div className="absolute inset-[5%] border border-dashed border-cyan-300/35" />
+                </div>
+              </div>
+            )}
             {activeScene?.startFrame.imageUrl ? (
               <img
                 src={activeScene.startFrame.upscaledUrl || activeScene.startFrame.imageUrl}

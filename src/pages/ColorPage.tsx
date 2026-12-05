@@ -112,6 +112,7 @@ function ResolveColorWheel({
 export function ColorPage() {
   const {
     project,
+    uiPreferences,
     selectedSceneId,
     setSelectedSceneId,
     updateColorGrade,
@@ -323,7 +324,18 @@ export function ColorPage() {
             </div>
           </div>
 
-          <div className="flex-1 bg-[#0a0b0e] relative flex items-center justify-center overflow-hidden p-2">
+          <div
+            className={`flex-1 relative flex items-center justify-center overflow-hidden p-2 transition-colors ${
+              uiPreferences.grayViewerBackground ? 'bg-[#282a30]' : 'bg-[#0a0b0e]'
+            }`}
+          >
+            {uiPreferences.showSafeAreaGuides && (
+              <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+                <div className="w-[90%] h-[90%] border border-white/25 relative">
+                  <div className="absolute inset-[5%] border border-dashed border-cyan-300/35" />
+                </div>
+              </div>
+            )}
             {activeScene?.startFrame.imageUrl ? (
               wipeCompare ? (
                 <div className="relative h-full w-full flex items-center justify-center overflow-hidden">

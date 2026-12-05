@@ -1,18 +1,87 @@
-import { useState } from 'react';
-import { CheckCircle2, RefreshCw, Server, X, XCircle } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, RefreshCw, Search, X, XCircle } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { checkLocalBridge, type BridgeHealth } from '../../services/aiEngine';
 
-export function SettingsModal() {
+function detectWebGlGpu(): string {
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+    if (!gl) return 'Integrated / Software GPU';
+    const webgl = gl as WebGLRenderingContext;
+    const ext = webgl.getExtension('WEBGL_debug_renderer_info');
+    if (ext) {
+      const renderer = webgl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+      if (typeof renderer === 'string' && renderer.trim()) return renderer;
+    }
+    return 'WebGL Hardware GPU';
+  } catch {
+    return 'WebGL Hardware GPU';
+  }
+}
+
+const SHORTCUTS = [
+  { key: 'Alt + 1 .. 9', action: 'Switch between the 9 Resolve workflow pages' },
+  { key: 'Space', action: 'Play / Pause timeline or Color clip preview' },
+  { key: 'J / K / L', action: 'Step Reverse / Stop / Play Forward (Resolve transport)' },
+  { key: 'I / O / Alt+X', action: 'Mark In / Mark Out / Clear In-Out Range' },
+  { key: 'A / B', action: 'Selection Mode / Blade Razor Split Mode' },
+  { key: 'N / M', action: 'Toggle Snapping / Drop Timeline Marker' },
+  { key: 'Ctrl + Z / Ctrl + Y', action: 'Undo / Redo (30-step project history)' },
+  { key: 'Ctrl + D', action: 'Bypass / Enable Color Grade' },
+  { key: 'Alt + Shift + C', action: 'Auto Color Balance (Kodak 2383)' },
+  { key: 'Ctrl + B', action: 'Toggle Global Asset Library / Media Pool' },
+  { key: 'Ctrl + J', action: 'Toggle AI Director History Drawer' },
+  { key: 'Ctrl + K', action: 'Open Quick Command Palette' },
+  { key: 'Shift + 0', action: 'Open Project Manager' },
+  { key: 'Shift + 9', action: 'Open Project Settings' },
+  { key: 'Ctrl + ,', action: 'Open System / User Preferences' },
+];
+
+export function SettingsModal({
+  initialTab = 'system',
+  initialSection,
+}: {
+  initialTab?: 'system' | 'user';
+  initialSection?: string;
+}) {
   const {
     settingsOpen,
     setSettingsOpen,
     engineSettings,
     updateEngineSettings,
+    uiPreferences,
+    updateUIPreferences,
     setLocalBridgeOnline,
   } = useStudioStore();
+
+  const [topTab, setTopTab] = useState<'system' | 'user'>(initialTab);
+  const [sysSection, setSysSection] = useState<'hardware' | 'engines' | 'cloud'>('hardware');
+  const [userSection, setUserSection] = useState<'ui' | 'shortcuts'>('ui');
+  const [search, setSearch] = useState('');
   const [checking, setChecking] = useState(false);
   const [health, setHealth] = useState<BridgeHealth | null>(null);
+  const [memLimit, setMemLimit] = useState(75);
+  const [gpuAuto, setGpuAuto] = useState(true);
+
+  const gpuName = useMemo(() => (typeof window !== 'undefined' ? detectWebGlGpu() : 'GPU'), []);
+  const cpuCores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 8 : 8;
+  const deviceMem =
+    typeof navigator !== 'undefined'
+      ? (navigator as unknown as { deviceMemory?: number }).deviceMemory || 16
+      : 16;
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    setTopTab(initialTab);
+    if (initialSection === 'shortcuts') {
+      setTopTab('user');
+      setUserSection('shortcuts');
+    } else if (initialSection === 'hardware') {
+      setTopTab('system');
+      setSysSection('engines');
+    }
+  }, [settingsOpen, initialTab, initialSection]);
 
   if (!settingsOpen) return null;
 
@@ -25,157 +94,373 @@ export function SettingsModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl bg-[#16181f] border border-[#2c303a] rounded-xl shadow-2xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[#262a34] flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Server className="w-4 h-4 text-cyan-400" />
-            <h2 className="text-sm font-semibold text-zinc-100">
-              AI Engines & Local Open-Source Tools (Upscayl / Ollama / ComfyUI / FFmpeg)
-            </h2>
-          </div>
-          <button
-            onClick={() => setSettingsOpen(false)}
-            className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 cursor-pointer"
-          >
+    <div
+      onClick={() => setSettingsOpen(false)}
+      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 select-none"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-4xl h-[580px] max-h-[88vh] bg-[#212228] border border-[#3a3d4a] rounded-md shadow-2xl flex flex-col overflow-hidden text-xs"
+      >
+        {/* Title Bar */}
+        <div className="h-9 bg-[#1b1c21] border-b border-[#323540] px-4 flex items-center justify-between shrink-0">
+          <span className="font-semibold text-zinc-200">
+            {topTab === 'system'
+              ? sysSection === 'hardware'
+                ? 'Memory and GPU'
+                : sysSection === 'engines'
+                  ? 'Local AI Engines & Bridge'
+                  : 'Cloud API Keys'
+              : userSection === 'ui'
+                ? 'UI Settings'
+                : 'Keyboard Shortcuts'}
+          </span>
+          <button onClick={() => setSettingsOpen(false)} className="btn-studio btn-ghost p-1">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 space-y-5 max-h-[75vh] overflow-y-auto text-xs">
-          {/* Local Bridge Section */}
-          <div className="p-3.5 rounded-lg bg-[#1c1f27] border border-[#2a2e38] space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-semibold text-zinc-100">Local Bridge Server (Free Local Hardware)</h3>
-                <p className="text-zinc-400 mt-0.5">
-                  Run <code className="text-cyan-300 bg-zinc-900 px-1.5 py-0.5 rounded">npm run bridge</code> to unlock Ollama, ComfyUI, Upscayl-NCNN, Local Audio & FFmpeg.
-                </p>
-              </div>
-              <button
-                onClick={handleTestBridge}
-                disabled={checking}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/30 cursor-pointer"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
-                Test Connection
-              </button>
+        {/* Centered System | User Tabs (exact Resolve 21 Screenshots 12 & 13) */}
+        <div className="py-2.5 bg-[#212228] flex justify-center border-b border-[#2e313c] shrink-0">
+          <div className="inline-flex rounded-xs overflow-hidden border border-[#3a3d4b] bg-[#1a1b20]">
+            <button
+              onClick={() => setTopTab('system')}
+              className={`px-9 py-1 text-xs transition-colors cursor-pointer ${
+                topTab === 'system'
+                  ? 'bg-[#121317] text-white font-semibold'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              System
+            </button>
+            <button
+              onClick={() => setTopTab('user')}
+              className={`px-9 py-1 text-xs border-l border-[#3a3d4b] transition-colors cursor-pointer ${
+                topTab === 'user'
+                  ? 'bg-[#121317] text-white font-semibold'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              User
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 flex min-h-0 overflow-hidden">
+          {/* Left Category Sidebar */}
+          <aside className="w-52 shrink-0 bg-[#1c1d22] border-r border-[#30333e] p-3 space-y-2.5">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search"
+                className="w-full studio-input rounded px-2.5 pl-8 py-1 text-xs text-zinc-200"
+              />
             </div>
 
-            {health && (
-              <div className="flex flex-wrap gap-2 pt-1">
-                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded ${health.online ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}`}>
-                  {health.online ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
-                  Bridge {health.online ? 'Online' : 'Offline'}
-                </span>
-                {health.services &&
-                  Object.entries(health.services).map(([name, ok]) => (
-                    <span
-                      key={name}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded uppercase text-[10px] ${
-                        ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-zinc-800 text-zinc-400'
-                      }`}
+            {topTab === 'system' ? (
+              <div className="space-y-0.5">
+                {(
+                  [
+                    ['hardware', 'Memory and GPU'],
+                    ['engines', 'Local AI Engines'],
+                    ['cloud', 'Cloud API Keys'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    onClick={() => setSysSection(id)}
+                    className={`w-full text-right px-3 py-1.5 rounded-xs cursor-pointer ${
+                      sysSection === id
+                        ? 'bg-[#141519] text-white font-semibold'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-0.5">
+                {(
+                  [
+                    ['ui', 'UI Settings'],
+                    ['shortcuts', 'Keyboard Shortcuts'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    onClick={() => setUserSection(id)}
+                    className={`w-full text-right px-3 py-1.5 rounded-xs cursor-pointer ${
+                      userSection === id
+                        ? 'bg-[#141519] text-white font-semibold'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </aside>
+
+          {/* Right Panel Content */}
+          <section className="flex-1 overflow-y-auto p-5 bg-[#23242b] space-y-4">
+            {topTab === 'system' && sysSection === 'hardware' && (
+              <>
+                <div className="space-y-2">
+                  <div className="font-semibold text-zinc-200">Memory Configuration</div>
+                  <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-3">
+                    <div className="grid grid-cols-12 items-center gap-3">
+                      <span className="col-span-5 text-right text-zinc-400">Detected System Info</span>
+                      <span className="col-span-7 text-zinc-200 font-mono">
+                        ~{deviceMem}+ GB RAM • {cpuCores} CPU Threads
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-12 items-center gap-3">
+                      <span className="col-span-5 text-right text-zinc-400">
+                        Limit Studio memory usage to
+                      </span>
+                      <div className="col-span-7 flex items-center gap-3">
+                        <input
+                          type="range"
+                          min={25}
+                          max={95}
+                          value={memLimit}
+                          onChange={(e) => setMemLimit(Number(e.target.value))}
+                          className="flex-1"
+                        />
+                        <span className="w-12 font-mono text-zinc-300">{memLimit}%</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="font-semibold text-zinc-200">GPU Configuration (Vulkan / WebGL)</div>
+                  <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-3">
+                    <div className="grid grid-cols-12 items-center gap-3">
+                      <span className="col-span-5 text-right text-zinc-400">GPU processing mode</span>
+                      <label className="col-span-7 flex items-center gap-2 text-zinc-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={gpuAuto}
+                          onChange={(e) => setGpuAuto(e.target.checked)}
+                          className="resolve-check"
+                        />
+                        Auto (Vulkan for Upscayl-NCNN / OpenCL / WebGL)
+                      </label>
+                    </div>
+
+                    <div className="rounded border border-[#323542] overflow-hidden">
+                      <table className="w-full text-left text-[11px]">
+                        <thead className="bg-[#18191e] text-zinc-400 border-b border-[#303340]">
+                          <tr>
+                            <th className="p-2 w-8">✓</th>
+                            <th className="p-2">Detected GPU Adapter</th>
+                            <th className="p-2 w-28">Type</th>
+                            <th className="p-2 w-32">Details</th>
+                          </tr>
+                        </thead>
+                        <tbody className="bg-[#15161b] text-zinc-200">
+                          <tr>
+                            <td className="p-2">
+                              <input type="checkbox" checked readOnly className="resolve-check" />
+                            </td>
+                            <td className="p-2 font-mono text-[10px]">{gpuName}</td>
+                            <td className="p-2 text-zinc-400">Hardware</td>
+                            <td className="p-2 text-emerald-400">Main Display GPU</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {topTab === 'system' && sysSection === 'engines' && (
+              <div className="space-y-3">
+                <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-zinc-100">
+                        Local Bridge Server (Free Open-Source Hardware Engines)
+                      </div>
+                      <p className="text-zinc-400 mt-0.5 text-[11px]">
+                        Run <code className="text-cyan-300 bg-[#121318] px-1.5 py-0.5 rounded">npm.cmd run bridge</code> to connect Ollama, ComfyUI, Upscayl-NCNN Vulkan, Local Audio & FFmpeg.
+                      </p>
+                    </div>
+                    <button
+                      onClick={handleTestBridge}
+                      disabled={checking}
+                      className="btn-studio btn-ai btn-pill px-3.5 py-1.5 text-[11px]"
                     >
-                      {name}: {ok ? 'OK' : 'OFF'}
-                    </span>
-                  ))}
+                      <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
+                      Test Connection
+                    </button>
+                  </div>
+
+                  {health && (
+                    <div className="flex flex-wrap gap-1.5">
+                      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] ${health.online ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}`}>
+                        {health.online ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
+                        Bridge {health.online ? 'Online' : 'Offline'}
+                      </span>
+                      {health.services &&
+                        Object.entries(health.services).map(([name, ok]) => (
+                          <span
+                            key={name}
+                            className={`px-2 py-0.5 rounded-full uppercase text-[10px] ${
+                              ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-[#14151a] text-zinc-500'
+                            }`}
+                          >
+                            {name}: {ok ? 'OK' : 'OFF'}
+                          </span>
+                        ))}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <label className="space-y-1">
+                      <span className="text-zinc-400">Local Bridge URL</span>
+                      <input value={engineSettings.localBridgeUrl} onChange={(e) => updateEngineSettings({ localBridgeUrl: e.target.value })} className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-zinc-400">Ollama URL (LLM)</span>
+                      <input value={engineSettings.ollamaUrl} onChange={(e) => updateEngineSettings({ ollamaUrl: e.target.value })} className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-zinc-400">Ollama Model</span>
+                      <input value={engineSettings.ollamaModel} onChange={(e) => updateEngineSettings({ ollamaModel: e.target.value })} className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-zinc-400">ComfyUI URL (Flux / Wan 2.2 / LTX)</span>
+                      <input value={engineSettings.comfyUiUrl} onChange={(e) => updateEngineSettings({ comfyUiUrl: e.target.value })} className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-zinc-400">Upscayl-NCNN Binary Path (Vulkan)</span>
+                      <input value={engineSettings.upscaylBinaryPath} onChange={(e) => updateEngineSettings({ upscaylBinaryPath: e.target.value })} className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-zinc-400">Local Audio URL (Kokoro / ACE-Step)</span>
+                      <input value={engineSettings.localAudioUrl} onChange={(e) => updateEngineSettings({ localAudioUrl: e.target.value })} className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
+                    </label>
+                  </div>
+                </div>
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <label className="space-y-1">
-                <span className="text-zinc-400">Local Bridge URL</span>
-                <input
-                  value={engineSettings.localBridgeUrl}
-                  onChange={(e) => updateEngineSettings({ localBridgeUrl: e.target.value })}
-                  className="w-full bg-[#12141a] border border-[#2c303a] rounded px-2.5 py-1.5 text-zinc-100"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-zinc-400">Ollama URL (LLM)</span>
-                <input
-                  value={engineSettings.ollamaUrl}
-                  onChange={(e) => updateEngineSettings({ ollamaUrl: e.target.value })}
-                  className="w-full bg-[#12141a] border border-[#2c303a] rounded px-2.5 py-1.5 text-zinc-100"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-zinc-400">Ollama Model</span>
-                <input
-                  value={engineSettings.ollamaModel}
-                  onChange={(e) => updateEngineSettings({ ollamaModel: e.target.value })}
-                  className="w-full bg-[#12141a] border border-[#2c303a] rounded px-2.5 py-1.5 text-zinc-100"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-zinc-400">ComfyUI URL (Flux / Wan / LTX)</span>
-                <input
-                  value={engineSettings.comfyUiUrl}
-                  onChange={(e) => updateEngineSettings({ comfyUiUrl: e.target.value })}
-                  className="w-full bg-[#12141a] border border-[#2c303a] rounded px-2.5 py-1.5 text-zinc-100"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-zinc-400">Upscayl-NCNN Binary Path</span>
-                <input
-                  value={engineSettings.upscaylBinaryPath}
-                  onChange={(e) => updateEngineSettings({ upscaylBinaryPath: e.target.value })}
-                  className="w-full bg-[#12141a] border border-[#2c303a] rounded px-2.5 py-1.5 text-zinc-100"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-zinc-400">Local Audio URL (Kokoro / ACE-Step)</span>
-                <input
-                  value={engineSettings.localAudioUrl}
-                  onChange={(e) => updateEngineSettings({ localAudioUrl: e.target.value })}
-                  className="w-full bg-[#12141a] border border-[#2c303a] rounded px-2.5 py-1.5 text-zinc-100"
-                />
-              </label>
-            </div>
-          </div>
+            {topTab === 'system' && sysSection === 'cloud' && (
+              <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-3">
+                <div className="font-semibold text-zinc-100">Optional Free-Tier Cloud Keys</div>
+                <p className="text-zinc-400 text-[11px]">
+                  Leave blank to use zero-key free web endpoints (Pollinations Flux & Text) + built-in Web Audio SFX & Browser Video Renderer.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label className="space-y-1">
+                    <span className="text-zinc-400">Gemini API Key</span>
+                    <input type="password" value={engineSettings.geminiApiKey} onChange={(e) => updateEngineSettings({ geminiApiKey: e.target.value })} placeholder="Optional" className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-400">Groq API Key</span>
+                    <input type="password" value={engineSettings.groqApiKey} onChange={(e) => updateEngineSettings({ groqApiKey: e.target.value })} placeholder="Optional" className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-400">Hugging Face Token</span>
+                    <input type="password" value={engineSettings.huggingfaceToken} onChange={(e) => updateEngineSettings({ huggingfaceToken: e.target.value })} placeholder="Optional" className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
+                  </label>
+                </div>
+              </div>
+            )}
 
-          {/* Optional Free Cloud Keys */}
-          <div className="p-3.5 rounded-lg bg-[#1c1f27] border border-[#2a2e38] space-y-3">
-            <div>
-              <h3 className="font-semibold text-zinc-100">Optional Free-Tier Cloud Keys (Web Mode)</h3>
-              <p className="text-zinc-400 mt-0.5">
-                Leave blank to use zero-key free web endpoints (Pollinations Flux & Text) + browser Web Speech/Audio.
-              </p>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <label className="space-y-1">
-                <span className="text-zinc-400">Gemini API Key</span>
-                <input
-                  type="password"
-                  value={engineSettings.geminiApiKey}
-                  onChange={(e) => updateEngineSettings({ geminiApiKey: e.target.value })}
-                  placeholder="Optional"
-                  className="w-full bg-[#12141a] border border-[#2c303a] rounded px-2.5 py-1.5 text-zinc-100"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-zinc-400">Groq API Key</span>
-                <input
-                  type="password"
-                  value={engineSettings.groqApiKey}
-                  onChange={(e) => updateEngineSettings({ groqApiKey: e.target.value })}
-                  placeholder="Optional"
-                  className="w-full bg-[#12141a] border border-[#2c303a] rounded px-2.5 py-1.5 text-zinc-100"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-zinc-400">Hugging Face Token</span>
-                <input
-                  type="password"
-                  value={engineSettings.huggingfaceToken}
-                  onChange={(e) => updateEngineSettings({ huggingfaceToken: e.target.value })}
-                  placeholder="Optional"
-                  className="w-full bg-[#12141a] border border-[#2c303a] rounded px-2.5 py-1.5 text-zinc-100"
-                />
-              </label>
-            </div>
-          </div>
+            {topTab === 'user' && userSection === 'ui' && (
+              <div className="space-y-2">
+                <div className="font-semibold text-zinc-200">Workspace Options</div>
+                <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-3">
+                  {(
+                    [
+                      ['reloadLastProjectOnStartup', 'Reload last working project on startup (skip Project Manager)'],
+                      ['grayViewerBackground', 'Use neutral gray background in viewers (Colorist Reference)'],
+                      ['showSafeAreaGuides', 'Show Safe Area guides in viewers (Action Safe / Title Safe)'],
+                      ['showSubtitleRegions', 'Show subtitle regions in viewers'],
+                      ['showFocusIndicators', 'Show focus indicators in the user interface'],
+                      ['alwaysShowAiBar', 'Always show bottom AI Chat Bar across all pages'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <label key={key} className="flex items-center gap-2.5 text-zinc-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={uiPreferences[key]}
+                        onChange={(e) => updateUIPreferences({ [key]: e.target.checked })}
+                        className="resolve-check"
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+
+                  <div className="grid grid-cols-12 items-center gap-3 pt-2 border-t border-[#2f323e]">
+                    <span className="col-span-4 text-right text-zinc-400">UI Display Scale</span>
+                    <select
+                      value={uiPreferences.uiScale}
+                      onChange={(e) =>
+                        updateUIPreferences({
+                          uiScale: e.target.value as typeof uiPreferences.uiScale,
+                        })
+                      }
+                      className="col-span-4 studio-input rounded px-2.5 py-1 text-zinc-100"
+                    >
+                      <option value="compact">Compact</option>
+                      <option value="auto">Auto</option>
+                      <option value="comfortable">Comfortable</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {topTab === 'user' && userSection === 'shortcuts' && (
+              <div className="rounded border border-[#343744] overflow-hidden">
+                <table className="w-full text-left text-[11px]">
+                  <thead className="bg-[#18191e] text-zinc-400 border-b border-[#303340]">
+                    <tr>
+                      <th className="p-2.5 w-44">Shortcut</th>
+                      <th className="p-2.5">DaVinci Resolve / Creator X Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#2a2d38] bg-[#1b1c22]">
+                    {SHORTCUTS.filter((s) =>
+                      `${s.key} ${s.action}`.toLowerCase().includes(search.toLowerCase())
+                    ).map((s) => (
+                      <tr key={s.key} className="hover:bg-white/[0.02]">
+                        <td className="p-2.5 font-mono text-[#f25f64] font-semibold">{s.key}</td>
+                        <td className="p-2.5 text-zinc-200">{s.action}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
         </div>
+
+        {/* Bottom Footer (Cancel + Iconic Resolve 21 Coral-Outlined Save) */}
+        <footer className="h-12 bg-[#1c1d22] border-t border-[#323540] px-4 flex items-center justify-end gap-2.5 shrink-0">
+          <button
+            onClick={() => setSettingsOpen(false)}
+            className="btn-studio btn-secondary btn-pill px-6 py-1.5 text-xs"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={() => setSettingsOpen(false)}
+            className="btn-studio btn-resolve-save px-7 py-1.5 text-xs"
+          >
+            Save
+          </button>
+        </footer>
       </div>
     </div>
   );

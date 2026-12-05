@@ -135,6 +135,16 @@ export interface AudioClipItem {
   solo: boolean;
 }
 
+export interface UIPreferences {
+  reloadLastProjectOnStartup: boolean;
+  grayViewerBackground: boolean;
+  showSafeAreaGuides: boolean;
+  showFocusIndicators: boolean;
+  alwaysShowAiBar: boolean;
+  showSubtitleRegions: boolean;
+  uiScale: 'compact' | 'auto' | 'comfortable';
+}
+
 export interface EngineSettings {
   mode: EngineMode;
   localBridgeUrl: string;
@@ -157,6 +167,9 @@ export interface StudioProject {
   aspectRatio: '16:9' | '9:16' | '1:1' | '2.39:1';
   fps: 24 | 30 | 60;
   ideaNotes: string;
+  projectNotes?: string;
+  timelineResolution?: string;
+  pixelAspectRatio?: 'Square' | 'Cinemascope';
   storyScript: string;
   chatHistory: ChatMessage[];
   characters: CharacterProfile[];

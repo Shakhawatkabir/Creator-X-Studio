@@ -59,6 +59,7 @@ const VIDEO_TRANSITIONS = [
 export function EditPage() {
   const {
     project,
+    uiPreferences,
     selectedSceneId,
     setSelectedSceneId,
     playheadSec,
@@ -422,7 +423,20 @@ export function EditPage() {
             </span>
           </div>
 
-          <div className="flex-1 bg-[#0a0b0e] relative flex items-center justify-center overflow-hidden p-3">
+          <div
+            className={`flex-1 relative flex items-center justify-center overflow-hidden p-3 transition-colors ${
+              uiPreferences.grayViewerBackground ? 'bg-[#282a30]' : 'bg-[#0a0b0e]'
+            }`}
+          >
+            {uiPreferences.showSafeAreaGuides && (
+              <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+                <div className="w-[90%] h-[90%] border border-white/25 relative">
+                  <div className="absolute inset-[5%] border border-dashed border-cyan-300/35" />
+                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-px bg-white/30" />
+                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-3 w-px bg-white/30" />
+                </div>
+              </div>
+            )}
             <div
               style={{
                 transform: `scale(${displayZoom * (viewerZoom === '50%' ? 0.65 : 1)}) rotate(${displayRot}deg)`,
@@ -455,7 +469,7 @@ export function EditPage() {
               />
             )}
 
-            {displayScene?.voiceoverText && (
+            {uiPreferences.showSubtitleRegions && displayScene?.voiceoverText && (
               <div className="absolute bottom-3 left-6 right-6 flex justify-center pointer-events-none">
                 <div className="bg-black/75 backdrop-blur-xs px-3.5 py-1 rounded-md text-xs text-zinc-100 border border-white/10">
                   {displayScene.voiceoverText}

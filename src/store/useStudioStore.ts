@@ -12,6 +12,7 @@ import type {
   StudioPageId,
   StudioProject,
   TimelineMarker,
+  UIPreferences,
 } from '../types/studio';
 
 const nowIso = () => new Date().toISOString();
@@ -313,6 +314,16 @@ const defaultEngineSettings: EngineSettings = {
   huggingfaceToken: '',
 };
 
+const defaultUIPreferences: UIPreferences = {
+  reloadLastProjectOnStartup: false,
+  grayViewerBackground: false,
+  showSafeAreaGuides: false,
+  showFocusIndicators: true,
+  alwaysShowAiBar: true,
+  showSubtitleRegions: true,
+  uiScale: 'auto',
+};
+
 function syncProjectList(projects: StudioProject[], updated: StudioProject): StudioProject[] {
   const exists = projects.some((p) => p.id === updated.id);
   if (!exists) return [updated, ...projects];
@@ -338,6 +349,7 @@ interface StudioState {
   past: StudioProject[];
   future: StudioProject[];
   engineSettings: EngineSettings;
+  uiPreferences: UIPreferences;
 
   setActivePage: (page: StudioPageId) => void;
   setSelectedSceneId: (id: string | null) => void;
@@ -411,6 +423,8 @@ interface StudioState {
   deleteAudioClip: (id: string) => void;
 
   updateEngineSettings: (patch: Partial<EngineSettings>) => void;
+  updateUIPreferences: (patch: Partial<UIPreferences>) => void;
+  autoColorBalance: () => void;
   importProjectJson: (project: StudioProject) => void;
   resetToStarterProject: () => void;
 }
@@ -429,6 +443,7 @@ export const useStudioStore = create<StudioState>()(
       past: [],
       future: [],
       engineSettings: defaultEngineSettings,
+      uiPreferences: defaultUIPreferences,
 
       setActivePage: (page) => set({ activePage: page }),
       setSelectedSceneId: (id) => set({ selectedSceneId: id }),
@@ -981,6 +996,36 @@ export const useStudioStore = create<StudioState>()(
           engineSettings: { ...state.engineSettings, ...patch },
         })),
 
+      updateUIPreferences: (patch) =>
+        set((state) => ({
+          uiPreferences: { ...state.uiPreferences, ...patch },
+        })),
+
+      autoColorBalance: () =>
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            colorGrade: {
+              ...state.project.colorGrade,
+              preset: 'Film Kodak 2383',
+              exposure: 4,
+              contrast: 16,
+              saturation: 12,
+              temperature: 6,
+              tint: -2,
+              vignette: 16,
+              bypass: false,
+            },
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
       importProjectJson: (incoming) =>
         set((state) => {
           const normalized: StudioProject = {
@@ -1016,6 +1061,7 @@ export const useStudioStore = create<StudioState>()(
         projects: state.projects,
         project: state.project,
         engineSettings: state.engineSettings,
+        uiPreferences: state.uiPreferences,
         activePage: state.activePage,
       }),
     }

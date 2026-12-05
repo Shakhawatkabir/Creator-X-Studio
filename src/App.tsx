@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { MenuBar } from './components/layout/MenuBar';
 import { TopBar } from './components/layout/TopBar';
 import { BottomDock } from './components/layout/BottomDock';
 import { SettingsModal } from './components/layout/SettingsModal';
+import { ProjectSettingsModal } from './components/layout/ProjectSettingsModal';
 import { ProjectManagerModal } from './components/layout/ProjectManagerModal';
 import { CommandPaletteModal } from './components/layout/CommandPaletteModal';
 import { AICopilotDrawer } from './components/layout/AICopilotDrawer';
@@ -10,6 +12,7 @@ import { AssetLibraryBar } from './components/layout/AssetLibraryBar';
 import { ResizeHandle } from './components/ui/ResizeHandle';
 import { useStudioStore } from './store/useStudioStore';
 import { checkLocalBridge } from './services/aiEngine';
+import { exportFullProjectJson } from './utils/exporters';
 import type { StudioPageId } from './types/studio';
 import { BrainstormPage } from './pages/BrainstormPage';
 import { StoryboardPage } from './pages/StoryboardPage';
@@ -34,14 +37,48 @@ const PAGE_ORDER: StudioPageId[] = [
 ];
 
 export function App() {
-  const { activePage, setActivePage, engineSettings, setLocalBridgeOnline, undo, redo } =
-    useStudioStore();
-  const [projectsOpen, setProjectsOpen] = useState(true);
+  const {
+    activePage,
+    setActivePage,
+    project,
+    engineSettings,
+    uiPreferences,
+    setSettingsOpen,
+    setLocalBridgeOnline,
+    undo,
+    redo,
+    autoColorBalance,
+  } = useStudioStore();
+
+  const [projectsOpen, setProjectsOpen] = useState(!uiPreferences.reloadLastProjectOnStartup);
+  const [projectSettingsOpen, setProjectSettingsOpen] = useState(false);
+  const [prefTab, setPrefTab] = useState<'system' | 'user'>('system');
+  const [prefSection, setPrefSection] = useState<string | undefined>(undefined);
   const [commandOpen, setCommandOpen] = useState(false);
   const [aiChatOpen, setAiChatOpen] = useState(false);
   const [assetLibOpen, setAssetLibOpen] = useState(true);
   const [assetLibWidth, setAssetLibWidth] = useState(250);
   const [aiDrawerWidth, setAiDrawerWidth] = useState(340);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const notify = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => {
+      setToastMsg((curr) => (curr === msg ? null : curr));
+    }, 2800);
+  };
+
+  const openPreferences = (tab: 'system' | 'user' = 'system', section?: string) => {
+    setPrefTab(tab);
+    setPrefSection(section);
+    setSettingsOpen(true);
+  };
+
+  const resetLayout = () => {
+    setAssetLibOpen(true);
+    setAssetLibWidth(250);
+    setAiDrawerWidth(340);
+  };
 
   useEffect(() => {
     let active = true;
@@ -53,13 +90,34 @@ export function App() {
     };
   }, [engineSettings.localBridgeUrl, setLocalBridgeOnline]);
 
-  // Global Resolve Keyboard Shortcuts: Ctrl+Z/Y (Undo/Redo), Ctrl+B (Assets), Ctrl+J (AI), Ctrl+K (Command), Alt+1..9 (Pages)
+  // Global Resolve 21 Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       const tag = (e.target as HTMLElement)?.tagName;
       const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
+      if (mod && e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        openPreferences('user', 'shortcuts');
+        return;
+      }
+      if (mod && e.key === ',') {
+        e.preventDefault();
+        openPreferences('system');
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        notify(`Saved "${project.title}" to Local Database.`);
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        exportFullProjectJson(project);
+        notify('Exported project JSON backup.');
+        return;
+      }
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandOpen((v) => !v);
@@ -75,6 +133,22 @@ export function App() {
         setAssetLibOpen((v) => !v);
         return;
       }
+      if (!isTyping && e.shiftKey && !mod && !e.altKey && (e.key === '0' || e.key === ')')) {
+        e.preventDefault();
+        setProjectsOpen(true);
+        return;
+      }
+      if (!isTyping && e.shiftKey && !mod && !e.altKey && (e.key === '9' || e.key === '(')) {
+        e.preventDefault();
+        setProjectSettingsOpen(true);
+        return;
+      }
+      if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        autoColorBalance();
+        notify('Applied Auto Color Balance (Film Kodak 2383).');
+        return;
+      }
       if (mod && !isTyping && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         e.preventDefault();
         undo();
@@ -85,7 +159,7 @@ export function App() {
         redo();
         return;
       }
-      if (e.altKey && e.key >= '1' && e.key <= '9') {
+      if (e.altKey && !e.shiftKey && e.key >= '1' && e.key <= '9') {
         const idx = Number(e.key) - 1;
         if (PAGE_ORDER[idx]) {
           e.preventDefault();
@@ -95,7 +169,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setActivePage, undo, redo]);
+  }, [setActivePage, undo, redo, project, autoColorBalance]);
 
   const renderPage = () => {
     switch (activePage) {
@@ -121,7 +195,22 @@ export function App() {
   };
 
   return (
-    <div className="h-screen w-screen flex flex-col studio-canvas text-zinc-100 overflow-hidden">
+    <div className="h-screen w-screen flex flex-col studio-canvas text-zinc-100 overflow-hidden relative">
+      {/* Authentic DaVinci Resolve 21 Top Desktop Menu Bar */}
+      <MenuBar
+        assetLibOpen={assetLibOpen}
+        aiChatOpen={aiChatOpen}
+        onToggleAssetLib={() => setAssetLibOpen((v) => !v)}
+        onToggleAiChat={() => setAiChatOpen((v) => !v)}
+        onOpenProjects={() => setProjectsOpen(true)}
+        onOpenProjectSettings={() => setProjectSettingsOpen(true)}
+        onOpenPreferences={openPreferences}
+        onOpenCommand={() => setCommandOpen(true)}
+        onResetLayout={resetLayout}
+        onNotify={notify}
+      />
+
+      {/* Quick Studio Bar */}
       <TopBar
         onOpenCommand={() => setCommandOpen(true)}
         aiChatOpen={aiChatOpen}
@@ -169,16 +258,29 @@ export function App() {
         )}
       </div>
 
-      {/* Always-On Universal AI Chat Bar */}
-      <AIChatBar
-        drawerOpen={aiChatOpen}
-        onToggleDrawer={() => setAiChatOpen((v) => !v)}
-      />
+      {/* Always-On Universal AI Chat Bar (toggleable in Workspace menu or Preferences) */}
+      {uiPreferences.alwaysShowAiBar && (
+        <AIChatBar
+          drawerOpen={aiChatOpen}
+          onToggleDrawer={() => setAiChatOpen((v) => !v)}
+        />
+      )}
 
       {/* Resolve 21 Bottom Workflow Dock */}
       <BottomDock onOpenProjects={() => setProjectsOpen(true)} />
 
-      <SettingsModal />
+      {/* Subtle Toast Banner */}
+      {toastMsg && (
+        <div className="fixed top-20 right-4 z-50 px-3.5 py-2 rounded-md resolve-menu-dropdown text-xs text-zinc-100 border-l-2 border-l-[#e5484d] shadow-2xl">
+          {toastMsg}
+        </div>
+      )}
+
+      <SettingsModal initialTab={prefTab} initialSection={prefSection} />
+      <ProjectSettingsModal
+        open={projectSettingsOpen}
+        onClose={() => setProjectSettingsOpen(false)}
+      />
       <ProjectManagerModal open={projectsOpen} onClose={() => setProjectsOpen(false)} />
       <CommandPaletteModal
         open={commandOpen}
