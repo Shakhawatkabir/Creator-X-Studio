@@ -3,6 +3,7 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
+  Columns2,
   Download,
   Eye,
   EyeOff,
@@ -21,6 +22,7 @@ import {
 import { useStudioStore } from '../store/useStudioStore';
 import type { ColorGradeSettings } from '../types/studio';
 import { exportColorPresetJson } from '../utils/exporters';
+import { buildColorGradeFilter, getClipColorClasses, getEffectiveVignette } from '../utils/colorFilter';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 
 const PRESETS: Record<ColorGradeSettings['preset'], Partial<ColorGradeSettings>> = {
@@ -108,30 +110,39 @@ function ResolveColorWheel({
 }
 
 export function ColorPage() {
-  const { project, selectedSceneId, setSelectedSceneId, updateColorGrade, resetColorGrade } =
-    useStudioStore();
+  const {
+    project,
+    selectedSceneId,
+    setSelectedSceneId,
+    updateColorGrade,
+    resetColorGrade,
+    addColorStill,
+  } = useStudioStore();
 
   // Resizable panel dimensions
-  const [leftWidth, setLeftWidth] = useState(235);
-  const [rightWidth, setRightWidth] = useState(260);
+  const [leftWidth, setLeftWidth] = useState(220);
+  const [rightWidth, setRightWidth] = useState(250);
   const [deckHeight, setDeckHeight] = useState(224);
 
   const [leftTab, setLeftTab] = useState<'gallery' | 'luts'>('luts');
   const [showLeft, setShowLeft] = useState(true);
-  const [stills, setStills] = useState<{ id: string; name: string; grade: ColorGradeSettings }[]>([]);
-  const [bypassGrade, setBypassGrade] = useState(false);
   const [showClips, setShowClips] = useState(true);
   const [showNodes, setShowNodes] = useState(true);
   const [scopeMode, setScopeMode] = useState<'Parade' | 'Waveform' | 'Histogram'>('Parade');
-  const [offsetVal, setOffsetVal] = useState({ r: 0, g: 0, b: 0 });
-  const [hslHue, setHslHue] = useState(0);
-  const [hslSat, setHslSat] = useState(50);
-  const [hslLum, setHslLum] = useState(50);
-  const [nodes, setNodes] = useState({ primary: true, lut: true, vignette: true });
+  const [wipeCompare, setWipeCompare] = useState(false);
+  const [wipePos, setWipePos] = useState(50);
   const [isPlaying, setIsPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
 
   const g = project.colorGrade;
+  const stills = project.colorStills ?? [];
+  const offsetVal = g.offset ?? { r: 0, g: 0, b: 0 };
+  const hslHue = g.hslHue ?? 0;
+  const hslSat = g.hslSat ?? 50;
+  const hslLum = g.hslLum ?? 50;
+  const bypassGrade = Boolean(g.bypass);
+  const nodes = g.nodes ?? { primary: true, lut: true, vignette: true };
+
   const activeIdx = Math.max(0, project.scenes.findIndex((s) => s.id === selectedSceneId));
   const activeScene = project.scenes[activeIdx] ?? project.scenes[0];
 
@@ -157,7 +168,7 @@ export function ColorPage() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
         e.preventDefault();
-        setBypassGrade((b) => !b);
+        updateColorGrade({ bypass: !useStudioStore.getState().project.colorGrade.bypass });
       } else if (e.code === 'Space') {
         e.preventDefault();
         setIsPlaying((p) => !p);
@@ -165,28 +176,20 @@ export function ColorPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [updateColorGrade]);
 
-  const wheelShiftHue = (g.lift.r + g.gamma.r + g.gain.r + offsetVal.r) * 0.25 + hslHue;
-  const wheelBright = (g.gain.g + g.gamma.g + offsetVal.g) * 0.15 + (hslLum - 50) * 0.4;
-
-  const cssFilter = bypassGrade
-    ? 'none'
-    : `brightness(${100 + (nodes.primary ? g.exposure + wheelBright : 0)}%) contrast(${
-        100 + (nodes.primary ? g.contrast : 0)
-      }%) saturate(${Math.max(0, 100 + (nodes.lut ? g.saturation + (hslSat - 50) : 0))}%) hue-rotate(${
-        (nodes.lut ? g.tint * 0.6 : 0) + (nodes.primary ? wheelShiftHue : 0)
-      }deg) sepia(${Math.max(0, nodes.lut ? g.temperature * 0.38 : 0)}%)`;
+  const cssFilter = buildColorGradeFilter(g);
+  const vignetteStrength = getEffectiveVignette(g);
 
   const rLevel = Math.min(95, Math.max(12, 50 + g.exposure * 0.5 + g.temperature * 0.4 + g.gain.r * 0.6));
   const gLevel = Math.min(95, Math.max(12, 48 + g.exposure * 0.5 + g.gamma.g * 0.6));
   const bLevel = Math.min(95, Math.max(12, 54 + g.exposure * 0.5 - g.temperature * 0.4 + g.lift.b * 0.6));
 
   const handleGrabStill = () => {
-    setStills((prev) => [
-      ...prev,
-      { id: `still_${Date.now()}`, name: `Still ${prev.length + 1} (${g.preset})`, grade: { ...g } },
-    ]);
+    addColorStill(
+      `Still ${stills.length + 1} (${g.preset})`,
+      activeScene?.startFrame.upscaledUrl || activeScene?.startFrame.imageUrl
+    );
     setLeftTab('gallery');
     setShowLeft(true);
   };
@@ -293,7 +296,16 @@ export function ColorPage() {
             </span>
             <div className="flex items-center gap-1.5 shrink-0">
               <button
-                onClick={() => setBypassGrade((b) => !b)}
+                onClick={() => setWipeCompare((w) => !w)}
+                className={`btn-studio btn-pill px-2.5 py-0.5 text-[10px] ${
+                  wipeCompare ? 'btn-ai' : 'btn-secondary'
+                }`}
+                title="Resolve Split-Screen Wipe (Before / After Grade)"
+              >
+                <Columns2 className="w-3 h-3" /> Wipe
+              </button>
+              <button
+                onClick={() => updateColorGrade({ bypass: !bypassGrade })}
                 className={`btn-studio btn-pill px-2.5 py-0.5 text-[10px] ${
                   bypassGrade ? 'btn-primary' : 'btn-secondary'
                 }`}
@@ -303,13 +315,7 @@ export function ColorPage() {
                 {bypassGrade ? 'Bypassed' : 'Grade ON'}
               </button>
               <button
-                onClick={() => {
-                  resetColorGrade();
-                  setOffsetVal({ r: 0, g: 0, b: 0 });
-                  setHslHue(0);
-                  setHslSat(50);
-                  setHslLum(50);
-                }}
+                onClick={resetColorGrade}
                 className="btn-studio btn-secondary btn-pill px-2.5 py-0.5 text-[10px]"
               >
                 <RotateCcw className="w-3 h-3" /> Reset
@@ -319,12 +325,40 @@ export function ColorPage() {
 
           <div className="flex-1 bg-[#0a0b0e] relative flex items-center justify-center overflow-hidden p-2">
             {activeScene?.startFrame.imageUrl ? (
-              <img
-                src={activeScene.startFrame.upscaledUrl || activeScene.startFrame.imageUrl}
-                alt="Graded"
-                style={{ filter: cssFilter }}
-                className="max-h-full max-w-full object-contain rounded"
-              />
+              wipeCompare ? (
+                <div className="relative h-full w-full flex items-center justify-center overflow-hidden">
+                  <img
+                    src={activeScene.startFrame.upscaledUrl || activeScene.startFrame.imageUrl}
+                    alt="Original"
+                    className="max-h-full max-w-full object-contain absolute"
+                  />
+                  <img
+                    src={activeScene.startFrame.upscaledUrl || activeScene.startFrame.imageUrl}
+                    alt="Graded"
+                    style={{ filter: cssFilter, clipPath: `inset(0 ${100 - wipePos}% 0 0)` }}
+                    className="max-h-full max-w-full object-contain absolute"
+                  />
+                  <div
+                    style={{ left: `${wipePos}%` }}
+                    className="absolute top-0 bottom-0 w-0.5 bg-cyan-400 pointer-events-none z-10 shadow"
+                  />
+                  <input
+                    type="range"
+                    min={5}
+                    max={95}
+                    value={wipePos}
+                    onChange={(e) => setWipePos(Number(e.target.value))}
+                    className="absolute bottom-3 left-8 right-8 z-20"
+                  />
+                </div>
+              ) : (
+                <img
+                  src={activeScene.startFrame.upscaledUrl || activeScene.startFrame.imageUrl}
+                  alt="Graded"
+                  style={{ filter: cssFilter }}
+                  className="max-h-full max-w-full object-contain rounded"
+                />
+              )
             ) : (
               <div
                 style={{ filter: cssFilter }}
@@ -336,10 +370,10 @@ export function ColorPage() {
                 </span>
               </div>
             )}
-            {!bypassGrade && nodes.vignette && (
+            {vignetteStrength > 0 && (
               <div
                 className="pointer-events-none absolute inset-0"
-                style={{ boxShadow: `inset 0 0 ${g.vignette * 2.4}px rgba(0,0,0,${g.vignette / 100})` }}
+                style={{ boxShadow: `inset 0 0 ${vignetteStrength * 2.4}px rgba(0,0,0,${vignetteStrength / 100})` }}
               />
             )}
           </div>
@@ -414,7 +448,9 @@ export function ColorPage() {
                   return (
                     <div key={key} className="flex items-center">
                       <button
-                        onClick={() => setNodes((n) => ({ ...n, [key]: !n[key] }))}
+                        onClick={() =>
+                          updateColorGrade({ nodes: { ...nodes, [key]: !nodes[key] } })
+                        }
                         className={`w-16 rounded-md border p-1.5 text-left transition-all cursor-pointer ${
                           enabled
                             ? 'bg-[#222530] border-[#e5484d] text-zinc-100 shadow'
@@ -439,6 +475,7 @@ export function ColorPage() {
         <div className="h-11 bg-[#15161b] border-t border-[#282b35] px-2 flex items-center gap-1.5 overflow-x-auto shrink-0">
           {project.scenes.map((s) => {
             const thumb = s.startFrame.upscaledUrl || s.startFrame.imageUrl;
+            const tagCls = getClipColorClasses(s.colorTag);
             return (
               <button
                 key={s.id}
@@ -449,6 +486,7 @@ export function ColorPage() {
                     : 'bg-[#121317] border-[#282b35] text-zinc-400 hover:text-zinc-200'
                 }`}
               >
+                <span className={`w-1 h-5 rounded-full ${tagCls.bar}`} />
                 <div className="w-9 h-5 bg-[#0b0c10] rounded-xs overflow-hidden flex items-center justify-center">
                   {thumb ? <img src={thumb} alt="" className="w-full h-full object-cover" /> : <Film className="w-3 h-3 text-zinc-600" />}
                 </div>
@@ -485,7 +523,12 @@ export function ColorPage() {
             <ResolveColorWheel label="Lift" value={g.lift} onChange={(lift) => updateColorGrade({ lift })} onReset={() => updateColorGrade({ lift: { r: 0, g: 0, b: 0 } })} />
             <ResolveColorWheel label="Gamma" value={g.gamma} onChange={(gamma) => updateColorGrade({ gamma })} onReset={() => updateColorGrade({ gamma: { r: 0, g: 0, b: 0 } })} />
             <ResolveColorWheel label="Gain" value={g.gain} onChange={(gain) => updateColorGrade({ gain })} onReset={() => updateColorGrade({ gain: { r: 0, g: 0, b: 0 } })} />
-            <ResolveColorWheel label="Offset" value={offsetVal} onChange={setOffsetVal} onReset={() => setOffsetVal({ r: 0, g: 0, b: 0 })} />
+            <ResolveColorWheel
+              label="Offset"
+              value={offsetVal}
+              onChange={(offset) => updateColorGrade({ offset })}
+              onReset={() => updateColorGrade({ offset: { r: 0, g: 0, b: 0 } })}
+            />
           </div>
 
           <div className="px-2.5 py-1.5 border-t border-[#252831] bg-[#131419] grid grid-cols-4 gap-2 text-[9px] text-zinc-400">
@@ -507,17 +550,17 @@ export function ColorPage() {
               <div className="space-y-1">
                 <div className="flex justify-between text-zinc-300"><span>Hue</span><span className="font-mono text-zinc-400">{hslHue}°</span></div>
                 <div className="h-2 rounded-full" style={{ background: 'linear-gradient(to right, #ef4444, #f59e0b, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444)' }} />
-                <input type="range" min={-180} max={180} value={hslHue} onChange={(e) => setHslHue(Number(e.target.value))} className="w-full" />
+                <input type="range" min={-180} max={180} value={hslHue} onChange={(e) => updateColorGrade({ hslHue: Number(e.target.value) })} className="w-full" />
               </div>
               <div className="space-y-1">
                 <div className="flex justify-between text-zinc-300"><span>Saturation</span><span className="font-mono text-zinc-400">{hslSat}</span></div>
                 <div className="h-2 rounded-full" style={{ background: 'linear-gradient(to right, #3f3f46, #7c3aed)' }} />
-                <input type="range" min={0} max={100} value={hslSat} onChange={(e) => setHslSat(Number(e.target.value))} className="w-full" />
+                <input type="range" min={0} max={100} value={hslSat} onChange={(e) => updateColorGrade({ hslSat: Number(e.target.value) })} className="w-full" />
               </div>
               <div className="space-y-1">
                 <div className="flex justify-between text-zinc-300"><span>Luminance</span><span className="font-mono text-zinc-400">{hslLum}</span></div>
                 <div className="h-2 rounded-full" style={{ background: 'linear-gradient(to right, #09090b, #e4e4e7)' }} />
-                <input type="range" min={0} max={100} value={hslLum} onChange={(e) => setHslLum(Number(e.target.value))} className="w-full" />
+                <input type="range" min={0} max={100} value={hslLum} onChange={(e) => updateColorGrade({ hslLum: Number(e.target.value) })} className="w-full" />
               </div>
             </div>
 

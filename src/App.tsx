@@ -6,6 +6,7 @@ import { ProjectManagerModal } from './components/layout/ProjectManagerModal';
 import { CommandPaletteModal } from './components/layout/CommandPaletteModal';
 import { AICopilotDrawer } from './components/layout/AICopilotDrawer';
 import { AIChatBar } from './components/layout/AIChatBar';
+import { AssetLibraryBar } from './components/layout/AssetLibraryBar';
 import { ResizeHandle } from './components/ui/ResizeHandle';
 import { useStudioStore } from './store/useStudioStore';
 import { checkLocalBridge } from './services/aiEngine';
@@ -33,10 +34,13 @@ const PAGE_ORDER: StudioPageId[] = [
 ];
 
 export function App() {
-  const { activePage, setActivePage, engineSettings, setLocalBridgeOnline } = useStudioStore();
+  const { activePage, setActivePage, engineSettings, setLocalBridgeOnline, undo, redo } =
+    useStudioStore();
   const [projectsOpen, setProjectsOpen] = useState(true);
   const [commandOpen, setCommandOpen] = useState(false);
   const [aiChatOpen, setAiChatOpen] = useState(false);
+  const [assetLibOpen, setAssetLibOpen] = useState(true);
+  const [assetLibWidth, setAssetLibWidth] = useState(250);
   const [aiDrawerWidth, setAiDrawerWidth] = useState(340);
 
   useEffect(() => {
@@ -49,16 +53,36 @@ export function App() {
     };
   }, [engineSettings.localBridgeUrl, setLocalBridgeOnline]);
 
+  // Global Resolve Keyboard Shortcuts: Ctrl+Z/Y (Undo/Redo), Ctrl+B (Assets), Ctrl+J (AI), Ctrl+K (Command), Alt+1..9 (Pages)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      const mod = e.ctrlKey || e.metaKey;
+      const tag = (e.target as HTMLElement)?.tagName;
+      const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+      if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandOpen((v) => !v);
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
+      if (mod && e.key.toLowerCase() === 'j') {
         e.preventDefault();
         setAiChatOpen((v) => !v);
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setAssetLibOpen((v) => !v);
+        return;
+      }
+      if (mod && !isTyping && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+        return;
+      }
+      if (mod && !isTyping && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
+        e.preventDefault();
+        redo();
         return;
       }
       if (e.altKey && e.key >= '1' && e.key <= '9') {
@@ -71,7 +95,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setActivePage]);
+  }, [setActivePage, undo, redo]);
 
   const renderPage = () => {
     switch (activePage) {
@@ -102,11 +126,31 @@ export function App() {
         onOpenCommand={() => setCommandOpen(true)}
         aiChatOpen={aiChatOpen}
         onToggleAiChat={() => setAiChatOpen((v) => !v)}
+        assetLibOpen={assetLibOpen}
+        onToggleAssetLib={() => setAssetLibOpen((v) => !v)}
       />
 
-      {/* Main Studio Workspace + Resizable AI Director History Drawer */}
+      {/* Global 3-Zone Studio Shell: Resizable Asset Library | Active Page | Resizable AI History */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
+        {assetLibOpen && (
+          <>
+            <AssetLibraryBar
+              open={assetLibOpen}
+              width={assetLibWidth}
+              onClose={() => setAssetLibOpen(false)}
+            />
+            <ResizeHandle
+              direction="horizontal"
+              onDelta={(dx) =>
+                setAssetLibWidth((w) => Math.max(210, Math.min(440, w + dx)))
+              }
+              onReset={() => setAssetLibWidth(250)}
+            />
+          </>
+        )}
+
         <main className="flex-1 min-w-0 min-h-0 overflow-hidden">{renderPage()}</main>
+
         {aiChatOpen && (
           <>
             <ResizeHandle
@@ -125,7 +169,7 @@ export function App() {
         )}
       </div>
 
-      {/* Always-On Universal AI Chat Bar on EVERY page */}
+      {/* Always-On Universal AI Chat Bar */}
       <AIChatBar
         drawerOpen={aiChatOpen}
         onToggleDrawer={() => setAiChatOpen((v) => !v)}

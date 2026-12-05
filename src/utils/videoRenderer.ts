@@ -1,5 +1,5 @@
 import type { SceneItem, StudioProject } from '../types/studio';
-import { buildColorGradeFilter } from './colorFilter';
+import { buildColorGradeFilter, getEffectiveVignette } from './colorFilter';
 
 function loadImage(url: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -95,7 +95,7 @@ export async function renderScenesToVideoBlob(
     scenesToRender.reduce((acc, s) => acc + s.durationSec, 0)
   );
   const colorFilter = buildColorGradeFilter(project.colorGrade);
-  const vignette = project.colorGrade.vignette;
+  const vignette = getEffectiveVignette(project.colorGrade);
 
   // Render at real-time cadence (capped smoothly so a 15s timeline renders in ~3-5s fast mode)
   const speedMultiplier = 3; // 3x faster-than-realtime canvas encoding

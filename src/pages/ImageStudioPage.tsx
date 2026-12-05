@@ -5,7 +5,7 @@ import { generateAIImage, upscaleImageLocal } from '../services/aiEngine';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 
 export function ImageStudioPage() {
-  const { project, selectedSceneId, setSelectedSceneId, updateScene, engineSettings } =
+  const { project, selectedSceneId, setSelectedSceneId, updateScene, addMediaAsset, engineSettings } =
     useStudioStore();
   const [leftWidth, setLeftWidth] = useState(255);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -25,7 +25,13 @@ export function ImageStudioPage() {
         updateScene(scene.id, {
           [which]: { ...scene[which], imageUrl: reader.result, status: 'ready' },
         });
-        setStatusMsg(`Uploaded local image to ${which === 'startFrame' ? 'Start' : 'End'} Frame!`);
+        addMediaAsset({
+          name: file.name,
+          kind: 'image',
+          url: reader.result,
+          bin: 'Uploaded',
+        });
+        setStatusMsg(`Uploaded local image to ${which === 'startFrame' ? 'Start' : 'End'} Frame & Asset Library!`);
       }
     };
     reader.readAsDataURL(file);

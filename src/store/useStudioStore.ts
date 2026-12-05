@@ -5,16 +5,19 @@ import type {
   CharacterProfile,
   ChatMessage,
   ColorGradeSettings,
+  ColorStillItem,
   EngineSettings,
+  MediaAssetItem,
   SceneItem,
   StudioPageId,
   StudioProject,
+  TimelineMarker,
 } from '../types/studio';
 
 const nowIso = () => new Date().toISOString();
 const uid = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
 
-const defaultColorGrade: ColorGradeSettings = {
+export const defaultColorGrade: ColorGradeSettings = {
   preset: 'Neutral',
   exposure: 0,
   contrast: 8,
@@ -25,6 +28,12 @@ const defaultColorGrade: ColorGradeSettings = {
   lift: { r: 0, g: 0, b: 0 },
   gamma: { r: 0, g: 0, b: 0 },
   gain: { r: 0, g: 0, b: 0 },
+  offset: { r: 0, g: 0, b: 0 },
+  hslHue: 0,
+  hslSat: 50,
+  hslLum: 50,
+  bypass: false,
+  nodes: { primary: true, lut: true, vignette: true },
 };
 
 function createBlankProject(
@@ -47,7 +56,7 @@ function createBlankProject(
       {
         id: uid('msg'),
         role: 'assistant',
-        content: `Welcome to **${title}**! Share your idea on the left and click **Auto-Build Full Production Pipeline**, or chat with me to plan your scenes, characters, visuals, color grade, and sound.`,
+        content: `Welcome to **${title}**! Share your idea on the left and click **Auto-Build Full Production Pipeline**, or chat with me from the bottom AI Bar on any page.`,
         timestamp: nowIso(),
       },
     ],
@@ -73,9 +82,15 @@ function createBlankProject(
         transition: 'crossfade',
         trimStartSec: 0,
         trimEndSec: 5,
+        colorTag: 'cyan',
       },
     ],
     colorGrade: { ...defaultColorGrade },
+    colorStills: [],
+    markers: [],
+    mediaLibrary: [],
+    markInSec: null,
+    markOutSec: null,
     audioClips: [],
     updatedAt: nowIso(),
   };
@@ -98,7 +113,7 @@ const starterProject: StudioProject = {
       id: 'msg_welcome',
       role: 'assistant',
       content:
-        'Welcome to **Creator X Studio**! Share your raw idea here—I will help you brainstorm, break it into multi-scene storyboards, lock character consistency, generate start/end frames, upscale with Upscayl, generate video, grade color, design sound, and export every asset separately or as a final video.',
+        'Welcome to **Creator X Studio**! Every change you make on any page—scenes, frames, characters, color nodes, markers, In/Out points, or audio—syncs across the entire studio automatically, just like DaVinci Resolve.',
       timestamp: nowIso(),
     },
   ],
@@ -151,6 +166,7 @@ const starterProject: StudioProject = {
       transition: 'crossfade',
       trimStartSec: 0,
       trimEndSec: 5,
+      colorTag: 'cyan',
     },
     {
       id: 'scene_2',
@@ -181,6 +197,7 @@ const starterProject: StudioProject = {
       transition: 'whip-pan',
       trimStartSec: 0,
       trimEndSec: 4,
+      colorTag: 'amber',
     },
     {
       id: 'scene_3',
@@ -212,9 +229,17 @@ const starterProject: StudioProject = {
       transition: 'fade-black',
       trimStartSec: 0,
       trimEndSec: 6,
+      colorTag: 'violet',
     },
   ],
   colorGrade: defaultColorGrade,
+  colorStills: [],
+  markers: [
+    { id: 'mk_init_1', sec: 5, label: 'Act 2 Beat', color: 'cyan' },
+  ],
+  mediaLibrary: [],
+  markInSec: null,
+  markOutSec: null,
   audioClips: [
     {
       id: 'aud_vo_1',
@@ -294,21 +319,36 @@ function syncProjectList(projects: StudioProject[], updated: StudioProject): Stu
   return projects.map((p) => (p.id === updated.id ? updated : p));
 }
 
+const MAX_HISTORY = 30;
+
+function pushHistory(past: StudioProject[], snapshot: StudioProject): StudioProject[] {
+  const next = [...past, snapshot];
+  return next.length > MAX_HISTORY ? next.slice(next.length - MAX_HISTORY) : next;
+}
+
 interface StudioState {
   activePage: StudioPageId;
   selectedSceneId: string | null;
   selectedCharacterId: string | null;
+  playheadSec: number;
   settingsOpen: boolean;
   localBridgeOnline: boolean;
   projects: StudioProject[];
   project: StudioProject;
+  past: StudioProject[];
+  future: StudioProject[];
   engineSettings: EngineSettings;
 
   setActivePage: (page: StudioPageId) => void;
   setSelectedSceneId: (id: string | null) => void;
   setSelectedCharacterId: (id: string | null) => void;
+  setPlayheadSec: (sec: number) => void;
   setSettingsOpen: (open: boolean) => void;
   setLocalBridgeOnline: (online: boolean) => void;
+
+  // Resolve-style Undo / Redo
+  undo: () => void;
+  redo: () => void;
 
   // Multi-Project Library Actions
   createProject: (opts: {
@@ -325,6 +365,21 @@ interface StudioState {
   updateProjectMeta: (patch: Partial<StudioProject>) => void;
   addChatMessage: (msg: Omit<ChatMessage, 'id' | 'timestamp'>) => void;
   clearChat: () => void;
+
+  // Timeline In/Out & Markers (synced across Edit, Color, Audio, Deliver)
+  setMarkIn: (sec: number | null) => void;
+  setMarkOut: (sec: number | null) => void;
+  clearInOut: () => void;
+  addMarker: (sec: number, label?: string, color?: TimelineMarker['color']) => void;
+  deleteMarker: (id: string) => void;
+
+  // Global Media Asset Pool
+  addMediaAsset: (asset: Omit<MediaAssetItem, 'id' | 'createdAt'>) => void;
+  deleteMediaAsset: (id: string) => void;
+
+  // Color Stills
+  addColorStill: (name: string, previewUrl?: string) => void;
+  deleteColorStill: (id: string) => void;
 
   addScene: (partial?: Partial<SceneItem>) => void;
   updateScene: (id: string, patch: Partial<SceneItem>) => void;
@@ -366,17 +421,47 @@ export const useStudioStore = create<StudioState>()(
       activePage: 'brainstorm',
       selectedSceneId: 'scene_1',
       selectedCharacterId: 'char_arif',
+      playheadSec: 0,
       settingsOpen: false,
       localBridgeOnline: false,
       projects: initialProjects,
       project: starterProject,
+      past: [],
+      future: [],
       engineSettings: defaultEngineSettings,
 
       setActivePage: (page) => set({ activePage: page }),
       setSelectedSceneId: (id) => set({ selectedSceneId: id }),
       setSelectedCharacterId: (id) => set({ selectedCharacterId: id }),
+      setPlayheadSec: (sec) => set({ playheadSec: Math.max(0, sec) }),
       setSettingsOpen: (open) => set({ settingsOpen: open }),
       setLocalBridgeOnline: (online) => set({ localBridgeOnline: online }),
+
+      undo: () =>
+        set((state) => {
+          if (state.past.length === 0) return state;
+          const previous = state.past[state.past.length - 1];
+          const remainingPast = state.past.slice(0, -1);
+          return {
+            project: previous,
+            projects: syncProjectList(state.projects, previous),
+            past: remainingPast,
+            future: [state.project, ...state.future].slice(0, MAX_HISTORY),
+          };
+        }),
+
+      redo: () =>
+        set((state) => {
+          if (state.future.length === 0) return state;
+          const next = state.future[0];
+          const remainingFuture = state.future.slice(1);
+          return {
+            project: next,
+            projects: syncProjectList(state.projects, next),
+            past: pushHistory(state.past, state.project),
+            future: remainingFuture,
+          };
+        }),
 
       createProject: ({ title, genre, aspectRatio, fps, idea }) => {
         const created = createBlankProject(
@@ -389,6 +474,9 @@ export const useStudioStore = create<StudioState>()(
         set((state) => ({
           projects: [created, ...state.projects],
           project: created,
+          past: [],
+          future: [],
+          playheadSec: 0,
           selectedSceneId: created.scenes[0]?.id ?? null,
           selectedCharacterId: created.characters[0]?.id ?? null,
           activePage: 'brainstorm',
@@ -402,6 +490,9 @@ export const useStudioStore = create<StudioState>()(
           if (!target) return state;
           return {
             project: target,
+            past: [],
+            future: [],
+            playheadSec: 0,
             selectedSceneId: target.scenes[0]?.id ?? null,
             selectedCharacterId: target.characters[0]?.id ?? null,
           };
@@ -420,6 +511,9 @@ export const useStudioStore = create<StudioState>()(
           return {
             projects: [copy, ...state.projects],
             project: copy,
+            past: [],
+            future: [],
+            playheadSec: 0,
             selectedSceneId: copy.scenes[0]?.id ?? null,
             selectedCharacterId: copy.characters[0]?.id ?? null,
           };
@@ -429,11 +523,13 @@ export const useStudioStore = create<StudioState>()(
         set((state) => {
           if (state.projects.length <= 1) return state;
           const remaining = state.projects.filter((p) => p.id !== projectId);
-          const nextActive =
-            state.project.id === projectId ? remaining[0] : state.project;
+          const nextActive = state.project.id === projectId ? remaining[0] : state.project;
           return {
             projects: remaining,
             project: nextActive,
+            past: [],
+            future: [],
+            playheadSec: 0,
             selectedSceneId: nextActive.scenes[0]?.id ?? null,
             selectedCharacterId: nextActive.characters[0]?.id ?? null,
           };
@@ -443,6 +539,8 @@ export const useStudioStore = create<StudioState>()(
         set((state) => {
           const updated = { ...state.project, ...patch, updatedAt: nowIso() };
           return {
+            past: pushHistory(state.past, state.project),
+            future: [],
             project: updated,
             projects: syncProjectList(state.projects, updated),
           };
@@ -464,6 +562,126 @@ export const useStudioStore = create<StudioState>()(
       clearChat: () =>
         set((state) => {
           const updated = { ...state.project, chatHistory: [], updatedAt: nowIso() };
+          return { project: updated, projects: syncProjectList(state.projects, updated) };
+        }),
+
+      setMarkIn: (sec) =>
+        set((state) => {
+          const updated = { ...state.project, markInSec: sec, updatedAt: nowIso() };
+          return { project: updated, projects: syncProjectList(state.projects, updated) };
+        }),
+
+      setMarkOut: (sec) =>
+        set((state) => {
+          const updated = { ...state.project, markOutSec: sec, updatedAt: nowIso() };
+          return { project: updated, projects: syncProjectList(state.projects, updated) };
+        }),
+
+      clearInOut: () =>
+        set((state) => {
+          const updated = { ...state.project, markInSec: null, markOutSec: null, updatedAt: nowIso() };
+          return { project: updated, projects: syncProjectList(state.projects, updated) };
+        }),
+
+      addMarker: (sec, label, color = 'cyan') =>
+        set((state) => {
+          const existing = state.project.markers ?? [];
+          const mk: TimelineMarker = {
+            id: uid('mk'),
+            sec,
+            label: label || `Marker ${existing.length + 1}`,
+            color,
+          };
+          const updated = {
+            ...state.project,
+            markers: [...existing, mk],
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      deleteMarker: (id) =>
+        set((state) => {
+          const updated = {
+            ...state.project,
+            markers: (state.project.markers ?? []).filter((m) => m.id !== id),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      addMediaAsset: (asset) =>
+        set((state) => {
+          const existing = state.project.mediaLibrary ?? [];
+          const item: MediaAssetItem = { ...asset, id: uid('media'), createdAt: nowIso() };
+          const updated = {
+            ...state.project,
+            mediaLibrary: [item, ...existing],
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      deleteMediaAsset: (id) =>
+        set((state) => {
+          const updated = {
+            ...state.project,
+            mediaLibrary: (state.project.mediaLibrary ?? []).filter((m) => m.id !== id),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      addColorStill: (name, previewUrl) =>
+        set((state) => {
+          const existing = state.project.colorStills ?? [];
+          const still: ColorStillItem = {
+            id: uid('still'),
+            name,
+            grade: { ...state.project.colorGrade },
+            previewUrl,
+            createdAt: nowIso(),
+          };
+          const updated = {
+            ...state.project,
+            colorStills: [still, ...existing],
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      deleteColorStill: (id) =>
+        set((state) => {
+          const updated = {
+            ...state.project,
+            colorStills: (state.project.colorStills ?? []).filter((s) => s.id !== id),
+            updatedAt: nowIso(),
+          };
           return { project: updated, projects: syncProjectList(state.projects, updated) };
         }),
 
@@ -490,6 +708,7 @@ export const useStudioStore = create<StudioState>()(
             transition: partial?.transition ?? 'cut',
             trimStartSec: 0,
             trimEndSec: partial?.durationSec ?? 5,
+            colorTag: partial?.colorTag ?? 'default',
           };
           const updated = {
             ...state.project,
@@ -497,6 +716,8 @@ export const useStudioStore = create<StudioState>()(
             updatedAt: nowIso(),
           };
           return {
+            past: pushHistory(state.past, state.project),
+            future: [],
             selectedSceneId: newScene.id,
             project: updated,
             projects: syncProjectList(state.projects, updated),
@@ -510,7 +731,12 @@ export const useStudioStore = create<StudioState>()(
             scenes: state.project.scenes.map((s) => (s.id === id ? { ...s, ...patch } : s)),
             updatedAt: nowIso(),
           };
-          return { project: updated, projects: syncProjectList(state.projects, updated) };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
         }),
 
       duplicateScene: (id) =>
@@ -530,6 +756,8 @@ export const useStudioStore = create<StudioState>()(
           const reordered = list.map((s, i) => ({ ...s, order: i + 1 }));
           const updated = { ...state.project, scenes: reordered, updatedAt: nowIso() };
           return {
+            past: pushHistory(state.past, state.project),
+            future: [],
             selectedSceneId: copy.id,
             project: updated,
             projects: syncProjectList(state.projects, updated),
@@ -544,7 +772,12 @@ export const useStudioStore = create<StudioState>()(
             scenes: state.project.scenes.map((s) => (idSet.has(s.id) ? { ...s, ...patch } : s)),
             updatedAt: nowIso(),
           };
-          return { project: updated, projects: syncProjectList(state.projects, updated) };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
         }),
 
       applyGeneratedPipeline: (payload) =>
@@ -563,6 +796,8 @@ export const useStudioStore = create<StudioState>()(
             updatedAt: nowIso(),
           };
           return {
+            past: pushHistory(state.past, state.project),
+            future: [],
             selectedSceneId: payload.scenes[0]?.id ?? null,
             selectedCharacterId: payload.characters[0]?.id ?? null,
             project: updated,
@@ -577,6 +812,8 @@ export const useStudioStore = create<StudioState>()(
             .map((s, idx) => ({ ...s, order: idx + 1 }));
           const updated = { ...state.project, scenes: remaining, updatedAt: nowIso() };
           return {
+            past: pushHistory(state.past, state.project),
+            future: [],
             selectedSceneId:
               state.selectedSceneId === id ? remaining[0]?.id ?? null : state.selectedSceneId,
             project: updated,
@@ -592,7 +829,12 @@ export const useStudioStore = create<StudioState>()(
           list.splice(toIndex, 0, moved);
           const reordered = list.map((s, idx) => ({ ...s, order: idx + 1 }));
           const updated = { ...state.project, scenes: reordered, updatedAt: nowIso() };
-          return { project: updated, projects: syncProjectList(state.projects, updated) };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
         }),
 
       addCharacter: (partial) =>
@@ -616,6 +858,8 @@ export const useStudioStore = create<StudioState>()(
             updatedAt: nowIso(),
           };
           return {
+            past: pushHistory(state.past, state.project),
+            future: [],
             selectedCharacterId: newChar.id,
             project: updated,
             projects: syncProjectList(state.projects, updated),
@@ -631,7 +875,12 @@ export const useStudioStore = create<StudioState>()(
             ),
             updatedAt: nowIso(),
           };
-          return { project: updated, projects: syncProjectList(state.projects, updated) };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
         }),
 
       deleteCharacter: (id) =>
@@ -639,6 +888,8 @@ export const useStudioStore = create<StudioState>()(
           const remaining = state.project.characters.filter((c) => c.id !== id);
           const updated = { ...state.project, characters: remaining, updatedAt: nowIso() };
           return {
+            past: pushHistory(state.past, state.project),
+            future: [],
             selectedCharacterId:
               state.selectedCharacterId === id
                 ? remaining[0]?.id ?? null
@@ -655,7 +906,12 @@ export const useStudioStore = create<StudioState>()(
             colorGrade: { ...state.project.colorGrade, ...patch },
             updatedAt: nowIso(),
           };
-          return { project: updated, projects: syncProjectList(state.projects, updated) };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
         }),
 
       resetColorGrade: () =>
@@ -665,7 +921,12 @@ export const useStudioStore = create<StudioState>()(
             colorGrade: { ...defaultColorGrade },
             updatedAt: nowIso(),
           };
-          return { project: updated, projects: syncProjectList(state.projects, updated) };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
         }),
 
       addAudioClip: (clip) =>
@@ -675,7 +936,12 @@ export const useStudioStore = create<StudioState>()(
             audioClips: [...state.project.audioClips, { ...clip, id: uid('aud') }],
             updatedAt: nowIso(),
           };
-          return { project: updated, projects: syncProjectList(state.projects, updated) };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
         }),
 
       updateAudioClip: (id, patch) =>
@@ -687,7 +953,12 @@ export const useStudioStore = create<StudioState>()(
             ),
             updatedAt: nowIso(),
           };
-          return { project: updated, projects: syncProjectList(state.projects, updated) };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
         }),
 
       deleteAudioClip: (id) =>
@@ -697,7 +968,12 @@ export const useStudioStore = create<StudioState>()(
             audioClips: state.project.audioClips.filter((a) => a.id !== id),
             updatedAt: nowIso(),
           };
-          return { project: updated, projects: syncProjectList(state.projects, updated) };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
         }),
 
       updateEngineSettings: (patch) =>
@@ -715,6 +991,9 @@ export const useStudioStore = create<StudioState>()(
           return {
             project: normalized,
             projects: syncProjectList(state.projects, normalized),
+            past: [],
+            future: [],
+            playheadSec: 0,
             selectedSceneId: normalized.scenes[0]?.id ?? null,
             selectedCharacterId: normalized.characters[0]?.id ?? null,
           };
@@ -724,12 +1003,15 @@ export const useStudioStore = create<StudioState>()(
         set({
           projects: initialProjects,
           project: starterProject,
+          past: [],
+          future: [],
+          playheadSec: 0,
           selectedSceneId: starterProject.scenes[0]?.id ?? null,
           selectedCharacterId: starterProject.characters[0]?.id ?? null,
         }),
     }),
     {
-      name: 'creator-x-studio-v2',
+      name: 'creator-x-studio-v3',
       partialize: (state) => ({
         projects: state.projects,
         project: state.project,

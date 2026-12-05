@@ -11,6 +11,8 @@ export type StudioPageId =
 
 export type EngineMode = 'web-free' | 'local' | 'hybrid';
 
+export type ClipColorTag = 'default' | 'cyan' | 'emerald' | 'amber' | 'rose' | 'violet';
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
@@ -63,6 +65,8 @@ export interface SceneItem {
   transition: 'cut' | 'crossfade' | 'fade-black' | 'whip-pan';
   trimStartSec: number;
   trimEndSec: number;
+  colorTag?: ClipColorTag;
+  flagged?: boolean;
   transform?: {
     zoom: number;
     rotation: number;
@@ -81,6 +85,40 @@ export interface ColorGradeSettings {
   lift: { r: number; g: number; b: number };
   gamma: { r: number; g: number; b: number };
   gain: { r: number; g: number; b: number };
+  offset?: { r: number; g: number; b: number };
+  hslHue?: number;
+  hslSat?: number;
+  hslLum?: number;
+  bypass?: boolean;
+  nodes?: {
+    primary: boolean;
+    lut: boolean;
+    vignette: boolean;
+  };
+}
+
+export interface ColorStillItem {
+  id: string;
+  name: string;
+  grade: ColorGradeSettings;
+  previewUrl?: string;
+  createdAt: string;
+}
+
+export interface TimelineMarker {
+  id: string;
+  sec: number;
+  label: string;
+  color: 'cyan' | 'rose' | 'amber' | 'emerald';
+}
+
+export interface MediaAssetItem {
+  id: string;
+  name: string;
+  kind: 'image' | 'video' | 'audio';
+  url: string;
+  bin: 'Master' | 'Uploaded' | 'Generated';
+  createdAt: string;
 }
 
 export interface AudioClipItem {
@@ -124,6 +162,11 @@ export interface StudioProject {
   characters: CharacterProfile[];
   scenes: SceneItem[];
   colorGrade: ColorGradeSettings;
+  colorStills?: ColorStillItem[];
+  markers?: TimelineMarker[];
+  mediaLibrary?: MediaAssetItem[];
+  markInSec?: number | null;
+  markOutSec?: number | null;
   audioClips: AudioClipItem[];
   updatedAt: string;
 }

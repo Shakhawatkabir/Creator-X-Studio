@@ -22,7 +22,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
-import { buildColorGradeFilter } from '../utils/colorFilter';
+import { buildColorGradeFilter, getClipColorClasses } from '../utils/colorFilter';
 import { renderScenesToVideoBlob, triggerBlobDownload } from '../utils/videoRenderer';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import {
@@ -87,6 +87,24 @@ export function DeliverPage() {
 
   const activeIdx = Math.max(0, project.scenes.findIndex((s) => s.id === selectedSceneId));
   const activeScene = project.scenes[activeIdx] ?? project.scenes[0];
+  const inSec = project.markInSec ?? 0;
+  const outSec = project.markOutSec ?? totalSec;
+  const rangeDuration = Math.max(1, outSec - inSec);
+
+  const getScenesForRenderRange = () => {
+    if (renderRange === 'Selected Scene Only' && activeScene) return [activeScene];
+    if (renderRange === 'In/Out Range' && (project.markInSec != null || project.markOutSec != null)) {
+      let cur = 0;
+      const hit = project.scenes.filter((s) => {
+        const start = cur;
+        const end = cur + s.durationSec;
+        cur = end;
+        return end > inSec && start < outSec;
+      });
+      return hit.length > 0 ? hit : project.scenes;
+    }
+    return project.scenes;
+  };
   const cssFilter = buildColorGradeFilter(project.colorGrade);
   const estMb = (totalSec * (resolution.includes('3840') ? 3.8 : 1.4)).toFixed(2);
 
@@ -141,8 +159,7 @@ export function DeliverPage() {
       const [wStr, hStr] = job.resolution.split('x');
       const width = Math.min(1920, Number(wStr) || 1280);
       const height = Math.min(1080, Number(hStr) || 720);
-      const targetScenes =
-        renderRange === 'Selected Scene Only' && activeScene ? [activeScene] : project.scenes;
+      const targetScenes = getScenesForRenderRange();
 
       try {
         if (job.mode === 'individual') {
@@ -389,10 +406,10 @@ export function DeliverPage() {
         <section className="flex-1 bg-[#121317] flex flex-col min-w-[260px] overflow-hidden">
           <div className="h-8 resolve-panel-header px-3 flex items-center justify-between text-[10px] resolve-timecode text-zinc-400">
             <div className="flex gap-4">
-              <span>IN <strong className="text-zinc-200">00:00:00:00</strong></span>
-              <span>OUT <strong className="text-zinc-200">{toTc(totalSec, fps)}</strong></span>
+              <span>IN <strong className="text-cyan-300">{toTc(inSec, fps)}</strong></span>
+              <span>OUT <strong className="text-cyan-300">{toTc(outSec, fps)}</strong></span>
             </div>
-            <span>DUR <strong className="text-zinc-200">{toTc(totalSec, fps)}</strong></span>
+            <span>DUR <strong className="text-zinc-200">{toTc(rangeDuration, fps)}</strong></span>
           </div>
 
           <div className="flex-1 bg-[#0a0b0e] flex items-center justify-center p-3 overflow-hidden relative">
@@ -544,21 +561,27 @@ export function DeliverPage() {
             01:00:00:00
           </div>
           <div className="flex-1 p-2 flex items-center gap-1.5 min-w-max">
-            {project.scenes.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => setSelectedSceneId(s.id)}
-                style={{ width: `${Math.max(96, s.durationSec * 28)}px` }}
-                className={`h-12 rounded-sm px-2 text-left border cursor-pointer truncate ${
-                  activeScene?.id === s.id
-                    ? 'bg-[#2a4a6b] border-[#e5484d] text-white'
-                    : 'bg-[#1d3247] border-[#335476] text-sky-100'
-                }`}
-              >
-                <div className="text-[10px] font-semibold truncate">S{s.order} {s.title}</div>
-                <div className="text-[9px] font-mono opacity-70">{s.durationSec}s</div>
-              </button>
-            ))}
+            {project.scenes.map((s) => {
+              const tagCls = getClipColorClasses(s.colorTag);
+              return (
+                <button
+                  key={s.id}
+                  onClick={() => setSelectedSceneId(s.id)}
+                  style={{ width: `${Math.max(96, s.durationSec * 28)}px` }}
+                  className={`h-12 rounded-sm px-2 text-left border cursor-pointer truncate flex items-center gap-1.5 ${
+                    activeScene?.id === s.id
+                      ? 'bg-[#2a4a6b] border-[#e5484d] text-white'
+                      : `${tagCls.bg} text-sky-100`
+                  }`}
+                >
+                  <span className={`w-1 h-8 rounded-full shrink-0 ${tagCls.bar}`} />
+                  <div className="min-w-0 truncate">
+                    <div className="text-[10px] font-semibold truncate">S{s.order} {s.title}</div>
+                    <div className="text-[9px] font-mono opacity-70">{s.durationSec}s</div>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>

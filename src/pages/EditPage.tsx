@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Film,
+  Flag,
   Folder,
   Layers,
   Link2,
@@ -29,7 +30,12 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
-import { buildColorGradeFilter } from '../utils/colorFilter';
+import {
+  buildColorGradeFilter,
+  CLIP_COLOR_TAGS,
+  getClipColorClasses,
+  getEffectiveVignette,
+} from '../utils/colorFilter';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 
 function toTimecode(sec: number, fps: number) {
@@ -55,6 +61,12 @@ export function EditPage() {
     project,
     selectedSceneId,
     setSelectedSceneId,
+    playheadSec,
+    setPlayheadSec,
+    setMarkIn,
+    setMarkOut,
+    clearInOut,
+    addMarker,
     updateScene,
     addScene,
     duplicateScene,
@@ -63,16 +75,15 @@ export function EditPage() {
   } = useStudioStore();
 
   // Resizable panel dimensions
-  const [leftWidth, setLeftWidth] = useState(280);
-  const [rightWidth, setRightWidth] = useState(285);
+  const [leftWidth, setLeftWidth] = useState(260);
+  const [rightWidth, setRightWidth] = useState(280);
   const [timelineHeight, setTimelineHeight] = useState(195);
 
   const [leftTab, setLeftTab] = useState<LeftPanelTab>('media');
-  const [showLeft, setShowLeft] = useState(true);
+  const [showLeft, setShowLeft] = useState(false);
   const [showInspector, setShowInspector] = useState(true);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('video');
 
-  const [playheadSec, setPlayheadSec] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
   const [pxPerSec, setPxPerSec] = useState(36);
@@ -80,11 +91,11 @@ export function EditPage() {
   const [snapping, setSnapping] = useState(true);
   const [linked, setLinked] = useState(true);
   const [timelineLocked, setTimelineLocked] = useState(false);
-  const [markers, setMarkers] = useState<{ id: string; sec: number; label: string }[]>([]);
   const [dimAudio, setDimAudio] = useState(false);
   const [monitorVol, setMonitorVol] = useState(85);
   const [viewerZoom, setViewerZoom] = useState<'Fit' | '50%' | '100%'>('Fit');
   const lastSpokenSceneRef = useRef<string | null>(null);
+  const markers = project.markers ?? [];
 
   const sceneRanges = useMemo(() => {
     let cursor = 0;
@@ -105,20 +116,22 @@ export function EditPage() {
     const tick = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
-      setPlayheadSec((prev) => {
-        const next = prev + dt;
-        if (next >= totalSec) {
-          if (loop) return 0;
+      const cur = useStudioStore.getState().playheadSec;
+      const next = cur + dt;
+      if (next >= totalSec) {
+        if (loop) setPlayheadSec(0);
+        else {
           setIsPlaying(false);
-          return totalSec;
+          setPlayheadSec(totalSec);
         }
-        return next;
-      });
+      } else {
+        setPlayheadSec(next);
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [isPlaying, totalSec, loop]);
+  }, [isPlaying, totalSec, loop, setPlayheadSec]);
 
   const currentRange =
     sceneRanges.find((r) => playheadSec >= r.start && playheadSec < r.end) ??
@@ -144,10 +157,7 @@ export function EditPage() {
   };
 
   const handleAddMarker = () => {
-    setMarkers((prev) => [
-      ...prev,
-      { id: `mk_${Date.now()}`, sec: playheadSec, label: `M${prev.length + 1}` },
-    ]);
+    addMarker(playheadSec);
   };
 
   useEffect(() => {
@@ -159,15 +169,18 @@ export function EditPage() {
         setIsPlaying((p) => !p);
       } else if (e.key.toLowerCase() === 'k') setIsPlaying(false);
       else if (e.key.toLowerCase() === 'l') setIsPlaying(true);
-      else if (e.key.toLowerCase() === 'j') setPlayheadSec((s) => Math.max(0, s - 1));
+      else if (e.key.toLowerCase() === 'j') setPlayheadSec(Math.max(0, playheadSec - 1));
       else if (e.key.toLowerCase() === 'a') setActiveTool('select');
       else if (e.key.toLowerCase() === 'b') setActiveTool('blade');
       else if (e.key.toLowerCase() === 'n') setSnapping((v) => !v);
-      else if (e.key.toLowerCase() === 'm') handleAddMarker();
+      else if (e.key.toLowerCase() === 'm') addMarker(playheadSec);
+      else if (e.key.toLowerCase() === 'i') setMarkIn(playheadSec);
+      else if (e.key.toLowerCase() === 'o') setMarkOut(playheadSec);
+      else if (e.altKey && e.key.toLowerCase() === 'x') clearInOut();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [playheadSec]);
+  }, [playheadSec, setPlayheadSec, addMarker, setMarkIn, setMarkOut, clearInOut]);
 
   useEffect(() => {
     if (!isPlaying) {
@@ -193,6 +206,7 @@ export function EditPage() {
   }, [isPlaying, displayScene, dimAudio, monitorVol]);
 
   const cssFilter = buildColorGradeFilter(project.colorGrade);
+  const vignetteStrength = getEffectiveVignette(project.colorGrade);
 
   const handleTimelineScrub = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -434,6 +448,13 @@ export function EditPage() {
               )}
             </div>
 
+            {vignetteStrength > 0 && (
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{ boxShadow: `inset 0 0 ${vignetteStrength * 2.2}px rgba(0,0,0,${vignetteStrength / 100})` }}
+              />
+            )}
+
             {displayScene?.voiceoverText && (
               <div className="absolute bottom-3 left-6 right-6 flex justify-center pointer-events-none">
                 <div className="bg-black/75 backdrop-blur-xs px-3.5 py-1 rounded-md text-xs text-zinc-100 border border-white/10">
@@ -458,7 +479,7 @@ export function EditPage() {
               <button onClick={() => setPlayheadSec(0)} className="btn-studio btn-ghost p-1.5" title="Start">
                 <SkipBack className="w-3.5 h-3.5" />
               </button>
-              <button onClick={() => setPlayheadSec((s) => Math.max(0, s - 1))} className="btn-studio btn-ghost p-1.5" title="Back 1s (J)">
+              <button onClick={() => setPlayheadSec(Math.max(0, playheadSec - 1))} className="btn-studio btn-ghost p-1.5" title="Back 1s (J)">
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
               <button
@@ -480,7 +501,7 @@ export function EditPage() {
               >
                 {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
               </button>
-              <button onClick={() => setPlayheadSec((s) => Math.min(totalSec, s + 1))} className="btn-studio btn-ghost p-1.5" title="Forward 1s">
+              <button onClick={() => setPlayheadSec(Math.min(totalSec, playheadSec + 1))} className="btn-studio btn-ghost p-1.5" title="Forward 1s">
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
               <button onClick={() => setPlayheadSec(totalSec)} className="btn-studio btn-ghost p-1.5" title="End">
@@ -600,6 +621,35 @@ export function EditPage() {
                             className="w-full studio-input rounded-md px-2.5 py-1.5 font-mono text-zinc-100"
                           />
                         </label>
+
+                        {/* Resolve Clip Color Tag & Flag (syncs to ALL pages!) */}
+                        <div className="pt-2 border-t border-[#262933] space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] text-zinc-400">Clip Color Label</span>
+                            <button
+                              onClick={() => updateScene(activeScene.id, { flagged: !activeScene.flagged })}
+                              className={`btn-studio btn-pill px-2 py-0.5 text-[10px] ${
+                                activeScene.flagged ? 'btn-primary' : 'btn-secondary'
+                              }`}
+                            >
+                              <Flag className="w-2.5 h-2.5" /> {activeScene.flagged ? 'Flagged' : 'Flag'}
+                            </button>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {CLIP_COLOR_TAGS.map((tag) => (
+                              <button
+                                key={tag.id}
+                                onClick={() => updateScene(activeScene.id, { colorTag: tag.id })}
+                                title={tag.label}
+                                className={`w-5 h-5 rounded-full ${tag.dot} transition-transform cursor-pointer ${
+                                  (activeScene.colorTag ?? 'default') === tag.id
+                                    ? 'ring-2 ring-white scale-110'
+                                    : 'opacity-65 hover:opacity-100'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                        </div>
                       </div>
                     )}
 
@@ -748,6 +798,35 @@ export function EditPage() {
             <Bookmark className="w-3.5 h-3.5 text-cyan-400" />
             {markers.length > 0 && <span className="font-mono text-cyan-300">{markers.length}</span>}
           </button>
+          <span className="w-px h-4 bg-[#2e313c] mx-1" />
+          {/* Resolve Mark In (I) / Mark Out (O) Range — syncs directly to Deliver Page */}
+          <button
+            onClick={() => setMarkIn(playheadSec)}
+            className={`btn-studio btn-pill px-2 py-0.5 text-[10px] font-mono ${
+              project.markInSec != null ? 'btn-ghost-active !text-cyan-300' : 'btn-ghost'
+            }`}
+            title="Mark In (I) — syncs to Deliver Render Range"
+          >
+            IN
+          </button>
+          <button
+            onClick={() => setMarkOut(playheadSec)}
+            className={`btn-studio btn-pill px-2 py-0.5 text-[10px] font-mono ${
+              project.markOutSec != null ? 'btn-ghost-active !text-cyan-300' : 'btn-ghost'
+            }`}
+            title="Mark Out (O) — syncs to Deliver Render Range"
+          >
+            OUT
+          </button>
+          {(project.markInSec != null || project.markOutSec != null) && (
+            <button
+              onClick={clearInOut}
+              className="btn-studio btn-ghost px-1.5 py-0.5 text-[10px] text-zinc-500 hover:text-rose-400"
+              title="Clear In/Out Range (Alt+X)"
+            >
+              ×
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -822,6 +901,16 @@ export function EditPage() {
               onClick={handleTimelineScrub}
               className="h-7 bg-[#15161b] border-b border-[#292c36] relative cursor-ew-resize"
             >
+              {/* Shaded Resolve In/Out Range Bar */}
+              {(project.markInSec != null || project.markOutSec != null) && (
+                <div
+                  style={{
+                    left: `${(project.markInSec ?? 0) * pxPerSec}px`,
+                    width: `${Math.max(4, ((project.markOutSec ?? totalSec) - (project.markInSec ?? 0)) * pxPerSec)}px`,
+                  }}
+                  className="absolute top-0 bottom-0 bg-cyan-400/20 border-x-2 border-cyan-400 pointer-events-none z-10"
+                />
+              )}
               {Array.from({ length: Math.ceil(totalSec) + 4 }, (_, s) => (
                 <div
                   key={s}
@@ -850,6 +939,7 @@ export function EditPage() {
             <div className="h-12 border-b border-[#20222b] relative">
               {sceneRanges.map(({ scene, start }, idx) => {
                 const thumb = scene.startFrame.upscaledUrl || scene.startFrame.imageUrl;
+                const tagCls = getClipColorClasses(scene.colorTag);
                 return (
                   <button
                     key={scene.id}
@@ -868,9 +958,10 @@ export function EditPage() {
                     className={`absolute top-1 bottom-1 rounded-sm overflow-hidden text-left border cursor-pointer flex items-center ${
                       selectedSceneId === scene.id
                         ? 'bg-[#2a4a6b] border-[#e5484d] text-white'
-                        : 'bg-[#1d3247] border-[#335476] text-sky-100 hover:border-sky-300'
+                        : `${tagCls.bg} text-sky-100 hover:border-sky-300`
                     }`}
                   >
+                    <span className={`w-1 h-full shrink-0 ${tagCls.bar}`} />
                     {thumb && (
                       <img src={thumb} alt="" className="h-full w-10 object-cover shrink-0 border-r border-black/40" />
                     )}
