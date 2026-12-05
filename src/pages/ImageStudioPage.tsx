@@ -1,472 +1,1128 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
-  Check,
   CheckCircle2,
-  Dices,
+  Columns2,
   Download,
+  History,
   Image as ImageIcon,
+  LayoutGrid,
   Loader2,
+  Lock,
+  PanelLeft,
+  PanelRight,
+  RefreshCw,
+  Search,
   Sparkles,
+  Trash2,
   Upload,
-  UserCheck,
+  Video,
   Wand2,
-  ZoomIn,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIImage, upscaleImageLocal } from '../services/aiEngine';
+import { ResizeHandle } from '../components/ui/ResizeHandle';
+import type { FrameVersionItem, SceneItem, StudioProject } from '../types/studio';
 
-const IMAGE_MODELS = [
-  'FLUX.1 Dev (Cinematic)',
-  'Midjourney v7 Style',
-  '3D Pixar Render Engine',
-  'Photoreal Studio 8K',
+type SlotKey = 'startFrame' | 'endFrame';
+type StageMode = 'single' | 'compare' | 'gallery';
+type AssetFilter = 'all' | 'generated' | 'uploaded' | 'approved' | 'draft';
+
+const MODEL_OPTIONS = [
+  'Studio Image AI (Auto)',
+  'FLUX.1 Dev / Local ComfyUI',
+  'Cinematic Photoreal v2',
+  '3D Stylized Render',
 ];
 
 export function ImageStudioPage() {
   const {
     project,
     selectedSceneId,
+    engineSettings,
+    saveState,
+    generationTasks,
     setSelectedSceneId,
     updateScene,
-    addMediaAsset,
+    appendSceneFrameVersion,
+    addGenerationTask,
+    updateGenerationTask,
+    clearCompletedTasks,
     setActivePage,
-    engineSettings,
   } = useStudioStore();
 
-  const [activeSlot, setActiveSlot] = useState<'startFrame' | 'endFrame'>('startFrame');
-  const [modelEngine, setModelEngine] = useState(IMAGE_MODELS[0]);
-  const [resolution, setResolution] = useState<'2K' | '4K'>('2K');
-  const [seed, setSeed] = useState(42077);
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [leftWidth, setLeftWidth] = useState(252);
+  const [rightWidth, setRightWidth] = useState(336);
+
+  const [activeSlot, setActiveSlot] = useState<SlotKey>('startFrame');
+  const [stageMode, setStageMode] = useState<StageMode>('single');
+  const [assetFilter, setAssetFilter] = useState<AssetFilter>('all');
+  const [charFilterId, setCharFilterId] = useState<string>('all');
+  const [search, setSearch] = useState('');
+
+  // Generation controls
+  const [genMode, setGenMode] = useState<'t2i' | 'ref'>('ref');
+  const [modelName, setModelName] = useState(MODEL_OPTIONS[0]);
+  const [aspectRatio, setAspectRatio] = useState<StudioProject['aspectRatio']>(project.aspectRatio);
+  const [seed, setSeed] = useState<number>(() => Math.floor(Math.random() * 900000) + 100000);
+  const [promptText, setPromptText] = useState('');
+  const [negativePrompt, setNegativePrompt] = useState(
+    'blurry, low quality, deformed hands, watermark, text overlay, inconsistent face'
+  );
+  const [selectedCharIds, setSelectedCharIds] = useState<string[]>([]);
+
+  // Structured Prompt Builder fields (non-destructive helper)
+  const [showBuilder, setShowBuilder] = useState(false);
+  const [bSubject, setBSubject] = useState('');
+  const [bAction, setBAction] = useState('');
+  const [bEnv, setBEnv] = useState('');
+  const [bLighting, setBLighting] = useState('');
+  const [bStyle, setBStyle] = useState('35mm anamorphic, natural film grain, cinematic depth');
+
+  const [generating, setGenerating] = useState(false);
+  const [upscaling, setUpscaling] = useState(false);
+  const [showUpscaleCompare, setShowUpscaleCompare] = useState(false);
   const [compareSplit, setCompareSplit] = useState(50);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [busySlot, setBusySlot] = useState<{ startFrame: boolean; endFrame: boolean }>({
-    startFrame: false,
-    endFrame: false,
-  });
+  const [notice, setNotice] = useState<string | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
-  const scene = project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0];
-  const readyCount = (scene?.startFrame.imageUrl ? 1 : 0) + (scene?.endFrame.imageUrl ? 1 : 0);
+  const flash = (msg: string) => {
+    setNotice(msg);
+    setTimeout(() => setNotice((cur) => (cur === msg ? null : cur)), 3200);
+  };
 
-  const handleUploadLocalImage = (which: 'startFrame' | 'endFrame', file?: File) => {
-    if (!scene || !file) return;
+  const selectedScene: SceneItem | null = useMemo(
+    () => project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0] ?? null,
+    [project.scenes, selectedSceneId]
+  );
+
+  useEffect(() => {
+    if (!selectedScene) return;
+    const slotData = selectedScene[activeSlot];
+    setPromptText(slotData.prompt || selectedScene.visualPrompt || selectedScene.description || '');
+    setSelectedCharIds(selectedScene.characterIds);
+    setBSubject(selectedScene.title);
+    setBAction(selectedScene.description);
+    setBEnv(selectedScene.location || '');
+    setBLighting(selectedScene.lighting || '');
+    setShowUpscaleCompare(false);
+  }, [selectedScene?.id, activeSlot]);
+
+  const filteredScenes = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return project.scenes.filter((s) => {
+      if (charFilterId !== 'all' && !s.characterIds.includes(charFilterId)) return false;
+      const versions = s.frameVersions ?? [];
+      if (assetFilter === 'approved' && s.approvalStatus !== 'approved') return false;
+      if (assetFilter === 'draft' && s.approvalStatus === 'approved') return false;
+      if (
+        assetFilter === 'generated' &&
+        !versions.some((v) => v.source === 'generated') &&
+        !s.startFrame.imageUrl
+      ) {
+        return false;
+      }
+      if (assetFilter === 'uploaded' && !versions.some((v) => v.source === 'uploaded')) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        s.title.toLowerCase().includes(q) ||
+        s.visualPrompt.toLowerCase().includes(q) ||
+        s.description.toLowerCase().includes(q)
+      );
+    });
+  }, [project.scenes, assetFilter, charFilterId, search]);
+
+  const slotVersions = useMemo(() => {
+    if (!selectedScene) return [];
+    return (selectedScene.frameVersions ?? []).filter((v) => v.slot === activeSlot);
+  }, [selectedScene, activeSlot]);
+
+  const queueStats = useMemo(() => {
+    let waiting = 0;
+    let processing = 0;
+    let completed = 0;
+    let failed = 0;
+    generationTasks.forEach((t) => {
+      if (t.status === 'queued') waiting++;
+      else if (t.status === 'processing') processing++;
+      else if (t.status === 'completed') completed++;
+      else if (t.status === 'failed') failed++;
+    });
+    return { waiting, processing, completed, failed };
+  }, [generationTasks]);
+
+  const assemblePromptFromBuilder = () => {
+    const parts = [bSubject, bAction, bEnv, bLighting, bStyle]
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length === 0) return;
+    setPromptText(parts.join('. '));
+    flash('Assembled structured prompt into editable prompt box.');
+  };
+
+  const buildFinalPrompt = (basePrompt: string) => {
+    const charRefs =
+      genMode === 'ref'
+        ? project.characters
+            .filter((c) => selectedCharIds.includes(c.id))
+            .map((c) => {
+              const lockTag = (c.lockLevel ?? 'hard') === 'hard' ? '[LOCKED IDENTITY]' : '';
+              return `${lockTag} ${c.name}: ${c.appearance}, wearing ${c.outfit}${
+                c.continuityRules ? ` (${c.continuityRules})` : ''
+              }`;
+            })
+            .join('; ')
+        : '';
+    return [basePrompt.trim(), charRefs ? `Characters: ${charRefs}` : ''].filter(Boolean).join(' | ');
+  };
+
+  const runGenerateForSlot = async (scene: SceneItem, slot: SlotKey, customPrompt?: string) => {
+    const rawPrompt = (customPrompt ?? promptText).trim() || scene.visualPrompt || scene.title;
+    const fullPrompt = buildFinalPrompt(rawPrompt);
+    const taskId = addGenerationTask({
+      workspace: 'images',
+      label: `S${String(scene.order).padStart(2, '0')} ${slot === 'startFrame' ? 'Start A' : 'End B'}`,
+      status: 'processing',
+      model: modelName,
+      promptSnapshot: fullPrompt.slice(0, 140),
+    });
+    updateScene(scene.id, {
+      [slot]: { ...scene[slot], prompt: rawPrompt, status: 'generating' },
+    });
+    try {
+      const width = aspectRatio === '9:16' ? 768 : aspectRatio === '1:1' ? 1024 : 1280;
+      const height = aspectRatio === '9:16' ? 1344 : aspectRatio === '1:1' ? 1024 : 720;
+      const imageUrl = await generateAIImage(fullPrompt, { width, height, seed }, engineSettings);
+      updateScene(scene.id, {
+        [slot]: {
+          prompt: rawPrompt,
+          imageUrl,
+          status: 'ready',
+        },
+      });
+      appendSceneFrameVersion(scene.id, {
+        slot,
+        url: imageUrl,
+        prompt: rawPrompt,
+        model: modelName,
+        seed,
+        source: 'generated',
+      });
+      updateGenerationTask(taskId, { status: 'completed' });
+      flash(`Generated ${slot === 'startFrame' ? 'Start Frame A' : 'End Frame B'} (saved as new version).`);
+    } catch (err) {
+      updateScene(scene.id, {
+        [slot]: { ...scene[slot], status: 'error' },
+      });
+      updateGenerationTask(taskId, {
+        status: 'failed',
+        error: err instanceof Error ? err.message : 'Generation failed',
+      });
+      flash('Image generation failed. Check AI Engine settings.');
+    }
+  };
+
+  const handleGenerateActiveSlot = async () => {
+    if (!selectedScene || generating) return;
+    setGenerating(true);
+    await runGenerateForSlot(selectedScene, activeSlot);
+    setGenerating(false);
+  };
+
+  const handleGenerateBothFrames = async () => {
+    if (!selectedScene || generating) return;
+    setGenerating(true);
+    await runGenerateForSlot(
+      selectedScene,
+      'startFrame',
+      selectedScene.startFrame.prompt || `Opening beat: ${selectedScene.visualPrompt || selectedScene.description}`
+    );
+    await runGenerateForSlot(
+      selectedScene,
+      'endFrame',
+      selectedScene.endFrame.prompt || `Closing beat: ${selectedScene.visualPrompt || selectedScene.description}`
+    );
+    setGenerating(false);
+  };
+
+  const handleUploadImage = (file: File) => {
+    if (!selectedScene) return;
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        updateScene(scene.id, {
-          [which]: { ...scene[which], imageUrl: reader.result, status: 'ready' },
-        });
-        addMediaAsset({ name: file.name, kind: 'image', url: reader.result, bin: 'Uploaded' });
-        setStatusMsg(`Uploaded local image to ${which === 'startFrame' ? 'Start Frame A' : 'End Frame B'}!`);
-      }
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) return;
+      updateScene(selectedScene.id, {
+        [activeSlot]: {
+          ...selectedScene[activeSlot],
+          imageUrl: dataUrl,
+          status: 'ready',
+        },
+      });
+      appendSceneFrameVersion(selectedScene.id, {
+        slot: activeSlot,
+        url: dataUrl,
+        prompt: promptText || selectedScene.title,
+        model: 'Uploaded Asset',
+        source: 'uploaded',
+      });
+      flash('Uploaded image and appended to version history.');
     };
     reader.readAsDataURL(file);
   };
 
-  const handleGenerateFrame = async (which: 'startFrame' | 'endFrame', faceFix = false) => {
-    if (!scene) return;
-    const frame = scene[which];
-    updateScene(scene.id, { [which]: { ...frame, status: 'generating' } });
-    setBusySlot((p) => ({ ...p, [which]: true }));
-    setStatusMsg(faceFix ? 'Running Inpaint / Face Detail Fix...' : `Generating ${which === 'startFrame' ? 'Start Frame A' : 'End Frame B'} via ${modelEngine}...`);
+  const handleUpscaleActive = async () => {
+    if (!selectedScene) return;
+    const currentUrl = selectedScene[activeSlot].imageUrl;
+    if (!currentUrl || upscaling) return;
+    setUpscaling(true);
+    const taskId = addGenerationTask({
+      workspace: 'images',
+      label: `4x Upscale S${String(selectedScene.order).padStart(2, '0')}`,
+      status: 'processing',
+      model: 'RealESRGAN 4x',
+      promptSnapshot: selectedScene.title,
+    });
     try {
-      const basePrompt = frame.prompt || scene.visualPrompt || scene.description || scene.title;
-      const styledPrompt = `${basePrompt}, ${modelEngine}${faceFix ? ', crisp detailed facial features, sharp eyes, studio portrait clarity' : ''}`;
-      const dims = resolution === '4K' ? { width: 1536, height: 864 } : { width: 1280, height: 720 };
-      const url = await generateAIImage(styledPrompt, { ...dims, seed: faceFix ? seed + 7 : seed }, engineSettings);
-      updateScene(scene.id, { [which]: { ...frame, imageUrl: url, status: 'ready' } });
-      setStatusMsg(faceFix ? 'Face detail pass complete!' : 'Keyframe generated!');
+      const res = await upscaleImageLocal(currentUrl, engineSettings);
+      updateScene(selectedScene.id, {
+        [activeSlot]: {
+          ...selectedScene[activeSlot],
+          upscaledUrl: res.upscaledUrl,
+        },
+      });
+      appendSceneFrameVersion(selectedScene.id, {
+        slot: activeSlot,
+        url: res.upscaledUrl,
+        prompt: selectedScene[activeSlot].prompt,
+        model: res.engine || '4x Upscaler',
+        source: 'upscaled',
+      });
+      updateGenerationTask(taskId, { status: 'completed' });
+      setShowUpscaleCompare(true);
+      flash('4x Upscale complete! Toggle Before/After compare to inspect.');
     } catch (err) {
-      updateScene(scene.id, { [which]: { ...frame, status: 'error' } });
-      setStatusMsg(err instanceof Error ? err.message : 'Generation failed');
+      updateGenerationTask(taskId, {
+        status: 'failed',
+        error: err instanceof Error ? err.message : 'Upscale failed',
+      });
+      flash('4x Upscale failed. Check Local AI Bridge.');
     } finally {
-      setBusySlot((p) => ({ ...p, [which]: false }));
+      setUpscaling(false);
     }
   };
 
-  const handleUpscayl = async (which: 'startFrame' | 'endFrame') => {
-    if (!scene) return;
-    const frame = scene[which];
-    if (!frame.imageUrl) return;
-    setStatusMsg('Running Local Upscayl-NCNN 4x Super-Resolution...');
-    try {
-      const res = await upscaleImageLocal(frame.imageUrl, engineSettings);
-      updateScene(scene.id, { [which]: { ...frame, upscaledUrl: res.upscaledUrl } });
-      setStatusMsg(`Upscaled 4x via ${res.engine}!`);
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Start Local Bridge + Upscayl binary.');
-    }
+  const handleRestoreVersion = (ver: FrameVersionItem) => {
+    if (!selectedScene) return;
+    updateScene(selectedScene.id, {
+      [ver.slot]: {
+        ...selectedScene[ver.slot],
+        imageUrl: ver.url,
+        prompt: ver.prompt,
+        status: 'ready',
+      },
+    });
+    setPromptText(ver.prompt);
+    flash(`Restored version (${ver.model}).`);
   };
 
-  const injectCharacterRef = (charPrompt: string, charName: string) => {
-    if (!scene) return;
-    const frame = scene[activeSlot];
-    const addition = charPrompt || charName;
-    const next = frame.prompt ? `${frame.prompt}, featuring ${addition}` : addition;
-    updateScene(scene.id, { [activeSlot]: { ...frame, prompt: next } });
-    setStatusMsg(`Injected ${charName} reference into ${activeSlot === 'startFrame' ? 'Start Frame A' : 'End Frame B'}`);
+  const handleDownloadActive = () => {
+    if (!selectedScene) return;
+    const url = selectedScene[activeSlot].upscaledUrl || selectedScene[activeSlot].imageUrl;
+    if (!url) return;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${project.title.replace(/\s+/g, '_')}_S${selectedScene.order}_${activeSlot}.png`;
+    a.click();
   };
+
+  const activeAsset = selectedScene ? selectedScene[activeSlot] : null;
+  const activeUrl = activeAsset?.upscaledUrl || activeAsset?.imageUrl;
 
   return (
-    <div className="h-full flex flex-col bg-black text-white overflow-hidden relative select-none">
-      <div className="pointer-events-none absolute -top-24 right-1/3 w-96 h-96 bg-rose-600/10 rounded-full blur-3xl" />
-
-      {/* TOP STUDIO BAR */}
-      <header className="h-11 border-b border-white/10 bg-zinc-950/90 backdrop-blur-md px-4 flex items-center justify-between gap-3 shrink-0 z-10">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="w-2 h-2 rounded-full bg-rose-600 shadow-[0_0_10px_#e11d48]" />
-          <span className="text-xs font-semibold tracking-wide text-white truncate">
-            4. Images — Keyframe Generation & In-Painting Studio
+    <div className="flex flex-col h-full w-full bg-[#101216] text-[#F2F4F7] overflow-hidden select-none">
+      {/* SUB-HEADER */}
+      <header className="h-12 shrink-0 border-b border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            onClick={() => setLeftOpen((v) => !v)}
+            title="Toggle Asset Library"
+            className={`p-1.5 rounded border transition-colors ${
+              leftOpen
+                ? 'border-[#30353E] bg-[#22262D] text-[#F2F4F7]'
+                : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
+            }`}
+          >
+            <PanelLeft className="w-4 h-4" />
+          </button>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
+              04
+            </span>
+            <h1 className="text-[14px] font-semibold text-[#F2F4F7] truncate">Images</h1>
+            <span className="text-[#30353E]">/</span>
+            <span className="text-[12px] text-[#A6ADB8] truncate max-w-[200px]">
+              {project.title}
+            </span>
+          </div>
+          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#35B779]">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            {saveState === 'saving' ? 'Saving...' : 'Saved'}
           </span>
-          <span className="px-2 py-0.5 rounded-full bg-rose-600/20 border border-rose-500/40 text-[10px] font-mono text-rose-300">
-            {readyCount}/2 Selected
-          </span>
-          {statusMsg && <span className="text-[10px] text-zinc-400 truncate hidden lg:inline">{statusMsg}</span>}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {scene && (
-            <button
-              onClick={() => {
-                handleGenerateFrame('startFrame');
-                handleGenerateFrame('endFrame');
-              }}
-              disabled={busySlot.startFrame || busySlot.endFrame}
-              className="px-3 py-1 rounded-lg bg-white/[0.05] hover:bg-rose-600/20 border border-white/10 hover:border-rose-500/50 text-[11px] text-zinc-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-rose-400" /> Generate Both (A + B)
-            </button>
+        <div className="flex items-center gap-2">
+          {notice && (
+            <span className="hidden lg:inline-flex text-[11px] px-2.5 py-1 rounded bg-[#22262D] border border-[#30353E] text-[#69A9E8]">
+              {notice}
+            </span>
           )}
           <button
             onClick={() => setActivePage('video')}
-            className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white shadow-[0_0_18px_rgba(225,29,72,0.45)] flex items-center gap-1.5 transition cursor-pointer"
+            className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
-            <span>Send to Video</span>
+            <span>Send Approved to Video</span>
             <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => setRightOpen((v) => !v)}
+            title="Toggle Generation Panel"
+            className={`p-1.5 rounded border transition-colors ${
+              rightOpen
+                ? 'border-[#30353E] bg-[#22262D] text-[#F2F4F7]'
+                : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
+            }`}
+          >
+            <PanelRight className="w-4 h-4" />
           </button>
         </div>
       </header>
 
-      {/* 3-PANEL WORKSPACE: 25% Generation Controls | 55% Generation Viewport | 20% Scene Keyframe Slots */}
-      <div className="flex-1 min-h-0 p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-3.5 overflow-hidden z-10">
-        {/* LEFT PANEL (3 cols): Model Engine, Cast Reference Injection, Prompt & Seed */}
-        <aside className="lg:col-span-3 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-xl p-4 flex flex-col justify-between gap-3 overflow-y-auto">
-          <div className="space-y-3.5">
-            <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-zinc-400 font-semibold">
-              <span>Generation Controls</span>
-              <span className="font-mono text-rose-400">{resolution}</span>
-            </div>
+      <input
+        ref={uploadInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) handleUploadImage(f);
+          e.target.value = '';
+        }}
+      />
 
-            {/* Active Slot Selector */}
-            <div className="grid grid-cols-2 gap-1 bg-black/70 p-1 rounded-xl border border-white/10 text-[11px]">
-              <button
-                onClick={() => setActiveSlot('startFrame')}
-                className={`py-1.5 rounded-lg transition cursor-pointer ${
-                  activeSlot === 'startFrame' ? 'bg-rose-600/25 text-rose-300 font-semibold' : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                Start Frame (A)
-              </button>
-              <button
-                onClick={() => setActiveSlot('endFrame')}
-                className={`py-1.5 rounded-lg transition cursor-pointer ${
-                  activeSlot === 'endFrame' ? 'bg-rose-600/25 text-rose-300 font-semibold' : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                End Frame (B)
-              </button>
-            </div>
-
-            {/* Model Engine */}
-            <label className="block space-y-1">
-              <span className="text-[10px] text-zinc-400">Model Engine</span>
-              <select
-                value={modelEngine}
-                onChange={(e) => setModelEngine(e.target.value)}
-                className="w-full rounded-xl bg-black/70 border border-white/10 px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-500/60"
-              >
-                {IMAGE_MODELS.map((m) => (
-                  <option key={m} value={m} className="bg-zinc-950">
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            {/* Character Reference Injection */}
-            <div className="space-y-1.5">
-              <span className="text-[10px] text-zinc-400 flex items-center gap-1">
-                <UserCheck className="w-3 h-3 text-rose-400" /> Inject Locked Character Ref
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {project.characters.map((ch) => (
-                  <button
-                    key={ch.id}
-                    onClick={() => injectCharacterRef(ch.visualPrompt, ch.name)}
-                    className="px-2.5 py-1 rounded-lg bg-black/60 hover:bg-rose-600/20 border border-white/10 hover:border-rose-500/50 text-[10px] text-zinc-200 flex items-center gap-1 cursor-pointer"
-                    title={`Inject ${ch.name} DNA into ${activeSlot}`}
+      {/* 3-COLUMN WORKSPACE BODY */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {/* LEFT ASSET LIBRARY & FILTERS */}
+        {leftOpen && (
+          <>
+            <aside
+              style={{ width: leftWidth }}
+              className="shrink-0 bg-[#191C21] border-r border-[#30353E] flex flex-col min-h-0 overflow-hidden"
+            >
+              <div className="p-3 border-b border-[#30353E] space-y-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#A6ADB8] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search shots & prompts..."
+                    className="w-full h-8 pl-8 pr-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] placeholder:text-[#A6ADB8]/60 focus:outline-none focus:border-[#F04B5B]"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {(['all', 'generated', 'uploaded', 'approved', 'draft'] as AssetFilter[]).map(
+                    (f) => (
+                      <button
+                        key={f}
+                        onClick={() => setAssetFilter(f)}
+                        className={`px-2 h-6 rounded text-[10px] capitalize border ${
+                          assetFilter === f
+                            ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                            : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    )
+                  )}
+                </div>
+                {project.characters.length > 0 && (
+                  <select
+                    value={charFilterId}
+                    onChange={(e) => setCharFilterId(e.target.value)}
+                    className="w-full h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#A6ADB8]"
                   >
-                    <Check className="w-2.5 h-2.5 text-rose-400" /> {ch.name}
-                  </button>
-                ))}
+                    <option value="all">All Characters</option>
+                    {project.characters.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        Filter: {c.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
-            </div>
 
-            {/* Prompt Editor */}
-            {scene && (
-              <label className="block space-y-1">
-                <span className="text-[10px] text-zinc-400">
-                  {activeSlot === 'startFrame' ? 'Start Frame (A) Prompt' : 'End Frame (B) Prompt'}
-                </span>
-                <textarea
-                  rows={5}
-                  value={scene[activeSlot].prompt}
-                  onChange={(e) =>
-                    updateScene(scene.id, {
-                      [activeSlot]: { ...scene[activeSlot], prompt: e.target.value },
-                    })
-                  }
-                  placeholder="Describe framing, lighting, character pose, lens..."
-                  className="w-full rounded-xl bg-black/70 border border-white/10 p-3 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-rose-500/60 resize-none"
-                />
-              </label>
-            )}
-
-            {/* Resolution + Seed */}
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="space-y-1">
-                <span className="text-[10px] text-zinc-400">Resolution</span>
-                <div className="grid grid-cols-2 gap-1">
-                  {(['2K', '4K'] as const).map((r) => (
-                    <button
-                      key={r}
-                      onClick={() => setResolution(r)}
-                      className={`py-1.5 rounded-lg text-[10px] font-mono border cursor-pointer ${
-                        resolution === r
-                          ? 'bg-rose-600/20 border-rose-500/60 text-rose-300 font-bold'
-                          : 'bg-black/60 border-white/10 text-zinc-400'
+              <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+                {filteredScenes.map((scene) => {
+                  const active = selectedScene?.id === scene.id;
+                  const readyCount =
+                    (scene.startFrame.imageUrl ? 1 : 0) + (scene.endFrame.imageUrl ? 1 : 0);
+                  return (
+                    <div
+                      key={scene.id}
+                      onClick={() => setSelectedSceneId(scene.id)}
+                      className={`p-2 rounded border cursor-pointer transition-colors space-y-1.5 ${
+                        active
+                          ? 'border-[#F04B5B] bg-[#22262D]'
+                          : 'border-[#30353E] bg-[#191C21] hover:bg-[#22262D]/70'
                       }`}
                     >
-                      {r}
-                    </button>
-                  ))}
-                </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-mono text-[#A6ADB8]">
+                          S{String(scene.order).padStart(2, '0')}
+                        </span>
+                        <span
+                          className={`text-[10px] font-mono ${
+                            readyCount === 2 ? 'text-[#35B779]' : 'text-[#A6ADB8]'
+                          }`}
+                        >
+                          {readyCount}/2 frames
+                        </span>
+                      </div>
+                      <p className="text-[12px] font-medium text-[#F2F4F7] truncate">
+                        {scene.title}
+                      </p>
+                      <div className="grid grid-cols-2 gap-1">
+                        <div className="aspect-video rounded bg-[#101216] border border-[#30353E] overflow-hidden flex items-center justify-center">
+                          {scene.startFrame.imageUrl ? (
+                            <img
+                              src={scene.startFrame.imageUrl}
+                              alt="Start A"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <span className="text-[9px] text-[#A6ADB8]/50">A</span>
+                          )}
+                        </div>
+                        <div className="aspect-video rounded bg-[#101216] border border-[#30353E] overflow-hidden flex items-center justify-center">
+                          {scene.endFrame.imageUrl ? (
+                            <img
+                              src={scene.endFrame.imageUrl}
+                              alt="End B"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <span className="text-[9px] text-[#A6ADB8]/50">B</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-              <div className="space-y-1">
-                <span className="text-[10px] text-zinc-400">Seed</span>
-                <div className="flex items-center gap-1">
-                  <input
-                    type="number"
-                    value={seed}
-                    onChange={(e) => setSeed(Number(e.target.value) || 1)}
-                    className="w-full rounded-lg bg-black/70 border border-white/10 px-2 py-1.5 font-mono text-[11px] text-white"
-                  />
-                  <button
-                    onClick={() => setSeed(Math.floor(10000 + Math.random() * 89999))}
-                    className="p-1.5 rounded-lg bg-white/[0.05] border border-white/10 text-zinc-300 hover:text-white cursor-pointer"
-                  >
-                    <Dices className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
+            </aside>
+            <ResizeHandle
+              direction="horizontal"
+              onDelta={(dx) => setLeftWidth((w) => Math.max(210, Math.min(350, w + dx)))}
+            />
+          </>
+        )}
+
+        {/* CENTER IMAGE VIEWER + NON-DESTRUCTIVE VERSION HISTORY */}
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#101216] overflow-hidden">
+          {/* Canvas Toolbar */}
+          <div className="h-10 shrink-0 border-b border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => {
+                  setActiveSlot('startFrame');
+                  setStageMode('single');
+                }}
+                className={`h-7 px-2.5 rounded text-[12px] border ${
+                  stageMode === 'single' && activeSlot === 'startFrame'
+                    ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                    : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                }`}
+              >
+                Start Frame A
+              </button>
+              <button
+                onClick={() => {
+                  setActiveSlot('endFrame');
+                  setStageMode('single');
+                }}
+                className={`h-7 px-2.5 rounded text-[12px] border ${
+                  stageMode === 'single' && activeSlot === 'endFrame'
+                    ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                    : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                }`}
+              >
+                End Frame B
+              </button>
+              <button
+                onClick={() => setStageMode('compare')}
+                className={`h-7 px-2.5 rounded text-[12px] border inline-flex items-center gap-1 ${
+                  stageMode === 'compare'
+                    ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                    : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                }`}
+              >
+                <Columns2 className="w-3.5 h-3.5" />
+                Compare A/B
+              </button>
+              <button
+                onClick={() => setStageMode('gallery')}
+                className={`h-7 px-2.5 rounded text-[12px] border inline-flex items-center gap-1 ${
+                  stageMode === 'gallery'
+                    ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                    : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                Gallery
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => uploadInputRef.current?.click()}
+                className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center gap-1"
+              >
+                <Upload className="w-3 h-3 text-[#A6ADB8]" />
+                Upload
+              </button>
+              <button
+                onClick={handleUpscaleActive}
+                disabled={!activeAsset?.imageUrl || upscaling}
+                className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center gap-1 disabled:opacity-40"
+              >
+                {upscaling ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Wand2 className="w-3 h-3 text-[#A6ADB8]" />
+                )}
+                4x Upscale
+              </button>
+              {activeAsset?.upscaledUrl && activeAsset.imageUrl && (
+                <button
+                  onClick={() => setShowUpscaleCompare((v) => !v)}
+                  className={`h-7 px-2 rounded text-[11px] border ${
+                    showUpscaleCompare
+                      ? 'border-[#35B779] bg-[#35B779]/15 text-[#35B779]'
+                      : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                  }`}
+                >
+                  Before/After
+                </button>
+              )}
+              <button
+                onClick={handleDownloadActive}
+                disabled={!activeUrl}
+                title="Download Active Image"
+                className="h-7 px-2 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[#A6ADB8] hover:text-[#F2F4F7] disabled:opacity-40"
+              >
+                <Download className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
 
-          <button
-            onClick={() => handleGenerateFrame(activeSlot)}
-            disabled={!scene || busySlot[activeSlot]}
-            className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-xs font-semibold text-white shadow-[0_0_24px_rgba(225,29,72,0.45)] flex items-center justify-center gap-2 cursor-pointer"
-          >
-            {busySlot[activeSlot] ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" /> Generating...
-              </>
-            ) : (
-              <>
-                <Wand2 className="w-4 h-4" /> Generate {activeSlot === 'startFrame' ? 'Start Frame A' : 'End Frame B'}
-              </>
-            )}
-          </button>
-        </aside>
-
-        {/* CENTER PANEL (6 cols): Generation Viewport (Start A + End B with Hover Actions & 4x Compare) */}
-        <section className="lg:col-span-6 rounded-2xl bg-white/[0.02] border border-white/10 backdrop-blur-xl p-4 flex flex-col gap-3.5 overflow-y-auto">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-white">
-              {scene ? `Scene ${String(scene.order).padStart(2, '0')} — ${scene.title}` : 'Keyframe Viewport'}
-            </span>
-            <span className="text-[10px] font-mono text-zinc-400">
-              Hover any frame to Upscale, Fix Face, or Upload
-            </span>
-          </div>
-
-          {scene && (
-            <div className="grid grid-cols-1 gap-4 flex-1">
-              {(['startFrame', 'endFrame'] as const).map((slot) => {
-                const frame = scene[slot];
-                const isSelectedSlot = activeSlot === slot;
-                const label = slot === 'startFrame' ? 'Start Keyframe (A)' : 'End Keyframe (B)';
-                const hasUpscaled = Boolean(frame.upscaledUrl && frame.imageUrl);
-
-                return (
-                  <div
-                    key={slot}
-                    onClick={() => setActiveSlot(slot)}
-                    className={`rounded-2xl bg-black/80 border overflow-hidden transition-all cursor-pointer ${
-                      isSelectedSlot
-                        ? 'border-rose-500/70 shadow-[0_0_25px_rgba(225,29,72,0.18)]'
-                        : 'border-white/10 hover:border-white/25'
-                    }`}
-                  >
-                    <div className="aspect-video relative bg-zinc-950 flex items-center justify-center overflow-hidden group">
-                      {hasUpscaled ? (
-                        <div className="relative w-full h-full">
-                          <img src={frame.imageUrl} alt="Original" className="w-full h-full object-cover absolute inset-0" />
-                          <img
-                            src={frame.upscaledUrl}
-                            alt="4x Upscaled"
-                            style={{ clipPath: `inset(0 ${100 - compareSplit}% 0 0)` }}
-                            className="w-full h-full object-cover absolute inset-0"
-                          />
-                          <div style={{ left: `${compareSplit}%` }} className="absolute top-0 bottom-0 w-0.5 bg-rose-500 z-10" />
-                          <input
-                            type="range"
-                            min={5}
-                            max={95}
-                            value={compareSplit}
-                            onChange={(e) => setCompareSplit(Number(e.target.value))}
-                            onClick={(e) => e.stopPropagation()}
-                            className="absolute bottom-2 left-6 right-6 z-20 accent-rose-600"
-                          />
-                        </div>
-                      ) : frame.imageUrl ? (
-                        <img src={frame.imageUrl} alt={label} className="w-full h-full object-cover" />
-                      ) : (
-                        <div className="text-center space-y-2 p-6">
-                          {busySlot[slot] ? (
-                            <Loader2 className="w-8 h-8 mx-auto text-rose-500 animate-spin" />
+          {/* Main Stage */}
+          <div className="flex-1 overflow-auto p-4 flex flex-col gap-4">
+            {!selectedScene ? (
+              <div className="flex-1 flex items-center justify-center text-[#A6ADB8] text-[13px]">
+                Select or create a scene first.
+              </div>
+            ) : stageMode === 'gallery' ? (
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+                {project.scenes.flatMap((sc) =>
+                  (['startFrame', 'endFrame'] as SlotKey[]).map((slot) => {
+                    const img = sc[slot].upscaledUrl || sc[slot].imageUrl;
+                    return (
+                      <div
+                        key={`${sc.id}_${slot}`}
+                        onClick={() => {
+                          setSelectedSceneId(sc.id);
+                          setActiveSlot(slot);
+                          setStageMode('single');
+                        }}
+                        className="rounded bg-[#191C21] border border-[#30353E] hover:border-[#F04B5B] overflow-hidden cursor-pointer"
+                      >
+                        <div className="aspect-video bg-[#101216] flex items-center justify-center">
+                          {img ? (
+                            <img src={img} alt={sc.title} className="w-full h-full object-cover" />
                           ) : (
-                            <ImageIcon className="w-8 h-8 mx-auto text-zinc-700" />
+                            <ImageIcon className="w-5 h-5 text-[#A6ADB8]/40" />
                           )}
-                          <div className="text-xs text-zinc-400">
-                            {busySlot[slot] ? 'Rendering Keyframe...' : `${label} — Click Generate or Upload`}
-                          </div>
                         </div>
-                      )}
-
-                      {/* Top-left Label */}
-                      <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-black/80 border border-white/15 text-[10px] font-semibold text-white">
-                        {label}
-                      </span>
-
-                      {/* Top-right Keyframe Ready Pill */}
-                      {frame.imageUrl && (
-                        <span className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-semibold flex items-center gap-1 shadow-[0_0_12px_rgba(225,29,72,0.5)]">
-                          <Check className="w-3 h-3" /> Keyframe Set
+                        <div className="px-2.5 py-1.5 flex items-center justify-between text-[11px]">
+                          <span className="truncate font-medium">
+                            S{String(sc.order).padStart(2, '0')} · {sc.title}
+                          </span>
+                          <span className="font-mono text-[#A6ADB8]">
+                            {slot === 'startFrame' ? 'A' : 'B'}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            ) : stageMode === 'compare' ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 items-center">
+                {(['startFrame', 'endFrame'] as SlotKey[]).map((slot) => {
+                  const img = selectedScene[slot].upscaledUrl || selectedScene[slot].imageUrl;
+                  return (
+                    <div
+                      key={slot}
+                      className="rounded bg-[#191C21] border border-[#30353E] overflow-hidden"
+                    >
+                      <div className="px-3 py-1.5 border-b border-[#30353E] flex items-center justify-between text-[11px]">
+                        <span className="font-medium">
+                          {slot === 'startFrame' ? 'Start Frame A' : 'End Frame B'}
                         </span>
-                      )}
-
-                      {/* Hover Toolbar: Upscale | Inpaint / Fix Face | Upload | Download */}
-                      <div className="absolute bottom-2.5 left-2.5 right-2.5 opacity-0 group-hover:opacity-100 transition-opacity flex flex-wrap items-center justify-between gap-1.5">
-                        <div className="flex items-center gap-1.5">
-                          {frame.imageUrl && (
-                            <>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleUpscayl(slot);
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-black/85 hover:bg-emerald-600 border border-white/15 text-[10px] text-white flex items-center gap-1 cursor-pointer"
-                              >
-                                <ZoomIn className="w-3 h-3" /> Upscale 4x
-                              </button>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleGenerateFrame(slot, true);
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-black/85 hover:bg-rose-600 border border-white/15 text-[10px] text-white flex items-center gap-1 cursor-pointer"
-                              >
-                                <Sparkles className="w-3 h-3" /> Inpaint / Fix Face
-                              </button>
-                            </>
-                          )}
-                          <label
-                            onClick={(e) => e.stopPropagation()}
-                            className="px-2.5 py-1 rounded-lg bg-black/85 hover:bg-white/20 border border-white/15 text-[10px] text-white flex items-center gap-1 cursor-pointer"
-                          >
-                            <Upload className="w-3 h-3" /> Upload
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              onChange={(e) => handleUploadLocalImage(slot, e.target.files?.[0])}
-                            />
-                          </label>
-                        </div>
-
-                        {frame.imageUrl && (
-                          <a
-                            href={frame.upscaledUrl || frame.imageUrl}
-                            download={`scene-${scene.order}-${slot}.png`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="p-1.5 rounded-lg bg-black/85 hover:bg-white/20 border border-white/15 text-white"
-                            title="Download PNG"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                          </a>
+                        <button
+                          onClick={() => {
+                            setActiveSlot(slot);
+                            setStageMode('single');
+                          }}
+                          className="text-[#69A9E8] hover:underline"
+                        >
+                          Edit
+                        </button>
+                      </div>
+                      <div className="aspect-video bg-[#101216] flex items-center justify-center">
+                        {img ? (
+                          <img src={img} alt={slot} className="w-full h-full object-contain" />
+                        ) : (
+                          <span className="text-[12px] text-[#A6ADB8]/50">Not generated yet</span>
                         )}
                       </div>
                     </div>
+                  );
+                })}
+              </div>
+            ) : (
+              /* SINGLE DETAIL VIEW + BEFORE/AFTER COMPARE */
+              <div className="flex-1 flex flex-col items-center justify-center min-h-[260px]">
+                <div className="w-full max-w-4xl rounded bg-[#191C21] border border-[#30353E] overflow-hidden">
+                  <div className="aspect-video bg-[#101216] relative flex items-center justify-center overflow-hidden">
+                    {showUpscaleCompare && activeAsset?.imageUrl && activeAsset?.upscaledUrl ? (
+                      <div className="relative w-full h-full">
+                        <img
+                          src={activeAsset.upscaledUrl}
+                          alt="4x Upscaled"
+                          className="w-full h-full object-contain"
+                        />
+                        <div
+                          className="absolute inset-0 overflow-hidden"
+                          style={{ clipPath: `inset(0 ${100 - compareSplit}% 0 0)` }}
+                        >
+                          <img
+                            src={activeAsset.imageUrl}
+                            alt="Original"
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                        <div
+                          className="absolute top-0 bottom-0 w-0.5 bg-[#F04B5B]"
+                          style={{ left: `${compareSplit}%` }}
+                        />
+                        <input
+                          type="range"
+                          min={5}
+                          max={95}
+                          value={compareSplit}
+                          onChange={(e) => setCompareSplit(Number(e.target.value))}
+                          className="absolute bottom-3 left-1/2 -translate-x-1/2 w-56 accent-[#F04B5B]"
+                        />
+                        <span className="absolute top-2 left-2 text-[10px] px-1.5 py-0.5 rounded bg-[#101216]/85 border border-[#30353E]">
+                          Original
+                        </span>
+                        <span className="absolute top-2 right-2 text-[10px] px-1.5 py-0.5 rounded bg-[#101216]/85 border border-[#35B779]/50 text-[#35B779]">
+                          4x Upscaled
+                        </span>
+                      </div>
+                    ) : activeUrl ? (
+                      <img
+                        src={activeUrl}
+                        alt={selectedScene.title}
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <div className="text-center space-y-2 text-[#A6ADB8]">
+                        <ImageIcon className="w-8 h-8 mx-auto opacity-40" />
+                        <p className="text-[13px]">
+                          No {activeSlot === 'startFrame' ? 'Start Frame A' : 'End Frame B'} yet
+                        </p>
+                        <p className="text-[11px] opacity-75">
+                          Use the Generation Panel on the right or Upload an image.
+                        </p>
+                      </div>
+                    )}
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* RIGHT PANEL (3 cols): Scene Keyframe Slots Queue */}
-        <aside className="lg:col-span-3 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-xl p-3.5 flex flex-col overflow-hidden">
-          <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-zinc-400 font-semibold pb-2.5 border-b border-white/10">
-            <span>Scene Keyframe Slots</span>
-            <span className="font-mono text-white">{project.scenes.length} shots</span>
-          </div>
-
-          <div className="flex-1 overflow-y-auto pt-2.5 space-y-2">
-            {project.scenes.map((sc) => {
-              const cnt = (sc.startFrame.imageUrl ? 1 : 0) + (sc.endFrame.imageUrl ? 1 : 0);
-              const active = sc.id === scene?.id;
-              const thumb = sc.startFrame.upscaledUrl || sc.startFrame.imageUrl;
-              return (
-                <button
-                  key={sc.id}
-                  onClick={() => setSelectedSceneId(sc.id)}
-                  className={`w-full p-2 rounded-xl border text-left flex items-center gap-2.5 transition cursor-pointer ${
-                    active
-                      ? 'bg-rose-600/15 border-rose-500/60 text-white'
-                      : 'bg-black/60 border-white/10 text-zinc-300 hover:border-white/25'
-                  }`}
-                >
-                  <div className="w-14 h-9 rounded-lg bg-zinc-950 border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
-                    {thumb ? <img src={thumb} alt="" className="w-full h-full object-cover" /> : <ImageIcon className="w-3.5 h-3.5 text-zinc-700" />}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-semibold truncate">
-                      S{String(sc.order).padStart(2, '0')} • {sc.title}
-                    </div>
-                    <div className="flex items-center gap-1.5 mt-0.5 text-[9px] font-mono">
-                      <span className={cnt === 2 ? 'text-emerald-400 flex items-center gap-0.5' : cnt === 1 ? 'text-rose-300' : 'text-zinc-500'}>
-                        {cnt === 2 && <CheckCircle2 className="w-2.5 h-2.5" />}
-                        {cnt}/2 frames
+                  <div className="px-3 py-2 border-t border-[#30353E] flex items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center gap-2 text-[#A6ADB8] min-w-0">
+                      <span className="font-mono text-[#F2F4F7]">
+                        S{String(selectedScene.order).padStart(2, '0')} ·{' '}
+                        {activeSlot === 'startFrame' ? 'Start Frame A' : 'End Frame B'}
                       </span>
+                      <span>·</span>
+                      <span className="truncate">{selectedScene.title}</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        onClick={() =>
+                          updateScene(selectedScene.id, {
+                            approvalStatus:
+                              selectedScene.approvalStatus === 'approved' ? 'draft' : 'approved',
+                          })
+                        }
+                        className={`h-7 px-2.5 rounded border text-[11px] inline-flex items-center gap-1 ${
+                          selectedScene.approvalStatus === 'approved'
+                            ? 'border-[#35B779]/40 bg-[#35B779]/15 text-[#35B779]'
+                            : 'border-[#30353E] bg-[#22262D] text-[#F2F4F7]'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3 h-3" />
+                        {selectedScene.approvalStatus === 'approved' ? 'Approved' : 'Approve Shot'}
+                      </button>
+                      <button
+                        onClick={() => setActivePage('video')}
+                        className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center gap-1"
+                      >
+                        <Video className="w-3 h-3 text-[#A6ADB8]" />
+                        Send to Video
+                      </button>
                     </div>
                   </div>
-                </button>
-              );
-            })}
+                </div>
+              </div>
+            )}
+
+            {/* Non-Destructive Version History Strip */}
+            {selectedScene && stageMode !== 'gallery' && (
+              <div className="shrink-0 p-3 rounded bg-[#191C21] border border-[#30353E] space-y-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold uppercase tracking-wider text-[#A6ADB8] flex items-center gap-1.5">
+                    <History className="w-3.5 h-3.5" />
+                    Version History ({slotVersions.length}) — Non-Destructive Lineage
+                  </span>
+                  <span className="text-[#A6ADB8]">Click any version to restore</span>
+                </div>
+                {slotVersions.length === 0 ? (
+                  <p className="text-[11px] text-[#A6ADB8]/75">
+                    Every generation or upload creates a new version snapshot here without overwriting prior frames.
+                  </p>
+                ) : (
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {slotVersions.map((ver, i) => (
+                      <button
+                        key={ver.id}
+                        onClick={() => handleRestoreVersion(ver)}
+                        className={`w-36 shrink-0 rounded bg-[#22262D] border overflow-hidden text-left transition-colors ${
+                          activeAsset?.imageUrl === ver.url
+                            ? 'border-[#F04B5B]'
+                            : 'border-[#30353E] hover:border-[#A6ADB8]/60'
+                        }`}
+                      >
+                        <div className="aspect-video bg-[#101216] overflow-hidden">
+                          <img src={ver.url} alt={`v${slotVersions.length - i}`} className="w-full h-full object-cover" />
+                        </div>
+                        <div className="p-1.5 space-y-0.5">
+                          <div className="flex items-center justify-between text-[10px]">
+                            <span className="font-mono text-[#F2F4F7]">
+                              v{slotVersions.length - i}
+                            </span>
+                            <span className="text-[#A6ADB8] truncate max-w-[80px]">{ver.model}</span>
+                          </div>
+                          {ver.seed && (
+                            <div className="text-[9px] font-mono text-[#A6ADB8]">
+                              Seed {ver.seed}
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-        </aside>
+        </main>
+
+        {/* RIGHT GENERATION PANEL */}
+        {rightOpen && selectedScene && (
+          <>
+            <ResizeHandle
+              direction="horizontal"
+              onDelta={(dx) => setRightWidth((w) => Math.max(270, Math.min(440, w - dx)))}
+            />
+            <aside
+              style={{ width: rightWidth }}
+              className="shrink-0 bg-[#191C21] border-l border-[#30353E] flex flex-col min-h-0 overflow-hidden"
+            >
+              <div className="h-10 shrink-0 px-3 border-b border-[#30353E] flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
+                  Generation Controls
+                </span>
+                <span className="text-[10px] font-mono text-[#A6ADB8]">
+                  {activeSlot === 'startFrame' ? 'START A' : 'END B'}
+                </span>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-3 space-y-3.5 select-text">
+                {/* Mode */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    onClick={() => setGenMode('t2i')}
+                    className={`h-8 rounded text-[11px] border ${
+                      genMode === 't2i'
+                        ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                        : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                    }`}
+                  >
+                    Text-to-Image
+                  </button>
+                  <button
+                    onClick={() => setGenMode('ref')}
+                    className={`h-8 rounded text-[11px] border ${
+                      genMode === 'ref'
+                        ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                        : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                    }`}
+                  >
+                    Reference-Guided
+                  </button>
+                </div>
+
+                {/* Model & Aspect */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A6ADB8]">Model</label>
+                    <select
+                      value={modelName}
+                      onChange={(e) => setModelName(e.target.value)}
+                      className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                    >
+                      {MODEL_OPTIONS.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A6ADB8]">Aspect Ratio</label>
+                    <select
+                      value={aspectRatio}
+                      onChange={(e) =>
+                        setAspectRatio(e.target.value as StudioProject['aspectRatio'])
+                      }
+                      className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                    >
+                      <option value="16:9">16:9 Widescreen</option>
+                      <option value="9:16">9:16 Vertical</option>
+                      <option value="1:1">1:1 Square</option>
+                      <option value="2.39:1">2.39:1 Anamorphic</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Structured Prompt Builder (Non-destructive helper) */}
+                <div className="rounded bg-[#22262D] border border-[#30353E] overflow-hidden">
+                  <button
+                    onClick={() => setShowBuilder((v) => !v)}
+                    className="w-full px-2.5 py-2 flex items-center justify-between text-[11px] font-medium text-[#F2F4F7]"
+                  >
+                    <span>Structured Prompt Builder</span>
+                    <span className="text-[#A6ADB8]">{showBuilder ? 'Hide' : 'Open'}</span>
+                  </button>
+                  {showBuilder && (
+                    <div className="p-2.5 border-t border-[#30353E] space-y-2 bg-[#191C21]">
+                      <input
+                        value={bSubject}
+                        onChange={(e) => setBSubject(e.target.value)}
+                        placeholder="Subject..."
+                        className="w-full h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                      />
+                      <input
+                        value={bAction}
+                        onChange={(e) => setBAction(e.target.value)}
+                        placeholder="Action / Pose..."
+                        className="w-full h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                      />
+                      <input
+                        value={bEnv}
+                        onChange={(e) => setBEnv(e.target.value)}
+                        placeholder="Environment..."
+                        className="w-full h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                      />
+                      <input
+                        value={bLighting}
+                        onChange={(e) => setBLighting(e.target.value)}
+                        placeholder="Lighting..."
+                        className="w-full h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                      />
+                      <input
+                        value={bStyle}
+                        onChange={(e) => setBStyle(e.target.value)}
+                        placeholder="Camera / Style..."
+                        className="w-full h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                      />
+                      <button
+                        onClick={assemblePromptFromBuilder}
+                        className="w-full h-7 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#69A9E8]"
+                      >
+                        Assemble into Prompt Box
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Editable Prompt */}
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-[#A6ADB8]">
+                    Editable Prompt (Never Silently Overwritten)
+                  </label>
+                  <textarea
+                    value={promptText}
+                    onChange={(e) => {
+                      setPromptText(e.target.value);
+                      updateScene(selectedScene.id, {
+                        [activeSlot]: { ...selectedScene[activeSlot], prompt: e.target.value },
+                      });
+                    }}
+                    rows={4}
+                    className="w-full p-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                  />
+                </div>
+
+                {/* Negative Prompt */}
+                <div className="space-y-1">
+                  <label className="text-[11px] text-[#A6ADB8]">Negative Prompt</label>
+                  <textarea
+                    value={negativePrompt}
+                    onChange={(e) => setNegativePrompt(e.target.value)}
+                    rows={2}
+                    className="w-full p-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#A6ADB8] focus:outline-none focus:border-[#F04B5B]"
+                  />
+                </div>
+
+                {/* Character Reference Injection */}
+                {genMode === 'ref' && project.characters.length > 0 && (
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] text-[#A6ADB8]">
+                      Character References ({selectedCharIds.length} active)
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {project.characters.map((ch) => {
+                        const active = selectedCharIds.includes(ch.id);
+                        return (
+                          <button
+                            key={ch.id}
+                            onClick={() =>
+                              setSelectedCharIds((ids) =>
+                                ids.includes(ch.id)
+                                  ? ids.filter((id) => id !== ch.id)
+                                  : [...ids, ch.id]
+                              )
+                            }
+                            className={`px-2 py-1 rounded text-[11px] border inline-flex items-center gap-1 ${
+                              active
+                                ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                                : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                            }`}
+                          >
+                            {(ch.lockLevel ?? 'hard') === 'hard' && (
+                              <Lock className="w-2.5 h-2.5 text-[#35B779]" />
+                            )}
+                            {ch.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Seed */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] text-[#A6ADB8]">Seed</label>
+                    <button
+                      onClick={() => setSeed(Math.floor(Math.random() * 900000) + 100000)}
+                      className="text-[10px] text-[#69A9E8] hover:underline inline-flex items-center gap-1"
+                    >
+                      <RefreshCw className="w-2.5 h-2.5" />
+                      Randomize
+                    </button>
+                  </div>
+                  <input
+                    type="number"
+                    value={seed}
+                    onChange={(e) => setSeed(Number(e.target.value) || 100000)}
+                    className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] font-mono text-[#F2F4F7]"
+                  />
+                </div>
+
+                {/* Generate CTAs */}
+                <div className="pt-2 border-t border-[#30353E] space-y-2">
+                  <button
+                    onClick={handleGenerateActiveSlot}
+                    disabled={generating}
+                    className="w-full h-9 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] disabled:opacity-50 text-[12px] font-medium text-white inline-flex items-center justify-center gap-1.5"
+                  >
+                    {generating ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-4 h-4" />
+                    )}
+                    <span>
+                      {generating
+                        ? 'Generating...'
+                        : `Generate ${activeSlot === 'startFrame' ? 'Start Frame A' : 'End Frame B'}`}
+                    </span>
+                  </button>
+                  <button
+                    onClick={handleGenerateBothFrames}
+                    disabled={generating}
+                    className="w-full h-8 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] disabled:opacity-50 text-[12px] text-[#F2F4F7]"
+                  >
+                    Generate Both A &amp; B
+                  </button>
+                </div>
+              </div>
+            </aside>
+          </>
+        )}
       </div>
+
+      {/* CONTEXTUAL FOOTER: Live Queue Bar (Spec 8.5) */}
+      <footer className="h-11 shrink-0 border-t border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 text-[11px] font-mono">
+          <span className="text-[#A6ADB8]">Queue:</span>
+          <span className="text-[#A6ADB8]">Waiting {queueStats.waiting}</span>
+          <span className="text-[#69A9E8]">Processing {queueStats.processing}</span>
+          <span className="text-[#35B779]">Completed {queueStats.completed}</span>
+          <span className={queueStats.failed > 0 ? 'text-[#E65A62]' : 'text-[#A6ADB8]'}>
+            Failed {queueStats.failed}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {(queueStats.completed > 0 || queueStats.failed > 0) && (
+            <button
+              onClick={clearCompletedTasks}
+              className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#A6ADB8] hover:text-[#F2F4F7] inline-flex items-center gap-1"
+            >
+              <Trash2 className="w-3 h-3" />
+              Clear Finished
+            </button>
+          )}
+        </div>
+      </footer>
     </div>
   );
 }

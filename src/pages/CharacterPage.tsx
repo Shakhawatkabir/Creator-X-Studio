@@ -1,466 +1,978 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
-  Check,
-  Dices,
+  CheckCircle2,
+  Copy,
   Download,
-  Grid2x2,
-  Link2,
+  Film,
   Loader2,
   Lock,
-  Mic,
+  PanelLeft,
+  PanelRight,
   Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Shirt,
   Sparkles,
   Trash2,
   Unlock,
   Upload,
   User,
-  ZoomIn,
+  Wand2,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIImage, upscaleImageLocal } from '../services/aiEngine';
 import { exportCharacterBibleJson } from '../utils/exporters';
+import { ResizeHandle } from '../components/ui/ResizeHandle';
+import type { CharacterProfile, CharacterTurnaround } from '../types/studio';
 
-const VOICE_PROFILES = [
-  'ElevenLabs — Warm Narrator',
-  'ElevenLabs — Deep Cinematic',
-  'ElevenLabs — Energetic Youth',
-  'Local WAV — Studio Neutral',
-  'Local WAV — Dramatic Noir',
+type CharFilter = 'all' | 'incomplete' | 'approved';
+type CharSort = 'recent' | 'name' | 'used';
+type TurnaroundSlot = keyof CharacterTurnaround;
+
+const TURNAROUND_SLOTS: { key: TurnaroundSlot; label: string; promptHint: string }[] = [
+  { key: 'front', label: 'Front View', promptHint: 'front-facing full portrait, neutral studio lighting, clear facial features' },
+  { key: 'side', label: 'Side Profile', promptHint: 'clean side profile view, consistent hairstyle and outfit silhouette, studio backdrop' },
+  { key: 'threeQuarter', label: '3/4 View', promptHint: 'three-quarter angle cinematic character sheet shot, balanced key light' },
+  { key: 'expressions', label: 'Expressions', promptHint: 'facial close-up expression sheet showing calm, determined, and surprised emotions' },
 ];
 
 export function CharacterPage() {
   const {
     project,
     selectedCharacterId,
+    engineSettings,
+    saveState,
     setSelectedCharacterId,
     addCharacter,
     updateCharacter,
+    duplicateCharacter,
     deleteCharacter,
     updateScene,
+    addGenerationTask,
+    updateGenerationTask,
     setActivePage,
-    engineSettings,
   } = useStudioStore();
 
-  const [generating, setGenerating] = useState(false);
-  const [turnaroundLoading, setTurnaroundLoading] = useState(false);
-  const [seedLocked, setSeedLocked] = useState(true);
-  const [voiceTag, setVoiceTag] = useState(VOICE_PROFILES[0]);
-  const [negativePrompt, setNegativePrompt] = useState('deformed face, extra fingers, inconsistent clothing, blurry, lowres');
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [leftWidth, setLeftWidth] = useState(256);
+  const [rightWidth, setRightWidth] = useState(332);
+
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<CharFilter>('all');
+  const [sortBy, setSortBy] = useState<CharSort>('recent');
+  const [busySlot, setBusySlot] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [newOutfitName, setNewOutfitName] = useState('');
+  const [newOutfitDesc, setNewOutfitDesc] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const uploadTargetRef = useRef<'primary' | TurnaroundSlot>('primary');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const activeChar =
-    project.characters.find((c) => c.id === selectedCharacterId) ?? project.characters[0];
+  const flash = (msg: string) => {
+    setNotice(msg);
+    setTimeout(() => setNotice((cur) => (cur === msg ? null : cur)), 3200);
+  };
 
-  const handleGeneratePortrait = async () => {
-    if (!activeChar || generating) return;
-    setGenerating(true);
-    setNotice('Generating locked-seed character portrait...');
+  const sceneUsageMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    project.scenes.forEach((s) => {
+      s.characterIds.forEach((cid) => {
+        map[cid] = (map[cid] ?? 0) + 1;
+      });
+    });
+    return map;
+  }, [project.scenes]);
+
+  const filteredCharacters = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = project.characters.filter((c) => {
+      if (filter === 'approved' && c.approvalStatus !== 'approved') return false;
+      if (
+        filter === 'incomplete' &&
+        Boolean(c.referenceImageUrl && c.appearance.trim() && c.approvalStatus === 'approved')
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.role.toLowerCase().includes(q) ||
+        c.appearance.toLowerCase().includes(q)
+      );
+    });
+    return [...list].sort((a, b) => {
+      if (sortBy === 'name') return a.name.localeCompare(b.name);
+      if (sortBy === 'used') return (sceneUsageMap[b.id] ?? 0) - (sceneUsageMap[a.id] ?? 0);
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
+  }, [project.characters, search, filter, sortBy, sceneUsageMap]);
+
+  const selectedChar: CharacterProfile | null = useMemo(
+    () =>
+      project.characters.find((c) => c.id === selectedCharacterId) ??
+      project.characters[0] ??
+      null,
+    [project.characters, selectedCharacterId]
+  );
+
+  const refCount = useMemo(() => {
+    if (!selectedChar) return 0;
+    let count = selectedChar.referenceImageUrl ? 1 : 0;
+    const t = selectedChar.turnaround;
+    if (t?.front) count++;
+    if (t?.side) count++;
+    if (t?.threeQuarter) count++;
+    if (t?.expressions) count++;
+    return count;
+  }, [selectedChar]);
+
+  const buildBasePrompt = (char: CharacterProfile) =>
+    char.visualPrompt.trim() ||
+    `Character sheet portrait of ${char.name}, ${char.age}yo ${char.role}, ${char.appearance}, wearing ${char.outfit}. ${char.continuityRules ?? ''}`;
+
+  const handleGenerateImage = async (target: 'primary' | TurnaroundSlot) => {
+    if (!selectedChar || busySlot) return;
+    setBusySlot(target);
+    const slotInfo = TURNAROUND_SLOTS.find((s) => s.key === target);
+    const prompt =
+      target === 'primary'
+        ? `${buildBasePrompt(selectedChar)}, hero character portrait, studio lighting, ultra detailed`
+        : `${buildBasePrompt(selectedChar)}, ${slotInfo?.promptHint ?? target}`;
+
+    const taskId = addGenerationTask({
+      workspace: 'characters',
+      label: `${selectedChar.name} · ${slotInfo?.label ?? 'Primary Reference'}`,
+      status: 'processing',
+      model: engineSettings.mode === 'local' ? 'ComfyUI' : 'Studio Image AI',
+      promptSnapshot: prompt.slice(0, 140),
+    });
+
     try {
-      const prompt =
-        activeChar.visualPrompt ||
-        `Cinematic character sheet portrait of ${activeChar.name}, ${activeChar.appearance}, wearing ${activeChar.outfit}`;
-      const url = await generateAIImage(
+      const imageUrl = await generateAIImage(
         prompt,
-        { width: 768, height: 1024, seed: activeChar.seed },
+        {
+          width: target === 'primary' ? 1024 : 1280,
+          height: target === 'primary' ? 1024 : 720,
+          seed: selectedChar.seed,
+        },
         engineSettings
       );
-      updateCharacter(activeChar.id, { referenceImageUrl: url });
-      setNotice('Portrait updated!');
+      if (target === 'primary') {
+        updateCharacter(selectedChar.id, { referenceImageUrl: imageUrl });
+      } else {
+        updateCharacter(selectedChar.id, {
+          turnaround: { ...(selectedChar.turnaround ?? {}), [target]: imageUrl },
+        });
+      }
+      updateGenerationTask(taskId, { status: 'completed' });
+      flash(`Generated ${slotInfo?.label ?? 'Primary Portrait'} (Seed ${selectedChar.seed}).`);
+    } catch (err) {
+      updateGenerationTask(taskId, {
+        status: 'failed',
+        error: err instanceof Error ? err.message : 'Generation failed',
+      });
+      flash('Character image generation failed.');
     } finally {
-      setGenerating(false);
+      setBusySlot(null);
     }
   };
 
-  const handleUploadPortrait = (file?: File) => {
-    if (!activeChar || !file) return;
+  const handleGenerateAllAngles = async () => {
+    if (!selectedChar || busySlot) return;
+    for (const slot of TURNAROUND_SLOTS) {
+      await handleGenerateImage(slot.key);
+    }
+  };
+
+  const handleUpscalePrimary = async () => {
+    if (!selectedChar?.referenceImageUrl || busySlot) return;
+    setBusySlot('upscale');
+    try {
+      const res = await upscaleImageLocal(selectedChar.referenceImageUrl, engineSettings);
+      updateCharacter(selectedChar.id, { upscaledImageUrl: res.upscaledUrl });
+      flash('Upscaled primary portrait 4x.');
+    } catch {
+      flash('4x Upscale requires Local AI Bridge or valid image.');
+    } finally {
+      setBusySlot(null);
+    }
+  };
+
+  const handleUploadFile = (file: File) => {
+    if (!selectedChar) return;
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        updateCharacter(activeChar.id, { referenceImageUrl: reader.result });
-        setNotice('Uploaded custom reference portrait!');
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) return;
+      const target = uploadTargetRef.current;
+      if (target === 'primary') {
+        updateCharacter(selectedChar.id, { referenceImageUrl: dataUrl });
+      } else {
+        updateCharacter(selectedChar.id, {
+          turnaround: { ...(selectedChar.turnaround ?? {}), [target]: dataUrl },
+        });
       }
+      flash('Uploaded reference image.');
     };
     reader.readAsDataURL(file);
   };
 
-  const handleUpscaylPortrait = async () => {
-    if (!activeChar?.referenceImageUrl) return;
-    setNotice('Running Local Upscayl-NCNN 4x...');
-    try {
-      const res = await upscaleImageLocal(activeChar.referenceImageUrl, engineSettings);
-      updateCharacter(activeChar.id, { upscaledImageUrl: res.upscaledUrl });
-      setNotice(`Upscaled via ${res.engine}!`);
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Start local bridge + Upscayl binary.');
-    }
+  const handleAddOutfitVariant = () => {
+    if (!selectedChar || !newOutfitName.trim()) return;
+    const next = [
+      ...(selectedChar.outfitVariants ?? []),
+      {
+        id: `out_${Math.random().toString(36).slice(2, 8)}`,
+        name: newOutfitName.trim(),
+        description: newOutfitDesc.trim() || selectedChar.outfit,
+      },
+    ];
+    updateCharacter(selectedChar.id, { outfitVariants: next });
+    setNewOutfitName('');
+    setNewOutfitDesc('');
   };
 
-  const handleGenerateTurnaround = async () => {
-    if (!activeChar || turnaroundLoading) return;
-    setTurnaroundLoading(true);
-    setNotice(`Generating 4-Angle Turnaround Sheet (Seed #${activeChar.seed})...`);
-    try {
-      const base =
-        activeChar.visualPrompt ||
-        `${activeChar.name}, ${activeChar.appearance}, wearing ${activeChar.outfit}`;
-      const angles: { key: 'front' | 'side' | 'threeQuarter' | 'expressions'; prompt: string; offset: number }[] = [
-        { key: 'front', prompt: `Character turnaround FRONT VIEW symmetrical studio portrait, ${base}`, offset: 0 },
-        { key: 'side', prompt: `Character turnaround SIDE PROFILE VIEW, ${base}, exact same face and outfit`, offset: 1 },
-        { key: 'threeQuarter', prompt: `Character turnaround 3/4 ANGLE HERO SHOT, ${base}, cinematic lighting`, offset: 2 },
-        { key: 'expressions', prompt: `Character FACIAL CLOSE-UP expression reference, ${base}, studio portrait`, offset: 3 },
-      ];
-      const next = { ...(activeChar.turnaround ?? {}) };
-      for (const a of angles) {
-        next[a.key] = await generateAIImage(
-          a.prompt,
-          { width: 768, height: 768, seed: activeChar.seed + a.offset },
-          engineSettings
-        );
-        updateCharacter(activeChar.id, { turnaround: { ...next } });
-      }
-      setNotice('4-Angle Turnaround Sheet ready!');
-    } finally {
-      setTurnaroundLoading(false);
-    }
+  const handleRemoveOutfitVariant = (outfitId: string) => {
+    if (!selectedChar) return;
+    updateCharacter(selectedChar.id, {
+      outfitVariants: (selectedChar.outfitVariants ?? []).filter((o) => o.id !== outfitId),
+    });
   };
 
-  const toggleSceneLink = (sceneId: string) => {
-    if (!activeChar) return;
-    const sc = project.scenes.find((s) => s.id === sceneId);
-    if (!sc) return;
-    const has = sc.characterIds.includes(activeChar.id);
+  const toggleSceneAssignment = (sceneId: string) => {
+    if (!selectedChar) return;
+    const scene = project.scenes.find((s) => s.id === sceneId);
+    if (!scene) return;
+    const assigned = scene.characterIds.includes(selectedChar.id);
     updateScene(sceneId, {
-      characterIds: has
-        ? sc.characterIds.filter((id) => id !== activeChar.id)
-        : [...sc.characterIds, activeChar.id],
+      characterIds: assigned
+        ? scene.characterIds.filter((id) => id !== selectedChar.id)
+        : [...scene.characterIds, selectedChar.id],
     });
   };
 
   return (
-    <div className="h-full flex flex-col bg-black text-white overflow-hidden relative select-none">
-      <div className="pointer-events-none absolute -top-24 left-1/4 w-96 h-96 bg-rose-600/10 rounded-full blur-3xl" />
-
-      {/* TOP STUDIO HEADER */}
-      <header className="h-11 border-b border-white/10 bg-zinc-950/90 backdrop-blur-md px-4 flex items-center justify-between gap-3 shrink-0 z-10">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="w-2 h-2 rounded-full bg-rose-600 shadow-[0_0_10px_#e11d48]" />
-          <span className="text-xs font-semibold tracking-wide text-white truncate">
-            3. Characters — Cast Bible & Consistency Hub
+    <div className="flex flex-col h-full w-full bg-[#101216] text-[#F2F4F7] overflow-hidden select-none">
+      {/* SUB-HEADER */}
+      <header className="h-12 shrink-0 border-b border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            onClick={() => setLeftOpen((v) => !v)}
+            title="Toggle Character Library"
+            className={`p-1.5 rounded border transition-colors ${
+              leftOpen
+                ? 'border-[#30353E] bg-[#22262D] text-[#F2F4F7]'
+                : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
+            }`}
+          >
+            <PanelLeft className="w-4 h-4" />
+          </button>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
+              03
+            </span>
+            <h1 className="text-[14px] font-semibold text-[#F2F4F7] truncate">Characters</h1>
+            <span className="text-[#30353E]">/</span>
+            <span className="text-[12px] text-[#A6ADB8] truncate max-w-[200px]">
+              {project.title}
+            </span>
+          </div>
+          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#35B779]">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            {saveState === 'saving' ? 'Saving...' : 'Saved'}
           </span>
-          {notice && <span className="text-[10px] text-rose-300 truncate hidden md:inline">{notice}</span>}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2">
+          {notice && (
+            <span className="hidden lg:inline-flex text-[11px] px-2.5 py-1 rounded bg-[#22262D] border border-[#30353E] text-[#69A9E8]">
+              {notice}
+            </span>
+          )}
           <button
             onClick={() => exportCharacterBibleJson(project)}
-            className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-[11px] text-zinc-300 flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-2.5 rounded border border-[#30353E] bg-[#22262D] hover:bg-[#2A2F38] text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
           >
-            <Download className="w-3 h-3" /> Bible .json
+            <Download className="w-3.5 h-3.5 text-[#A6ADB8]" />
+            <span>Bible JSON</span>
           </button>
           <button
             onClick={() => setActivePage('images')}
-            className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white shadow-[0_0_18px_rgba(225,29,72,0.45)] flex items-center gap-1.5 transition cursor-pointer"
+            className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
-            <span>Inject into Images</span>
+            <span>Open Images Studio</span>
             <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => setRightOpen((v) => !v)}
+            title="Toggle Identity Inspector"
+            className={`p-1.5 rounded border transition-colors ${
+              rightOpen
+                ? 'border-[#30353E] bg-[#22262D] text-[#F2F4F7]'
+                : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
+            }`}
+          >
+            <PanelRight className="w-4 h-4" />
           </button>
         </div>
       </header>
 
-      {/* BODY: 25% Left Cast Roster + 75% Right Character Consistency Sheet */}
-      <div className="flex-1 min-h-0 p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-3.5 overflow-hidden z-10">
-        {/* LEFT CAST LIST (3 cols) */}
-        <aside className="lg:col-span-3 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-xl p-3.5 flex flex-col justify-between gap-3 overflow-hidden">
-          <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-zinc-400 font-semibold">
-            <span>Cast Roster ({project.characters.length})</span>
-            <span className="font-mono text-rose-400">Locked IDs</span>
-          </div>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) handleUploadFile(f);
+          e.target.value = '';
+        }}
+      />
 
-          <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">
-            {project.characters.map((ch) => {
-              const active = activeChar?.id === ch.id;
-              const img = ch.upscaledImageUrl || ch.referenceImageUrl;
-              return (
-                <div
-                  key={ch.id}
-                  onClick={() => setSelectedCharacterId(ch.id)}
-                  className={`p-2.5 rounded-xl border flex items-center gap-3 cursor-pointer transition-all ${
-                    active
-                      ? 'bg-rose-600/15 border-rose-500/60 shadow-[0_0_18px_rgba(225,29,72,0.18)]'
-                      : 'bg-black/60 border-white/10 hover:border-white/25'
-                  }`}
+      {/* 3-COLUMN WORKSPACE BODY */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {/* LEFT CHARACTER LIBRARY */}
+        {leftOpen && (
+          <>
+            <aside
+              style={{ width: leftWidth }}
+              className="shrink-0 bg-[#191C21] border-r border-[#30353E] flex flex-col min-h-0 overflow-hidden"
+            >
+              <div className="p-3 border-b border-[#30353E] space-y-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#A6ADB8] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search characters..."
+                    className="w-full h-8 pl-8 pr-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] placeholder:text-[#A6ADB8]/60 focus:outline-none focus:border-[#F04B5B]"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="grid grid-cols-3 gap-1 flex-1">
+                    {(['all', 'incomplete', 'approved'] as CharFilter[]).map((f) => (
+                      <button
+                        key={f}
+                        onClick={() => setFilter(f)}
+                        className={`h-6 rounded text-[10px] capitalize border ${
+                          filter === f
+                            ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                            : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                        }`}
+                      >
+                        {f === 'incomplete' ? 'Draft' : f}
+                      </button>
+                    ))}
+                  </div>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as CharSort)}
+                    className="h-6 px-1.5 rounded bg-[#22262D] border border-[#30353E] text-[10px] text-[#A6ADB8]"
+                  >
+                    <option value="recent">Recent</option>
+                    <option value="name">Name</option>
+                    <option value="used">Used</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+                {filteredCharacters.map((ch) => {
+                  const active = selectedChar?.id === ch.id;
+                  const usedCount = sceneUsageMap[ch.id] ?? 0;
+                  const isHard = (ch.lockLevel ?? 'hard') === 'hard';
+                  return (
+                    <div
+                      key={ch.id}
+                      onClick={() => setSelectedCharacterId(ch.id)}
+                      className={`p-2 rounded border cursor-pointer flex items-center gap-2.5 transition-colors ${
+                        active
+                          ? 'border-[#F04B5B] bg-[#22262D]'
+                          : 'border-[#30353E] bg-[#191C21] hover:bg-[#22262D]/70'
+                      }`}
+                    >
+                      <div className="w-10 h-10 rounded bg-[#101216] border border-[#30353E] overflow-hidden shrink-0 flex items-center justify-center">
+                        {ch.referenceImageUrl ? (
+                          <img
+                            src={ch.referenceImageUrl}
+                            alt={ch.name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <User className="w-4 h-4 text-[#A6ADB8]/50" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[12px] font-medium text-[#F2F4F7] truncate">
+                            {ch.name}
+                          </span>
+                          {isHard ? (
+                            <Lock className="w-3 h-3 text-[#35B779] shrink-0" />
+                          ) : (
+                            <Unlock className="w-3 h-3 text-[#E7A33E] shrink-0" />
+                          )}
+                        </div>
+                        <p className="text-[11px] text-[#A6ADB8] truncate">{ch.role}</p>
+                        <div className="flex items-center justify-between mt-1 text-[10px]">
+                          <span className="text-[#A6ADB8] font-mono">{usedCount} scenes</span>
+                          <span
+                            className={
+                              ch.approvalStatus === 'approved'
+                                ? 'text-[#35B779]'
+                                : 'text-[#A6ADB8]'
+                            }
+                          >
+                            {ch.approvalStatus === 'approved' ? 'Approved' : 'Draft'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="p-2.5 border-t border-[#30353E]">
+                <button
+                  onClick={() => addCharacter()}
+                  className="w-full h-8 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[12px] font-medium text-[#F2F4F7] inline-flex items-center justify-center gap-1.5"
                 >
-                  <div className="w-11 h-11 rounded-lg bg-zinc-900 border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
-                    {img ? <img src={img} alt={ch.name} className="w-full h-full object-cover" /> : <User className="w-5 h-5 text-zinc-600" />}
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Character</span>
+                </button>
+              </div>
+            </aside>
+            <ResizeHandle
+              direction="horizontal"
+              onDelta={(dx) => setLeftWidth((w) => Math.max(210, Math.min(360, w + dx)))}
+            />
+          </>
+        )}
+
+        {/* CENTER CHARACTER VIEWER */}
+        <main className="flex-1 overflow-y-auto p-5 bg-[#101216] min-w-0">
+          {!selectedChar ? (
+            <div className="h-full flex flex-col items-center justify-center text-center space-y-3">
+              <User className="w-8 h-8 text-[#A6ADB8]" />
+              <p className="text-[14px] font-medium text-[#F2F4F7]">No character selected</p>
+              <button
+                onClick={() => addCharacter()}
+                className="h-8 px-3.5 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Create First Character
+              </button>
+            </div>
+          ) : (
+            <div className="max-w-5xl mx-auto space-y-5">
+              {/* Primary Portrait + Summary Card */}
+              <section className="p-4 rounded bg-[#191C21] border border-[#30353E] grid grid-cols-1 md:grid-cols-[240px_1fr] gap-4">
+                <div className="space-y-2">
+                  <div className="aspect-square rounded bg-[#101216] border border-[#30353E] overflow-hidden relative flex items-center justify-center">
+                    {selectedChar.upscaledImageUrl || selectedChar.referenceImageUrl ? (
+                      <img
+                        src={selectedChar.upscaledImageUrl || selectedChar.referenceImageUrl}
+                        alt={selectedChar.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="text-center text-[#A6ADB8]/50 space-y-1">
+                        <User className="w-8 h-8 mx-auto" />
+                        <span className="text-[11px] block">Primary Portrait</span>
+                      </div>
+                    )}
+                    {selectedChar.upscaledImageUrl && (
+                      <span className="absolute top-2 right-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#101216]/90 border border-[#35B779]/50 text-[#35B779]">
+                        4x HD
+                      </span>
+                    )}
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold text-white truncate">{ch.name}</div>
-                    <div className="text-[10px] text-zinc-400 truncate">{ch.role} • {ch.age}</div>
-                    <div className="text-[9px] font-mono text-rose-300/90 mt-0.5">Seed #{ch.seed}</div>
-                  </div>
-                  {project.characters.length > 1 && (
+                  <div className="grid grid-cols-2 gap-1.5">
                     <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        deleteCharacter(ch.id);
+                      onClick={() => handleGenerateImage('primary')}
+                      disabled={busySlot !== null}
+                      className="h-8 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[11px] font-medium text-white inline-flex items-center justify-center gap-1 disabled:opacity-50"
+                    >
+                      {busySlot === 'primary' ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3 h-3" />
+                      )}
+                      <span>Generate</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        uploadTargetRef.current = 'primary';
+                        fileInputRef.current?.click();
                       }}
-                      className="p-1 text-zinc-500 hover:text-rose-400 cursor-pointer"
+                      className="h-8 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center justify-center gap-1"
+                    >
+                      <Upload className="w-3 h-3 text-[#A6ADB8]" />
+                      <span>Upload</span>
+                    </button>
+                  </div>
+                  <button
+                    onClick={handleUpscalePrimary}
+                    disabled={!selectedChar.referenceImageUrl || busySlot !== null}
+                    className="w-full h-7 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#A6ADB8] hover:text-[#F2F4F7] inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
+                  >
+                    {busySlot === 'upscale' ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Wand2 className="w-3 h-3" />
+                    )}
+                    <span>Upscale Portrait 4x</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-col justify-between space-y-3">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-[18px] font-semibold text-[#F2F4F7]">
+                          {selectedChar.name}
+                        </h2>
+                        <p className="text-[12px] text-[#A6ADB8]">
+                          {selectedChar.role} · Age {selectedChar.age} · Seed #{selectedChar.seed}
+                        </p>
+                      </div>
+                      <span
+                        className={`text-[11px] px-2 py-0.5 rounded border inline-flex items-center gap-1 ${
+                          (selectedChar.lockLevel ?? 'hard') === 'hard'
+                            ? 'border-[#35B779]/40 bg-[#35B779]/10 text-[#35B779]'
+                            : 'border-[#E7A33E]/40 bg-[#E7A33E]/10 text-[#E7A33E]'
+                        }`}
+                      >
+                        {(selectedChar.lockLevel ?? 'hard') === 'hard' ? (
+                          <Lock className="w-3 h-3" />
+                        ) : (
+                          <Unlock className="w-3 h-3" />
+                        )}
+                        {(selectedChar.lockLevel ?? 'hard') === 'hard'
+                          ? 'Hard Identity Lock'
+                          : 'Soft Preference'}
+                      </span>
+                    </div>
+                    <p className="mt-3 text-[12px] text-[#F2F4F7]/90 leading-relaxed select-text">
+                      {selectedChar.appearance || 'Describe facial features and silhouette in the right inspector.'}
+                    </p>
+                    <p className="mt-1.5 text-[12px] text-[#A6ADB8] select-text">
+                      <strong className="text-[#F2F4F7]">Primary Wardrobe:</strong>{' '}
+                      {selectedChar.outfit || 'Not set'}
+                    </p>
+                  </div>
+
+                  {/* Continuity Banner */}
+                  <div className="p-3 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#A6ADB8] flex items-start gap-2">
+                    <ShieldCheck className="w-4 h-4 text-[#69A9E8] shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-[#F2F4F7]">Master Profile Protection:</strong> Scene-level
+                      prompts inherit this character&apos;s identity without silently overwriting the master
+                      profile.
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* 4-Angle Turnaround Reference Gallery */}
+              <section className="p-4 rounded bg-[#191C21] border border-[#30353E] space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-[13px] font-semibold text-[#F2F4F7]">
+                      4-Angle Reference Gallery
+                    </h3>
+                    <p className="text-[11px] text-[#A6ADB8]">
+                      Consistent reference angles used by Images & Video generation
+                    </p>
+                  </div>
+                  <button
+                    onClick={handleGenerateAllAngles}
+                    disabled={busySlot !== null}
+                    className="h-8 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />
+                    <span>Generate All 4 Angles</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {TURNAROUND_SLOTS.map((slot) => {
+                    const img = selectedChar.turnaround?.[slot.key];
+                    const busy = busySlot === slot.key;
+                    return (
+                      <div
+                        key={slot.key}
+                        className="rounded bg-[#22262D] border border-[#30353E] overflow-hidden flex flex-col"
+                      >
+                        <div className="aspect-video bg-[#101216] relative flex items-center justify-center border-b border-[#30353E]">
+                          {img ? (
+                            <img
+                              src={img}
+                              alt={slot.label}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <span className="text-[11px] text-[#A6ADB8]/50">{slot.label}</span>
+                          )}
+                        </div>
+                        <div className="p-2 flex items-center justify-between gap-1">
+                          <span className="text-[11px] font-medium text-[#F2F4F7] truncate">
+                            {slot.label}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => handleGenerateImage(slot.key)}
+                              disabled={busySlot !== null}
+                              title={`Generate ${slot.label}`}
+                              className="p-1 rounded bg-[#191C21] border border-[#30353E] text-[#F2F4F7] hover:border-[#F04B5B] disabled:opacity-40"
+                            >
+                              {busy ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <Sparkles className="w-3 h-3 text-[#F04B5B]" />
+                              )}
+                            </button>
+                            <button
+                              onClick={() => {
+                                uploadTargetRef.current = slot.key;
+                                fileInputRef.current?.click();
+                              }}
+                              title={`Upload ${slot.label}`}
+                              className="p-1 rounded bg-[#191C21] border border-[#30353E] text-[#A6ADB8] hover:text-[#F2F4F7]"
+                            >
+                              <Upload className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Outfit Variants Manager */}
+              <section className="p-4 rounded bg-[#191C21] border border-[#30353E] space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[13px] font-semibold text-[#F2F4F7] flex items-center gap-2">
+                    <Shirt className="w-4 h-4 text-[#A6ADB8]" />
+                    Outfit Variants ({(selectedChar.outfitVariants ?? []).length})
+                  </h3>
+                  <span className="text-[11px] text-[#A6ADB8]">
+                    Keep face identity locked while switching wardrobe per scene
+                  </span>
+                </div>
+
+                {(selectedChar.outfitVariants ?? []).length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {(selectedChar.outfitVariants ?? []).map((variant) => (
+                      <div
+                        key={variant.id}
+                        className="p-2.5 rounded bg-[#22262D] border border-[#30353E] flex items-start justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[12px] font-medium text-[#F2F4F7]">
+                            {variant.name}
+                          </div>
+                          <p className="text-[11px] text-[#A6ADB8] mt-0.5">{variant.description}</p>
+                        </div>
+                        <button
+                          onClick={() => handleRemoveOutfitVariant(variant.id)}
+                          className="p-1 text-[#A6ADB8] hover:text-[#E65A62]"
+                          title="Remove outfit variant"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-[180px_1fr_auto] gap-2">
+                  <input
+                    value={newOutfitName}
+                    onChange={(e) => setNewOutfitName(e.target.value)}
+                    placeholder="Variant name (e.g. Formal)"
+                    className="h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                  />
+                  <input
+                    value={newOutfitDesc}
+                    onChange={(e) => setNewOutfitDesc(e.target.value)}
+                    placeholder="Outfit details (fabric, colors, accessories)..."
+                    className="h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                  />
+                  <button
+                    onClick={handleAddOutfitVariant}
+                    disabled={!newOutfitName.trim()}
+                    className="h-8 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[12px] text-[#F2F4F7] disabled:opacity-40 inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add
+                  </button>
+                </div>
+              </section>
+            </div>
+          )}
+        </main>
+
+        {/* RIGHT IDENTITY INSPECTOR */}
+        {rightOpen && selectedChar && (
+          <>
+            <ResizeHandle
+              direction="horizontal"
+              onDelta={(dx) => setRightWidth((w) => Math.max(270, Math.min(430, w - dx)))}
+            />
+            <aside
+              style={{ width: rightWidth }}
+              className="shrink-0 bg-[#191C21] border-l border-[#30353E] flex flex-col min-h-0 overflow-hidden"
+            >
+              <div className="h-10 shrink-0 px-3 border-b border-[#30353E] flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
+                  Identity Inspector
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => duplicateCharacter(selectedChar.id)}
+                    title="Duplicate Character"
+                    className="p-1 rounded text-[#A6ADB8] hover:text-[#F2F4F7]"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                  {confirmDeleteId === selectedChar.id ? (
+                    <button
+                      onClick={() => {
+                        deleteCharacter(selectedChar.id);
+                        setConfirmDeleteId(null);
+                      }}
+                      className="px-1.5 py-0.5 rounded bg-[#E65A62] text-white text-[10px] font-medium"
+                    >
+                      Delete?
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => setConfirmDeleteId(selectedChar.id)}
                       title="Delete Character"
+                      className="p-1 rounded text-[#A6ADB8] hover:text-[#E65A62]"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
-              );
-            })}
-          </div>
-
-          <button
-            onClick={() => addCharacter()}
-            className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white shadow-[0_0_20px_rgba(225,29,72,0.4)] flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> Create New Character
-          </button>
-        </aside>
-
-        {/* RIGHT CHARACTER SHEET WORKSPACE (9 cols) */}
-        {activeChar && (
-          <section className="lg:col-span-9 rounded-2xl bg-white/[0.025] border border-white/10 backdrop-blur-xl p-4 overflow-y-auto space-y-4">
-            {/* TOP: 4-ANGLE TURNAROUND GRID */}
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Grid2x2 className="w-4 h-4 text-rose-400" />
-                  <span className="text-xs font-semibold text-white">4-Angle Consistency Turnaround Sheet</span>
-                  <span className="text-[10px] font-mono text-zinc-500">Seed #{activeChar.seed}</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    onClick={handleGeneratePortrait}
-                    disabled={generating}
-                    className="px-3 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] text-zinc-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    {generating ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3 text-rose-400" />}
-                    Hero Portrait
-                  </button>
-                  <label className="px-3 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] text-zinc-200 flex items-center gap-1.5 cursor-pointer">
-                    <Upload className="w-3 h-3 text-cyan-400" /> Upload Ref
-                    <input type="file" accept="image/*" className="hidden" onChange={(e) => handleUploadPortrait(e.target.files?.[0])} />
-                  </label>
-                  {activeChar.referenceImageUrl && (
-                    <button
-                      onClick={handleUpscaylPortrait}
-                      className="px-3 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] text-zinc-200 flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <ZoomIn className="w-3 h-3 text-emerald-400" /> 4x Upscale
-                    </button>
-                  )}
-                  <button
-                    onClick={handleGenerateTurnaround}
-                    disabled={turnaroundLoading}
-                    className="px-3.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-[11px] font-semibold text-white shadow-[0_0_16px_rgba(225,29,72,0.4)] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    {turnaroundLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Grid2x2 className="w-3 h-3" />}
-                    Generate 4-Angle Sheet
-                  </button>
-                </div>
               </div>
 
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                {(
-                  [
-                    ['front', 'Front View', activeChar.turnaround?.front || activeChar.upscaledImageUrl || activeChar.referenceImageUrl],
-                    ['side', 'Side Profile', activeChar.turnaround?.side],
-                    ['threeQuarter', '3/4 Hero Angle', activeChar.turnaround?.threeQuarter],
-                    ['expressions', 'Facial Close-Up', activeChar.turnaround?.expressions],
-                  ] as const
-                ).map(([key, label, imgUrl]) => (
-                  <div
-                    key={key}
-                    className="rounded-xl bg-black/70 border border-white/10 overflow-hidden flex flex-col"
-                  >
-                    <div className="aspect-square bg-zinc-950 flex items-center justify-center relative overflow-hidden">
-                      {imgUrl ? (
-                        <img src={imgUrl} alt={label} className="w-full h-full object-cover" />
-                      ) : (
-                        <div className="text-center text-[10px] text-zinc-600 space-y-1 p-3">
-                          <User className="w-6 h-6 mx-auto text-zinc-700" />
-                          <div>{label}</div>
-                        </div>
-                      )}
-                      <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-black/75 border border-white/10 text-[9px] font-mono text-zinc-200">
-                        {label}
-                      </span>
-                    </div>
+              <div className="flex-1 overflow-y-auto p-3 space-y-3.5 select-text">
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A6ADB8]">Name</label>
+                    <input
+                      value={selectedChar.name}
+                      onChange={(e) => updateCharacter(selectedChar.id, { name: e.target.value })}
+                      className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                    />
                   </div>
-                ))}
-              </div>
-            </div>
-
-            {/* MIDDLE: WARDROBE, IDENTITY LOCK & VOICE PROFILE */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5">
-              <div className="md:col-span-7 rounded-xl bg-black/60 border border-white/10 p-3.5 space-y-2.5 text-xs">
-                <div className="text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
-                  Identity & Wardrobe DNA
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A6ADB8]">Age</label>
+                    <input
+                      value={selectedChar.age}
+                      onChange={(e) => updateCharacter(selectedChar.id, { age: e.target.value })}
+                      className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                    />
+                  </div>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <label className="space-y-1">
-                    <span className="text-[10px] text-zinc-500">Name</span>
-                    <input
-                      value={activeChar.name}
-                      onChange={(e) => updateCharacter(activeChar.id, { name: e.target.value })}
-                      className="w-full rounded-lg bg-zinc-950 border border-white/10 px-2.5 py-1.5 text-white focus:outline-none focus:border-rose-500/60"
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-[10px] text-zinc-500">Role</span>
-                    <input
-                      value={activeChar.role}
-                      onChange={(e) => updateCharacter(activeChar.id, { role: e.target.value })}
-                      className="w-full rounded-lg bg-zinc-950 border border-white/10 px-2.5 py-1.5 text-white focus:outline-none focus:border-rose-500/60"
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-[10px] text-zinc-500">Age / Build</span>
-                    <input
-                      value={activeChar.age}
-                      onChange={(e) => updateCharacter(activeChar.id, { age: e.target.value })}
-                      className="w-full rounded-lg bg-zinc-950 border border-white/10 px-2.5 py-1.5 text-white focus:outline-none focus:border-rose-500/60"
-                    />
-                  </label>
-                </div>
-                <label className="block space-y-1">
-                  <span className="text-[10px] text-zinc-500">Facial Features & Skin / Hair</span>
-                  <input
-                    value={activeChar.appearance}
-                    onChange={(e) => updateCharacter(activeChar.id, { appearance: e.target.value })}
-                    className="w-full rounded-lg bg-zinc-950 border border-white/10 px-2.5 py-1.5 text-zinc-200 focus:outline-none focus:border-rose-500/60"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[10px] text-zinc-500">Wardrobe / Signature Outfit</span>
-                  <input
-                    value={activeChar.outfit}
-                    onChange={(e) => updateCharacter(activeChar.id, { outfit: e.target.value })}
-                    className="w-full rounded-lg bg-zinc-950 border border-white/10 px-2.5 py-1.5 text-zinc-200 focus:outline-none focus:border-rose-500/60"
-                  />
-                </label>
-              </div>
 
-              <div className="md:col-span-5 rounded-xl bg-black/60 border border-white/10 p-3.5 space-y-3 text-xs flex flex-col justify-between">
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
-                      Consistency Lock & Voice
-                    </span>
+                <div className="space-y-1">
+                  <label className="text-[11px] text-[#A6ADB8]">Role / Archetype</label>
+                  <input
+                    value={selectedChar.role}
+                    onChange={(e) => updateCharacter(selectedChar.id, { role: e.target.value })}
+                    className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] text-[#A6ADB8]">Face, Hair & Appearance</label>
+                  <textarea
+                    value={selectedChar.appearance}
+                    onChange={(e) =>
+                      updateCharacter(selectedChar.id, { appearance: e.target.value })
+                    }
+                    rows={3}
+                    className="w-full p-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] text-[#A6ADB8]">Primary Wardrobe</label>
+                  <textarea
+                    value={selectedChar.outfit}
+                    onChange={(e) => updateCharacter(selectedChar.id, { outfit: e.target.value })}
+                    rows={2}
+                    className="w-full p-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] text-[#A6ADB8]">Voice Style & Delivery Notes</label>
+                  <input
+                    value={selectedChar.voiceStyle}
+                    onChange={(e) =>
+                      updateCharacter(selectedChar.id, { voiceStyle: e.target.value })
+                    }
+                    className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                  />
+                </div>
+
+                {/* Consistency Lock Model (Hard vs Soft) */}
+                <div className="pt-2 border-t border-[#30353E] space-y-2">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
+                    Consistency Lock Model
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5">
                     <button
-                      onClick={() => setSeedLocked((v) => !v)}
-                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold flex items-center gap-1 border cursor-pointer ${
-                        seedLocked
-                          ? 'bg-rose-600/20 border-rose-500/60 text-rose-300'
-                          : 'bg-zinc-900 border-white/10 text-zinc-400'
+                      onClick={() => updateCharacter(selectedChar.id, { lockLevel: 'hard' })}
+                      className={`h-8 rounded text-[11px] border inline-flex items-center justify-center gap-1 ${
+                        (selectedChar.lockLevel ?? 'hard') === 'hard'
+                          ? 'border-[#35B779] bg-[#35B779]/15 text-[#35B779]'
+                          : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
                       }`}
                     >
-                      {seedLocked ? <Lock className="w-2.5 h-2.5" /> : <Unlock className="w-2.5 h-2.5" />}
-                      {seedLocked ? 'Seed Locked' : 'Unlocked'}
+                      <Lock className="w-3 h-3" />
+                      Hard Lock
                     </button>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      disabled={seedLocked}
-                      value={activeChar.seed}
-                      onChange={(e) => updateCharacter(activeChar.id, { seed: Number(e.target.value) || 1000 })}
-                      className="flex-1 rounded-lg bg-zinc-950 border border-white/10 px-2.5 py-1.5 font-mono text-rose-300 disabled:opacity-60"
-                    />
                     <button
-                      onClick={() =>
-                        updateCharacter(activeChar.id, { seed: Math.floor(100000 + Math.random() * 899999) })
-                      }
-                      className="px-2.5 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-zinc-300 cursor-pointer"
-                      title="Randomize Seed"
+                      onClick={() => updateCharacter(selectedChar.id, { lockLevel: 'soft' })}
+                      className={`h-8 rounded text-[11px] border inline-flex items-center justify-center gap-1 ${
+                        selectedChar.lockLevel === 'soft'
+                          ? 'border-[#E7A33E] bg-[#E7A33E]/15 text-[#E7A33E]'
+                          : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                      }`}
                     >
-                      <Dices className="w-4 h-4" />
+                      <Unlock className="w-3 h-3" />
+                      Soft Preference
                     </button>
                   </div>
-
-                  <label className="block space-y-1">
-                    <span className="text-[10px] text-zinc-500 flex items-center gap-1">
-                      <Mic className="w-3 h-3 text-rose-400" /> AI Voice Profile
-                    </span>
-                    <select
-                      value={voiceTag}
-                      onChange={(e) => setVoiceTag(e.target.value)}
-                      className="w-full rounded-lg bg-zinc-950 border border-white/10 px-2.5 py-1.5 text-zinc-200 focus:outline-none"
-                    >
-                      {VOICE_PROFILES.map((v) => (
-                        <option key={v} value={v} className="bg-zinc-950">
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A6ADB8]">
+                      Continuity Rules (Must Keep / Never Change)
+                    </label>
+                    <textarea
+                      value={selectedChar.continuityRules ?? ''}
+                      onChange={(e) =>
+                        updateCharacter(selectedChar.id, { continuityRules: e.target.value })
+                      }
+                      rows={2}
+                      placeholder="Always keep scar on left brow, matte black collar..."
+                      className="w-full p-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] placeholder:text-[#A6ADB8]/50 focus:outline-none focus:border-[#F04B5B]"
+                    />
+                  </div>
                 </div>
 
-                {/* Linked Scenes */}
-                <div className="space-y-1.5 pt-2 border-t border-white/10">
-                  <span className="text-[10px] text-zinc-400 flex items-center gap-1">
-                    <Link2 className="w-3 h-3 text-rose-400" /> Appears in Scenes
-                  </span>
-                  <div className="flex flex-wrap gap-1">
+                {/* Seed & Master Visual Prompt */}
+                <div className="pt-2 border-t border-[#30353E] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] text-[#A6ADB8]">Consistency Seed</label>
+                    <button
+                      onClick={() =>
+                        updateCharacter(selectedChar.id, {
+                          seed: Math.floor(Math.random() * 900000) + 100000,
+                        })
+                      }
+                      className="text-[10px] text-[#69A9E8] hover:underline inline-flex items-center gap-1"
+                    >
+                      <RefreshCw className="w-2.5 h-2.5" />
+                      Randomize
+                    </button>
+                  </div>
+                  <input
+                    type="number"
+                    value={selectedChar.seed}
+                    onChange={(e) =>
+                      updateCharacter(selectedChar.id, { seed: Number(e.target.value) || 100000 })
+                    }
+                    className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] font-mono text-[#F2F4F7]"
+                  />
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A6ADB8]">Master Visual Prompt</label>
+                    <textarea
+                      value={selectedChar.visualPrompt}
+                      onChange={(e) =>
+                        updateCharacter(selectedChar.id, { visualPrompt: e.target.value })
+                      }
+                      rows={3}
+                      className="w-full p-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] font-mono text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                    />
+                  </div>
+                </div>
+
+                {/* Assigned Scenes */}
+                <div className="pt-2 border-t border-[#30353E] space-y-1.5">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8] flex items-center gap-1.5">
+                    <Film className="w-3.5 h-3.5" />
+                    Assigned Scenes ({sceneUsageMap[selectedChar.id] ?? 0})
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
                     {project.scenes.map((sc) => {
-                      const linked = sc.characterIds.includes(activeChar.id);
+                      const assigned = sc.characterIds.includes(selectedChar.id);
                       return (
                         <button
                           key={sc.id}
-                          onClick={() => toggleSceneLink(sc.id)}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-mono border flex items-center gap-1 cursor-pointer ${
-                            linked
-                              ? 'bg-rose-600/20 border-rose-500/50 text-rose-200'
-                              : 'bg-zinc-950 border-white/10 text-zinc-500 hover:text-zinc-200'
+                          onClick={() => toggleSceneAssignment(sc.id)}
+                          className={`px-2 py-1 rounded text-[11px] font-mono border transition-colors ${
+                            assigned
+                              ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                              : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
                           }`}
                         >
-                          {linked && <Check className="w-2.5 h-2.5" />}
-                          S{sc.order}
+                          S{String(sc.order).padStart(2, '0')}
                         </button>
                       );
                     })}
                   </div>
                 </div>
               </div>
-            </div>
-
-            {/* BOTTOM: PERSISTENT POSITIVE & NEGATIVE PROMPT BOXES */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
-              <label className="rounded-xl bg-black/60 border border-white/10 p-3 space-y-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
-                  Positive Identity Prompt (Auto-Injected in Images)
-                </span>
-                <textarea
-                  rows={2}
-                  value={activeChar.visualPrompt}
-                  onChange={(e) => updateCharacter(activeChar.id, { visualPrompt: e.target.value })}
-                  placeholder="Permanent physical traits, hair, outfit, lighting style..."
-                  className="w-full rounded-lg bg-zinc-950 border border-white/5 p-2 text-[11px] text-zinc-200 focus:outline-none focus:border-rose-500/50 resize-none"
-                />
-              </label>
-              <label className="rounded-xl bg-black/60 border border-white/10 p-3 space-y-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-rose-400">
-                  Negative Prompt (Avoid Artifacts)
-                </span>
-                <textarea
-                  rows={2}
-                  value={negativePrompt}
-                  onChange={(e) => setNegativePrompt(e.target.value)}
-                  className="w-full rounded-lg bg-zinc-950 border border-white/5 p-2 text-[11px] text-zinc-300 focus:outline-none focus:border-rose-500/50 resize-none"
-                />
-              </label>
-            </div>
-          </section>
+            </aside>
+          </>
         )}
       </div>
+
+      {/* CONTEXTUAL FOOTER */}
+      <footer className="h-11 shrink-0 border-t border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 text-[11px] text-[#A6ADB8]">
+          <span>{project.characters.length} Cast Members</span>
+          {selectedChar && (
+            <>
+              <span>·</span>
+              <span>{refCount}/5 References Ready</span>
+              <span>·</span>
+              <span>{sceneUsageMap[selectedChar.id] ?? 0} Assigned Scenes</span>
+            </>
+          )}
+        </div>
+
+        {selectedChar && (
+          <button
+            onClick={() =>
+              updateCharacter(selectedChar.id, {
+                approvalStatus: selectedChar.approvalStatus === 'approved' ? 'draft' : 'approved',
+              })
+            }
+            className={`h-7 px-3 rounded border text-[12px] font-medium inline-flex items-center gap-1.5 ${
+              selectedChar.approvalStatus === 'approved'
+                ? 'border-[#35B779]/40 bg-[#35B779]/15 text-[#35B779]'
+                : 'border-[#30353E] bg-[#22262D] hover:bg-[#2A2F38] text-[#F2F4F7]'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>
+              {selectedChar.approvalStatus === 'approved'
+                ? 'Character Approved'
+                : 'Approve Character'}
+            </span>
+          </button>
+        )}
+      </footer>
     </div>
   );
 }

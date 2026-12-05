@@ -1,104 +1,355 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
+  BookOpen,
   Bot,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
   FileText,
   Film,
+  History,
+  Layers,
   Loader2,
-  Mic,
-  Music,
+  PanelLeft,
+  PanelRight,
   Plus,
+  RotateCcw,
+  Save,
+  Search,
   Send,
   Sparkles,
   Trash2,
-  User,
   Wand2,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIText } from '../services/aiEngine';
 import { generateFullFlowPipeline } from '../services/flowPipeline';
 import { exportAllPromptsTxt, exportIdeaAndStoryMarkdown } from '../utils/exporters';
-import type { StudioProject } from '../types/studio';
+import { ResizeHandle } from '../components/ui/ResizeHandle';
+import type { CreativeBrief, StudioProject } from '../types/studio';
 
-const GENRE_PRESETS = [
+type MainTab = 'idea' | 'brief' | 'story' | 'script' | 'outline';
+
+const GENRE_OPTIONS = [
   'Cinematic Realism',
-  '3D Pixar Style',
-  'Cyberpunk Noir',
-  'Sci-Fi Thriller',
-  'Anime / Ghibli',
+  'Sci-Fi Noir',
+  '3D Animated Film',
   'Commercial Ad',
+  'Documentary',
+  'Thriller / Suspense',
+  'Music Video',
+  'Brand Story',
 ];
 
-const MOOD_PRESETS = [
-  'Ambient & Emotional',
-  'Tense & Suspenseful',
-  'Epic & Heroic',
-  'Fast & Viral',
-  'Dark Atmospheric',
+const TONE_OPTIONS = [
+  'Cinematic',
+  'Atmospheric',
+  'Emotional',
+  'Tense',
+  'Noir',
+  'Uplifting',
+  'Fast-Paced',
+  'Minimalist',
 ];
 
-const QUICK_CHIPS = [
-  'Write a 3-sec viral opening hook',
-  'Add a dramatic Act 3 plot twist',
-  'Upgrade dialogue & voiceover pacing',
-  'Suggest cinematic music & SFX cues',
+const DURATION_PRESETS = [15, 30, 60, 90, 180];
+
+const TEMPLATE_LIBRARY: {
+  id: string;
+  name: string;
+  category: string;
+  durationSec: number;
+  aspect: StudioProject['aspectRatio'];
+  genre: string;
+  toneTags: string[];
+  platform: string;
+  goal: string;
+  idea: string;
+}[] = [
+  {
+    id: 'tpl_short_film',
+    name: 'Short Film',
+    category: 'Narrative',
+    durationSec: 90,
+    aspect: '16:9',
+    genre: 'Sci-Fi Noir',
+    toneTags: ['Cinematic', 'Atmospheric', 'Tense'],
+    platform: 'YouTube / Festival',
+    goal: 'Deliver a tight 3-act visual narrative with strong character motivation.',
+    idea: 'In a rain-drenched future city, a quiet archivist discovers an analog tape that reveals a forgotten promise before midnight.',
+  },
+  {
+    id: 'tpl_ad',
+    name: 'Advertisement',
+    category: 'Commercial',
+    durationSec: 30,
+    aspect: '16:9',
+    genre: 'Commercial Ad',
+    toneTags: ['Fast-Paced', 'Cinematic', 'Minimalist'],
+    platform: 'TV / YouTube Pre-Roll',
+    goal: 'Hook viewers in 3 seconds, showcase hero product craft, end with crisp CTA.',
+    idea: 'Macro studio shots of a precision matte-black titanium watch emerging from water droplets into warm tungsten key light.',
+  },
+  {
+    id: 'tpl_explainer',
+    name: 'Explainer',
+    category: 'Product',
+    durationSec: 60,
+    aspect: '16:9',
+    genre: 'Documentary',
+    toneTags: ['Uplifting', 'Minimalist'],
+    platform: 'Website / LinkedIn',
+    goal: 'Clarify the core user pain point and demonstrate the solution in 4 clear beats.',
+    idea: 'A clean visual walkthrough showing how creative teams turn rough notes into finished films inside a unified AI studio.',
+  },
+  {
+    id: 'tpl_music_video',
+    name: 'Music Video',
+    category: 'Visual Art',
+    durationSec: 180,
+    aspect: '2.39:1',
+    genre: 'Music Video',
+    toneTags: ['Atmospheric', 'Noir', 'Cinematic'],
+    platform: 'YouTube / Vevo',
+    goal: 'Sync rhythmic visual motifs and dramatic lighting shifts to chorus drops.',
+    idea: 'A lone dancer moves through neon-lit empty transit stations as rain freezes mid-air on every beat drop.',
+  },
+  {
+    id: 'tpl_social_reel',
+    name: 'Social Reel',
+    category: 'Short-Form',
+    durationSec: 15,
+    aspect: '9:16',
+    genre: 'Commercial Ad',
+    toneTags: ['Fast-Paced', 'Uplifting'],
+    platform: 'Instagram Reels / TikTok / Shorts',
+    goal: 'Immediate visual hook in frame 1 with punchy vertical framing and captions.',
+    idea: 'Three rapid-fire visual transformations from morning coffee steam to a bustling rooftop creative studio at golden hour.',
+  },
+  {
+    id: 'tpl_brand_story',
+    name: 'Brand Story',
+    category: 'Documentary',
+    durationSec: 60,
+    aspect: '16:9',
+    genre: 'Brand Story',
+    toneTags: ['Emotional', 'Cinematic', 'Uplifting'],
+    platform: 'YouTube / Keynote',
+    goal: 'Build emotional trust by highlighting human craft, heritage, and future vision.',
+    idea: 'Behind the hands of independent artisans blending traditional craftsmanship with modern sustainable design.',
+  },
 ];
+
+const DEFAULT_BRIEF: CreativeBrief = {
+  goal: 'Create a cohesive visual production ready for storyboard blocking.',
+  audience: 'General digital & cinema audience',
+  platform: 'YouTube (16:9)',
+  language: 'English / Bengali',
+  toneTags: ['Cinematic', 'Atmospheric'],
+  targetDurationSec: 60,
+  styleRef: '35mm anamorphic lens, natural contrast, grounded textures',
+  creativity: 'balanced',
+};
 
 export function BrainstormPage() {
   const {
     project,
     engineSettings,
+    saveState,
     updateProjectMeta,
     addScene,
     updateScene,
+    duplicateScene,
     deleteScene,
+    reorderScenes,
     addChatMessage,
-    clearChat,
     applyGeneratedPipeline,
+    saveStoryVersion,
+    restoreStoryVersion,
+    setStoryVersionStatus,
+    addGenerationTask,
+    updateGenerationTask,
     setActivePage,
   } = useStudioStore();
 
-  const [ideaInput, setIdeaInput] = useState(project.ideaNotes || project.logline || '');
-  const [stylePreset, setStylePreset] = useState(project.genre || GENRE_PRESETS[0]);
-  const [musicMood, setMusicMood] = useState(MOOD_PRESETS[0]);
-  const [voStyle, setVoStyle] = useState('Warm cinematic narration, measured pacing');
-  const [targetDurationSec, setTargetDurationSec] = useState(
-    Math.max(15, Math.min(180, Math.round(project.scenes.reduce((a, s) => a + s.durationSec, 0)) || 60))
+  const brief: CreativeBrief = useMemo(
+    () => ({ ...DEFAULT_BRIEF, ...(project.creativeBrief ?? {}) }),
+    [project.creativeBrief]
   );
-  const [centerTab, setCenterTab] = useState<'beats' | 'script'>('beats');
+
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [leftWidth, setLeftWidth] = useState(252);
+  const [rightWidth, setRightWidth] = useState(296);
+
+  const [activeTab, setActiveTab] = useState<MainTab>('idea');
+  const [navSearch, setNavSearch] = useState('');
   const [buildingPipeline, setBuildingPipeline] = useState(false);
-  const [lastBuild, setLastBuild] = useState<{ scenes: number; characters: number; audio: number } | null>(null);
+  const [rewriting, setRewriting] = useState<'expand' | 'shorten' | null>(null);
   const [chatInput, setChatInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
+  const [confirmDeleteSceneId, setConfirmDeleteSceneId] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+
+  const flashNotice = (msg: string) => {
+    setStatusNotice(msg);
+    setTimeout(() => setStatusNotice((cur) => (cur === msg ? null : cur)), 3200);
+  };
 
   useEffect(() => {
-    setIdeaInput(project.ideaNotes || project.logline || '');
-    setStylePreset(project.genre || GENRE_PRESETS[0]);
-    setLastBuild(null);
+    setConfirmDeleteSceneId(null);
   }, [project.id]);
 
-  const estimatedScenes = Math.max(3, Math.min(10, Math.round(targetDurationSec / 10)));
-  const totalTimelineSec = Math.round(project.scenes.reduce((a, s) => a + s.durationSec, 0));
+  const updateBrief = (patch: Partial<CreativeBrief>) => {
+    updateProjectMeta({ creativeBrief: { ...brief, ...patch } });
+  };
 
-  const handleGenerateScriptAndBeats = async () => {
-    const idea = ideaInput.trim() || project.logline || project.title;
+  const toggleToneTag = (tag: string) => {
+    const exists = brief.toneTags.includes(tag);
+    const next = exists
+      ? brief.toneTags.filter((t) => t !== tag)
+      : [...brief.toneTags, tag].slice(0, 5);
+    updateBrief({ toneTags: next });
+  };
+
+  const wordCount = useMemo(() => {
+    const src =
+      activeTab === 'script'
+        ? project.storyScript
+        : activeTab === 'story'
+        ? `${project.logline} ${project.storyScript}`
+        : project.ideaNotes;
+    return src.trim() ? src.trim().split(/\s+/).length : 0;
+  }, [activeTab, project.ideaNotes, project.logline, project.storyScript]);
+
+  const totalSceneDuration = useMemo(
+    () => Math.round(project.scenes.reduce((a, s) => a + s.durationSec, 0)),
+    [project.scenes]
+  );
+
+  const approvedScenesCount = useMemo(
+    () => project.scenes.filter((s) => s.approvalStatus === 'approved').length,
+    [project.scenes]
+  );
+
+  const filteredTemplates = useMemo(() => {
+    const q = navSearch.trim().toLowerCase();
+    if (!q) return TEMPLATE_LIBRARY;
+    return TEMPLATE_LIBRARY.filter(
+      (t) =>
+        t.name.toLowerCase().includes(q) ||
+        t.category.toLowerCase().includes(q) ||
+        t.genre.toLowerCase().includes(q)
+    );
+  }, [navSearch]);
+
+  const versions = project.storyVersions ?? [];
+  const filteredVersions = useMemo(() => {
+    const q = navSearch.trim().toLowerCase();
+    if (!q) return versions;
+    return versions.filter(
+      (v) =>
+        v.label.toLowerCase().includes(q) ||
+        v.ideaNotes.toLowerCase().includes(q)
+    );
+  }, [versions, navSearch]);
+
+  const handleApplyTemplate = (tpl: (typeof TEMPLATE_LIBRARY)[number]) => {
+    if (project.ideaNotes.trim() || project.storyScript.trim()) {
+      saveStoryVersion(`Auto-backup before ${tpl.name}`, 'draft');
+    }
+    updateProjectMeta({
+      genre: tpl.genre,
+      aspectRatio: tpl.aspect,
+      ideaNotes: tpl.idea,
+      logline: tpl.idea,
+      creativeBrief: {
+        ...brief,
+        goal: tpl.goal,
+        platform: tpl.platform,
+        toneTags: tpl.toneTags,
+        targetDurationSec: tpl.durationSec,
+      },
+    });
+    setActiveTab('idea');
+    flashNotice(`Applied "${tpl.name}" template (previous draft saved in Version History).`);
+  };
+
+  const handleRewriteText = async (mode: 'expand' | 'shorten') => {
+    if (rewriting) return;
+    const isScript = activeTab === 'script';
+    const currentText = isScript ? project.storyScript : project.ideaNotes || project.logline;
+    if (!currentText.trim()) {
+      flashNotice('Enter an idea or script first.');
+      return;
+    }
+    setRewriting(mode);
+    saveStoryVersion(`Before ${mode === 'expand' ? 'Expand' : 'Shorten'}`, 'draft');
+    const taskId = addGenerationTask({
+      workspace: 'brainstorm',
+      label: `${mode === 'expand' ? 'Expand' : 'Shorten'} ${isScript ? 'Script' : 'Idea'}`,
+      status: 'processing',
+      model: engineSettings.ollamaModel || 'AI Director',
+      promptSnapshot: currentText.slice(0, 120),
+    });
+    try {
+      const prompt =
+        mode === 'expand'
+          ? `Expand and enrich the following ${isScript ? 'screenplay script' : 'film concept'} for a ${brief.targetDurationSec}s ${project.genre} project (Tone: ${brief.toneTags.join(', ')}). Keep it crisp, visual, and production-ready:\n\n${currentText}`
+          : `Tighten and shorten the following ${isScript ? 'screenplay script' : 'film concept'} into a sharper, punchier version without losing core dramatic beats:\n\n${currentText}`;
+      const text = await generateAIText(
+        prompt,
+        'You are an executive film development director. Output only the revised text without markdown chatter.',
+        engineSettings
+      );
+      if (isScript) {
+        updateProjectMeta({ storyScript: text.trim() });
+      } else {
+        updateProjectMeta({ ideaNotes: text.trim() });
+      }
+      updateGenerationTask(taskId, { status: 'completed' });
+      flashNotice(
+        mode === 'expand'
+          ? 'Expanded non-destructively (prior version saved).'
+          : 'Shortened non-destructively (prior version saved).'
+      );
+    } catch (err) {
+      updateGenerationTask(taskId, {
+        status: 'failed',
+        error: err instanceof Error ? err.message : 'Rewrite failed',
+      });
+      flashNotice('Rewrite failed. Check AI engine settings.');
+    } finally {
+      setRewriting(null);
+    }
+  };
+
+  const handleGenerateScriptAndScenes = async () => {
+    const idea = project.ideaNotes.trim() || project.logline.trim() || project.title;
     if (!idea || buildingPipeline) return;
     setBuildingPipeline(true);
-    addChatMessage({
-      role: 'user',
-      content: `Generate ${estimatedScenes}-scene Script & Beats (${targetDurationSec}s • ${stylePreset} • ${project.aspectRatio}):\n"${idea}"`,
+    saveStoryVersion(`Pre-generation snapshot`, 'draft');
+    const estimatedScenes = Math.max(3, Math.min(10, Math.round(brief.targetDurationSec / 10)));
+    const taskId = addGenerationTask({
+      workspace: 'brainstorm',
+      label: `Generate Script & ${estimatedScenes} Scenes`,
+      status: 'processing',
+      model: engineSettings.ollamaModel || 'AI Pipeline',
+      promptSnapshot: idea.slice(0, 140),
     });
     try {
       const output = await generateFullFlowPipeline(
         {
           idea,
           sceneCount: estimatedScenes,
-          stylePreset,
+          stylePreset: project.genre,
           aspectRatio: project.aspectRatio,
-          tone: musicMood,
+          tone: brief.toneTags.join(', ') || 'Cinematic',
         },
         engineSettings
       );
@@ -113,420 +364,918 @@ export function BrainstormPage() {
         scenes: output.scenes,
         audioClips: output.audioClips,
       });
-      setLastBuild({
-        scenes: output.scenes.length,
-        characters: output.characters.length,
-        audio: output.audioClips.length,
+      saveStoryVersion(`Generated (${output.scenes.length} scenes)`, 'draft');
+      updateGenerationTask(taskId, { status: 'completed' });
+      setActiveTab('outline');
+      flashNotice(
+        `Generated ${output.scenes.length} scenes, ${output.characters.length} characters & script.`
+      );
+    } catch (err) {
+      updateGenerationTask(taskId, {
+        status: 'failed',
+        error: err instanceof Error ? err.message : 'Generation failed',
       });
-      addChatMessage({
-        role: 'assistant',
-        linkedAction: 'generated-storyboard',
-        content: `Built "${output.title}" — ${output.scenes.length} scene beats, ${output.characters.length} character(s), and ${output.audioClips.length} audio tracks ready for Storyboard!`,
-      });
+      flashNotice('Script generation failed. Check AI engine settings.');
     } finally {
       setBuildingPipeline(false);
     }
   };
 
-  const handleSendChat = async (customText?: string) => {
-    const text = (customText ?? chatInput).trim();
-    if (!text || chatLoading) return;
+  const handleDirectorChat = async () => {
+    const q = chatInput.trim();
+    if (!q || chatLoading) return;
     setChatInput('');
+    addChatMessage({ role: 'user', content: q });
     setChatLoading(true);
-    addChatMessage({ role: 'user', content: text });
     try {
-      const reply = await generateAIText(
-        `Project: "${project.title}" (${stylePreset}, ${project.aspectRatio}, ${totalTimelineSec}s).\nMood: ${musicMood}\nIdea: ${ideaInput}\nUser request: ${text}`,
-        'You are an executive film director & screenwriter inside Creator X Studio. Reply with concise, actionable beats, dialogue, or sound notes.',
+      const text = await generateAIText(
+        `Project: ${project.title} (${project.genre}, ${brief.targetDurationSec}s, ${project.aspectRatio}).\nIdea: ${project.ideaNotes}\nTone: ${brief.toneTags.join(', ')}\nRequest: ${q}`,
+        'You are a concise, practical film director helping shape story structure, pacing, and visual beats.',
         engineSettings
       );
-      addChatMessage({ role: 'assistant', content: reply });
+      addChatMessage({ role: 'assistant', content: text });
     } catch {
       addChatMessage({
         role: 'assistant',
-        content: `Director Note for "${project.title}": Open with a tight 3s visual hook, build tension through Act 2 with ${musicMood.toLowerCase()} score, and land on an unforgettable final frame.`,
+        content: 'Could not reach AI engine. Check Settings -> Local AI Engines or API keys.',
       });
     } finally {
       setChatLoading(false);
     }
   };
 
-  return (
-    <div className="h-full flex flex-col bg-black text-white overflow-hidden relative select-none">
-      {/* Subtle Crimson Ambient Glow */}
-      <div className="pointer-events-none absolute -top-28 left-1/3 w-96 h-96 bg-rose-600/10 rounded-full blur-3xl" />
+  const handleApproveAndOpenStoryboard = () => {
+    saveStoryVersion('Approved for Storyboard', 'approved');
+    setActivePage('storyboard');
+  };
 
-      {/* TOP STUDIO BAR */}
-      <header className="h-11 border-b border-white/10 bg-zinc-950/90 backdrop-blur-md px-4 flex items-center justify-between gap-3 shrink-0 z-10">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="w-2 h-2 rounded-full bg-rose-600 shadow-[0_0_10px_#e11d48]" />
-          <span className="text-xs font-semibold tracking-wide text-white truncate">
-            1. Brainstorm — Idea, Script & Audio Direction Lab
-          </span>
-          {lastBuild && (
-            <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] text-emerald-300">
-              <CheckCircle2 className="w-3 h-3" /> {lastBuild.scenes} beats • {lastBuild.characters} cast • {lastBuild.audio} audio
+  return (
+    <div className="flex flex-col h-full w-full bg-[#101216] text-[#F2F4F7] overflow-hidden select-none">
+      {/* SUB-HEADER (Canonical Workspace Shell — Section 2.4) */}
+      <header className="h-12 shrink-0 border-b border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            onClick={() => setLeftOpen((v) => !v)}
+            title="Toggle Left Navigator"
+            className={`p-1.5 rounded border transition-colors ${
+              leftOpen
+                ? 'border-[#30353E] bg-[#22262D] text-[#F2F4F7]'
+                : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
+            }`}
+          >
+            <PanelLeft className="w-4 h-4" />
+          </button>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[11px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
+              01
             </span>
-          )}
+            <h1 className="text-[14px] font-semibold text-[#F2F4F7] truncate">Brainstorm</h1>
+            <span className="text-[#30353E]">/</span>
+            <span className="text-[12px] text-[#A6ADB8] truncate max-w-[220px]">{project.title}</span>
+          </div>
+          <span className="hidden md:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
+            {project.aspectRatio} · {project.fps}fps
+          </span>
+          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#35B779]">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            {saveState === 'saving' ? 'Saving...' : 'Saved'}
+          </span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2">
+          {statusNotice && (
+            <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded bg-[#22262D] border border-[#30353E] text-[#69A9E8]">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              {statusNotice}
+            </span>
+          )}
           <button
             onClick={() => exportIdeaAndStoryMarkdown(project)}
-            className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-[11px] text-zinc-300 flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-2.5 rounded border border-[#30353E] bg-[#22262D] hover:bg-[#2A2F38] text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
+            title="Export Idea & Story Markdown"
           >
-            <Download className="w-3 h-3" /> Script .md
+            <Download className="w-3.5 h-3.5 text-[#A6ADB8]" />
+            <span>MD</span>
           </button>
           <button
             onClick={() => exportAllPromptsTxt(project)}
-            className="hidden sm:flex px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-[11px] text-zinc-300 items-center gap-1.5 cursor-pointer"
+            className="h-8 px-2.5 rounded border border-[#30353E] bg-[#22262D] hover:bg-[#2A2F38] text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
+            title="Export Prompts TXT"
           >
-            <FileText className="w-3 h-3" /> Prompts .txt
+            <FileText className="w-3.5 h-3.5 text-[#A6ADB8]" />
+            <span>TXT</span>
           </button>
           <button
-            onClick={() => setActivePage('storyboard')}
-            className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white shadow-[0_0_18px_rgba(225,29,72,0.45)] flex items-center gap-1.5 transition cursor-pointer"
+            onClick={handleApproveAndOpenStoryboard}
+            className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5 transition-colors"
           >
-            <span>Approve & Send to Storyboard</span>
+            <span>Approve & Open Storyboard</span>
             <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => setRightOpen((v) => !v)}
+            title="Toggle Brief Inspector"
+            className={`p-1.5 rounded border transition-colors ${
+              rightOpen
+                ? 'border-[#30353E] bg-[#22262D] text-[#F2F4F7]'
+                : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
+            }`}
+          >
+            <PanelRight className="w-4 h-4" />
           </button>
         </div>
       </header>
 
-      {/* 3-COLUMN STUDIO GRID (25% Parameters | 45% Script & Scene Beats | 30% AI Director & Sound Notes) */}
-      <div className="flex-1 min-h-0 p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-3.5 overflow-hidden z-10">
-        {/* LEFT PANEL (25% / 3 cols): Prompt & Parameters */}
-        <aside className="lg:col-span-3 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-xl p-4 flex flex-col justify-between gap-3 overflow-y-auto">
-          <div className="space-y-3.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
-                Concept & Parameters
-              </span>
-              <span className="text-[10px] font-mono text-rose-400">{project.aspectRatio}</span>
-            </div>
+      {/* 3-COLUMN WORKSPACE BODY */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {/* LEFT NAVIGATOR: Templates & Version History */}
+        {leftOpen && (
+          <>
+            <aside
+              style={{ width: leftWidth }}
+              className="shrink-0 bg-[#191C21] border-r border-[#30353E] flex flex-col min-h-0 overflow-hidden"
+            >
+              <div className="p-3 border-b border-[#30353E]">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#A6ADB8] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    value={navSearch}
+                    onChange={(e) => setNavSearch(e.target.value)}
+                    placeholder="Search templates & versions..."
+                    className="w-full h-8 pl-8 pr-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] placeholder:text-[#A6ADB8]/60 focus:outline-none focus:border-[#F04B5B]"
+                  />
+                </div>
+              </div>
 
-            <label className="block space-y-1">
-              <span className="text-[10px] text-zinc-400">Project Title</span>
-              <input
-                value={project.title}
-                onChange={(e) => updateProjectMeta({ title: e.target.value })}
-                className="w-full rounded-xl bg-black/70 border border-white/10 px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-500/60"
-              />
-            </label>
+              <div className="flex-1 overflow-y-auto p-3 space-y-5">
+                {/* Template Library */}
+                <section>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8] flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5" />
+                      Template Library
+                    </span>
+                    <span className="text-[11px] text-[#A6ADB8]">{filteredTemplates.length}</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {filteredTemplates.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        onClick={() => handleApplyTemplate(tpl)}
+                        className="w-full text-left p-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[12px] font-medium text-[#F2F4F7]">{tpl.name}</span>
+                          <span className="text-[10px] font-mono text-[#A6ADB8]">
+                            {tpl.durationSec}s · {tpl.aspect}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#A6ADB8] mt-1 line-clamp-2">{tpl.goal}</p>
+                      </button>
+                    ))}
+                  </div>
+                </section>
 
-            <label className="block space-y-1">
-              <span className="text-[10px] text-zinc-400">One-Line Story Idea / Concept</span>
-              <textarea
-                rows={4}
-                value={ideaInput}
-                onChange={(e) => {
-                  setIdeaInput(e.target.value);
-                  updateProjectMeta({ ideaNotes: e.target.value });
-                }}
-                placeholder="Describe your film, reel, or ad idea in 1–3 sentences..."
-                className="w-full rounded-xl bg-black/70 border border-white/10 p-3 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-rose-500/60 resize-none"
-              />
-            </label>
+                {/* Non-Destructive Version History */}
+                <section>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8] flex items-center gap-1.5">
+                      <History className="w-3.5 h-3.5" />
+                      Version History
+                    </span>
+                    <button
+                      onClick={() => {
+                        saveStoryVersion();
+                        flashNotice('Saved new version snapshot.');
+                      }}
+                      className="text-[11px] text-[#69A9E8] hover:underline inline-flex items-center gap-1"
+                    >
+                      <Save className="w-3 h-3" />
+                      Snapshot
+                    </button>
+                  </div>
 
-            {/* Genre / Visual Style Chips */}
-            <div className="space-y-1.5">
-              <span className="text-[10px] text-zinc-400">Genre & Visual Style</span>
-              <div className="flex flex-wrap gap-1.5">
-                {GENRE_PRESETS.map((g) => (
+                  {filteredVersions.length === 0 ? (
+                    <div className="p-3 rounded bg-[#22262D]/60 border border-dashed border-[#30353E] text-[11px] text-[#A6ADB8]">
+                      No saved versions yet. Click <strong>Save Version</strong> or generate a script to create a non-destructive snapshot.
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {filteredVersions.map((ver) => (
+                        <div
+                          key={ver.id}
+                          className="p-2.5 rounded bg-[#22262D] border border-[#30353E] space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-[12px] font-medium text-[#F2F4F7] truncate">
+                              v{ver.versionNo} · {ver.label}
+                            </span>
+                            <button
+                              onClick={() =>
+                                setStoryVersionStatus(
+                                  ver.id,
+                                  ver.status === 'approved' ? 'draft' : 'approved'
+                                )
+                              }
+                              className={`text-[10px] px-1.5 py-0.5 rounded inline-flex items-center gap-1 border ${
+                                ver.status === 'approved'
+                                  ? 'border-[#35B779]/40 bg-[#35B779]/10 text-[#35B779]'
+                                  : 'border-[#30353E] bg-[#191C21] text-[#A6ADB8]'
+                              }`}
+                            >
+                              {ver.status === 'approved' ? (
+                                <CheckCircle2 className="w-2.5 h-2.5" />
+                              ) : (
+                                <Clock className="w-2.5 h-2.5" />
+                              )}
+                              {ver.status === 'approved' ? 'Approved' : 'Draft'}
+                            </button>
+                          </div>
+                          <p className="text-[11px] text-[#A6ADB8] line-clamp-2">
+                            {ver.ideaNotes || ver.logline || 'Empty snapshot'}
+                          </p>
+                          <div className="flex items-center justify-between pt-1">
+                            <span className="text-[10px] text-[#A6ADB8]">
+                              {new Date(ver.createdAt).toLocaleTimeString([], {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                            <button
+                              onClick={() => {
+                                restoreStoryVersion(ver.id);
+                                flashNotice(`Restored v${ver.versionNo} (${ver.label}).`);
+                              }}
+                              className="text-[11px] text-[#F2F4F7] hover:text-[#F04B5B] inline-flex items-center gap-1"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              Restore
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </div>
+            </aside>
+            <ResizeHandle
+              direction="horizontal"
+              onDelta={(dx) => setLeftWidth((w) => Math.max(210, Math.min(360, w + dx)))}
+            />
+          </>
+        )}
+
+        {/* MAIN CANVAS: 5 Spec Tabs (Idea | Creative Brief | Story | Script | Scene Outline) */}
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#101216] overflow-hidden">
+          {/* Tab Bar */}
+          <div className="h-10 shrink-0 border-b border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between">
+            <div className="flex items-center gap-1 h-full">
+              {(
+                [
+                  { id: 'idea', label: 'Idea' },
+                  { id: 'brief', label: 'Creative Brief' },
+                  { id: 'story', label: 'Story' },
+                  { id: 'script', label: 'Script' },
+                  { id: 'outline', label: `Scene Outline (${project.scenes.length})` },
+                ] as { id: MainTab; label: string }[]
+              ).map((tab) => {
+                const active = activeTab === tab.id;
+                return (
                   <button
-                    key={g}
-                    onClick={() => {
-                      setStylePreset(g);
-                      updateProjectMeta({ genre: g });
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] border transition cursor-pointer ${
-                      stylePreset === g
-                        ? 'bg-rose-600/20 border-rose-500/60 text-rose-300 font-semibold'
-                        : 'bg-black/50 border-white/10 text-zinc-400 hover:text-white'
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`h-full px-3 text-[12px] font-medium border-b-2 transition-colors ${
+                      active
+                        ? 'border-[#F04B5B] text-[#F2F4F7]'
+                        : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
                     }`}
                   >
-                    {g}
+                    {tab.label}
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
-
-            {/* Duration Slider */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[10px]">
-                <span className="text-zinc-400 flex items-center gap-1">
-                  <Clock className="w-3 h-3 text-rose-400" /> Target Duration
-                </span>
-                <span className="font-mono text-white">
-                  {targetDurationSec}s (~{estimatedScenes} scenes)
-                </span>
-              </div>
-              <input
-                type="range"
-                min={15}
-                max={120}
-                step={5}
-                value={targetDurationSec}
-                onChange={(e) => setTargetDurationSec(Number(e.target.value))}
-                className="w-full accent-rose-600"
-              />
-            </div>
-
-            {/* Aspect Ratio Selector */}
-            <div className="space-y-1.5">
-              <span className="text-[10px] text-zinc-400">Aspect Ratio</span>
-              <div className="grid grid-cols-4 gap-1.5">
-                {(['16:9', '9:16', '2.39:1', '1:1'] as StudioProject['aspectRatio'][]).map((ar) => (
-                  <button
-                    key={ar}
-                    onClick={() => updateProjectMeta({ aspectRatio: ar })}
-                    className={`py-1.5 rounded-lg text-[10px] font-mono border transition cursor-pointer ${
-                      project.aspectRatio === ar
-                        ? 'bg-rose-600/20 border-rose-500/60 text-rose-300 font-bold'
-                        : 'bg-black/50 border-white/10 text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    {ar}
-                  </button>
-                ))}
-              </div>
+            <div className="text-[11px] text-[#A6ADB8] font-mono">
+              {wordCount} words · {totalSceneDuration}s planned
             </div>
           </div>
 
+          {/* Tab Content Area */}
+          <div className="flex-1 overflow-y-auto p-5 select-text">
+            {activeTab === 'idea' && (
+              <div className="max-w-4xl mx-auto space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                      Project Title
+                    </label>
+                    <input
+                      value={project.title}
+                      onChange={(e) => updateProjectMeta({ title: e.target.value })}
+                      className="w-full h-9 px-3 rounded bg-[#191C21] border border-[#30353E] text-[13px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                      placeholder="Enter project title..."
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                      One-Line Logline
+                    </label>
+                    <input
+                      value={project.logline}
+                      onChange={(e) => updateProjectMeta({ logline: e.target.value })}
+                      className="w-full h-9 px-3 rounded bg-[#191C21] border border-[#30353E] text-[13px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                      placeholder="A single-sentence hook..."
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                      Core Concept & Visual Notes
+                    </label>
+                    <span className="text-[11px] text-[#A6ADB8]">
+                      {project.ideaNotes.length} chars
+                    </span>
+                  </div>
+                  <textarea
+                    value={project.ideaNotes}
+                    onChange={(e) => updateProjectMeta({ ideaNotes: e.target.value })}
+                    rows={10}
+                    placeholder="Write your raw concept, setting, protagonist, conflict, visual references, or key beats..."
+                    className="w-full p-3.5 rounded bg-[#191C21] border border-[#30353E] text-[13px] leading-relaxed text-[#F2F4F7] placeholder:text-[#A6ADB8]/50 focus:outline-none focus:border-[#F04B5B] resize-y"
+                  />
+                </div>
+
+                <div className="p-3.5 rounded bg-[#191C21] border border-[#30353E] flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-[12px] text-[#A6ADB8]">
+                    Ready to turn this concept into a structured script, character sheet, and shot list?
+                  </div>
+                  <button
+                    onClick={handleGenerateScriptAndScenes}
+                    disabled={buildingPipeline}
+                    className="h-8 px-3.5 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] disabled:opacity-50 text-[12px] font-medium text-white inline-flex items-center gap-1.5"
+                  >
+                    {buildingPipeline ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                    <span>{buildingPipeline ? 'Generating Pipeline...' : 'Generate Script & Scenes'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'brief' && (
+              <div className="max-w-4xl mx-auto space-y-4">
+                <div className="p-4 rounded bg-[#191C21] border border-[#30353E] space-y-4">
+                  <div className="flex items-center justify-between border-b border-[#30353E] pb-2.5">
+                    <h2 className="text-[13px] font-semibold text-[#F2F4F7] flex items-center gap-2">
+                      <BookOpen className="w-4 h-4 text-[#F04B5B]" />
+                      Structured Creative Brief
+                    </h2>
+                    <span className="text-[11px] text-[#A6ADB8]">
+                      Guides AI Script, Storyboard & Image Prompts
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                      Production Goal
+                    </label>
+                    <textarea
+                      value={brief.goal}
+                      onChange={(e) => updateBrief({ goal: e.target.value })}
+                      rows={3}
+                      className="w-full p-2.5 rounded bg-[#22262D] border border-[#30353E] text-[13px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                        Target Audience
+                      </label>
+                      <input
+                        value={brief.audience}
+                        onChange={(e) => updateBrief({ audience: e.target.value })}
+                        className="w-full h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                        Delivery Platform
+                      </label>
+                      <input
+                        value={brief.platform}
+                        onChange={(e) => updateBrief({ platform: e.target.value })}
+                        className="w-full h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                        Language
+                      </label>
+                      <input
+                        value={brief.language}
+                        onChange={(e) => updateBrief({ language: e.target.value })}
+                        className="w-full h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                      Visual Style Reference & Lens Direction
+                    </label>
+                    <textarea
+                      value={brief.styleRef}
+                      onChange={(e) => updateBrief({ styleRef: e.target.value })}
+                      rows={3}
+                      className="w-full p-2.5 rounded bg-[#22262D] border border-[#30353E] text-[13px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'story' && (
+              <div className="max-w-4xl mx-auto space-y-4">
+                <div className="p-4 rounded bg-[#191C21] border border-[#30353E] space-y-3">
+                  <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider block">
+                    Story Premise / Logline
+                  </label>
+                  <textarea
+                    value={project.logline}
+                    onChange={(e) => updateProjectMeta({ logline: e.target.value })}
+                    rows={3}
+                    className="w-full p-3 rounded bg-[#22262D] border border-[#30353E] text-[13px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                  />
+                </div>
+                <div className="p-4 rounded bg-[#191C21] border border-[#30353E] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                      Narrative Treatment
+                    </label>
+                    <span className="text-[11px] text-[#A6ADB8]">
+                      Est. read time: {Math.max(1, Math.round(wordCount / 150))} min
+                    </span>
+                  </div>
+                  <textarea
+                    value={project.ideaNotes}
+                    onChange={(e) => updateProjectMeta({ ideaNotes: e.target.value })}
+                    rows={12}
+                    className="w-full p-3 rounded bg-[#22262D] border border-[#30353E] text-[13px] leading-relaxed text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'script' && (
+              <div className="max-w-4xl mx-auto space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] font-medium text-[#A6ADB8]">
+                    Screenplay / Voiceover Script (Non-destructive — save snapshots anytime)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleRewriteText('expand')}
+                      disabled={rewriting !== null}
+                      className="h-7 px-2.5 rounded bg-[#22262D] border border-[#30353E] hover:bg-[#2A2F38] text-[11px] text-[#F2F4F7] disabled:opacity-50"
+                    >
+                      {rewriting === 'expand' ? 'Expanding...' : 'Expand Script'}
+                    </button>
+                    <button
+                      onClick={() => handleRewriteText('shorten')}
+                      disabled={rewriting !== null}
+                      className="h-7 px-2.5 rounded bg-[#22262D] border border-[#30353E] hover:bg-[#2A2F38] text-[11px] text-[#F2F4F7] disabled:opacity-50"
+                    >
+                      {rewriting === 'shorten' ? 'Tightening...' : 'Shorten Script'}
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  value={project.storyScript}
+                  onChange={(e) => updateProjectMeta({ storyScript: e.target.value })}
+                  rows={18}
+                  placeholder="INT. STUDIO - NIGHT&#10;&#10;Write or generate your full scene-by-scene script here..."
+                  className="w-full p-4 rounded bg-[#191C21] border border-[#30353E] font-mono text-[13px] leading-relaxed text-[#F2F4F7] placeholder:text-[#A6ADB8]/50 focus:outline-none focus:border-[#F04B5B]"
+                />
+              </div>
+            )}
+
+            {activeTab === 'outline' && (
+              <div className="max-w-5xl mx-auto space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="text-[12px] text-[#A6ADB8]">
+                    {project.scenes.length} Scenes · {totalSceneDuration}s Total ·{' '}
+                    <span className="text-[#35B779]">{approvedScenesCount} Approved</span>
+                  </div>
+                  <button
+                    onClick={() => addScene()}
+                    className="h-8 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[12px] font-medium text-[#F2F4F7] inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Scene</span>
+                  </button>
+                </div>
+
+                {project.scenes.length === 0 ? (
+                  <div className="p-8 rounded bg-[#191C21] border border-dashed border-[#30353E] text-center space-y-2">
+                    <Film className="w-6 h-6 text-[#A6ADB8] mx-auto" />
+                    <p className="text-[13px] text-[#F2F4F7]">No scenes in outline yet</p>
+                    <p className="text-[12px] text-[#A6ADB8]">
+                      Click "Generate Script & Scenes" or add a scene manually.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {project.scenes.map((scene, idx) => {
+                      const status = scene.approvalStatus ?? 'draft';
+                      return (
+                        <div
+                          key={scene.id}
+                          className="p-3.5 rounded bg-[#191C21] border border-[#30353E] space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 flex-1 min-w-0">
+                              <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
+                                S{String(idx + 1).padStart(2, '0')}
+                              </span>
+                              <input
+                                value={scene.title}
+                                onChange={(e) => updateScene(scene.id, { title: e.target.value })}
+                                className="flex-1 min-w-0 bg-transparent text-[13px] font-medium text-[#F2F4F7] focus:outline-none border-b border-transparent focus:border-[#F04B5B]"
+                              />
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <div className="flex items-center gap-1 bg-[#22262D] border border-[#30353E] rounded px-2 h-7">
+                                <Clock className="w-3 h-3 text-[#A6ADB8]" />
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={60}
+                                  value={scene.durationSec}
+                                  onChange={(e) =>
+                                    updateScene(scene.id, {
+                                      durationSec: Math.max(1, Number(e.target.value) || 4),
+                                    })
+                                  }
+                                  className="w-9 bg-transparent text-[11px] font-mono text-[#F2F4F7] focus:outline-none text-right"
+                                />
+                                <span className="text-[10px] text-[#A6ADB8]">s</span>
+                              </div>
+                              <button
+                                onClick={() =>
+                                  updateScene(scene.id, {
+                                    approvalStatus:
+                                      status === 'approved'
+                                        ? 'draft'
+                                        : status === 'in_review'
+                                        ? 'approved'
+                                        : 'in_review',
+                                  })
+                                }
+                                className={`h-7 px-2 rounded text-[11px] border inline-flex items-center gap-1 ${
+                                  status === 'approved'
+                                    ? 'border-[#35B779]/40 bg-[#35B779]/10 text-[#35B779]'
+                                    : status === 'in_review'
+                                    ? 'border-[#E7A33E]/40 bg-[#E7A33E]/10 text-[#E7A33E]'
+                                    : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                                }`}
+                              >
+                                <CheckCircle2 className="w-3 h-3" />
+                                {status === 'approved'
+                                  ? 'Approved'
+                                  : status === 'in_review'
+                                  ? 'In Review'
+                                  : 'Draft'}
+                              </button>
+                              <button
+                                disabled={idx === 0}
+                                onClick={() => reorderScenes(idx, idx - 1)}
+                                title="Move Up"
+                                className="p-1.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8] hover:text-[#F2F4F7] disabled:opacity-30"
+                              >
+                                <ArrowUp className="w-3 h-3" />
+                              </button>
+                              <button
+                                disabled={idx === project.scenes.length - 1}
+                                onClick={() => reorderScenes(idx, idx + 1)}
+                                title="Move Down"
+                                className="p-1.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8] hover:text-[#F2F4F7] disabled:opacity-30"
+                              >
+                                <ArrowDown className="w-3 h-3" />
+                              </button>
+                              <button
+                                onClick={() => duplicateScene(scene.id)}
+                                title="Duplicate Scene"
+                                className="p-1.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8] hover:text-[#F2F4F7]"
+                              >
+                                <Copy className="w-3 h-3" />
+                              </button>
+                              {confirmDeleteSceneId === scene.id ? (
+                                <button
+                                  onClick={() => {
+                                    deleteScene(scene.id);
+                                    setConfirmDeleteSceneId(null);
+                                  }}
+                                  className="h-7 px-2 rounded bg-[#E65A62] text-white text-[11px] font-medium"
+                                >
+                                  Confirm
+                                </button>
+                              ) : (
+                                <button
+                                  onClick={() => setConfirmDeleteSceneId(scene.id)}
+                                  title="Delete Scene"
+                                  className="p-1.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8] hover:text-[#E65A62]"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                            <textarea
+                              value={scene.description}
+                              onChange={(e) =>
+                                updateScene(scene.id, { description: e.target.value })
+                              }
+                              rows={2}
+                              placeholder="Visual action description..."
+                              className="w-full p-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] placeholder:text-[#A6ADB8]/50 focus:outline-none focus:border-[#F04B5B]"
+                            />
+                            <textarea
+                              value={scene.voiceoverText || scene.dialogue}
+                              onChange={(e) =>
+                                updateScene(scene.id, { voiceoverText: e.target.value })
+                              }
+                              rows={2}
+                              placeholder="Dialogue or voiceover beat..."
+                              className="w-full p-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] placeholder:text-[#A6ADB8]/50 focus:outline-none focus:border-[#F04B5B]"
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </main>
+
+        {/* RIGHT BRIEF INSPECTOR */}
+        {rightOpen && (
+          <>
+            <ResizeHandle
+              direction="horizontal"
+              onDelta={(dx) => setRightWidth((w) => Math.max(250, Math.min(400, w - dx)))}
+            />
+            <aside
+              style={{ width: rightWidth }}
+              className="shrink-0 bg-[#191C21] border-l border-[#30353E] flex flex-col min-h-0 overflow-hidden"
+            >
+              <div className="h-10 shrink-0 px-3 border-b border-[#30353E] flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
+                  Brief Inspector
+                </span>
+                <span className="text-[10px] font-mono text-[#A6ADB8]">
+                  {brief.creativity.toUpperCase()}
+                </span>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-3 space-y-4">
+                {/* Genre */}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-medium text-[#A6ADB8]">Genre / Style</label>
+                  <select
+                    value={project.genre}
+                    onChange={(e) => updateProjectMeta({ genre: e.target.value })}
+                    className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                  >
+                    {GENRE_OPTIONS.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Aspect Ratio */}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-medium text-[#A6ADB8]">Aspect Ratio</label>
+                  <div className="grid grid-cols-4 gap-1">
+                    {(['16:9', '9:16', '1:1', '2.39:1'] as StudioProject['aspectRatio'][]).map(
+                      (ratio) => (
+                        <button
+                          key={ratio}
+                          onClick={() => updateProjectMeta({ aspectRatio: ratio })}
+                          className={`h-7 rounded text-[11px] font-mono border transition-colors ${
+                            project.aspectRatio === ratio
+                              ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                              : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8] hover:text-[#F2F4F7]'
+                          }`}
+                        >
+                          {ratio}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+
+                {/* Target Duration */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-medium text-[#A6ADB8]">Target Duration</label>
+                    <span className="text-[11px] font-mono text-[#F2F4F7]">
+                      {brief.targetDurationSec}s
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {DURATION_PRESETS.map((sec) => (
+                      <button
+                        key={sec}
+                        onClick={() => updateBrief({ targetDurationSec: sec })}
+                        className={`h-7 rounded text-[11px] font-mono border transition-colors ${
+                          brief.targetDurationSec === sec
+                            ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                            : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8] hover:text-[#F2F4F7]'
+                        }`}
+                      >
+                        {sec >= 60 ? `${sec / 60}m` : `${sec}s`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Tone / Mood Multi-select */}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-medium text-[#A6ADB8]">
+                    Tone / Mood ({brief.toneTags.length}/5)
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {TONE_OPTIONS.map((tag) => {
+                      const selected = brief.toneTags.includes(tag);
+                      return (
+                        <button
+                          key={tag}
+                          onClick={() => toggleToneTag(tag)}
+                          className={`px-2 py-1 rounded text-[11px] border transition-colors ${
+                            selected
+                              ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                              : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8] hover:text-[#F2F4F7]'
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Creativity Mode */}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-medium text-[#A6ADB8]">Creativity</label>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(['low', 'balanced', 'experimental'] as const).map((lvl) => (
+                      <button
+                        key={lvl}
+                        onClick={() => updateBrief({ creativity: lvl })}
+                        className={`h-7 rounded text-[11px] capitalize border transition-colors ${
+                          brief.creativity === lvl
+                            ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                            : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8] hover:text-[#F2F4F7]'
+                        }`}
+                      >
+                        {lvl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Audience & Platform */}
+                <div className="space-y-2">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-[#A6ADB8]">Audience</label>
+                    <input
+                      value={brief.audience}
+                      onChange={(e) => updateBrief({ audience: e.target.value })}
+                      className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-[#A6ADB8]">Platform</label>
+                    <input
+                      value={brief.platform}
+                      onChange={(e) => updateBrief({ platform: e.target.value })}
+                      className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                    />
+                  </div>
+                </div>
+
+                {/* Compact AI Director Assistant */}
+                <div className="pt-2 border-t border-[#30353E] space-y-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
+                    <Bot className="w-3.5 h-3.5 text-[#F04B5B]" />
+                    AI Story Assistant
+                  </div>
+                  <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                    {project.chatHistory.slice(-4).map((m) => (
+                      <div
+                        key={m.id}
+                        className={`p-2 rounded text-[11px] leading-relaxed select-text ${
+                          m.role === 'user'
+                            ? 'bg-[#22262D] border border-[#30353E] text-[#F2F4F7]'
+                            : 'bg-[#101216] border border-[#30353E]/70 text-[#A6ADB8]'
+                        }`}
+                      >
+                        {m.content}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleDirectorChat();
+                      }}
+                      placeholder="Ask AI to refine plot or hook..."
+                      className="flex-1 h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] placeholder:text-[#A6ADB8]/50 focus:outline-none focus:border-[#F04B5B]"
+                    />
+                    <button
+                      onClick={handleDirectorChat}
+                      disabled={chatLoading}
+                      className="h-8 w-8 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] flex items-center justify-center text-[#F2F4F7] disabled:opacity-50"
+                    >
+                      {chatLoading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Send className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </>
+        )}
+      </div>
+
+      {/* CONTEXTUAL FOOTER (Section 2.4 & 5.4) */}
+      <footer className="h-11 shrink-0 border-t border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 text-[11px] text-[#A6ADB8]">
+          <span>{project.scenes.length} Scenes</span>
+          <span>·</span>
+          <span>{project.characters.length} Characters</span>
+          <span>·</span>
+          <span>{versions.length} Versions</span>
+        </div>
+
+        <div className="flex items-center gap-2">
           <button
-            onClick={handleGenerateScriptAndBeats}
+            onClick={() => handleRewriteText('expand')}
+            disabled={rewriting !== null}
+            className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <Wand2 className="w-3.5 h-3.5 text-[#A6ADB8]" />
+            <span>{rewriting === 'expand' ? 'Expanding...' : 'Expand Idea'}</span>
+          </button>
+          <button
+            onClick={() => handleRewriteText('shorten')}
+            disabled={rewriting !== null}
+            className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[12px] text-[#F2F4F7] disabled:opacity-50"
+          >
+            {rewriting === 'shorten' ? 'Shortening...' : 'Shorten'}
+          </button>
+          <button
+            onClick={() => {
+              saveStoryVersion();
+              flashNotice('Version snapshot saved.');
+            }}
+            className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
+          >
+            <Save className="w-3.5 h-3.5 text-[#A6ADB8]" />
+            <span>Save Version</span>
+          </button>
+          <button
+            onClick={handleGenerateScriptAndScenes}
             disabled={buildingPipeline}
-            className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-xs font-semibold text-white shadow-[0_0_24px_rgba(225,29,72,0.45)] flex items-center justify-center gap-2 transition cursor-pointer"
+            className="h-7 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] disabled:opacity-50 text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
             {buildingPipeline ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" /> Generating Script & Beats...
-              </>
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
-              <>
-                <Wand2 className="w-4 h-4" /> Generate Script & Beats
-              </>
+              <Sparkles className="w-3.5 h-3.5" />
             )}
+            <span>{buildingPipeline ? 'Generating...' : 'Generate Script & Scenes'}</span>
           </button>
-        </aside>
-
-        {/* CENTER PANEL (45% / 5 cols): Script & Scene-by-Scene Breakdown */}
-        <section className="lg:col-span-5 rounded-2xl bg-white/[0.025] border border-white/10 backdrop-blur-xl flex flex-col overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-1 bg-black/60 p-0.5 rounded-lg border border-white/10 text-[11px]">
-              <button
-                onClick={() => setCenterTab('beats')}
-                className={`px-3 py-1 rounded-md transition cursor-pointer ${
-                  centerTab === 'beats' ? 'bg-rose-600/25 text-rose-300 font-semibold' : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                Scene Beats ({project.scenes.length})
-              </button>
-              <button
-                onClick={() => setCenterTab('script')}
-                className={`px-3 py-1 rounded-md transition cursor-pointer ${
-                  centerTab === 'script' ? 'bg-rose-600/25 text-rose-300 font-semibold' : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                Master Script
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-mono text-zinc-400">{totalTimelineSec}s total</span>
-              <button
-                onClick={() => addScene()}
-                className="px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[10px] text-zinc-200 flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3 h-3 text-rose-400" /> Scene
-              </button>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
-            {centerTab === 'beats' ? (
-              project.scenes.map((sc) => (
-                <div
-                  key={sc.id}
-                  className="rounded-xl bg-black/65 border border-white/10 hover:border-rose-500/40 p-3 space-y-2 transition-colors"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <span className="px-2 py-0.5 rounded-md bg-rose-600/20 border border-rose-500/35 text-[10px] font-mono font-bold text-rose-300 shrink-0">
-                        Scene {String(sc.order).padStart(2, '0')}
-                      </span>
-                      <input
-                        value={sc.title}
-                        onChange={(e) => updateScene(sc.id, { title: e.target.value })}
-                        className="flex-1 min-w-0 bg-transparent text-xs font-semibold text-white focus:outline-none border-b border-transparent focus:border-rose-500/60"
-                      />
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-mono text-zinc-300">
-                        {sc.durationSec}s
-                      </span>
-                      {project.scenes.length > 1 && (
-                        <button
-                          onClick={() => deleteScene(sc.id)}
-                          className="p-1 text-zinc-500 hover:text-rose-400 cursor-pointer"
-                          title="Delete Scene"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <textarea
-                    rows={2}
-                    value={sc.description}
-                    onChange={(e) => updateScene(sc.id, { description: e.target.value })}
-                    placeholder="Visual action & shot direction..."
-                    className="w-full rounded-lg bg-zinc-950/80 border border-white/5 px-2.5 py-1.5 text-[11px] text-zinc-200 focus:outline-none focus:border-rose-500/50 resize-none"
-                  />
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px]">
-                    <div className="flex items-center gap-1.5 bg-zinc-950/70 border border-white/5 rounded-lg px-2 py-1">
-                      <Mic className="w-3 h-3 text-rose-400 shrink-0" />
-                      <input
-                        value={sc.voiceoverText}
-                        onChange={(e) => updateScene(sc.id, { voiceoverText: e.target.value })}
-                        placeholder="Voiceover / Dialogue..."
-                        className="w-full bg-transparent text-zinc-200 placeholder-zinc-600 focus:outline-none"
-                      />
-                    </div>
-                    <div className="flex items-center gap-1.5 bg-zinc-950/70 border border-white/5 rounded-lg px-2 py-1">
-                      <Film className="w-3 h-3 text-cyan-400 shrink-0" />
-                      <input
-                        value={sc.cameraMove}
-                        onChange={(e) => updateScene(sc.id, { cameraMove: e.target.value })}
-                        placeholder="Camera movement..."
-                        className="w-full bg-transparent text-zinc-300 placeholder-zinc-600 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <textarea
-                value={project.storyScript}
-                onChange={(e) => updateProjectMeta({ storyScript: e.target.value })}
-                placeholder="Write or refine your 3-Act master script here..."
-                className="w-full h-full min-h-[360px] rounded-xl bg-black/70 border border-white/10 p-4 text-xs text-zinc-100 leading-relaxed font-mono focus:outline-none focus:border-rose-500/60 resize-none"
-              />
-            )}
-          </div>
-        </section>
-
-        {/* RIGHT PANEL (30% / 4 cols): AI Director & Sound Direction Notes */}
-        <aside className="lg:col-span-4 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-xl flex flex-col overflow-hidden">
-          {/* Audio & Mood Direction Card */}
-          <div className="p-3.5 border-b border-white/10 space-y-2.5 shrink-0 bg-black/30">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-400 flex items-center gap-1.5">
-                <Music className="w-3.5 h-3.5 text-rose-400" /> Emotional Beat & Sound Notes
-              </span>
-              <span className="text-[10px] font-mono text-zinc-500">{project.audioClips.length} tracks</span>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {MOOD_PRESETS.map((m) => (
-                <button
-                  key={m}
-                  onClick={() => setMusicMood(m)}
-                  className={`px-2 py-0.5 rounded-full text-[9px] border cursor-pointer ${
-                    musicMood === m
-                      ? 'bg-rose-600/20 border-rose-500/50 text-rose-300'
-                      : 'bg-black/50 border-white/10 text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-2 bg-black/60 border border-white/10 rounded-lg px-2.5 py-1.5 text-[10px]">
-              <Mic className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <input
-                value={voStyle}
-                onChange={(e) => setVoStyle(e.target.value)}
-                className="w-full bg-transparent text-zinc-200 focus:outline-none"
-                placeholder="Voiceover tone & delivery notes..."
-              />
-            </div>
-          </div>
-
-          {/* AI Director Co-Writer Chat */}
-          <div className="px-3.5 py-2 border-b border-white/5 flex items-center justify-between text-[10px] text-zinc-400 shrink-0">
-            <span className="flex items-center gap-1.5 font-semibold text-zinc-200">
-              <Sparkles className="w-3.5 h-3.5 text-rose-400" /> AI Director Co-Writer
-            </span>
-            {project.chatHistory.length > 0 && (
-              <button onClick={clearChat} className="text-zinc-500 hover:text-rose-400 cursor-pointer">
-                Clear
-              </button>
-            )}
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-3 space-y-2.5 text-xs">
-            {project.chatHistory.length === 0 ? (
-              <div className="space-y-2 pt-2">
-                <p className="text-[11px] text-zinc-500">
-                  Ask the AI Director to punch up your hook, refine dialogue, or suggest emotional sound design:
-                </p>
-                <div className="space-y-1.5">
-                  {QUICK_CHIPS.map((chip) => (
-                    <button
-                      key={chip}
-                      onClick={() => handleSendChat(chip)}
-                      className="w-full text-left px-3 py-2 rounded-xl bg-black/60 hover:bg-rose-600/15 border border-white/10 hover:border-rose-500/40 text-[11px] text-zinc-300 hover:text-white transition cursor-pointer"
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              project.chatHistory.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`p-2.5 rounded-xl border text-[11px] leading-relaxed whitespace-pre-wrap ${
-                    msg.role === 'user'
-                      ? 'bg-rose-600/15 border-rose-500/30 text-rose-50 ml-4'
-                      : 'bg-black/65 border-white/10 text-zinc-200 mr-2'
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 text-[9px] uppercase tracking-wider text-zinc-400 mb-1">
-                    {msg.role === 'user' ? <User className="w-2.5 h-2.5" /> : <Bot className="w-2.5 h-2.5 text-rose-400" />}
-                    <span>{msg.role === 'user' ? 'Director' : 'AI Co-Writer'}</span>
-                  </div>
-                  {msg.content}
-                </div>
-              ))
-            )}
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSendChat();
-            }}
-            className="p-3 border-t border-white/10 bg-black/50 flex items-center gap-2 shrink-0"
-          >
-            <input
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              placeholder="Ask AI Director for beats, twists, or dialogue..."
-              className="flex-1 rounded-xl bg-black/80 border border-white/10 px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-rose-500/60"
-            />
-            <button
-              type="submit"
-              disabled={chatLoading || !chatInput.trim()}
-              className="p-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white cursor-pointer"
-            >
-              {chatLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-            </button>
-          </form>
-        </aside>
-      </div>
+        </div>
+      </footer>
     </div>
   );
 }

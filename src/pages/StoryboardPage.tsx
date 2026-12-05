@@ -1,403 +1,1209 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
+  AlertTriangle,
   ArrowRight,
-  Camera,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
   Copy,
   Download,
   Film,
+  GripVertical,
   Image as ImageIcon,
   LayoutGrid,
+  List,
   Loader2,
-  Lock,
+  PanelLeft,
+  PanelRight,
   Plus,
+  Presentation,
+  Rows3,
+  Search,
   Sparkles,
   Trash2,
-  Unlock,
+  Upload,
+  Users,
+  Video,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIImage } from '../services/aiEngine';
 import { exportStoryboardCsv } from '../utils/exporters';
+import { ResizeHandle } from '../components/ui/ResizeHandle';
+import type { SceneItem } from '../types/studio';
+
+type ViewMode = 'grid' | 'strip' | 'list' | 'presentation';
+type FilterMode = 'all' | 'incomplete' | 'no-frames' | 'approved';
+
+const SHOT_TYPES = [
+  'Establishing Wide',
+  'Wide Shot',
+  'Medium Shot',
+  'Medium Close-Up',
+  'Close-Up',
+  'Extreme Close-Up',
+  'Over-the-Shoulder',
+  'POV',
+];
+
+const CAMERA_ANGLES = [
+  'Eye-Level',
+  'Low Angle',
+  'High Angle',
+  'Dutch Tilt',
+  'Top-Down / Birdseye',
+];
 
 const CAMERA_MOVES = [
+  'Static / Locked',
   'Slow Dolly In',
+  'Slow Dolly Out',
+  'Lateral Tracking Shot',
+  'Crane Down',
+  'Handheld Micro-Drift',
   'Drone Orbit',
-  'Close-Up Push',
-  'Handheld Drift',
-  'Static Tripod',
-  'Crane Reveal Up',
-  'Tracking Side Pan',
   'Whip Pan',
 ];
 
-const LENS_OPTIONS = ['24mm Wide', '35mm Cinema', '50mm Natural', '85mm Portrait', '135mm Tele'];
+const TIME_OF_DAY = ['Dawn', 'Day', 'Golden Hour', 'Blue Hour / Dusk', 'Night', 'Interior Neutral'];
 
-function fmtRange(startSec: number, durSec: number) {
-  const f = (s: number) => {
-    const m = Math.floor(s / 60);
-    const sec = Math.floor(s % 60);
-    return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+function getStatusBadge(status?: SceneItem['approvalStatus']) {
+  if (status === 'approved') {
+    return {
+      label: 'Approved',
+      cls: 'border-[#35B779]/40 bg-[#35B779]/10 text-[#35B779]',
+    };
+  }
+  if (status === 'in_review') {
+    return {
+      label: 'In Review',
+      cls: 'border-[#E7A33E]/40 bg-[#E7A33E]/10 text-[#E7A33E]',
+    };
+  }
+  return {
+    label: 'Draft',
+    cls: 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]',
   };
-  return `${f(startSec)} – ${f(startSec + durSec)}`;
 }
 
 export function StoryboardPage() {
   const {
     project,
-    engineSettings,
     selectedSceneId,
+    engineSettings,
+    saveState,
     setSelectedSceneId,
     addScene,
     updateScene,
     duplicateScene,
     deleteScene,
     reorderScenes,
+    batchUpdateScenes,
+    appendSceneFrameVersion,
+    addGenerationTask,
+    updateGenerationTask,
     setActivePage,
   } = useStudioStore();
 
-  const [viewMode, setViewMode] = useState<'grid' | 'strip'>('grid');
-  const [filterMode, setFilterMode] = useState<'all' | 'locked' | 'missing'>('all');
-  const [lensMap, setLensMap] = useState<Record<string, string>>({});
-  const [batchRunning, setBatchRunning] = useState(false);
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [leftWidth, setLeftWidth] = useState(256);
+  const [rightWidth, setRightWidth] = useState(320);
 
-  const sceneTimings = useMemo(() => {
-    let cursor = 0;
-    return project.scenes.map((sc, idx) => {
-      const start = cursor;
-      cursor += sc.durationSec;
-      return { sc, idx, start };
-    });
-  }, [project.scenes]);
+  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [filterMode, setFilterMode] = useState<FilterMode>('all');
+  const [search, setSearch] = useState('');
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [generatingIds, setGeneratingIds] = useState<Record<string, boolean>>({});
+  const [batchGenerating, setBatchGenerating] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
-  const filtered = sceneTimings.filter(({ sc }) => {
-    if (filterMode === 'locked') return Boolean(sc.flagged);
-    if (filterMode === 'missing') return !sc.startFrame.imageUrl;
-    return true;
-  });
+  const flash = (msg: string) => {
+    setNotice(msg);
+    setTimeout(() => setNotice((cur) => (cur === msg ? null : cur)), 3200);
+  };
 
-  const handleBatchGenerateFrames = async () => {
-    if (batchRunning) return;
-    const targets = project.scenes.filter((s) => !s.startFrame.imageUrl);
-    const list = targets.length > 0 ? targets : project.scenes;
-    setBatchRunning(true);
-    try {
-      for (const sc of list) {
-        const prompt = sc.startFrame.prompt || sc.visualPrompt || sc.description || sc.title;
-        updateScene(sc.id, { startFrame: { ...sc.startFrame, status: 'generating' } });
-        const url = await generateAIImage(prompt, { width: 1280, height: 720 }, engineSettings);
-        updateScene(sc.id, { startFrame: { ...sc.startFrame, imageUrl: url, status: 'ready' } });
+  const selectedScene = useMemo(
+    () => project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0] ?? null,
+    [project.scenes, selectedSceneId]
+  );
+
+  const filteredScenes = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return project.scenes.filter((s) => {
+      if (filterMode === 'approved' && s.approvalStatus !== 'approved') return false;
+      if (filterMode === 'no-frames' && s.startFrame.imageUrl) return false;
+      if (
+        filterMode === 'incomplete' &&
+        Boolean(s.startFrame.imageUrl && s.description.trim() && s.approvalStatus === 'approved')
+      ) {
+        return false;
       }
+      if (!q) return true;
+      return (
+        s.title.toLowerCase().includes(q) ||
+        s.description.toLowerCase().includes(q) ||
+        s.cameraMove.toLowerCase().includes(q)
+      );
+    });
+  }, [project.scenes, filterMode, search]);
+
+  const totalDuration = useMemo(
+    () => Math.round(project.scenes.reduce((a, s) => a + s.durationSec, 0)),
+    [project.scenes]
+  );
+
+  const approvedCount = useMemo(
+    () => project.scenes.filter((s) => s.approvalStatus === 'approved').length,
+    [project.scenes]
+  );
+
+  const continuityWarnings = useMemo(() => {
+    const warnings: { sceneId: string; order: number; message: string }[] = [];
+    project.scenes.forEach((s, idx) => {
+      if (!s.startFrame.imageUrl) {
+        warnings.push({
+          sceneId: s.id,
+          order: idx + 1,
+          message: `S${String(idx + 1).padStart(2, '0')} "${s.title}" has no start frame.`,
+        });
+      } else if (project.characters.length > 0 && s.characterIds.length === 0) {
+        warnings.push({
+          sceneId: s.id,
+          order: idx + 1,
+          message: `S${String(idx + 1).padStart(2, '0')} "${s.title}" has no linked character.`,
+        });
+      }
+    });
+    return warnings;
+  }, [project.scenes, project.characters.length]);
+
+  const handleGenerateFrame = async (scene: SceneItem) => {
+    if (generatingIds[scene.id]) return;
+    setGeneratingIds((m) => ({ ...m, [scene.id]: true }));
+    const linkedChars = project.characters
+      .filter((c) => scene.characterIds.includes(c.id))
+      .map((c) => `${c.name} (${c.appearance}, ${c.outfit})`)
+      .join('; ');
+    const prompt = [
+      scene.shotType || 'Cinematic shot',
+      scene.cameraAngle ? `${scene.cameraAngle} angle` : '',
+      scene.visualPrompt || scene.description || scene.title,
+      linkedChars ? `Characters: ${linkedChars}` : '',
+      scene.location ? `Location: ${scene.location}` : '',
+      scene.timeOfDay ? `Time: ${scene.timeOfDay}` : '',
+      scene.lighting ? `Lighting: ${scene.lighting}` : '',
+    ]
+      .filter(Boolean)
+      .join('. ');
+
+    const taskId = addGenerationTask({
+      workspace: 'storyboard',
+      label: `Frame S${String(scene.order).padStart(2, '0')} · ${scene.title}`,
+      status: 'processing',
+      model: engineSettings.mode === 'local' ? 'ComfyUI' : 'Studio Image AI',
+      promptSnapshot: prompt.slice(0, 140),
+    });
+
+    updateScene(scene.id, {
+      startFrame: { ...scene.startFrame, status: 'generating', prompt },
+    });
+
+    try {
+      const seed = Math.floor(Math.random() * 900000) + 100000;
+      const width = project.aspectRatio === '9:16' ? 768 : project.aspectRatio === '1:1' ? 1024 : 1280;
+      const height = project.aspectRatio === '9:16' ? 1344 : project.aspectRatio === '1:1' ? 1024 : 720;
+      const imageUrl = await generateAIImage(prompt, { width, height, seed }, engineSettings);
+      updateScene(scene.id, {
+        startFrame: {
+          prompt,
+          imageUrl,
+          status: 'ready',
+        },
+      });
+      appendSceneFrameVersion(scene.id, {
+        slot: 'startFrame',
+        url: imageUrl,
+        prompt,
+        model: engineSettings.mode === 'local' ? 'ComfyUI' : 'Studio Image AI',
+        seed,
+        source: 'generated',
+      });
+      updateGenerationTask(taskId, { status: 'completed' });
+      flash(`Generated frame for S${String(scene.order).padStart(2, '0')} (version saved).`);
+    } catch (err) {
+      updateScene(scene.id, {
+        startFrame: { ...scene.startFrame, status: 'error' },
+      });
+      updateGenerationTask(taskId, {
+        status: 'failed',
+        error: err instanceof Error ? err.message : 'Frame generation failed',
+      });
+      flash('Frame generation failed. Check AI engine settings.');
     } finally {
-      setBatchRunning(false);
+      setGeneratingIds((m) => ({ ...m, [scene.id]: false }));
     }
   };
 
-  const totalSec = Math.round(project.scenes.reduce((a, s) => a + s.durationSec, 0));
-  const lockedCount = project.scenes.filter((s) => s.flagged).length;
+  const handleGenerateMissingFrames = async () => {
+    const missing = project.scenes.filter((s) => !s.startFrame.imageUrl);
+    if (missing.length === 0) {
+      flash('All shots already have start frames.');
+      return;
+    }
+    setBatchGenerating(true);
+    for (const sc of missing) {
+      await handleGenerateFrame(sc);
+    }
+    setBatchGenerating(false);
+    flash(`Finished generating ${missing.length} missing frames.`);
+  };
+
+  const handleUploadFrame = (file: File) => {
+    if (!selectedScene) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) return;
+      updateScene(selectedScene.id, {
+        startFrame: {
+          ...selectedScene.startFrame,
+          imageUrl: dataUrl,
+          status: 'ready',
+        },
+      });
+      appendSceneFrameVersion(selectedScene.id, {
+        slot: 'startFrame',
+        url: dataUrl,
+        prompt: selectedScene.visualPrompt || selectedScene.title,
+        model: 'Uploaded File',
+        source: 'uploaded',
+      });
+      flash(`Uploaded frame to S${String(selectedScene.order).padStart(2, '0')}.`);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const toggleCharacterLink = (scene: SceneItem, charId: string) => {
+    const exists = scene.characterIds.includes(charId);
+    const next = exists
+      ? scene.characterIds.filter((id) => id !== charId)
+      : [...scene.characterIds, charId];
+    updateScene(scene.id, { characterIds: next });
+  };
+
+  const handleApproveStoryboard = () => {
+    batchUpdateScenes(
+      project.scenes.map((s) => s.id),
+      { approvalStatus: 'approved' }
+    );
+    flash('All storyboard shots marked Approved.');
+  };
+
+  const selectedIndex = selectedScene
+    ? project.scenes.findIndex((s) => s.id === selectedScene.id)
+    : -1;
 
   return (
-    <div className="h-full flex flex-col bg-black text-white overflow-hidden relative select-none">
-      <div className="pointer-events-none absolute -top-24 right-1/4 w-96 h-96 bg-rose-600/10 rounded-full blur-3xl" />
-
-      {/* TOP FILTER & CONTROL BAR */}
-      <header className="min-h-11 border-b border-white/10 bg-zinc-950/90 backdrop-blur-md px-4 py-1.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0 z-10">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center bg-white/[0.04] p-0.5 rounded-lg border border-white/10 text-[11px]">
-            <button
-              onClick={() => setViewMode('grid')}
-              className={`px-2.5 py-1 rounded-md flex items-center gap-1.5 transition cursor-pointer ${
-                viewMode === 'grid' ? 'bg-rose-600/25 text-rose-300 font-semibold' : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" /> Grid View
-            </button>
-            <button
-              onClick={() => setViewMode('strip')}
-              className={`px-2.5 py-1 rounded-md flex items-center gap-1.5 transition cursor-pointer ${
-                viewMode === 'strip' ? 'bg-rose-600/25 text-rose-300 font-semibold' : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              <Film className="w-3.5 h-3.5" /> Timeline Strip
-            </button>
+    <div className="flex flex-col h-full w-full bg-[#101216] text-[#F2F4F7] overflow-hidden select-none">
+      {/* SUB-HEADER */}
+      <header className="h-12 shrink-0 border-b border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            onClick={() => setLeftOpen((v) => !v)}
+            title="Toggle Scene Navigator"
+            className={`p-1.5 rounded border transition-colors ${
+              leftOpen
+                ? 'border-[#30353E] bg-[#22262D] text-[#F2F4F7]'
+                : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
+            }`}
+          >
+            <PanelLeft className="w-4 h-4" />
+          </button>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
+              02
+            </span>
+            <h1 className="text-[14px] font-semibold text-[#F2F4F7] truncate">Storyboard</h1>
+            <span className="text-[#30353E]">/</span>
+            <span className="text-[12px] text-[#A6ADB8] truncate max-w-[200px]">{project.title}</span>
           </div>
-
-          <div className="flex items-center gap-1 text-[10px]">
-            {(
-              [
-                ['all', `All (${project.scenes.length})`],
-                ['locked', `Locked (${lockedCount})`],
-                ['missing', `No Frame (${project.scenes.filter((s) => !s.startFrame.imageUrl).length})`],
-              ] as const
-            ).map(([id, lbl]) => (
-              <button
-                key={id}
-                onClick={() => setFilterMode(id)}
-                className={`px-2.5 py-1 rounded-full border transition cursor-pointer ${
-                  filterMode === id
-                    ? 'bg-rose-600/20 border-rose-500/50 text-rose-300 font-semibold'
-                    : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-white'
-                }`}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
-
-          <span className="text-[10px] font-mono text-zinc-500 hidden xl:inline">
-            {totalSec}s • {project.aspectRatio}
+          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#35B779]">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            {saveState === 'saving' ? 'Saving...' : 'Saved'}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => addScene()}
-            className="px-3 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] text-white flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5 text-rose-400" /> Add Custom Shot
-          </button>
-
-          <button
-            onClick={handleBatchGenerateFrames}
-            disabled={batchRunning}
-            className="px-3 py-1 rounded-lg bg-white/[0.05] hover:bg-rose-600/20 border border-white/10 hover:border-rose-500/50 text-[11px] text-zinc-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            {batchRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-400" /> : <Sparkles className="w-3.5 h-3.5 text-rose-400" />}
-            Generate Frames
-          </button>
-
+        <div className="flex items-center gap-2">
+          {notice && (
+            <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded bg-[#22262D] border border-[#30353E] text-[#69A9E8]">
+              {notice}
+            </span>
+          )}
           <button
             onClick={() => exportStoryboardCsv(project)}
-            className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-[11px] text-zinc-300 flex items-center gap-1 cursor-pointer"
-            title="Export Shot List CSV"
+            className="h-8 px-2.5 rounded border border-[#30353E] bg-[#22262D] hover:bg-[#2A2F38] text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
           >
-            <Download className="w-3 h-3" /> CSV
+            <Download className="w-3.5 h-3.5 text-[#A6ADB8]" />
+            <span>CSV</span>
           </button>
-
           <button
             onClick={() => setActivePage('characters')}
-            className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white shadow-[0_0_18px_rgba(225,29,72,0.45)] flex items-center gap-1.5 transition cursor-pointer"
+            className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
             <span>Sync Characters</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
+          <button
+            onClick={() => setRightOpen((v) => !v)}
+            title="Toggle Shot Inspector"
+            className={`p-1.5 rounded border transition-colors ${
+              rightOpen
+                ? 'border-[#30353E] bg-[#22262D] text-[#F2F4F7]'
+                : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
+            }`}
+          >
+            <PanelRight className="w-4 h-4" />
+          </button>
         </div>
       </header>
 
-      {/* MAIN VISUAL SHOT CANVAS (4-Column Grid OR Horizontal Timeline Strip) */}
-      <div className="flex-1 overflow-auto p-4 z-10">
-        <div
-          className={
-            viewMode === 'grid'
-              ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4'
-              : 'flex items-stretch gap-4 min-w-max pb-4'
-          }
-        >
-          {filtered.map(({ sc, idx, start }) => {
-            const isSelected = sc.id === selectedSceneId;
-            const isLocked = Boolean(sc.flagged);
-            const thumb = sc.startFrame.upscaledUrl || sc.startFrame.imageUrl;
-            const lens = lensMap[sc.id] || '35mm Cinema';
-
-            return (
-              <div
-                key={sc.id}
-                onClick={() => setSelectedSceneId(sc.id)}
-                className={`rounded-2xl bg-white/[0.03] border backdrop-blur-xl overflow-hidden flex flex-col transition-all ${
-                  viewMode === 'strip' ? 'w-80 shrink-0' : ''
-                } ${
-                  isSelected
-                    ? 'border-rose-500/80 shadow-[0_0_24px_rgba(225,29,72,0.2)]'
-                    : 'border-white/10 hover:border-white/25'
-                }`}
-              >
-                {/* 16:9 Thumbnail Preview Frame */}
-                <div className="aspect-video bg-zinc-950 relative overflow-hidden group">
-                  {thumb ? (
-                    <img src={thumb} alt={sc.title} className="w-full h-full object-cover" />
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-zinc-900 via-black to-rose-950/20 p-4 text-center">
-                      {sc.startFrame.status === 'generating' ? (
-                        <Loader2 className="w-6 h-6 text-rose-500 animate-spin" />
-                      ) : (
-                        <ImageIcon className="w-6 h-6 text-zinc-600" />
-                      )}
-                      <span className="text-[10px] text-zinc-500">
-                        {sc.startFrame.status === 'generating' ? 'Generating Frame...' : 'No Keyframe Yet'}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Top-Left Shot Number & TC Range */}
-                  <div className="absolute top-2 left-2 flex items-center gap-1.5">
-                    <span className="px-2 py-0.5 rounded-md bg-black/80 border border-white/15 text-[10px] font-mono font-bold text-white">
-                      SHOT {String(sc.order).padStart(2, '0')}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-black/75 text-[9px] font-mono text-zinc-300">
-                      {fmtRange(start, sc.durationSec)}
-                    </span>
-                  </div>
-
-                  {/* Top-Right Lock Shot Toggle */}
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      updateScene(sc.id, { flagged: !isLocked });
-                    }}
-                    className={`absolute top-2 right-2 px-2 py-0.5 rounded-md text-[9px] font-semibold flex items-center gap-1 border transition cursor-pointer ${
-                      isLocked
-                        ? 'bg-rose-600 border-rose-400 text-white shadow-[0_0_12px_rgba(225,29,72,0.5)]'
-                        : 'bg-black/75 border-white/15 text-zinc-300 hover:text-white'
-                    }`}
-                    title="Lock Shot for Production"
-                  >
-                    {isLocked ? <Lock className="w-2.5 h-2.5" /> : <Unlock className="w-2.5 h-2.5" />}
-                    {isLocked ? 'Locked' : 'Lock Shot'}
-                  </button>
-
-                  {/* Bottom Hover Quick Open in Images */}
-                  <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
+      {/* 3-COLUMN WORKSPACE BODY */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {/* LEFT SCENE NAVIGATOR */}
+        {leftOpen && (
+          <>
+            <aside
+              style={{ width: leftWidth }}
+              className="shrink-0 bg-[#191C21] border-r border-[#30353E] flex flex-col min-h-0 overflow-hidden"
+            >
+              <div className="p-3 border-b border-[#30353E] space-y-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#A6ADB8] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Filter shots..."
+                    className="w-full h-8 pl-8 pr-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] placeholder:text-[#A6ADB8]/60 focus:outline-none focus:border-[#F04B5B]"
+                  />
+                </div>
+                <div className="grid grid-cols-4 gap-1">
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'incomplete', label: 'Todo' },
+                      { id: 'no-frames', label: 'No Img' },
+                      { id: 'approved', label: 'Done' },
+                    ] as { id: FilterMode; label: string }[]
+                  ).map((f) => (
                     <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedSceneId(sc.id);
-                        setActivePage('images');
-                      }}
-                      className="px-2 py-1 rounded-md bg-rose-600 hover:bg-rose-500 text-[10px] font-semibold text-white cursor-pointer"
+                      key={f.id}
+                      onClick={() => setFilterMode(f.id)}
+                      className={`h-6 rounded text-[10px] font-medium border transition-colors ${
+                        filterMode === f.id
+                          ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                          : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8] hover:text-[#F2F4F7]'
+                      }`}
                     >
-                      Open in Images →
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+                {filteredScenes.map((scene) => {
+                  const realIndex = project.scenes.findIndex((s) => s.id === scene.id);
+                  const active = selectedScene?.id === scene.id;
+                  const badge = getStatusBadge(scene.approvalStatus);
+                  return (
+                    <div
+                      key={scene.id}
+                      draggable
+                      onDragStart={() => setDragIndex(realIndex)}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={() => {
+                        if (dragIndex !== null && dragIndex !== realIndex) {
+                          reorderScenes(dragIndex, realIndex);
+                        }
+                        setDragIndex(null);
+                      }}
+                      onClick={() => setSelectedSceneId(scene.id)}
+                      className={`p-2 rounded border cursor-pointer transition-colors flex items-center gap-2 ${
+                        active
+                          ? 'border-[#F04B5B] bg-[#22262D]'
+                          : 'border-[#30353E] bg-[#191C21] hover:bg-[#22262D]/70'
+                      }`}
+                    >
+                      <GripVertical className="w-3.5 h-3.5 text-[#A6ADB8]/50 shrink-0 cursor-grab" />
+                      <div className="w-12 h-7 rounded bg-[#101216] border border-[#30353E] overflow-hidden shrink-0 flex items-center justify-center">
+                        {scene.startFrame.imageUrl ? (
+                          <img
+                            src={scene.startFrame.imageUrl}
+                            alt={scene.title}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <ImageIcon className="w-3 h-3 text-[#A6ADB8]/40" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[11px] font-mono text-[#A6ADB8]">
+                            S{String(scene.order).padStart(2, '0')}
+                          </span>
+                          <span className="text-[10px] font-mono text-[#A6ADB8]">
+                            {scene.durationSec}s
+                          </span>
+                        </div>
+                        <p className="text-[12px] font-medium text-[#F2F4F7] truncate">
+                          {scene.title}
+                        </p>
+                        <span
+                          className={`mt-1 inline-flex items-center gap-1 text-[9px] px-1.5 py-0.5 rounded border ${badge.cls}`}
+                        >
+                          {badge.label}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="p-2.5 border-t border-[#30353E]">
+                <button
+                  onClick={() => addScene()}
+                  className="w-full h-8 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[12px] font-medium text-[#F2F4F7] inline-flex items-center justify-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Shot</span>
+                </button>
+              </div>
+            </aside>
+            <ResizeHandle
+              direction="horizontal"
+              onDelta={(dx) => setLeftWidth((w) => Math.max(210, Math.min(360, w + dx)))}
+            />
+          </>
+        )}
+
+        {/* MAIN CANVAS */}
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#101216] overflow-hidden">
+          {/* View Mode Bar */}
+          <div className="h-10 shrink-0 border-b border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { id: 'grid', label: 'Grid View', icon: LayoutGrid },
+                  { id: 'strip', label: 'Shot Strip', icon: Rows3 },
+                  { id: 'list', label: 'List View', icon: List },
+                  { id: 'presentation', label: 'Presentation', icon: Presentation },
+                ] as { id: ViewMode; label: string; icon: typeof LayoutGrid }[]
+              ).map((v) => {
+                const Icon = v.icon;
+                const active = viewMode === v.id;
+                return (
+                  <button
+                    key={v.id}
+                    onClick={() => setViewMode(v.id)}
+                    className={`h-7 px-2.5 rounded text-[12px] inline-flex items-center gap-1.5 border transition-colors ${
+                      active
+                        ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                        : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{v.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="text-[11px] text-[#A6ADB8] font-mono">
+              Showing {filteredScenes.length}/{project.scenes.length} shots
+            </div>
+          </div>
+
+          {/* Continuity Warning Strip */}
+          {continuityWarnings.length > 0 && (
+            <div className="shrink-0 px-4 py-2 bg-[#E7A33E]/10 border-b border-[#E7A33E]/30 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-[11px] text-[#E7A33E] min-w-0">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  <strong>Continuity Check ({continuityWarnings.length}):</strong>{' '}
+                  {continuityWarnings[0].message}
+                </span>
+              </div>
+              <button
+                onClick={() => setSelectedSceneId(continuityWarnings[0].sceneId)}
+                className="text-[11px] font-medium text-[#F2F4F7] hover:underline shrink-0"
+              >
+                Inspect Shot →
+              </button>
+            </div>
+          )}
+
+          {/* Canvas Body */}
+          <div className="flex-1 overflow-auto p-4">
+            {filteredScenes.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center text-center space-y-2">
+                <Film className="w-7 h-7 text-[#A6ADB8]" />
+                <p className="text-[13px] text-[#F2F4F7]">No shots match this filter</p>
+                <button
+                  onClick={() => {
+                    setFilterMode('all');
+                    setSearch('');
+                  }}
+                  className="text-[12px] text-[#69A9E8] hover:underline"
+                >
+                  Reset filters
+                </button>
+              </div>
+            ) : viewMode === 'grid' ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {filteredScenes.map((scene) => {
+                  const active = selectedScene?.id === scene.id;
+                  const badge = getStatusBadge(scene.approvalStatus);
+                  const busy = Boolean(generatingIds[scene.id]);
+                  return (
+                    <div
+                      key={scene.id}
+                      onClick={() => setSelectedSceneId(scene.id)}
+                      className={`rounded bg-[#191C21] border overflow-hidden cursor-pointer transition-colors flex flex-col ${
+                        active ? 'border-[#F04B5B]' : 'border-[#30353E] hover:border-[#A6ADB8]/50'
+                      }`}
+                    >
+                      <div className="aspect-video bg-[#101216] relative overflow-hidden border-b border-[#30353E]">
+                        {scene.startFrame.imageUrl ? (
+                          <img
+                            src={scene.startFrame.imageUrl}
+                            alt={scene.title}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex flex-col items-center justify-center text-[#A6ADB8]/50 gap-1.5">
+                            <ImageIcon className="w-6 h-6" />
+                            <span className="text-[11px]">No start frame yet</span>
+                          </div>
+                        )}
+                        <div className="absolute top-2 left-2 flex items-center gap-1.5">
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#101216]/85 border border-[#30353E] text-[#F2F4F7]">
+                            S{String(scene.order).padStart(2, '0')}
+                          </span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#101216]/85 border border-[#30353E] text-[#A6ADB8]">
+                            {scene.durationSec}s
+                          </span>
+                        </div>
+                        <span
+                          className={`absolute top-2 right-2 text-[10px] px-1.5 py-0.5 rounded border bg-[#101216]/90 ${badge.cls}`}
+                        >
+                          {badge.label}
+                        </span>
+                      </div>
+
+                      <div className="p-3 space-y-2 flex-1 flex flex-col">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-[13px] font-semibold text-[#F2F4F7] leading-snug">
+                            {scene.title}
+                          </h3>
+                        </div>
+                        <p className="text-[12px] text-[#A6ADB8] line-clamp-2 flex-1">
+                          {scene.description}
+                        </p>
+                        <div className="flex flex-wrap gap-1 pt-1">
+                          {scene.shotType && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
+                              {scene.shotType}
+                            </span>
+                          )}
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
+                            {scene.cameraMove}
+                          </span>
+                          {scene.characterIds.length > 0 && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#69A9E8] inline-flex items-center gap-1">
+                              <Users className="w-2.5 h-2.5" />
+                              {scene.characterIds.length}
+                            </span>
+                          )}
+                        </div>
+                        <div className="pt-2 border-t border-[#30353E] flex items-center justify-between gap-1.5">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleGenerateFrame(scene);
+                            }}
+                            disabled={busy}
+                            className="h-7 px-2 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center gap-1 disabled:opacity-50"
+                          >
+                            {busy ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Sparkles className="w-3 h-3 text-[#F04B5B]" />
+                            )}
+                            <span>{busy ? 'Generating...' : 'Generate Frame'}</span>
+                          </button>
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedSceneId(scene.id);
+                                setActivePage('images');
+                              }}
+                              className="h-7 px-2 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#A6ADB8] hover:text-[#F2F4F7]"
+                            >
+                              Images
+                            </button>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                updateScene(scene.id, {
+                                  approvalStatus:
+                                    scene.approvalStatus === 'approved' ? 'draft' : 'approved',
+                                });
+                              }}
+                              className={`h-7 px-2 rounded border text-[11px] ${
+                                scene.approvalStatus === 'approved'
+                                  ? 'border-[#35B779]/40 bg-[#35B779]/15 text-[#35B779]'
+                                  : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8] hover:text-[#F2F4F7]'
+                              }`}
+                            >
+                              {scene.approvalStatus === 'approved' ? 'Approved' : 'Approve'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : viewMode === 'strip' ? (
+              <div className="flex items-start gap-4 overflow-x-auto pb-4 h-full">
+                {filteredScenes.map((scene) => {
+                  const active = selectedScene?.id === scene.id;
+                  const badge = getStatusBadge(scene.approvalStatus);
+                  return (
+                    <div
+                      key={scene.id}
+                      onClick={() => setSelectedSceneId(scene.id)}
+                      className={`w-80 shrink-0 rounded bg-[#191C21] border overflow-hidden cursor-pointer ${
+                        active ? 'border-[#F04B5B]' : 'border-[#30353E]'
+                      }`}
+                    >
+                      <div className="aspect-video bg-[#101216] border-b border-[#30353E] relative">
+                        {scene.startFrame.imageUrl ? (
+                          <img
+                            src={scene.startFrame.imageUrl}
+                            alt={scene.title}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[#A6ADB8]/40">
+                            <ImageIcon className="w-6 h-6" />
+                          </div>
+                        )}
+                        <span className="absolute top-2 left-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#101216]/85 border border-[#30353E]">
+                          S{String(scene.order).padStart(2, '0')} · {scene.durationSec}s
+                        </span>
+                      </div>
+                      <div className="p-3 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-semibold truncate">{scene.title}</span>
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded border ${badge.cls}`}>
+                            {badge.label}
+                          </span>
+                        </div>
+                        <p className="text-[12px] text-[#A6ADB8] line-clamp-3">
+                          {scene.description}
+                        </p>
+                        <p className="text-[11px] text-[#A6ADB8]/80 font-mono pt-1">
+                          {scene.cameraMove}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : viewMode === 'list' ? (
+              <div className="rounded bg-[#191C21] border border-[#30353E] overflow-hidden">
+                <table className="w-full text-left border-collapse text-[12px]">
+                  <thead>
+                    <tr className="border-b border-[#30353E] bg-[#22262D] text-[11px] uppercase tracking-wider text-[#A6ADB8]">
+                      <th className="py-2 px-3">Shot</th>
+                      <th className="py-2 px-3">Frame</th>
+                      <th className="py-2 px-3">Title & Action</th>
+                      <th className="py-2 px-3">Camera</th>
+                      <th className="py-2 px-3">Dur</th>
+                      <th className="py-2 px-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredScenes.map((scene) => {
+                      const active = selectedScene?.id === scene.id;
+                      const badge = getStatusBadge(scene.approvalStatus);
+                      return (
+                        <tr
+                          key={scene.id}
+                          onClick={() => setSelectedSceneId(scene.id)}
+                          className={`border-b border-[#30353E]/70 cursor-pointer ${
+                            active ? 'bg-[#F04B5B]/10' : 'hover:bg-[#22262D]/50'
+                          }`}
+                        >
+                          <td className="py-2 px-3 font-mono text-[#A6ADB8]">
+                            S{String(scene.order).padStart(2, '0')}
+                          </td>
+                          <td className="py-2 px-3">
+                            <div className="w-16 h-9 rounded bg-[#101216] border border-[#30353E] overflow-hidden flex items-center justify-center">
+                              {scene.startFrame.imageUrl ? (
+                                <img
+                                  src={scene.startFrame.imageUrl}
+                                  alt={scene.title}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <ImageIcon className="w-3.5 h-3.5 text-[#A6ADB8]/40" />
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2 px-3 max-w-md">
+                            <div className="font-medium text-[#F2F4F7]">{scene.title}</div>
+                            <div className="text-[11px] text-[#A6ADB8] truncate">
+                              {scene.description}
+                            </div>
+                          </td>
+                          <td className="py-2 px-3 text-[11px] text-[#A6ADB8]">
+                            {scene.shotType ? `${scene.shotType} · ` : ''}
+                            {scene.cameraMove}
+                          </td>
+                          <td className="py-2 px-3 font-mono text-[#A6ADB8]">
+                            {scene.durationSec}s
+                          </td>
+                          <td className="py-2 px-3">
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded border ${badge.cls}`}>
+                              {badge.label}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              /* PRESENTATION VIEW */
+              selectedScene && (
+                <div className="max-w-4xl mx-auto h-full flex flex-col justify-center gap-4">
+                  <div className="aspect-video w-full rounded bg-[#191C21] border border-[#30353E] overflow-hidden relative flex items-center justify-center">
+                    {selectedScene.startFrame.imageUrl ? (
+                      <img
+                        src={selectedScene.startFrame.imageUrl}
+                        alt={selectedScene.title}
+                        className="w-full h-full object-contain bg-[#101216]"
+                      />
+                    ) : (
+                      <div className="text-center space-y-2 text-[#A6ADB8]">
+                        <ImageIcon className="w-10 h-10 mx-auto opacity-40" />
+                        <p className="text-[13px]">No visual frame generated for this shot</p>
+                      </div>
+                    )}
+                    <div className="absolute bottom-0 inset-x-0 bg-[#101216]/85 border-t border-[#30353E] px-4 py-3">
+                      <div className="flex items-center justify-between text-[11px] text-[#A6ADB8] font-mono mb-1">
+                        <span>
+                          S{String(selectedScene.order).padStart(2, '0')} · {selectedScene.title}
+                        </span>
+                        <span>
+                          {selectedScene.cameraMove} · {selectedScene.durationSec}s
+                        </span>
+                      </div>
+                      <p className="text-[13px] text-[#F2F4F7]">
+                        {selectedScene.voiceoverText || selectedScene.dialogue || selectedScene.description}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <button
+                      disabled={selectedIndex <= 0}
+                      onClick={() =>
+                        setSelectedSceneId(project.scenes[Math.max(0, selectedIndex - 1)].id)
+                      }
+                      className="h-8 px-3 rounded bg-[#22262D] border border-[#30353E] text-[12px] inline-flex items-center gap-1 disabled:opacity-40"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                      Previous Shot
+                    </button>
+                    <span className="text-[12px] font-mono text-[#A6ADB8]">
+                      Shot {selectedIndex + 1} of {project.scenes.length}
+                    </span>
+                    <button
+                      disabled={selectedIndex >= project.scenes.length - 1}
+                      onClick={() =>
+                        setSelectedSceneId(
+                          project.scenes[Math.min(project.scenes.length - 1, selectedIndex + 1)].id
+                        )
+                      }
+                      className="h-8 px-3 rounded bg-[#22262D] border border-[#30353E] text-[12px] inline-flex items-center gap-1 disabled:opacity-40"
+                    >
+                      Next Shot
+                      <ChevronRight className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
+              )
+            )}
+          </div>
+        </main>
 
-                {/* Card Body: Title, Camera/Lens Blocking, Action & Dialogue */}
-                <div className="p-3 space-y-2.5 flex-1 flex flex-col justify-between">
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <input
-                        value={sc.title}
-                        onChange={(e) => updateScene(sc.id, { title: e.target.value })}
-                        className="flex-1 min-w-0 bg-transparent text-xs font-semibold text-white focus:outline-none border-b border-transparent focus:border-rose-500/60"
-                      />
-                      <div className="flex items-center gap-1 text-[10px] font-mono bg-black/60 border border-white/10 rounded-md px-1.5 py-0.5 shrink-0">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            updateScene(sc.id, { durationSec: Math.max(1, sc.durationSec - 1) });
-                          }}
-                          className="text-zinc-400 hover:text-white px-0.5 cursor-pointer"
-                        >
-                          −
-                        </button>
-                        <span className="text-rose-300">{sc.durationSec}s</span>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            updateScene(sc.id, { durationSec: Math.min(30, sc.durationSec + 1) });
-                          }}
-                          className="text-zinc-400 hover:text-white px-0.5 cursor-pointer"
-                        >
-                          +
-                        </button>
-                      </div>
-                    </div>
+        {/* RIGHT SHOT INSPECTOR */}
+        {rightOpen && selectedScene && (
+          <>
+            <ResizeHandle
+              direction="horizontal"
+              onDelta={(dx) => setRightWidth((w) => Math.max(260, Math.min(420, w - dx)))}
+            />
+            <aside
+              style={{ width: rightWidth }}
+              className="shrink-0 bg-[#191C21] border-l border-[#30353E] flex flex-col min-h-0 overflow-hidden"
+            >
+              <div className="h-10 shrink-0 px-3 border-b border-[#30353E] flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
+                  Shot Inspector · S{String(selectedScene.order).padStart(2, '0')}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => duplicateScene(selectedScene.id)}
+                    title="Duplicate Shot"
+                    className="p-1 rounded text-[#A6ADB8] hover:text-[#F2F4F7]"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                  {confirmDeleteId === selectedScene.id ? (
+                    <button
+                      onClick={() => {
+                        deleteScene(selectedScene.id);
+                        setConfirmDeleteId(null);
+                      }}
+                      className="px-1.5 py-0.5 rounded bg-[#E65A62] text-white text-[10px] font-medium"
+                    >
+                      Delete?
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => setConfirmDeleteId(selectedScene.id)}
+                      title="Delete Shot"
+                      className="p-1 rounded text-[#A6ADB8] hover:text-[#E65A62]"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
 
-                    {/* Camera Movement & Lens Selectors */}
-                    <div className="grid grid-cols-2 gap-1.5 text-[10px]">
-                      <div className="flex items-center gap-1 bg-black/70 border border-white/10 rounded-lg px-2 py-1">
-                        <Camera className="w-3 h-3 text-rose-400 shrink-0" />
-                        <select
-                          value={CAMERA_MOVES.includes(sc.cameraMove) ? sc.cameraMove : CAMERA_MOVES[0]}
-                          onChange={(e) => updateScene(sc.id, { cameraMove: e.target.value })}
-                          className="w-full bg-transparent text-zinc-200 focus:outline-none cursor-pointer"
-                        >
-                          {CAMERA_MOVES.map((cm) => (
-                            <option key={cm} value={cm} className="bg-zinc-950 text-white">
-                              {cm}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <select
-                        value={lens}
-                        onChange={(e) => setLensMap((m) => ({ ...m, [sc.id]: e.target.value }))}
-                        className="bg-black/70 border border-white/10 rounded-lg px-2 py-1 text-zinc-300 focus:outline-none cursor-pointer"
+              <div className="flex-1 overflow-y-auto p-3 space-y-4 select-text">
+                {/* Approval Gate */}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-medium text-[#A6ADB8]">Approval Status</label>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(['draft', 'in_review', 'approved'] as const).map((st) => (
+                      <button
+                        key={st}
+                        onClick={() => updateScene(selectedScene.id, { approvalStatus: st })}
+                        className={`h-7 rounded text-[11px] border capitalize ${
+                          (selectedScene.approvalStatus ?? 'draft') === st
+                            ? st === 'approved'
+                              ? 'border-[#35B779] bg-[#35B779]/15 text-[#35B779]'
+                              : st === 'in_review'
+                              ? 'border-[#E7A33E] bg-[#E7A33E]/15 text-[#E7A33E]'
+                              : 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                            : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                        }`}
                       >
-                        {LENS_OPTIONS.map((l) => (
-                          <option key={l} value={l} className="bg-zinc-950 text-white">
-                            {l}
+                        {st === 'in_review' ? 'In Review' : st}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Shot Details */}
+                <div className="space-y-2">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-[#A6ADB8]">Shot Title</label>
+                    <input
+                      value={selectedScene.title}
+                      onChange={(e) => updateScene(selectedScene.id, { title: e.target.value })}
+                      className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-[#A6ADB8]">Visual Action</label>
+                    <textarea
+                      value={selectedScene.description}
+                      onChange={(e) =>
+                        updateScene(selectedScene.id, { description: e.target.value })
+                      }
+                      rows={3}
+                      className="w-full p-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-[#A6ADB8]">Duration (s)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={60}
+                        value={selectedScene.durationSec}
+                        onChange={(e) =>
+                          updateScene(selectedScene.id, {
+                            durationSec: Math.max(1, Number(e.target.value) || 4),
+                          })
+                        }
+                        className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] font-mono text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-[#A6ADB8]">Time of Day</label>
+                      <select
+                        value={selectedScene.timeOfDay ?? 'Night'}
+                        onChange={(e) =>
+                          updateScene(selectedScene.id, { timeOfDay: e.target.value })
+                        }
+                        className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                      >
+                        {TIME_OF_DAY.map((t) => (
+                          <option key={t} value={t}>
+                            {t}
                           </option>
                         ))}
                       </select>
                     </div>
+                  </div>
+                </div>
 
-                    {/* Action Description */}
-                    <textarea
-                      rows={2}
-                      value={sc.description}
-                      onChange={(e) => updateScene(sc.id, { description: e.target.value })}
-                      placeholder="Visual blocking & shot action..."
-                      className="w-full rounded-lg bg-black/60 border border-white/5 px-2.5 py-1.5 text-[11px] text-zinc-300 focus:outline-none focus:border-rose-500/50 resize-none"
+                {/* Camera Controls */}
+                <div className="pt-2 border-t border-[#30353E] space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
+                    Camera & Visual Direction
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[#A6ADB8]">Shot Type</label>
+                      <select
+                        value={selectedScene.shotType ?? 'Wide Shot'}
+                        onChange={(e) =>
+                          updateScene(selectedScene.id, { shotType: e.target.value })
+                        }
+                        className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                      >
+                        {SHOT_TYPES.map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[#A6ADB8]">Angle</label>
+                      <select
+                        value={selectedScene.cameraAngle ?? 'Eye-Level'}
+                        onChange={(e) =>
+                          updateScene(selectedScene.id, { cameraAngle: e.target.value })
+                        }
+                        className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                      >
+                        {CAMERA_ANGLES.map((a) => (
+                          <option key={a} value={a}>
+                            {a}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A6ADB8]">Camera Movement</label>
+                    <select
+                      value={selectedScene.cameraMove}
+                      onChange={(e) =>
+                        updateScene(selectedScene.id, { cameraMove: e.target.value })
+                      }
+                      className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                    >
+                      {!CAMERA_MOVES.includes(selectedScene.cameraMove) && (
+                        <option value={selectedScene.cameraMove}>{selectedScene.cameraMove}</option>
+                      )}
+                      {CAMERA_MOVES.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A6ADB8]">Location</label>
+                    <input
+                      value={selectedScene.location ?? ''}
+                      onChange={(e) => updateScene(selectedScene.id, { location: e.target.value })}
+                      placeholder="e.g. Rainy Dhaka rooftop..."
+                      className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
                     />
                   </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A6ADB8]">Lighting</label>
+                    <input
+                      value={selectedScene.lighting}
+                      onChange={(e) => updateScene(selectedScene.id, { lighting: e.target.value })}
+                      className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                    />
+                  </div>
+                </div>
 
-                  {/* Card Footer: Reorder, Duplicate, Delete */}
-                  <div className="pt-2 border-t border-white/5 flex items-center justify-between text-[10px] text-zinc-500">
-                    <div className="flex items-center gap-1">
-                      <button
-                        disabled={idx === 0}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          reorderScenes(idx, idx - 1);
-                        }}
-                        className="p-1 rounded hover:bg-white/10 hover:text-white disabled:opacity-25 cursor-pointer"
-                        title="Move Shot Left"
-                      >
-                        <ArrowLeft className="w-3 h-3" />
-                      </button>
-                      <button
-                        disabled={idx === project.scenes.length - 1}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          reorderScenes(idx, idx + 1);
-                        }}
-                        className="p-1 rounded hover:bg-white/10 hover:text-white disabled:opacity-25 cursor-pointer"
-                        title="Move Shot Right"
-                      >
-                        <ArrowRight className="w-3 h-3" />
-                      </button>
+                {/* Linked Characters */}
+                <div className="pt-2 border-t border-[#30353E] space-y-1.5">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
+                    Linked Characters
+                  </label>
+                  {project.characters.length === 0 ? (
+                    <p className="text-[11px] text-[#A6ADB8]">
+                      No characters created yet. Add cast in Characters workspace.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {project.characters.map((ch) => {
+                        const linked = selectedScene.characterIds.includes(ch.id);
+                        return (
+                          <button
+                            key={ch.id}
+                            onClick={() => toggleCharacterLink(selectedScene, ch.id)}
+                            className={`px-2 py-1 rounded text-[11px] border transition-colors ${
+                              linked
+                                ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                                : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                            }`}
+                          >
+                            {ch.name}
+                          </button>
+                        );
+                      })}
                     </div>
+                  )}
+                </div>
 
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          duplicateScene(sc.id);
-                        }}
-                        className="p-1 rounded hover:bg-white/10 hover:text-white cursor-pointer"
-                        title="Duplicate Shot"
-                      >
-                        <Copy className="w-3 h-3" />
-                      </button>
-                      {project.scenes.length > 1 && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            deleteScene(sc.id);
-                          }}
-                          className="p-1 rounded hover:bg-white/10 hover:text-rose-400 cursor-pointer"
-                          title="Delete Shot"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
+                {/* Continuity Notes */}
+                <div className="pt-2 border-t border-[#30353E] space-y-1.5">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
+                    Continuity Notes
+                  </label>
+                  <textarea
+                    value={selectedScene.continuityNotes ?? ''}
+                    onChange={(e) =>
+                      updateScene(selectedScene.id, { continuityNotes: e.target.value })
+                    }
+                    rows={2}
+                    placeholder="Keep wet trench coat, cyan collar light on left side..."
+                    className="w-full p-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] placeholder:text-[#A6ADB8]/50 focus:outline-none focus:border-[#F04B5B]"
+                  />
+                </div>
+
+                {/* Actions */}
+                <div className="pt-2 border-t border-[#30353E] space-y-2">
+                  <input
+                    ref={uploadInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleUploadFrame(f);
+                      e.target.value = '';
+                    }}
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => handleGenerateFrame(selectedScene)}
+                      disabled={Boolean(generatingIds[selectedScene.id])}
+                      className="h-8 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      {generatingIds[selectedScene.id] ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3.5 h-3.5" />
                       )}
-                    </div>
+                      <span>Generate Frame</span>
+                    </button>
+                    <button
+                      onClick={() => uploadInputRef.current?.click()}
+                      className="h-8 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[12px] text-[#F2F4F7] inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-[#A6ADB8]" />
+                      <span>Upload Frame</span>
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => setActivePage('images')}
+                      className="h-8 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center justify-center gap-1.5"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5 text-[#A6ADB8]" />
+                      <span>Send to Images</span>
+                    </button>
+                    <button
+                      onClick={() => setActivePage('video')}
+                      className="h-8 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Video className="w-3.5 h-3.5 text-[#A6ADB8]" />
+                      <span>Send to Video</span>
+                    </button>
                   </div>
                 </div>
               </div>
-            );
-          })}
-        </div>
+            </aside>
+          </>
+        )}
       </div>
+
+      {/* CONTEXTUAL FOOTER */}
+      <footer className="h-11 shrink-0 border-t border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 text-[11px] text-[#A6ADB8]">
+          <span className="inline-flex items-center gap-1 font-mono text-[#F2F4F7]">
+            <Clock className="w-3.5 h-3.5 text-[#A6ADB8]" />
+            {totalDuration}s Total
+          </span>
+          <span>·</span>
+          <span>
+            {approvedCount}/{project.scenes.length} Approved
+          </span>
+          {selectedScene && (
+            <>
+              <span>·</span>
+              <span className="truncate max-w-[260px]">
+                Selected: S{String(selectedScene.order).padStart(2, '0')} {selectedScene.title}
+              </span>
+            </>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleGenerateMissingFrames}
+            disabled={batchGenerating}
+            className="h-7 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5 disabled:opacity-50"
+          >
+            {batchGenerating ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />
+            )}
+            <span>{batchGenerating ? 'Generating Missing...' : 'Generate Missing Frames'}</span>
+          </button>
+          <button
+            onClick={handleApproveStoryboard}
+            className="h-7 px-3 rounded bg-[#35B779]/15 hover:bg-[#35B779]/25 border border-[#35B779]/40 text-[12px] font-medium text-[#35B779] inline-flex items-center gap-1.5"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>Approve Storyboard</span>
+          </button>
+        </div>
+      </footer>
     </div>
   );
 }

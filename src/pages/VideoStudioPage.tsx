@@ -1,460 +1,1068 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
-  Clapperboard,
   Download,
   Film,
-  Layers,
+  History,
+  Image as ImageIcon,
+  Link2,
   Loader2,
+  Maximize2,
+  PanelLeft,
+  PanelRight,
+  Pause,
   Play,
+  RefreshCw,
+  Repeat,
   Sparkles,
+  Trash2,
   Upload,
+  Video,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
-import { renderScenesToVideoBlob, triggerBlobDownload } from '../utils/videoRenderer';
+import { renderScenesToVideoBlob } from '../utils/videoRenderer';
 import { saveMediaBlob } from '../utils/mediaDb';
+import { ResizeHandle } from '../components/ui/ResizeHandle';
+import type { SceneItem, VideoVersionItem } from '../types/studio';
 
-const CAMERA_MOTIONS = [
-  'Zoom In',
-  'Zoom Out',
-  'Pan Left',
-  'Pan Right',
-  'Tilt Up',
-  'Drone Orbit',
-  'Handheld Drift',
-];
+type SourceTab = 'scenes' | 'images' | 'clips' | 'queue';
+type VideoMode = 'i2v' | 'first-last' | 't2v';
+type MotionIntensity = 'low' | 'balanced' | 'high';
 
 const VIDEO_MODELS = [
-  'Veo / Flow Motion Engine',
-  'Wan 2.1 / 2.2 (ComfyUI)',
-  'LTX-Video (ComfyUI)',
-  'Instant WebM Motion Animator',
+  'Studio Motion Engine (Browser WebM)',
+  'Wan 2.2 (Local ComfyUI)',
+  'LTX-Video (Local ComfyUI)',
+  'Cinema I2V Pro',
 ];
 
-interface ClipVersion {
-  id: string;
-  label: string;
-  url: string;
-  mediaId?: string;
-  model: string;
-  createdAt: string;
-}
+const CAMERA_MOVES = [
+  'Static / Locked',
+  'Slow Dolly In',
+  'Slow Dolly Out',
+  'Lateral Tracking Shot',
+  'Crane Down',
+  'Handheld Micro-Drift',
+  'Drone Orbit',
+  'Whip Pan',
+];
 
 export function VideoStudioPage() {
   const {
     project,
     selectedSceneId,
+    saveState,
+    generationTasks,
     setSelectedSceneId,
     updateScene,
     addMediaAsset,
+    appendSceneVideoVersion,
+    addGenerationTask,
+    updateGenerationTask,
+    clearCompletedTasks,
     setActivePage,
   } = useStudioStore();
 
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [leftWidth, setLeftWidth] = useState(260);
+  const [rightWidth, setRightWidth] = useState(336);
+
+  const [sourceTab, setSourceTab] = useState<SourceTab>('scenes');
+  const [approvedOnly, setApprovedOnly] = useState(false);
+
+  // Player controls
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [loopEnabled, setLoopEnabled] = useState(true);
+  const [fitMode, setFitMode] = useState<'contain' | 'cover'>('contain');
+
+  // Video Generation settings
+  const [genMode, setGenMode] = useState<VideoMode>('first-last');
   const [videoModel, setVideoModel] = useState(VIDEO_MODELS[0]);
   const [outputFps, setOutputFps] = useState<24 | 30 | 60>(project.fps);
-  const [motionStrength, setMotionStrength] = useState(6);
-  const [motionPrompt, setMotionPrompt] = useState('');
-  const [progress, setProgress] = useState(0);
+  const [motionIntensity, setMotionIntensity] = useState<MotionIntensity>('balanced');
+  const [seed, setSeed] = useState<number>(() => Math.floor(Math.random() * 900000) + 100000);
+
+  // Structured Motion Prompt Composer (Spec 9.4)
+  const [subjectAction, setSubjectAction] = useState('');
+  const [envMotion, setEnvMotion] = useState('Subtle ambient atmosphere, rain/light particles');
+  const [timingNote, setTimingNote] = useState('Smooth continuous pacing');
+
   const [rendering, setRendering] = useState(false);
-  const [versionsByScene, setVersionsByScene] = useState<Record<string, ClipVersion[]>>({});
+  const [progress, setProgress] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  const uploadVideoRef = useRef<HTMLInputElement | null>(null);
 
-  const scene = project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0];
-  const sceneVersions = scene ? versionsByScene[scene.id] ?? [] : [];
+  const flash = (msg: string) => {
+    setNotice(msg);
+    setTimeout(() => setNotice((cur) => (cur === msg ? null : cur)), 3200);
+  };
 
-  const pushVersion = (sceneId: string, url: string, mediaId?: string) => {
-    setVersionsByScene((prev) => {
-      const existing = prev[sceneId] ?? [];
-      const next: ClipVersion = {
-        id: `v_${Date.now()}`,
-        label: `v${existing.length + 1}`,
-        url,
-        mediaId,
-        model: videoModel.split(' ')[0],
-        createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      return { ...prev, [sceneId]: [next, ...existing].slice(0, 6) };
+  const selectedScene: SceneItem | null = useMemo(
+    () => project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0] ?? null,
+    [project.scenes, selectedSceneId]
+  );
+
+  const selectedIndex = useMemo(
+    () => (selectedScene ? project.scenes.findIndex((s) => s.id === selectedScene.id) : -1),
+    [project.scenes, selectedScene]
+  );
+
+  const prevScene = selectedIndex > 0 ? project.scenes[selectedIndex - 1] : null;
+  const prevCarryFrameUrl =
+    prevScene?.endFrame.upscaledUrl ||
+    prevScene?.endFrame.imageUrl ||
+    prevScene?.startFrame.upscaledUrl ||
+    prevScene?.startFrame.imageUrl ||
+    null;
+
+  useEffect(() => {
+    if (!selectedScene) return;
+    setSubjectAction(selectedScene.description || selectedScene.title);
+    setIsPlaying(false);
+  }, [selectedScene?.id]);
+
+  const filteredScenes = useMemo(() => {
+    if (!approvedOnly) return project.scenes;
+    return project.scenes.filter((s) => s.approvalStatus === 'approved');
+  }, [project.scenes, approvedOnly]);
+
+  const availableImages = useMemo(() => {
+    const items: { id: string; label: string; url: string; approved: boolean }[] = [];
+    project.scenes.forEach((sc) => {
+      if (approvedOnly && sc.approvalStatus !== 'approved') return;
+      const startUrl = sc.startFrame.upscaledUrl || sc.startFrame.imageUrl;
+      const endUrl = sc.endFrame.upscaledUrl || sc.endFrame.imageUrl;
+      if (startUrl) {
+        items.push({
+          id: `${sc.id}_a`,
+          label: `S${String(sc.order).padStart(2, '0')} Start A`,
+          url: startUrl,
+          approved: sc.approvalStatus === 'approved',
+        });
+      }
+      if (endUrl) {
+        items.push({
+          id: `${sc.id}_b`,
+          label: `S${String(sc.order).padStart(2, '0')} End B`,
+          url: endUrl,
+          approved: sc.approvalStatus === 'approved',
+        });
+      }
     });
+    return items;
+  }, [project.scenes, approvedOnly]);
+
+  const readyClips = useMemo(
+    () => project.scenes.filter((s) => Boolean(s.videoUrl)),
+    [project.scenes]
+  );
+
+  const composedMotionPrompt = useMemo(() => {
+    if (!selectedScene) return '';
+    return [
+      subjectAction.trim(),
+      envMotion.trim(),
+      `Camera: ${selectedScene.cameraMove}`,
+      `Intensity: ${motionIntensity}`,
+      timingNote.trim(),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }, [selectedScene, subjectAction, envMotion, motionIntensity, timingNote]);
+
+  const handleUsePreviousLastFrame = () => {
+    if (!selectedScene || !prevScene || !prevCarryFrameUrl) return;
+    updateScene(selectedScene.id, {
+      startFrame: {
+        ...selectedScene.startFrame,
+        imageUrl: prevCarryFrameUrl,
+        status: 'ready',
+      },
+    });
+    flash(
+      `Carried S${String(prevScene.order).padStart(2, '0')} last frame → S${String(
+        selectedScene.order
+      ).padStart(2, '0')} First Frame.`
+    );
+  };
+
+  const handleAssignImageToSlot = (url: string, slot: 'startFrame' | 'endFrame') => {
+    if (!selectedScene) return;
+    updateScene(selectedScene.id, {
+      [slot]: { ...selectedScene[slot], imageUrl: url, status: 'ready' },
+    });
+    flash(`Assigned image to ${slot === 'startFrame' ? 'First Frame' : 'Last Frame (Target)'}.`);
   };
 
   const handleUploadLocalVideo = async (file?: File) => {
-    if (!scene || !file) return;
+    if (!selectedScene || !file) return;
     const { mediaId, objectUrl } = await saveMediaBlob(file, file.name);
-    addMediaAsset({ name: file.name, kind: 'video', url: objectUrl, mediaId, bin: 'Uploaded' });
-    updateScene(scene.id, { videoUrl: objectUrl, videoMediaId: mediaId, videoStatus: 'ready' });
-    pushVersion(scene.id, objectUrl, mediaId);
+    addMediaAsset({
+      name: file.name,
+      kind: 'video',
+      url: objectUrl,
+      mediaId,
+      bin: 'Uploaded',
+    });
+    updateScene(selectedScene.id, {
+      videoUrl: objectUrl,
+      videoMediaId: mediaId,
+      videoStatus: 'ready',
+    });
+    appendSceneVideoVersion(selectedScene.id, {
+      url: objectUrl,
+      mediaId,
+      prompt: `Uploaded: ${file.name}`,
+      model: 'Uploaded Clip',
+      durationSec: selectedScene.durationSec,
+      fps: outputFps,
+    });
+    flash(`Uploaded "${file.name}" as new clip version.`);
   };
 
-  const handleGenerateClip = async () => {
-    if (!scene || rendering) return;
-    setRendering(true);
-    setProgress(5);
-    updateScene(scene.id, { videoStatus: 'generating' });
+  const renderClipForScene = async (sc: SceneItem) => {
+    const taskId = addGenerationTask({
+      workspace: 'video',
+      label: `Clip S${String(sc.order).padStart(2, '0')} · ${sc.title}`,
+      status: 'processing',
+      model: videoModel,
+      promptSnapshot: composedMotionPrompt.slice(0, 140),
+    });
+    updateScene(sc.id, { videoStatus: 'generating' });
     try {
-      const blob = await renderScenesToVideoBlob(project, [scene], {
+      const blob = await renderScenesToVideoBlob(project, [sc], {
         width: project.aspectRatio === '9:16' ? 720 : 1280,
         height: project.aspectRatio === '9:16' ? 1280 : 720,
         fps: outputFps,
-        includeSubtitles: true,
+        includeSubtitles: false,
         includeAudio: false,
         onProgress: setProgress,
       });
-      const { mediaId, objectUrl } = await saveMediaBlob(blob, `scene-${scene.order}.webm`);
-      updateScene(scene.id, { videoUrl: objectUrl, videoMediaId: mediaId, videoStatus: 'ready' });
-      pushVersion(scene.id, objectUrl, mediaId);
-    } catch {
-      updateScene(scene.id, { videoStatus: 'error' });
-    } finally {
-      setRendering(false);
+      const { mediaId, objectUrl } = await saveMediaBlob(blob, `scene-${sc.order}-${Date.now()}.webm`);
+      updateScene(sc.id, {
+        videoUrl: objectUrl,
+        videoMediaId: mediaId,
+        videoStatus: 'ready',
+      });
+      appendSceneVideoVersion(sc.id, {
+        url: objectUrl,
+        mediaId,
+        prompt: composedMotionPrompt,
+        model: videoModel,
+        durationSec: sc.durationSec,
+        fps: outputFps,
+        seed,
+        sourceStartUrl: sc.startFrame.imageUrl,
+        sourceEndUrl: sc.endFrame.imageUrl,
+      });
+      updateGenerationTask(taskId, { status: 'completed' });
+      flash(`Generated motion clip for S${String(sc.order).padStart(2, '0')} (version saved).`);
+    } catch (err) {
+      updateScene(sc.id, { videoStatus: 'error' });
+      updateGenerationTask(taskId, {
+        status: 'failed',
+        error: err instanceof Error ? err.message : 'Clip render failed',
+      });
+      flash('Video clip generation failed.');
     }
   };
 
-  const handleBatchGenerateAll = async () => {
-    if (rendering || project.scenes.length === 0) return;
+  const handleGenerateClip = async () => {
+    if (!selectedScene || rendering) return;
     setRendering(true);
-    try {
-      for (let i = 0; i < project.scenes.length; i++) {
-        const sc = project.scenes[i];
-        updateScene(sc.id, { videoStatus: 'generating' });
-        const blob = await renderScenesToVideoBlob(project, [sc], {
-          width: project.aspectRatio === '9:16' ? 720 : 1280,
-          height: project.aspectRatio === '9:16' ? 1280 : 720,
-          fps: outputFps,
-          includeSubtitles: true,
-          includeAudio: false,
-          onProgress: (p) =>
-            setProgress(Math.round(((i + p / 100) / project.scenes.length) * 100)),
-        });
-        const { mediaId, objectUrl } = await saveMediaBlob(blob, `scene-${sc.order}.webm`);
-        updateScene(sc.id, { videoUrl: objectUrl, videoMediaId: mediaId, videoStatus: 'ready' });
-        pushVersion(sc.id, objectUrl, mediaId);
-      }
-    } finally {
-      setRendering(false);
+    setProgress(5);
+    await renderClipForScene(selectedScene);
+    setRendering(false);
+    setProgress(0);
+  };
+
+  const handleGenerateMissingClips = async () => {
+    if (rendering) return;
+    const missing = project.scenes.filter((s) => !s.videoUrl);
+    if (missing.length === 0) {
+      flash('All scenes already have rendered video clips.');
+      return;
+    }
+    setRendering(true);
+    for (const sc of missing) {
+      await renderClipForScene(sc);
+    }
+    setRendering(false);
+    setProgress(0);
+    flash(`Generated ${missing.length} missing video clips.`);
+  };
+
+  const handleRestoreVideoVersion = (ver: VideoVersionItem) => {
+    if (!selectedScene || !ver.url) return;
+    updateScene(selectedScene.id, {
+      videoUrl: ver.url,
+      videoMediaId: ver.mediaId,
+      videoStatus: 'ready',
+    });
+    flash(`Switched to clip version (${ver.model}).`);
+  };
+
+  const togglePlay = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) {
+      v.play().catch(() => {});
+      setIsPlaying(true);
+    } else {
+      v.pause();
+      setIsPlaying(false);
     }
   };
 
-  const handleDownloadClip = async () => {
-    if (!scene?.videoUrl) return;
-    const res = await fetch(scene.videoUrl);
-    const blob = await res.blob();
-    triggerBlobDownload(blob, `scene-${scene.order}-${scene.title.toLowerCase().replace(/\s+/g, '-')}.webm`);
+  const handleDownloadClip = () => {
+    if (!selectedScene?.videoUrl) return;
+    const a = document.createElement('a');
+    a.href = selectedScene.videoUrl;
+    a.download = `${project.title.replace(/\s+/g, '_')}_S${selectedScene.order}.webm`;
+    a.click();
   };
+
+  const clipVersions = selectedScene?.videoVersions ?? [];
 
   return (
-    <div className="h-full flex flex-col bg-black text-white overflow-hidden relative select-none">
-      <div className="pointer-events-none absolute -top-24 left-1/3 w-96 h-96 bg-rose-600/10 rounded-full blur-3xl" />
-
-      {/* TOP STUDIO HEADER */}
-      <header className="h-11 border-b border-white/10 bg-zinc-950/90 backdrop-blur-md px-4 flex items-center justify-between gap-3 shrink-0 z-10">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="w-2 h-2 rounded-full bg-rose-600 shadow-[0_0_10px_#e11d48]" />
-          <Clapperboard className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-          <span className="text-xs font-semibold tracking-wide text-white truncate">
-            5. Video — Image-to-Video & Motion Direction Studio
+    <div className="flex flex-col h-full w-full bg-[#101216] text-[#F2F4F7] overflow-hidden select-none">
+      {/* SUB-HEADER */}
+      <header className="h-12 shrink-0 border-b border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            onClick={() => setLeftOpen((v) => !v)}
+            title="Toggle Source Panel"
+            className={`p-1.5 rounded border transition-colors ${
+              leftOpen
+                ? 'border-[#30353E] bg-[#22262D] text-[#F2F4F7]'
+                : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
+            }`}
+          >
+            <PanelLeft className="w-4 h-4" />
+          </button>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
+              05
+            </span>
+            <h1 className="text-[14px] font-semibold text-[#F2F4F7] truncate">Video</h1>
+            <span className="text-[#30353E]">/</span>
+            <span className="text-[12px] text-[#A6ADB8] truncate max-w-[200px]">
+              {project.title}
+            </span>
+          </div>
+          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#35B779]">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            {saveState === 'saving' ? 'Saving...' : 'Saved'}
           </span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={handleBatchGenerateAll}
-            disabled={rendering}
-            className="px-3 py-1 rounded-lg bg-white/[0.05] hover:bg-rose-600/20 border border-white/10 hover:border-rose-500/50 text-[11px] text-zinc-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            <Layers className="w-3.5 h-3.5 text-rose-400" /> Render All ({project.scenes.length})
-          </button>
+        <div className="flex items-center gap-2">
+          {notice && (
+            <span className="hidden lg:inline-flex text-[11px] px-2.5 py-1 rounded bg-[#22262D] border border-[#30353E] text-[#69A9E8]">
+              {notice}
+            </span>
+          )}
           <button
             onClick={() => setActivePage('edit')}
-            className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white shadow-[0_0_18px_rgba(225,29,72,0.45)] flex items-center gap-1.5 transition cursor-pointer"
+            className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
-            <span>Approve Clip & Send to Edit Timeline</span>
+            <span>Send Approved Clips to Edit</span>
             <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => setRightOpen((v) => !v)}
+            title="Toggle Video Settings"
+            className={`p-1.5 rounded border transition-colors ${
+              rightOpen
+                ? 'border-[#30353E] bg-[#22262D] text-[#F2F4F7]'
+                : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
+            }`}
+          >
+            <PanelRight className="w-4 h-4" />
           </button>
         </div>
       </header>
 
-      {/* TOP SCENE TIMELINE STRIP */}
-      <div className="h-16 border-b border-white/10 bg-zinc-950/60 px-4 flex items-center gap-2.5 overflow-x-auto shrink-0 z-10">
-        {project.scenes.map((sc) => {
-          const active = sc.id === scene?.id;
-          const thumb = sc.startFrame.upscaledUrl || sc.startFrame.imageUrl;
-          return (
-            <button
-              key={sc.id}
-              onClick={() => setSelectedSceneId(sc.id)}
-              className={`h-11 px-2.5 rounded-xl border flex items-center gap-2.5 shrink-0 transition cursor-pointer ${
-                active
-                  ? 'bg-rose-600/15 border-rose-500/70 text-white shadow-[0_0_14px_rgba(225,29,72,0.2)]'
-                  : 'bg-black/60 border-white/10 text-zinc-400 hover:text-white hover:border-white/25'
-              }`}
+      <input
+        ref={uploadVideoRef}
+        type="file"
+        accept="video/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handleUploadLocalVideo(f);
+          e.target.value = '';
+        }}
+      />
+
+      {/* 3-COLUMN WORKSPACE BODY */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {/* LEFT SOURCE PANEL (Scenes | Images | Clips | Queue) */}
+        {leftOpen && (
+          <>
+            <aside
+              style={{ width: leftWidth }}
+              className="shrink-0 bg-[#191C21] border-r border-[#30353E] flex flex-col min-h-0 overflow-hidden"
             >
-              <div className="w-12 h-7 rounded bg-zinc-900 overflow-hidden shrink-0 flex items-center justify-center">
-                {thumb ? <img src={thumb} alt="" className="w-full h-full object-cover" /> : <Film className="w-3.5 h-3.5 text-zinc-600" />}
-              </div>
-              <div className="text-left">
-                <div className="text-[10px] font-semibold truncate max-w-[110px]">
-                  S{String(sc.order).padStart(2, '0')} • {sc.title}
+              <div className="p-2.5 border-b border-[#30353E] space-y-2">
+                <div className="grid grid-cols-4 gap-1">
+                  {(
+                    [
+                      { id: 'scenes', label: 'Scenes' },
+                      { id: 'images', label: 'Images' },
+                      { id: 'clips', label: 'Clips' },
+                      { id: 'queue', label: 'Queue' },
+                    ] as { id: SourceTab; label: string }[]
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => setSourceTab(t.id)}
+                      className={`h-7 rounded text-[10px] font-medium border ${
+                        sourceTab === t.id
+                          ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                          : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
                 </div>
-                <div className="text-[9px] font-mono flex items-center gap-1">
-                  <span>{sc.durationSec}s</span>
-                  {sc.videoUrl ? (
-                    <span className="text-emerald-400 flex items-center gap-0.5">
-                      • <CheckCircle2 className="w-2.5 h-2.5" /> Ready
-                    </span>
+                {(sourceTab === 'scenes' || sourceTab === 'images') && (
+                  <label className="flex items-center justify-between text-[11px] text-[#A6ADB8] cursor-pointer px-1">
+                    <span>Approved only</span>
+                    <input
+                      type="checkbox"
+                      checked={approvedOnly}
+                      onChange={(e) => setApprovedOnly(e.target.checked)}
+                      className="accent-[#F04B5B]"
+                    />
+                  </label>
+                )}
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+                {sourceTab === 'scenes' &&
+                  filteredScenes.map((sc) => {
+                    const active = selectedScene?.id === sc.id;
+                    return (
+                      <div
+                        key={sc.id}
+                        onClick={() => setSelectedSceneId(sc.id)}
+                        className={`p-2 rounded border cursor-pointer flex items-center gap-2 ${
+                          active
+                            ? 'border-[#F04B5B] bg-[#22262D]'
+                            : 'border-[#30353E] bg-[#191C21] hover:bg-[#22262D]/70'
+                        }`}
+                      >
+                        <div className="w-12 h-7 rounded bg-[#101216] border border-[#30353E] overflow-hidden shrink-0 flex items-center justify-center">
+                          {sc.startFrame.imageUrl ? (
+                            <img
+                              src={sc.startFrame.imageUrl}
+                              alt={sc.title}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <Film className="w-3 h-3 text-[#A6ADB8]/40" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between text-[10px] font-mono">
+                            <span className="text-[#A6ADB8]">
+                              S{String(sc.order).padStart(2, '0')} · {sc.durationSec}s
+                            </span>
+                            <span
+                              className={
+                                sc.videoUrl ? 'text-[#35B779]' : 'text-[#A6ADB8]/70'
+                              }
+                            >
+                              {sc.videoUrl ? 'Clip Ready' : 'No Clip'}
+                            </span>
+                          </div>
+                          <p className="text-[12px] font-medium text-[#F2F4F7] truncate">
+                            {sc.title}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                {sourceTab === 'images' &&
+                  (availableImages.length === 0 ? (
+                    <p className="p-3 text-[11px] text-[#A6ADB8]">
+                      No images available yet. Generate frames in Images studio first.
+                    </p>
                   ) : (
-                    <span className="text-zinc-500">• Idle</span>
-                  )}
-                </div>
+                    availableImages.map((img) => (
+                      <div
+                        key={img.id}
+                        className="p-2 rounded bg-[#22262D] border border-[#30353E] space-y-1.5"
+                      >
+                        <div className="aspect-video rounded bg-[#101216] overflow-hidden">
+                          <img src={img.url} alt={img.label} className="w-full h-full object-cover" />
+                        </div>
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="truncate font-medium">{img.label}</span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => handleAssignImageToSlot(img.url, 'startFrame')}
+                              className="px-1.5 py-0.5 rounded bg-[#191C21] border border-[#30353E] text-[10px] hover:border-[#F04B5B]"
+                            >
+                              Set First
+                            </button>
+                            <button
+                              onClick={() => handleAssignImageToSlot(img.url, 'endFrame')}
+                              className="px-1.5 py-0.5 rounded bg-[#191C21] border border-[#30353E] text-[10px] hover:border-[#F04B5B]"
+                            >
+                              Set Last
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  ))}
+
+                {sourceTab === 'clips' &&
+                  (readyClips.length === 0 ? (
+                    <p className="p-3 text-[11px] text-[#A6ADB8]">
+                      No video clips rendered yet. Click &quot;Generate Motion Clip&quot; on the right.
+                    </p>
+                  ) : (
+                    readyClips.map((sc) => (
+                      <button
+                        key={sc.id}
+                        onClick={() => setSelectedSceneId(sc.id)}
+                        className={`w-full text-left p-2.5 rounded border flex items-center justify-between ${
+                          selectedScene?.id === sc.id
+                            ? 'border-[#F04B5B] bg-[#22262D]'
+                            : 'border-[#30353E] bg-[#191C21]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[12px] font-medium truncate">
+                            S{String(sc.order).padStart(2, '0')} · {sc.title}
+                          </div>
+                          <div className="text-[10px] text-[#35B779] font-mono">
+                            {sc.durationSec}s · {(sc.videoVersions ?? []).length || 1} take(s)
+                          </div>
+                        </div>
+                        <Video className="w-4 h-4 text-[#35B779] shrink-0" />
+                      </button>
+                    ))
+                  ))}
+
+                {sourceTab === 'queue' && (
+                  <div className="space-y-1.5">
+                    {generationTasks.length === 0 ? (
+                      <p className="p-3 text-[11px] text-[#A6ADB8]">No generation tasks yet.</p>
+                    ) : (
+                      <>
+                        <div className="flex justify-end px-1">
+                          <button
+                            onClick={clearCompletedTasks}
+                            className="text-[10px] text-[#A6ADB8] hover:text-[#F2F4F7] inline-flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3 h-3" /> Clear Finished
+                          </button>
+                        </div>
+                        {generationTasks.map((t) => (
+                          <div
+                            key={t.id}
+                            className="p-2 rounded bg-[#22262D] border border-[#30353E] space-y-1"
+                          >
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-medium truncate">{t.label}</span>
+                              <span
+                                className={`text-[10px] capitalize ${
+                                  t.status === 'completed'
+                                    ? 'text-[#35B779]'
+                                    : t.status === 'failed'
+                                    ? 'text-[#E65A62]'
+                                    : 'text-[#69A9E8]'
+                                }`}
+                              >
+                                {t.status}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-[#A6ADB8] truncate">{t.model}</div>
+                          </div>
+                        ))}
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
-            </button>
-          );
-        })}
-      </div>
+            </aside>
+            <ResizeHandle
+              direction="horizontal"
+              onDelta={(dx) => setLeftWidth((w) => Math.max(210, Math.min(360, w + dx)))}
+            />
+          </>
+        )}
 
-      {/* MAIN SPLIT: 70% Cinema Viewport (8 cols) + 30% Motion & Physics Engine (4 cols) */}
-      <div className="flex-1 min-h-0 p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-3.5 overflow-hidden z-10">
-        {/* CENTER CINEMA VIEWPORT (70% / 8 cols) */}
-        <section className="lg:col-span-8 rounded-2xl bg-white/[0.02] border border-white/10 backdrop-blur-xl p-4 flex flex-col justify-between gap-3 overflow-hidden">
-          <div className="flex items-center justify-between text-xs shrink-0">
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-white">
-                {scene ? `Shot ${String(scene.order).padStart(2, '0')} — ${scene.title}` : 'Cinema Viewport'}
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-mono text-zinc-300">
-                {project.aspectRatio} • {outputFps}fps
-              </span>
+        {/* CENTER VIDEO STAGE + FIRST→LAST KEYFRAME CONTINUITY */}
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#101216] overflow-y-auto p-4 gap-4">
+          {!selectedScene ? (
+            <div className="flex-1 flex items-center justify-center text-[#A6ADB8] text-[13px]">
+              No scene selected.
             </div>
-            <div className="flex items-center gap-2">
-              <label className="px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[10px] text-zinc-200 flex items-center gap-1 cursor-pointer">
-                <Upload className="w-3 h-3 text-cyan-400" /> Upload MP4/WebM
-                <input type="file" accept="video/*" className="hidden" onChange={(e) => handleUploadLocalVideo(e.target.files?.[0])} />
-              </label>
-              {scene?.videoUrl && (
-                <button
-                  onClick={handleDownloadClip}
-                  className="px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[10px] text-zinc-200 flex items-center gap-1 cursor-pointer"
-                >
-                  <Download className="w-3 h-3 text-emerald-400" /> Download
-                </button>
-              )}
-            </div>
-          </div>
+          ) : (
+            <div className="max-w-5xl w-full mx-auto space-y-4">
+              {/* Ordered First Frame -> Last Frame Keyframe Bar (Spec 9.3 & Rule 9.6 #21) */}
+              <section className="p-3 rounded bg-[#191C21] border border-[#30353E] space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
+                    Keyframe Continuity · S{String(selectedScene.order).padStart(2, '0')}
+                  </div>
+                  <button
+                    onClick={handleUsePreviousLastFrame}
+                    disabled={!prevCarryFrameUrl}
+                    title={
+                      prevCarryFrameUrl
+                        ? `Copy S${prevScene?.order} last frame into this shot's First Frame`
+                        : 'Previous shot has no frame to carry over'
+                    }
+                    className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center gap-1.5 disabled:opacity-40"
+                  >
+                    <Link2 className="w-3.5 h-3.5 text-[#69A9E8]" />
+                    <span>Use Previous Shot&apos;s Last Frame as First Frame</span>
+                  </button>
+                </div>
 
-          {/* 16:9 Cinema Video Player */}
-          <div className="flex-1 min-h-0 rounded-2xl bg-black border border-white/10 overflow-hidden relative flex items-center justify-center">
-            {scene?.videoUrl ? (
-              <video
-                key={scene.videoUrl}
-                src={scene.videoUrl}
-                controls
-                loop
-                playsInline
-                className="w-full h-full object-contain"
-              />
-            ) : scene?.startFrame.imageUrl ? (
-              <div className="relative w-full h-full flex items-center justify-center">
-                <img
-                  src={scene.startFrame.upscaledUrl || scene.startFrame.imageUrl}
-                  alt={scene.title}
-                  className="w-full h-full object-contain opacity-85"
-                />
-                <div className="absolute inset-0 flex items-center justify-center bg-black/35">
+                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-3">
+                  {/* First Frame */}
+                  <div className="p-2 rounded bg-[#22262D] border border-[#30353E] flex items-center gap-3">
+                    <div className="w-24 aspect-video rounded bg-[#101216] border border-[#30353E] overflow-hidden shrink-0 flex items-center justify-center">
+                      {selectedScene.startFrame.imageUrl ? (
+                        <img
+                          src={selectedScene.startFrame.upscaledUrl || selectedScene.startFrame.imageUrl}
+                          alt="First Frame"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <ImageIcon className="w-4 h-4 text-[#A6ADB8]/40" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[12px] font-medium text-[#F2F4F7]">First Frame</div>
+                      <div className="text-[10px] text-[#A6ADB8]">Opening anchor frame (Start A)</div>
+                    </div>
+                  </div>
+
+                  <ArrowRight className="w-4 h-4 text-[#A6ADB8] mx-auto hidden sm:block" />
+
+                  {/* Last Frame — Explicitly labeled "Target frame guidance" */}
+                  <div className="p-2 rounded bg-[#22262D] border border-[#30353E] flex items-center gap-3">
+                    <div className="w-24 aspect-video rounded bg-[#101216] border border-[#30353E] overflow-hidden shrink-0 flex items-center justify-center">
+                      {selectedScene.endFrame.imageUrl ? (
+                        <img
+                          src={selectedScene.endFrame.upscaledUrl || selectedScene.endFrame.imageUrl}
+                          alt="Last Frame"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <ImageIcon className="w-4 h-4 text-[#A6ADB8]/40" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[12px] font-medium text-[#F2F4F7]">Last Frame</div>
+                      <div className="text-[10px] text-[#69A9E8]">Target frame guidance</div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Video Preview Player */}
+              <section className="rounded bg-[#191C21] border border-[#30353E] overflow-hidden">
+                <div className="aspect-video bg-[#101216] relative flex items-center justify-center overflow-hidden">
+                  {selectedScene.videoUrl ? (
+                    <video
+                      ref={videoRef}
+                      src={selectedScene.videoUrl}
+                      loop={loopEnabled}
+                      playsInline
+                      onPlay={() => setIsPlaying(true)}
+                      onPause={() => setIsPlaying(false)}
+                      className={`w-full h-full ${
+                        fitMode === 'cover' ? 'object-cover' : 'object-contain'
+                      }`}
+                    />
+                  ) : selectedScene.startFrame.imageUrl ? (
+                    <div className="relative w-full h-full flex items-center justify-center">
+                      <img
+                        src={selectedScene.startFrame.upscaledUrl || selectedScene.startFrame.imageUrl}
+                        alt={selectedScene.title}
+                        className="w-full h-full object-contain opacity-65"
+                      />
+                      <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#101216]/45 gap-2">
+                        <span className="text-[12px] px-3 py-1 rounded bg-[#191C21] border border-[#30353E] text-[#F2F4F7]">
+                          Keyframe Ready — Click Generate Motion Clip
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-center space-y-2 text-[#A6ADB8]">
+                      <Video className="w-9 h-9 mx-auto opacity-40" />
+                      <p className="text-[13px]">No video clip generated for this shot yet</p>
+                    </div>
+                  )}
+
+                  {rendering && (
+                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded bg-[#191C21]/95 border border-[#30353E] text-[11px] font-mono text-[#F2F4F7] flex items-center gap-2">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F04B5B]" />
+                      Rendering Clip… {Math.round(progress)}%
+                    </div>
+                  )}
+
+                  <span className="absolute top-2.5 right-2.5 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#101216]/85 border border-[#30353E] text-[#A6ADB8]">
+                    {project.aspectRatio} · {outputFps}fps
+                  </span>
+                </div>
+
+                {/* Player Transport Bar */}
+                <div className="h-10 px-3 border-t border-[#30353E] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={togglePlay}
+                      disabled={!selectedScene.videoUrl}
+                      className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center gap-1 disabled:opacity-40"
+                    >
+                      {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                      <span>{isPlaying ? 'Pause' : 'Play'}</span>
+                    </button>
+                    <button
+                      onClick={() => setLoopEnabled((v) => !v)}
+                      title="Toggle Loop"
+                      className={`h-7 px-2 rounded border text-[11px] inline-flex items-center gap-1 ${
+                        loopEnabled
+                          ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                          : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                      }`}
+                    >
+                      <Repeat className="w-3 h-3" />
+                      Loop
+                    </button>
+                    <button
+                      onClick={() => setFitMode((m) => (m === 'contain' ? 'cover' : 'contain'))}
+                      className="h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#A6ADB8] hover:text-[#F2F4F7] inline-flex items-center gap-1"
+                    >
+                      <Maximize2 className="w-3 h-3" />
+                      {fitMode === 'contain' ? 'Fit' : 'Fill'}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => uploadVideoRef.current?.click()}
+                      className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center gap-1"
+                    >
+                      <Upload className="w-3 h-3 text-[#A6ADB8]" />
+                      Upload Clip
+                    </button>
+                    <button
+                      onClick={handleDownloadClip}
+                      disabled={!selectedScene.videoUrl}
+                      className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center gap-1 disabled:opacity-40"
+                    >
+                      <Download className="w-3 h-3 text-[#A6ADB8]" />
+                      Download
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              {/* Non-Destructive Clip Version Switcher */}
+              <section className="p-3 rounded bg-[#191C21] border border-[#30353E] space-y-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold uppercase tracking-wider text-[#A6ADB8] flex items-center gap-1.5">
+                    <History className="w-3.5 h-3.5" />
+                    Clip Takes / Version History ({clipVersions.length})
+                  </span>
+                  <span className="text-[#A6ADB8]">Non-destructive — prior takes preserved</span>
+                </div>
+                {clipVersions.length === 0 ? (
+                  <p className="text-[11px] text-[#A6ADB8]/75">
+                    Generate or upload a motion clip to record versioned takes for this shot.
+                  </p>
+                ) : (
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {clipVersions.map((ver, i) => (
+                      <button
+                        key={ver.id}
+                        onClick={() => handleRestoreVideoVersion(ver)}
+                        disabled={!ver.url}
+                        className={`px-3 py-2 rounded bg-[#22262D] border text-left shrink-0 transition-colors disabled:opacity-40 ${
+                          selectedScene.videoUrl === ver.url
+                            ? 'border-[#F04B5B]'
+                            : 'border-[#30353E] hover:border-[#A6ADB8]/60'
+                        }`}
+                      >
+                        <div className="text-[11px] font-mono text-[#F2F4F7]">
+                          Take v{clipVersions.length - i} · {ver.durationSec}s
+                        </div>
+                        <div className="text-[10px] text-[#A6ADB8] truncate max-w-[160px]">
+                          {ver.model}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+        </main>
+
+        {/* RIGHT VIDEO SETTINGS PANEL */}
+        {rightOpen && selectedScene && (
+          <>
+            <ResizeHandle
+              direction="horizontal"
+              onDelta={(dx) => setRightWidth((w) => Math.max(270, Math.min(440, w - dx)))}
+            />
+            <aside
+              style={{ width: rightWidth }}
+              className="shrink-0 bg-[#191C21] border-l border-[#30353E] flex flex-col min-h-0 overflow-hidden"
+            >
+              <div className="h-10 shrink-0 px-3 border-b border-[#30353E] flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
+                  Motion &amp; Render Settings
+                </span>
+                <span className="text-[10px] font-mono text-[#A6ADB8]">
+                  S{String(selectedScene.order).padStart(2, '0')}
+                </span>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-3 space-y-3.5 select-text">
+                {/* Generation Mode */}
+                <div className="space-y-1">
+                  <label className="text-[11px] text-[#A6ADB8]">Generation Mode</label>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        { id: 'i2v', label: 'Image-to-Vid' },
+                        { id: 'first-last', label: 'First + Last' },
+                        { id: 't2v', label: 'Text-to-Vid' },
+                      ] as { id: VideoMode; label: string }[]
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        onClick={() => setGenMode(m.id)}
+                        className={`h-7 rounded text-[10px] border ${
+                          genMode === m.id
+                            ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                            : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Video Model */}
+                <div className="space-y-1">
+                  <label className="text-[11px] text-[#A6ADB8]">Engine / Model</label>
+                  <select
+                    value={videoModel}
+                    onChange={(e) => setVideoModel(e.target.value)}
+                    className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                  >
+                    {VIDEO_MODELS.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Structured Motion Prompt Composer (Spec 9.4) */}
+                <div className="pt-2 border-t border-[#30353E] space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
+                    Motion Prompt Composer
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A6ADB8]">Subject Action</label>
+                    <textarea
+                      value={subjectAction}
+                      onChange={(e) => setSubjectAction(e.target.value)}
+                      rows={2}
+                      className="w-full p-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A6ADB8]">Environment Motion</label>
+                    <input
+                      value={envMotion}
+                      onChange={(e) => setEnvMotion(e.target.value)}
+                      className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A6ADB8]">Camera Movement</label>
+                    <select
+                      value={selectedScene.cameraMove}
+                      onChange={(e) =>
+                        updateScene(selectedScene.id, { cameraMove: e.target.value })
+                      }
+                      className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                    >
+                      {!CAMERA_MOVES.includes(selectedScene.cameraMove) && (
+                        <option value={selectedScene.cameraMove}>{selectedScene.cameraMove}</option>
+                      )}
+                      {CAMERA_MOVES.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A6ADB8]">Timing &amp; Pacing</label>
+                    <input
+                      value={timingNote}
+                      onChange={(e) => setTimingNote(e.target.value)}
+                      className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                    />
+                  </div>
+                </div>
+
+                {/* Duration, FPS, Intensity, Seed */}
+                <div className="pt-2 border-t border-[#30353E] space-y-2.5">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[#A6ADB8]">Duration (s)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={20}
+                        value={selectedScene.durationSec}
+                        onChange={(e) =>
+                          updateScene(selectedScene.id, {
+                            durationSec: Math.max(1, Number(e.target.value) || 4),
+                          })
+                        }
+                        className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] font-mono text-[#F2F4F7]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[#A6ADB8]">FPS</label>
+                      <select
+                        value={outputFps}
+                        onChange={(e) => setOutputFps(Number(e.target.value) as 24 | 30 | 60)}
+                        className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] font-mono text-[#F2F4F7]"
+                      >
+                        <option value={24}>24 fps</option>
+                        <option value={30}>30 fps</option>
+                        <option value={60}>60 fps</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-[#A6ADB8]">Motion Intensity</label>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['low', 'balanced', 'high'] as MotionIntensity[]).map((lvl) => (
+                        <button
+                          key={lvl}
+                          onClick={() => setMotionIntensity(lvl)}
+                          className={`h-7 rounded text-[11px] capitalize border ${
+                            motionIntensity === lvl
+                              ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                              : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                          }`}
+                        >
+                          {lvl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] text-[#A6ADB8]">Seed</label>
+                      <button
+                        onClick={() => setSeed(Math.floor(Math.random() * 900000) + 100000)}
+                        className="text-[10px] text-[#69A9E8] hover:underline inline-flex items-center gap-1"
+                      >
+                        <RefreshCw className="w-2.5 h-2.5" />
+                        Randomize
+                      </button>
+                    </div>
+                    <input
+                      type="number"
+                      value={seed}
+                      onChange={(e) => setSeed(Number(e.target.value) || 100000)}
+                      className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] font-mono text-[#F2F4F7]"
+                    />
+                  </div>
+                </div>
+
+                {/* Generate CTAs */}
+                <div className="pt-2 border-t border-[#30353E] space-y-2">
                   <button
                     onClick={handleGenerateClip}
                     disabled={rendering}
-                    className="px-5 py-2.5 rounded-full bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white shadow-[0_0_28px_rgba(225,29,72,0.55)] flex items-center gap-2 cursor-pointer"
+                    className="w-full h-9 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] disabled:opacity-50 text-[12px] font-medium text-white inline-flex items-center justify-center gap-1.5"
                   >
-                    {rendering ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4 fill-current" />}
-                    {rendering ? `Rendering ${progress}%...` : 'Animate Shot to Video'}
+                    {rendering ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-4 h-4" />
+                    )}
+                    <span>{rendering ? 'Rendering Motion Clip...' : 'Generate Motion Clip'}</span>
                   </button>
-                </div>
-              </div>
-            ) : (
-              <div className="text-center space-y-2 text-zinc-500 p-6">
-                <Film className="w-10 h-10 mx-auto text-zinc-700" />
-                <div className="text-xs text-zinc-300">Generate or upload Start/End Keyframes in Images first</div>
-                <button
-                  onClick={() => setActivePage('images')}
-                  className="px-3.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-white cursor-pointer"
-                >
-                  Open Images Studio →
-                </button>
-              </div>
-            )}
-
-            {rendering && (
-              <div className="absolute bottom-3 left-4 right-4 bg-black/85 border border-rose-500/40 rounded-xl p-2.5 space-y-1">
-                <div className="flex justify-between text-[10px] font-mono text-rose-300">
-                  <span>Rendering {videoModel}...</span>
-                  <span>{progress}%</span>
-                </div>
-                <div className="h-1.5 bg-zinc-900 rounded-full overflow-hidden">
-                  <div style={{ width: `${progress}%` }} className="h-full bg-rose-500 transition-all" />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* VERSION HISTORY STRIP (v1, v2, v3) */}
-          <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-2 overflow-x-auto">
-              <span className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold shrink-0">
-                Versions:
-              </span>
-              {sceneVersions.length === 0 ? (
-                <span className="text-[10px] text-zinc-600">
-                  Generate or upload takes to compare v1 / v2 / v3 here
-                </span>
-              ) : (
-                sceneVersions.map((ver) => (
                   <button
-                    key={ver.id}
-                    onClick={() =>
-                      scene && updateScene(scene.id, { videoUrl: ver.url, videoMediaId: ver.mediaId, videoStatus: 'ready' })
-                    }
-                    className={`px-2.5 py-1 rounded-lg border text-[10px] font-mono shrink-0 transition cursor-pointer ${
-                      scene?.videoUrl === ver.url
-                        ? 'bg-rose-600/20 border-rose-500/60 text-rose-200 font-bold'
-                        : 'bg-black/60 border-white/10 text-zinc-400 hover:text-white'
-                    }`}
+                    onClick={handleGenerateMissingClips}
+                    disabled={rendering}
+                    className="w-full h-8 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] disabled:opacity-50 text-[12px] text-[#F2F4F7]"
                   >
-                    {ver.label} • {ver.model} ({ver.createdAt})
+                    Generate All Missing Clips
                   </button>
-                ))
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* RIGHT PANEL (30% / 4 cols): Motion & Physics Engine */}
-        <aside className="lg:col-span-4 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-xl p-4 flex flex-col justify-between gap-3 overflow-y-auto">
-          <div className="space-y-3.5">
-            <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-zinc-400 font-semibold">
-              <span>Motion & Physics Engine</span>
-              <span className="font-mono text-rose-400">Strength {motionStrength}/10</span>
-            </div>
-
-            {/* Auto-Loaded Start Frame (A) & End Frame (B) */}
-            {scene && (
-              <div className="grid grid-cols-2 gap-2">
-                {(
-                  [
-                    ['Start Frame (A)', scene.startFrame.upscaledUrl || scene.startFrame.imageUrl],
-                    ['End Frame (B)', scene.endFrame.upscaledUrl || scene.endFrame.imageUrl],
-                  ] as const
-                ).map(([lbl, url]) => (
-                  <div key={lbl} className="rounded-xl bg-black/70 border border-white/10 overflow-hidden">
-                    <div className="aspect-video bg-zinc-950 flex items-center justify-center relative">
-                      {url ? (
-                        <img src={url} alt={lbl} className="w-full h-full object-cover" />
-                      ) : (
-                        <span className="text-[9px] text-zinc-600">Empty</span>
-                      )}
-                      <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-[8px] font-mono text-zinc-300">
-                        {lbl}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                </div>
               </div>
-            )}
-
-            {/* Video Model & FPS */}
-            <div className="grid grid-cols-12 gap-2 text-xs">
-              <label className="col-span-8 space-y-1">
-                <span className="text-[10px] text-zinc-400">Video Model</span>
-                <select
-                  value={videoModel}
-                  onChange={(e) => setVideoModel(e.target.value)}
-                  className="w-full rounded-xl bg-black/70 border border-white/10 px-2.5 py-2 text-[11px] text-white focus:outline-none focus:border-rose-500/60"
-                >
-                  {VIDEO_MODELS.map((m) => (
-                    <option key={m} value={m} className="bg-zinc-950">
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="col-span-4 space-y-1">
-                <span className="text-[10px] text-zinc-400">FPS</span>
-                <select
-                  value={outputFps}
-                  onChange={(e) => setOutputFps(Number(e.target.value) as 24 | 30 | 60)}
-                  className="w-full rounded-xl bg-black/70 border border-white/10 px-2 py-2 text-[11px] font-mono text-white focus:outline-none focus:border-rose-500/60"
-                >
-                  <option value={24} className="bg-zinc-950">24 fps</option>
-                  <option value={30} className="bg-zinc-950">30 fps</option>
-                  <option value={60} className="bg-zinc-950">60 fps</option>
-                </select>
-              </label>
-            </div>
-
-            {/* Camera Motion Presets */}
-            <div className="space-y-1.5">
-              <span className="text-[10px] text-zinc-400">Camera Motion Control</span>
-              <div className="flex flex-wrap gap-1.5">
-                {CAMERA_MOTIONS.map((cm) => (
-                  <button
-                    key={cm}
-                    onClick={() => scene && updateScene(scene.id, { cameraMove: cm })}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] border transition cursor-pointer ${
-                      scene?.cameraMove === cm
-                        ? 'bg-rose-600/20 border-rose-500/60 text-rose-300 font-semibold'
-                        : 'bg-black/55 border-white/10 text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    {cm}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Motion Strength Slider (1-10) */}
-            <div className="space-y-1">
-              <div className="flex justify-between text-[10px]">
-                <span className="text-zinc-400">Motion Strength</span>
-                <span className="font-mono text-rose-300">{motionStrength} / 10</span>
-              </div>
-              <input
-                type="range"
-                min={1}
-                max={10}
-                value={motionStrength}
-                onChange={(e) => setMotionStrength(Number(e.target.value))}
-                className="w-full accent-rose-600"
-              />
-            </div>
-
-            {/* Motion Prompt */}
-            <label className="block space-y-1">
-              <span className="text-[10px] text-zinc-400">Motion Direction Prompt</span>
-              <textarea
-                rows={3}
-                value={motionPrompt}
-                onChange={(e) => setMotionPrompt(e.target.value)}
-                placeholder="Subtle wind in hair, smooth cinematic push-in, rain droplets falling..."
-                className="w-full rounded-xl bg-black/70 border border-white/10 p-2.5 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-rose-500/60 resize-none"
-              />
-            </label>
-          </div>
-
-          <button
-            onClick={handleGenerateClip}
-            disabled={!scene || rendering}
-            className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-xs font-semibold text-white shadow-[0_0_24px_rgba(225,29,72,0.45)] flex items-center justify-center gap-2 cursor-pointer"
-          >
-            {rendering ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" /> Generating Clip ({progress}%)...
-              </>
-            ) : (
-              <>
-                <Sparkles className="w-4 h-4" /> Generate Video Clip
-              </>
-            )}
-          </button>
-        </aside>
+            </aside>
+          </>
+        )}
       </div>
+
+      {/* CONTEXTUAL FOOTER: Ordered Clip Strip (Spec 9.5) */}
+      <footer className="h-12 shrink-0 border-t border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 overflow-x-auto py-1 min-w-0">
+          <span className="text-[11px] font-medium text-[#A6ADB8] shrink-0 mr-1">
+            Clip Strip ({readyClips.length}/{project.scenes.length}):
+          </span>
+          {project.scenes.map((sc) => {
+            const active = selectedScene?.id === sc.id;
+            const ready = Boolean(sc.videoUrl);
+            return (
+              <button
+                key={sc.id}
+                onClick={() => setSelectedSceneId(sc.id)}
+                className={`h-7 px-2 rounded text-[11px] font-mono border shrink-0 inline-flex items-center gap-1.5 transition-colors ${
+                  active
+                    ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
+                    : ready
+                    ? 'border-[#35B779]/40 bg-[#35B779]/10 text-[#35B779]'
+                    : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                }`}
+              >
+                <span>S{String(sc.order).padStart(2, '0')}</span>
+                <span className="text-[10px] opacity-80">{sc.durationSec}s</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          onClick={() => setActivePage('edit')}
+          className="h-7 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white shrink-0 inline-flex items-center gap-1.5"
+        >
+          <span>Open in Edit</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </footer>
     </div>
   );
 }

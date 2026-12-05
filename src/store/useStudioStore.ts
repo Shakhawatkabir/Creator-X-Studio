@@ -8,9 +8,12 @@ import type {
   ColorStillItem,
   CustomLutItem,
   EngineSettings,
+  FrameVersionItem,
+  GenerationTaskItem,
   MediaAssetItem,
   OverlayClipItem,
   SceneItem,
+  StoryVersionItem,
   StudioPageId,
   StudioProject,
   SubtitleCue,
@@ -19,6 +22,7 @@ import type {
   TrackId,
   TrackStateItem,
   UIPreferences,
+  VideoVersionItem,
 } from '../types/studio';
 
 const nowIso = () => new Date().toISOString();
@@ -346,6 +350,10 @@ function sanitizeProjectForStorage(proj: StudioProject): StudioProject {
       ...s,
       videoUrl: s.videoUrl?.startsWith('blob:') ? undefined : s.videoUrl,
       videoStatus: s.videoUrl?.startsWith('blob:') && !s.videoMediaId ? 'idle' : s.videoStatus,
+      videoVersions: s.videoVersions?.map((v) => ({
+        ...v,
+        url: v.url?.startsWith('blob:') ? undefined : v.url,
+      })),
     })),
     audioClips: proj.audioClips.map((a) => ({
       ...a,
@@ -400,6 +408,8 @@ interface StudioState {
   playheadSec: number;
   settingsOpen: boolean;
   localBridgeOnline: boolean;
+  saveState: 'saved' | 'saving';
+  generationTasks: GenerationTaskItem[];
   projects: StudioProject[];
   project: StudioProject;
   past: StudioProject[];
@@ -413,6 +423,15 @@ interface StudioState {
   setPlayheadSec: (sec: number) => void;
   setSettingsOpen: (open: boolean) => void;
   setLocalBridgeOnline: (online: boolean) => void;
+  addGenerationTask: (task: Omit<GenerationTaskItem, 'id' | 'createdAt'>) => string;
+  updateGenerationTask: (id: string, patch: Partial<GenerationTaskItem>) => void;
+  clearCompletedTasks: () => void;
+  saveStoryVersion: (label?: string, status?: 'draft' | 'approved') => void;
+  restoreStoryVersion: (versionId: string) => void;
+  setStoryVersionStatus: (versionId: string, status: 'draft' | 'approved') => void;
+  duplicateCharacter: (id: string) => void;
+  appendSceneFrameVersion: (sceneId: string, version: Omit<FrameVersionItem, 'id' | 'createdAt'>) => void;
+  appendSceneVideoVersion: (sceneId: string, version: Omit<VideoVersionItem, 'id' | 'createdAt'>) => void;
 
   // Resolve-style Undo / Redo
   undo: () => void;
@@ -519,6 +538,8 @@ export const useStudioStore = create<StudioState>()(
       playheadSec: 0,
       settingsOpen: false,
       localBridgeOnline: false,
+      saveState: 'saved',
+      generationTasks: [],
       projects: initialProjects,
       project: starterProject,
       past: [],
@@ -532,6 +553,155 @@ export const useStudioStore = create<StudioState>()(
       setPlayheadSec: (sec) => set({ playheadSec: Math.max(0, sec) }),
       setSettingsOpen: (open) => set({ settingsOpen: open }),
       setLocalBridgeOnline: (online) => set({ localBridgeOnline: online }),
+
+      addGenerationTask: (task) => {
+        const id = uid('task');
+        const created: GenerationTaskItem = { ...task, id, createdAt: nowIso() };
+        set((state) => ({
+          generationTasks: [created, ...state.generationTasks].slice(0, 60),
+        }));
+        return id;
+      },
+
+      updateGenerationTask: (id, patch) =>
+        set((state) => ({
+          generationTasks: state.generationTasks.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+        })),
+
+      clearCompletedTasks: () =>
+        set((state) => ({
+          generationTasks: state.generationTasks.filter(
+            (t) => t.status === 'queued' || t.status === 'processing'
+          ),
+        })),
+
+      saveStoryVersion: (label, status = 'draft') =>
+        set((state) => {
+          const existing = state.project.storyVersions ?? [];
+          const nextNo = existing.length + 1;
+          const snap: StoryVersionItem = {
+            id: uid('sver'),
+            versionNo: nextNo,
+            label: label?.trim() || `v${nextNo} Snapshot`,
+            ideaNotes: state.project.ideaNotes,
+            logline: state.project.logline,
+            storyScript: state.project.storyScript,
+            creativeBrief: state.project.creativeBrief
+              ? { ...state.project.creativeBrief }
+              : undefined,
+            createdAt: nowIso(),
+            status,
+          };
+          const updated: StudioProject = {
+            ...state.project,
+            storyVersions: [snap, ...existing],
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      restoreStoryVersion: (versionId) =>
+        set((state) => {
+          const target = (state.project.storyVersions ?? []).find((v) => v.id === versionId);
+          if (!target) return state;
+          const updated: StudioProject = {
+            ...state.project,
+            ideaNotes: target.ideaNotes,
+            logline: target.logline,
+            storyScript: target.storyScript,
+            creativeBrief: target.creativeBrief
+              ? { ...target.creativeBrief }
+              : state.project.creativeBrief,
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      setStoryVersionStatus: (versionId, status) =>
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            storyVersions: (state.project.storyVersions ?? []).map((v) =>
+              v.id === versionId ? { ...v, status } : v
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      duplicateCharacter: (id) =>
+        set((state) => {
+          const orig = state.project.characters.find((c) => c.id === id);
+          if (!orig) return state;
+          const copy: CharacterProfile = {
+            ...orig,
+            id: uid('char'),
+            name: `${orig.name} (Copy)`,
+            approvalStatus: 'draft',
+            turnaround: orig.turnaround ? { ...orig.turnaround } : undefined,
+            outfitVariants: orig.outfitVariants?.map((o) => ({ ...o })),
+            updatedAt: nowIso(),
+          };
+          const updated: StudioProject = {
+            ...state.project,
+            characters: [...state.project.characters, copy],
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            selectedCharacterId: copy.id,
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      appendSceneFrameVersion: (sceneId, version) =>
+        set((state) => {
+          const item: FrameVersionItem = { ...version, id: uid('fver'), createdAt: nowIso() };
+          const updated: StudioProject = {
+            ...state.project,
+            scenes: state.project.scenes.map((s) =>
+              s.id === sceneId
+                ? { ...s, frameVersions: [item, ...(s.frameVersions ?? [])].slice(0, 20) }
+                : s
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      appendSceneVideoVersion: (sceneId, version) =>
+        set((state) => {
+          const item: VideoVersionItem = { ...version, id: uid('vver'), createdAt: nowIso() };
+          const updated: StudioProject = {
+            ...state.project,
+            scenes: state.project.scenes.map((s) =>
+              s.id === sceneId
+                ? { ...s, videoVersions: [item, ...(s.videoVersions ?? [])].slice(0, 12) }
+                : s
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
 
       undo: () =>
         set((state) => {
@@ -1504,11 +1674,15 @@ export const useStudioStore = create<StudioState>()(
           if (Object.keys(urlMap).length === 0) return state;
           const hydrateProj = (p: StudioProject): StudioProject => ({
             ...p,
-            scenes: p.scenes.map((s) =>
-              s.videoMediaId && urlMap[s.videoMediaId]
-                ? { ...s, videoUrl: urlMap[s.videoMediaId], videoStatus: 'ready' }
-                : s
-            ),
+            scenes: p.scenes.map((s) => ({
+              ...s,
+              ...(s.videoMediaId && urlMap[s.videoMediaId]
+                ? { videoUrl: urlMap[s.videoMediaId], videoStatus: 'ready' as const }
+                : {}),
+              videoVersions: s.videoVersions?.map((v) =>
+                v.mediaId && urlMap[v.mediaId] ? { ...v, url: urlMap[v.mediaId] } : v
+              ),
+            })),
             audioClips: p.audioClips.map((a) =>
               a.audioMediaId && urlMap[a.audioMediaId]
                 ? { ...a, audioUrl: urlMap[a.audioMediaId] }

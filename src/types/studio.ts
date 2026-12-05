@@ -28,6 +28,12 @@ export interface CharacterTurnaround {
   expressions?: string;
 }
 
+export interface CharacterOutfitVariant {
+  id: string;
+  name: string;
+  description: string;
+}
+
 export interface CharacterProfile {
   id: string;
   name: string;
@@ -42,7 +48,72 @@ export interface CharacterProfile {
   referenceImageUrl?: string;
   upscaledImageUrl?: string;
   turnaround?: CharacterTurnaround;
+  lockLevel?: 'hard' | 'soft';
+  continuityRules?: string;
+  approvalStatus?: 'draft' | 'approved';
+  outfitVariants?: CharacterOutfitVariant[];
   updatedAt: string;
+}
+
+export interface CreativeBrief {
+  goal: string;
+  audience: string;
+  platform: string;
+  language: string;
+  toneTags: string[];
+  targetDurationSec: number;
+  styleRef: string;
+  creativity: 'low' | 'balanced' | 'experimental';
+}
+
+export interface StoryVersionItem {
+  id: string;
+  versionNo: number;
+  label: string;
+  ideaNotes: string;
+  logline: string;
+  storyScript: string;
+  creativeBrief?: CreativeBrief;
+  createdAt: string;
+  status: 'draft' | 'approved';
+}
+
+export interface FrameVersionItem {
+  id: string;
+  slot: 'startFrame' | 'endFrame';
+  url: string;
+  prompt: string;
+  model: string;
+  seed?: number;
+  createdAt: string;
+  approved?: boolean;
+  source?: 'generated' | 'uploaded' | 'upscaled';
+}
+
+export interface VideoVersionItem {
+  id: string;
+  url?: string;
+  mediaId?: string;
+  prompt: string;
+  model: string;
+  durationSec: number;
+  fps?: number;
+  seed?: number;
+  createdAt: string;
+  approved?: boolean;
+  sourceStartUrl?: string;
+  sourceEndUrl?: string;
+}
+
+export interface GenerationTaskItem {
+  id: string;
+  workspace: 'brainstorm' | 'storyboard' | 'characters' | 'images' | 'video';
+  label: string;
+  status: 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled';
+  model: string;
+  promptSnapshot: string;
+  createdAt: string;
+  error?: string;
 }
 
 export interface ClipKeyframe {
@@ -224,6 +295,14 @@ export interface SceneItem {
   effects?: ClipEffectItem[];
   keyframes?: ClipKeyframe[];
   colorGrade?: ColorGradeSettings;
+  shotType?: string;
+  cameraAngle?: string;
+  location?: string;
+  timeOfDay?: string;
+  continuityNotes?: string;
+  approvalStatus?: 'draft' | 'in_review' | 'approved';
+  frameVersions?: FrameVersionItem[];
+  videoVersions?: VideoVersionItem[];
 }
 
 export interface OverlayClipItem {
@@ -480,5 +559,7 @@ export interface StudioProject {
   markInSec?: number | null;
   markOutSec?: number | null;
   audioClips: AudioClipItem[];
+  creativeBrief?: CreativeBrief;
+  storyVersions?: StoryVersionItem[];
   updatedAt: string;
 }
