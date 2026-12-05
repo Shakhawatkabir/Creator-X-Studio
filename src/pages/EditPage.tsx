@@ -77,6 +77,7 @@ export function EditPage() {
     addScene,
     insertSceneAtIndex,
     splitSceneAtOffset,
+    splitAllTracksAtPlayhead,
     duplicateScene,
     updateScene,
     deleteScene,
@@ -89,10 +90,15 @@ export function EditPage() {
     setActivePage,
   } = useStudioStore();
 
-  // Resizable layout dimensions
+  // Resizable layout dimensions & Timeline View Options
   const [leftWidth, setLeftWidth] = useState(285);
   const [rightWidth, setRightWidth] = useState(305);
-  const [timelineHeight, setTimelineHeight] = useState(235);
+  const [timelineHeight, setTimelineHeight] = useState(240);
+  const [videoTrackHeight, setVideoTrackHeight] = useState(56);
+  const [audioTrackHeight, setAudioTrackHeight] = useState(42);
+  const [showWaveforms, setShowWaveforms] = useState(true);
+  const [showGainLine, setShowGainLine] = useState(true);
+  const [viewOptionsOpen, setViewOptionsOpen] = useState(false);
 
   // Panel visibility
   const [leftTab, setLeftTab] = useState<EditLeftTab>('effects');
@@ -481,6 +487,13 @@ export function EditPage() {
         setShuttleRate((r) => (r <= 0 ? 1 : r === 1 ? 2 : 4));
       } else if (!mod && !e.altKey && !e.shiftKey && key === 'j') {
         setShuttleRate((r) => (r >= 0 ? -1 : r === -1 ? -2 : -4));
+      } else if (e.shiftKey && !mod && !e.altKey && key === 'b') {
+        // Shift+B: All-Tracks Blade Cut across V1, V2, ST1, A1-A3!
+        e.preventDefault();
+        splitAllTracksAtPlayhead(playheadSec);
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'w') {
+        // editToggleDynamicTrimMode := W
+        setToolMode((m) => (m === 'dynamic-trim' ? 'select' : 'dynamic-trim'));
       } else if (!mod && !e.altKey && !e.shiftKey && key === 'a') {
         setToolMode('select');
       } else if (!mod && !e.altKey && !e.shiftKey && key === 't') {
@@ -1196,23 +1209,39 @@ export function EditPage() {
           <button
             onClick={() => setToolMode('trim')}
             className={`btn-studio p-1.5 ${toolMode === 'trim' ? 'btn-primary' : 'btn-ghost'}`}
-            title="Trim / Roll Edit Mode (T) — Drag boundary between two clips to roll edit point"
+            title="Trim / Ripple Roll Mode (T)"
           >
             <MoveHorizontal className="w-3.5 h-3.5" />
           </button>
           <button
+            onClick={() => setToolMode((m) => (m === 'dynamic-trim' ? 'select' : 'dynamic-trim'))}
+            className={`btn-studio px-2 py-1 text-[10px] font-mono ${
+              toolMode === 'dynamic-trim' ? 'bg-amber-400 text-zinc-950 font-bold' : 'btn-ghost'
+            }`}
+            title="Dynamic Trim Mode (W) — Roll / Slip under playhead"
+          >
+            W
+          </button>
+          <button
             onClick={() => setToolMode('blade')}
             className={`btn-studio p-1.5 ${toolMode === 'blade' ? 'btn-primary' : 'btn-ghost'}`}
-            title="Blade Edit Mode (B) — Click exact point on clip to slice"
+            title="Blade Edit Mode (B) — Shift+B cuts ALL tracks at playhead"
           >
             <Scissors className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={handleSplitAtPlayhead}
             className="btn-studio btn-secondary px-2 py-1 text-[10px]"
-            title="Split Clip at Playhead (Ctrl+\)"
+            title="Split V1 Clip at Playhead (Ctrl+\ or Ctrl+B)"
           >
             Split
+          </button>
+          <button
+            onClick={() => splitAllTracksAtPlayhead(playheadSec)}
+            className="btn-studio btn-secondary px-2 py-1 text-[10px]"
+            title="Cut ALL Unlocked Tracks at Playhead (Shift+B)"
+          >
+            Cut All
           </button>
           <button
             onClick={() => handleInsertAtPlayhead()}
@@ -1274,8 +1303,45 @@ export function EditPage() {
           )}
         </div>
 
-        {/* Zoom-to-Fit (Shift+Z) + Zoom Slider */}
-        <div className="flex items-center gap-1.5">
+        {/* Timeline View Options + Zoom-to-Fit (Shift+Z) + Zoom Slider */}
+        <div className="flex items-center gap-1.5 relative">
+          <button
+            onClick={() => setViewOptionsOpen((v) => !v)}
+            className={`btn-studio px-2 py-0.5 text-[10px] ${
+              viewOptionsOpen ? 'btn-ghost-active !text-cyan-300' : 'btn-ghost'
+            }`}
+            title="Timeline View Options (Video/Audio Track Height, Waveforms, Clip Gain Line)"
+          >
+            <Layers className="w-3.5 h-3.5" />
+          </button>
+          {viewOptionsOpen && (
+            <div className="absolute bottom-9 right-0 z-[110] w-60 rounded-md resolve-menu-dropdown p-3 space-y-2.5 text-[10px] text-zinc-200 shadow-2xl">
+              <div className="font-semibold text-zinc-100 flex items-center justify-between">
+                <span>Timeline View Options</span>
+                <button onClick={() => setViewOptionsOpen(false)} className="text-zinc-500 hover:text-white cursor-pointer">×</button>
+              </div>
+              <label className="block space-y-1">
+                <div className="flex justify-between text-zinc-400">
+                  <span>Video Track Height</span><span className="font-mono">{videoTrackHeight}px</span>
+                </div>
+                <input type="range" min={42} max={92} value={videoTrackHeight} onChange={(e) => setVideoTrackHeight(Number(e.target.value))} className="w-full" />
+              </label>
+              <label className="block space-y-1">
+                <div className="flex justify-between text-zinc-400">
+                  <span>Audio Track Height</span><span className="font-mono">{audioTrackHeight}px</span>
+                </div>
+                <input type="range" min={30} max={74} value={audioTrackHeight} onChange={(e) => setAudioTrackHeight(Number(e.target.value))} className="w-full" />
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={showWaveforms} onChange={(e) => setShowWaveforms(e.target.checked)} />
+                Show Audio Waveforms
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={showGainLine} onChange={(e) => setShowGainLine(e.target.checked)} />
+                Show Draggable Clip Gain Line
+              </label>
+            </div>
+          )}
           <button onClick={handleZoomToFit} className="btn-studio btn-ghost p-1" title="Zoom to Fit Timeline (Shift+Z)">
             <Maximize2 className="w-3.5 h-3.5" />
           </button>
@@ -1321,6 +1387,10 @@ export function EditPage() {
         pxPerSec={pxPerSec}
         toolMode={toolMode}
         snapping={snapping}
+        videoTrackHeight={videoTrackHeight}
+        audioTrackHeight={audioTrackHeight}
+        showWaveforms={showWaveforms}
+        showGainLine={showGainLine}
         sceneRanges={sceneRanges}
         totalSec={totalSec}
         selectedOverlayId={selectedOverlayId}

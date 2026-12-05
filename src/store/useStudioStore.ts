@@ -453,6 +453,7 @@ interface StudioState {
   insertSceneAtIndex: (index: number, partial?: Partial<SceneItem>) => void;
   updateScene: (id: string, patch: Partial<SceneItem>) => void;
   splitSceneAtOffset: (id: string, splitOffsetSec: number) => void;
+  splitAllTracksAtPlayhead: (sec: number) => void;
   rollEditBetweenScenes: (leftId: string, rightId: string, deltaSec: number) => void;
   duplicateScene: (id: string) => void;
   batchUpdateScenes: (ids: string[], patch: Partial<SceneItem>) => void;
@@ -904,6 +905,103 @@ export const useStudioStore = create<StudioState>()(
             past: pushHistory(state.past, state.project),
             future: [],
             selectedSceneId: rightClip.id,
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      splitAllTracksAtPlayhead: (sec) =>
+        set((state) => {
+          const proj = state.project;
+          const v1Locked = proj.trackStates?.V1?.locked;
+          const v2Locked = proj.trackStates?.V2?.locked;
+          const st1Locked = proj.trackStates?.ST1?.locked;
+
+          // 1. Split V1 scene crossing `sec`
+          let nextScenes = proj.scenes;
+          if (!v1Locked) {
+            let cur = 0;
+            const rebuilt: SceneItem[] = [];
+            for (const s of proj.scenes) {
+              const start = cur;
+              const end = cur + s.durationSec;
+              cur = end;
+              if (sec > start + 0.4 && sec < end - 0.4) {
+                const leftDur = Math.round((sec - start) * 10) / 10;
+                const rightDur = Math.max(0.4, Math.round((end - sec) * 10) / 10);
+                rebuilt.push({ ...s, durationSec: leftDur, trimEndSec: s.trimStartSec + leftDur });
+                rebuilt.push({
+                  ...s,
+                  id: uid('scene'),
+                  title: `${s.title} (Part 2)`,
+                  durationSec: rightDur,
+                  trimStartSec: s.trimStartSec + leftDur,
+                  startFrame: { ...s.startFrame },
+                  endFrame: { ...s.endFrame },
+                });
+              } else {
+                rebuilt.push(s);
+              }
+            }
+            nextScenes = rebuilt.map((s, i) => ({ ...s, order: i + 1 }));
+          }
+
+          // 2. Split V2 overlays crossing `sec`
+          const nextOverlays = v2Locked
+            ? proj.overlayClips
+            : (proj.overlayClips ?? []).flatMap((ov) => {
+                if (sec > ov.startTimeSec + 0.3 && sec < ov.startTimeSec + ov.durationSec - 0.3) {
+                  const leftDur = Math.round((sec - ov.startTimeSec) * 10) / 10;
+                  const rightDur = Math.max(0.3, Math.round((ov.durationSec - leftDur) * 10) / 10);
+                  return [
+                    { ...ov, durationSec: leftDur },
+                    { ...ov, id: uid('ovl'), name: `${ov.name} (2)`, startTimeSec: Math.round(sec * 10) / 10, durationSec: rightDur },
+                  ];
+                }
+                return [ov];
+              });
+
+          // 3. Split ST1 subtitles crossing `sec`
+          const nextSubs = st1Locked
+            ? proj.subtitles
+            : (proj.subtitles ?? []).flatMap((sub) => {
+                if (sec > sub.startTimeSec + 0.3 && sec < sub.startTimeSec + sub.durationSec - 0.3) {
+                  const leftDur = Math.round((sec - sub.startTimeSec) * 10) / 10;
+                  const rightDur = Math.max(0.3, Math.round((sub.durationSec - leftDur) * 10) / 10);
+                  return [
+                    { ...sub, durationSec: leftDur },
+                    { ...sub, id: uid('sub'), startTimeSec: Math.round(sec * 10) / 10, durationSec: rightDur },
+                  ];
+                }
+                return [sub];
+              });
+
+          // 4. Split unlocked audio clips crossing `sec`
+          const nextAudio = proj.audioClips.flatMap((a) => {
+            const trId: TrackId = a.type === 'voiceover' ? 'A1' : a.type === 'music' ? 'A2' : 'A3';
+            if (proj.trackStates?.[trId]?.locked) return [a];
+            if (sec > a.startTimeSec + 0.3 && sec < a.startTimeSec + a.durationSec - 0.3) {
+              const leftDur = Math.round((sec - a.startTimeSec) * 10) / 10;
+              const rightDur = Math.max(0.3, Math.round((a.durationSec - leftDur) * 10) / 10);
+              return [
+                { ...a, durationSec: leftDur },
+                { ...a, id: uid('aud'), name: `${a.name} (2)`, startTimeSec: Math.round(sec * 10) / 10, durationSec: rightDur },
+              ];
+            }
+            return [a];
+          });
+
+          const updated = {
+            ...proj,
+            scenes: nextScenes,
+            overlayClips: nextOverlays,
+            subtitles: nextSubs,
+            audioClips: nextAudio,
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
             project: updated,
             projects: syncProjectList(state.projects, updated),
           };

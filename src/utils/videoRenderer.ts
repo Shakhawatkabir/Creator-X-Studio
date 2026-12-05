@@ -1,12 +1,21 @@
-import type { AudioClipItem, SceneItem, StudioProject, SubtitleStyle } from '../types/studio';
+import type { AudioClipItem, DataBurnInSettings, SceneItem, StudioProject, SubtitleStyle } from '../types/studio';
 import {
   buildColorGradeFilter,
   getEffectiveColorGrade,
   getEffectiveVignette,
 } from './colorFilter';
 import { evaluateAudioVolumeAt, evaluateSceneTransformAt } from './keyframes';
-import { inferSfxPreset, synthesizeProceduralSfxBuffer } from './audioTools';
+import { connectFairlightChain, inferSfxPreset, synthesizeProceduralSfxBuffer } from './audioTools';
 import { computeSceneFxVisuals } from '../data/resolveFxCatalog';
+
+function formatBurnInTimecode(sec: number, fps: number): string {
+  const totalSec = Math.max(0, sec);
+  const h = 1 + Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = Math.floor(totalSec % 60);
+  const f = Math.floor((totalSec - Math.floor(totalSec)) * Math.max(1, fps));
+  return [h, m, s, f].map((n) => String(n).padStart(2, '0')).join(':');
+}
 
 function loadImage(url: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -207,6 +216,7 @@ export async function renderScenesToVideoBlob(
     includeSubtitles?: boolean;
     includeAudio?: boolean;
     timelineOffsetSec?: number;
+    burnIn?: DataBurnInSettings;
     onProgress?: (percent: number) => void;
   }
 ): Promise<Blob> {
@@ -217,6 +227,7 @@ export async function renderScenesToVideoBlob(
     includeSubtitles = true,
     includeAudio = true,
     timelineOffsetSec = 0,
+    burnIn,
     onProgress,
   } = options;
 
@@ -315,7 +326,7 @@ export async function renderScenesToVideoBlob(
 
       const src = audioCtx.createBufferSource();
       src.buffer = buffer;
-      const gainNode = audioCtx.createGain();
+      const gainNode = connectFairlightChain(audioCtx, src, audioDest, clip, 1);
       const relStart = Math.max(0, clip.startTimeSec - timelineOffsetSec);
       const offsetInAudio = Math.max(0, timelineOffsetSec - clip.startTimeSec);
       const playDur = Math.min(
@@ -324,6 +335,7 @@ export async function renderScenesToVideoBlob(
         Math.max(0.1, buffer.duration - offsetInAudio)
       );
 
+      const baseGain = Math.max(0.0001, clip.volume / 100);
       if (clip.volumeKeyframes && clip.volumeKeyframes.length > 0) {
         const steps = Math.max(4, Math.ceil(playDur * 4));
         for (let k = 0; k <= steps; k++) {
@@ -332,10 +344,21 @@ export async function renderScenesToVideoBlob(
           gainNode.gain.linearRampToValueAtTime(v, startWall + relStart + (k / steps) * playDur);
         }
       } else {
-        gainNode.gain.setValueAtTime(Math.max(0.0001, clip.volume / 100), startWall + relStart);
+        gainNode.gain.setValueAtTime(baseGain, startWall + relStart);
+        if ((clip.fadeInSec ?? 0) > 0 && offsetInAudio === 0) {
+          gainNode.gain.setValueAtTime(0.0001, startWall + relStart);
+          gainNode.gain.linearRampToValueAtTime(
+            baseGain,
+            startWall + relStart + Math.min(playDur / 2, clip.fadeInSec!)
+          );
+        }
+        if ((clip.fadeOutSec ?? 0) > 0) {
+          const fOut = Math.min(playDur / 2, clip.fadeOutSec!);
+          gainNode.gain.setValueAtTime(baseGain, startWall + relStart + Math.max(0.05, playDur - fOut));
+          gainNode.gain.linearRampToValueAtTime(0.0001, startWall + relStart + playDur);
+        }
       }
 
-      src.connect(gainNode).connect(audioDest);
       src.start(startWall + relStart, offsetInAudio, playDur);
     }
   }
@@ -557,6 +580,50 @@ export async function renderScenesToVideoBlob(
           drawWrappedText(ctx, activeSub, width / 2, bottomY, width * 0.82, scaledFont * 1.3, subStyle);
           ctx.restore();
         }
+      }
+
+      // DATA BURN-IN OVERLAY (Timecode, Frame Counter, Clip Name, Project Title, Watermark)
+      if (burnIn?.enabled) {
+        ctx.save();
+        ctx.filter = 'none';
+        const pad = Math.round(width * 0.02);
+        const fontPx = Math.max(12, Math.round(height * 0.022));
+        ctx.font = `600 ${fontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        const drawBadge = (text: string, x: number, y: number, align: CanvasTextAlign) => {
+          ctx.textAlign = align;
+          const m = ctx.measureText(text);
+          const bw = m.width + 16;
+          const bh = fontPx + 10;
+          const bx = align === 'right' ? x - bw : align === 'center' ? x - bw / 2 : x;
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.68)';
+          ctx.fillRect(bx, y - fontPx, bw, bh);
+          ctx.fillStyle = '#f4f4f5';
+          ctx.fillText(text, align === 'right' ? x - 8 : align === 'center' ? x : x + 8, y);
+        };
+        if (burnIn.showProjectTitle) {
+          drawBadge(project.title.toUpperCase(), pad, pad + fontPx, 'left');
+        }
+        if (burnIn.showClipName) {
+          drawBadge(`S${String(scene.order).padStart(2, '0')} • ${scene.title}`, width - pad, pad + fontPx, 'right');
+        }
+        if (burnIn.showTimecode) {
+          drawBadge(formatBurnInTimecode(timelineSec, fps), pad, height - pad, 'left');
+        }
+        if (burnIn.showFrameNumber) {
+          drawBadge(`F${String(frameCounter + 1).padStart(4, '0')}`, width - pad, height - pad, 'right');
+        }
+        if (burnIn.watermarkText?.trim()) {
+          ctx.save();
+          ctx.translate(width / 2, height / 2);
+          ctx.rotate(-0.18);
+          ctx.globalAlpha = 0.24;
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `800 ${Math.round(height * 0.065)}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText(burnIn.watermarkText.trim().toUpperCase(), 0, 0);
+          ctx.restore();
+        }
+        ctx.restore();
       }
 
       ctx.restore();

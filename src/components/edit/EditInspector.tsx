@@ -749,6 +749,22 @@ export function EditInspector({
                         <span className="text-zinc-400">Clip Duration (sec)</span>
                         <input type="number" min={0.5} step={0.5} max={60} value={activeScene.durationSec} onChange={(e) => !timelineLocked && updateScene(activeScene.id, { durationSec: Math.max(0.5, Number(e.target.value)) })} className="w-full studio-input rounded px-2 py-1 font-mono text-zinc-100" />
                       </label>
+                      <label className="flex items-center gap-2 text-zinc-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={activeScene.speedPitchCorrection ?? true}
+                          onChange={(e) => updateScene(activeScene.id, { speedPitchCorrection: e.target.checked })}
+                        />
+                        Pitch Correction (preserve voice pitch)
+                      </label>
+                      <label className="flex items-center gap-2 text-zinc-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={activeScene.speedRipple ?? true}
+                          onChange={(e) => updateScene(activeScene.id, { speedRipple: e.target.checked })}
+                        />
+                        Ripple Timeline
+                      </label>
                     </div>
                   )}
                 </div>

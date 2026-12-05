@@ -22,7 +22,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
-import type { ColorGradeSettings } from '../types/studio';
+import type { ColorGradeSettings, ColorNodeItem } from '../types/studio';
 import { exportColorCubeLut, exportColorPresetJson } from '../utils/exporters';
 import { parseCubeLutToGradePatch } from '../utils/lutCube';
 import {
@@ -32,6 +32,8 @@ import {
   getEffectiveVignette,
 } from '../utils/colorFilter';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import { ColorScopesCanvas, type ScopeMode } from '../components/color/ColorScopesCanvas';
+import { ColorMidDeck, type ColorMidTab } from '../components/color/ColorMidDeck';
 
 const PRESETS: Record<ColorGradeSettings['preset'], Partial<ColorGradeSettings>> = {
   Neutral: { exposure: 0, contrast: 0, saturation: 0, temperature: 0, tint: 0, vignette: 0 },
@@ -45,12 +47,16 @@ const PRESETS: Record<ColorGradeSettings['preset'], Partial<ColorGradeSettings>>
 function ResolveColorWheel({
   label,
   value,
+  masterY,
   onChange,
+  onChangeMaster,
   onReset,
 }: {
   label: string;
   value: { r: number; g: number; b: number };
+  masterY: number;
   onChange: (val: { r: number; g: number; b: number }) => void;
+  onChangeMaster: (y: number) => void;
   onReset: () => void;
 }) {
   const [dragging, setDragging] = useState(false);
@@ -113,6 +119,17 @@ function ResolveColorWheel({
         <div className="bg-[#101116] border-b border-emerald-500/70 py-0.5 text-zinc-300">{(value.g / 100).toFixed(2)}</div>
         <div className="bg-[#101116] border-b border-sky-500/70 py-0.5 text-zinc-300">{(value.b / 100).toFixed(2)}</div>
       </div>
+
+      {/* Master Luminance Wheel Slider (Adjusts Y luminance without changing hue!) */}
+      <input
+        type="range"
+        min={-40}
+        max={40}
+        value={masterY}
+        onChange={(e) => onChangeMaster(Number(e.target.value))}
+        className="w-full"
+        title={`${label} Master Luminance (${masterY})`}
+      />
     </div>
   );
 }
@@ -141,12 +158,13 @@ export function ColorPage() {
   const [leftTab, setLeftTab] = useState<'gallery' | 'luts'>('luts');
   const [stillCursor, setStillCursor] = useState(0);
   const [gradeScope, setGradeScope] = useState<'timeline' | 'clip'>('timeline');
-  const [midToolTab, setMidToolTab] = useState<'hsl' | 'curves'>('hsl');
+  const [midToolTab, setMidToolTab] = useState<ColorMidTab>('hsl');
+  const [highlightMask, setHighlightMask] = useState(false);
   const [lutNotice, setLutNotice] = useState<string | null>(null);
   const [showLeft, setShowLeft] = useState(true);
   const [showClips, setShowClips] = useState(true);
   const [showNodes, setShowNodes] = useState(true);
-  const [scopeMode, setScopeMode] = useState<'Parade' | 'Waveform' | 'Histogram'>('Parade');
+  const [scopeMode, setScopeMode] = useState<ScopeMode>('Vectorscope');
   const [wipeCompare, setWipeCompare] = useState(false);
   const [wipePos, setWipePos] = useState(50);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -203,12 +221,33 @@ export function ColorPage() {
   const stills = project.colorStills ?? [];
   const customLuts = project.customLuts ?? [];
   const offsetVal = g.offset ?? { r: 0, g: 0, b: 0 };
-  const curves = g.curves ?? { shadow: 0, midtone: 0, highlight: 0 };
-  const hslHue = g.hslHue ?? 0;
-  const hslSat = g.hslSat ?? 50;
-  const hslLum = g.hslLum ?? 50;
+  const wheelMode = g.wheelMode ?? 'primary';
+  const wheelMaster = g.wheelMaster ?? { lift: 0, gamma: 0, gain: 0, offset: 0 };
+  const logRange = g.logRange ?? { low: 0.33, high: 0.67 };
   const bypassGrade = Boolean(g.bypass);
   const nodes = g.nodes ?? { primary: true, lut: true, vignette: true };
+  const extraNodes: ColorNodeItem[] = g.nodeGraph ?? [];
+
+  const addDynamicNode = (kind: ColorNodeItem['kind']) => {
+    const nextNum = String(4 + extraNodes.length).padStart(2, '0');
+    const labelMap: Record<ColorNodeItem['kind'], string> = {
+      serial: 'Serial',
+      parallel: 'Parallel',
+      layer: 'Layer',
+      outside: 'Outside',
+    };
+    const created: ColorNodeItem = {
+      id: `nd_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      num: nextNum,
+      label: labelMap[kind],
+      kind,
+      enabled: true,
+    };
+    applyGradePatch({
+      nodeGraph: [...extraNodes, created],
+      ...(kind === 'outside' && g.powerWindow ? { powerWindow: { ...g.powerWindow, enabled: true, invert: true } } : {}),
+    });
+  };
 
   const stepClip = (delta: number) => {
     if (project.scenes.length === 0) return;
@@ -238,6 +277,26 @@ export function ColorPage() {
         // viewBypassColorGrades := Shift+D
         e.preventDefault();
         applyGradePatch({ bypass: !bypassGrade });
+      } else if (e.shiftKey && !mod && !e.altKey && key === 'h') {
+        // viewHighlightHighlight := Shift+H
+        e.preventDefault();
+        setHighlightMask((v) => !v);
+      } else if (e.altKey && !mod && !e.shiftKey && key === 's') {
+        // nodesAddSerial := Alt+S
+        e.preventDefault();
+        addDynamicNode('serial');
+      } else if (e.altKey && !mod && !e.shiftKey && key === 'p') {
+        // nodesAddParallel := Alt+P
+        e.preventDefault();
+        addDynamicNode('parallel');
+      } else if (e.altKey && !mod && !e.shiftKey && key === 'l') {
+        // nodesAddLayer := Alt+L
+        e.preventDefault();
+        addDynamicNode('layer');
+      } else if (e.altKey && !mod && !e.shiftKey && key === 'o') {
+        // nodesAddOutside := Alt+O
+        e.preventDefault();
+        addDynamicNode('outside');
       } else if (mod && !e.shiftKey && !e.altKey && key === 'd') {
         // nodesToggleCurrent := Ctrl+D (toggles Primary node)
         e.preventDefault();
@@ -270,11 +329,13 @@ export function ColorPage() {
       } else if (mod && e.shiftKey && key === 'w') {
         // workspaceVideoScopesToggle := Ctrl+Shift+W
         e.preventDefault();
-        setScopeMode((m) => (m === 'Parade' ? 'Waveform' : m === 'Waveform' ? 'Histogram' : 'Parade'));
+        setScopeMode((m) =>
+          m === 'Vectorscope' ? 'Parade' : m === 'Parade' ? 'Waveform' : m === 'Waveform' ? 'Histogram' : 'Vectorscope'
+        );
       } else if (e.altKey && !mod && key === 'z') {
-        // viewTogglePrimariesLogMode := Alt+Z (toggle HSL <-> RGB Curves)
+        // viewTogglePrimariesLogMode := Alt+Z (toggle Primary Wheels <-> Log Wheels!)
         e.preventDefault();
-        setMidToolTab((t) => (t === 'hsl' ? 'curves' : 'hsl'));
+        applyGradePatch({ wheelMode: wheelMode === 'primary' ? 'log' : 'primary' });
       } else if ((mod || e.shiftKey) && e.key === 'Home') {
         // sessionBaseMemoryReset := Ctrl+Home | Shift+Home
         e.preventDefault();
@@ -358,12 +419,12 @@ export function ColorPage() {
     updateSceneColorGrade,
   ]);
 
-  const cssFilter = buildColorGradeFilter(g);
+  const rawFilter = buildColorGradeFilter(g);
+  const cssFilter = highlightMask
+    ? `${rawFilter} grayscale(100%) contrast(280%) brightness(115%)`
+    : rawFilter;
   const vignetteStrength = getEffectiveVignette(g);
-
-  const rLevel = Math.min(95, Math.max(12, 50 + g.exposure * 0.5 + g.temperature * 0.4 + g.gain.r * 0.6));
-  const gLevel = Math.min(95, Math.max(12, 48 + g.exposure * 0.5 + g.gamma.g * 0.6));
-  const bLevel = Math.min(95, Math.max(12, 54 + g.exposure * 0.5 - g.temperature * 0.4 + g.lift.b * 0.6));
+  const pw = g.powerWindow;
 
   const handleGrabStill = () => {
     addColorStill(
@@ -659,6 +720,37 @@ export function ColorPage() {
                 style={{ boxShadow: `inset 0 0 ${vignetteStrength * 2.4}px rgba(0,0,0,${vignetteStrength / 100})` }}
               />
             )}
+
+            {/* Live Power Window Shape Overlay + Outside Mask Preview */}
+            {pw?.enabled && (
+              <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+                <div
+                  style={{
+                    left: `${pw.x}%`,
+                    top: `${pw.y}%`,
+                    width: `${pw.size}%`,
+                    height: pw.shape === 'gradient' ? '100%' : `${pw.size}%`,
+                    transform: 'translate(-50%, -50%)',
+                    borderRadius: pw.shape === 'circle' ? '9999px' : '4px',
+                    boxShadow: pw.invert
+                      ? `inset 0 0 ${pw.softness * 2}px rgba(0,0,0,0.68)`
+                      : `0 0 0 9999px rgba(0,0,0,0.42)`,
+                  }}
+                  className="absolute border-2 border-cyan-400/90"
+                >
+                  <span className="absolute -top-4 left-1 px-1 rounded bg-black/75 text-[8px] font-mono text-cyan-300">
+                    PW:{pw.shape}{pw.invert ? ' (Outside)' : ''}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Highlight Matte Indicator */}
+            {highlightMask && (
+              <span className="absolute top-2 left-2 z-20 px-2 py-0.5 rounded bg-amber-400 text-zinc-950 font-mono font-bold text-[9px]">
+                QUALIFIER HIGHLIGHT (Shift+H)
+              </span>
+            )}
           </div>
 
           {/* Live Transport */}
@@ -708,12 +800,17 @@ export function ColorPage() {
               onReset={() => setRightWidth(260)}
             />
             <aside style={{ width: `${rightWidth}px` }} className="shrink-0 bg-[#15161b] flex flex-col overflow-hidden min-w-[190px]">
-              <div className="resolve-panel-header px-3 py-1.5 flex items-center justify-between text-[10px]">
-                <span className="font-semibold text-zinc-200">Clip Nodes</span>
-                <span className="text-zinc-500">Click to Bypass</span>
+              <div className="resolve-panel-header px-2.5 py-1.5 flex items-center justify-between text-[10px]">
+                <span className="font-semibold text-zinc-200">Node Graph</span>
+                <div className="flex items-center gap-1">
+                  <button onClick={() => addDynamicNode('serial')} className="px-1.5 py-0.5 rounded bg-[#232632] hover:bg-[#e5484d] text-[8px] text-zinc-200 cursor-pointer" title="Add Serial Node (Alt+S)">+S</button>
+                  <button onClick={() => addDynamicNode('parallel')} className="px-1.5 py-0.5 rounded bg-[#232632] hover:bg-cyan-600 text-[8px] text-zinc-200 cursor-pointer" title="Add Parallel Node (Alt+P)">+P</button>
+                  <button onClick={() => addDynamicNode('layer')} className="px-1.5 py-0.5 rounded bg-[#232632] hover:bg-violet-600 text-[8px] text-zinc-200 cursor-pointer" title="Add Layer Node (Alt+L)">+L</button>
+                  <button onClick={() => addDynamicNode('outside')} className="px-1.5 py-0.5 rounded bg-[#232632] hover:bg-amber-600 text-[8px] text-zinc-200 cursor-pointer" title="Add Outside Node (Alt+O)">+O</button>
+                </div>
               </div>
               <div
-                className="flex-1 p-3 flex flex-wrap items-center justify-center gap-2 overflow-auto"
+                className="flex-1 p-3 flex flex-wrap items-center justify-center content-center gap-y-2 overflow-auto"
                 style={{
                   backgroundImage:
                     'linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px)',
@@ -743,10 +840,50 @@ export function ColorPage() {
                         <div className="text-[9px] font-mono text-[#f25f64] font-bold">{num}</div>
                         <div className="text-[9px] truncate mt-0.5">{label}</div>
                       </button>
-                      {idx < 2 && <div className="w-3 h-0.5 bg-emerald-400/80" />}
+                      {(idx < 2 || extraNodes.length > 0) && <div className="w-2.5 h-0.5 bg-emerald-400/80" />}
                     </div>
                   );
                 })}
+
+                {/* Dynamic Serial / Parallel / Layer / Outside Nodes */}
+                {extraNodes.map((nd, i) => (
+                  <div key={nd.id} className="flex items-center">
+                    <div
+                      onClick={() =>
+                        applyGradePatch({
+                          nodeGraph: extraNodes.map((x) => (x.id === nd.id ? { ...x, enabled: !x.enabled } : x)),
+                        })
+                      }
+                      className={`w-16 rounded-md border p-1.5 text-left transition-all cursor-pointer relative group ${
+                        nd.enabled
+                          ? nd.kind === 'parallel'
+                            ? 'bg-[#172834] border-cyan-400 text-cyan-50'
+                            : nd.kind === 'layer'
+                              ? 'bg-[#241a34] border-violet-400 text-violet-50'
+                              : nd.kind === 'outside'
+                                ? 'bg-[#332614] border-amber-400 text-amber-50'
+                                : 'bg-[#222530] border-[#e5484d] text-zinc-100'
+                          : 'bg-[#131419] border-[#2c2f3a] opacity-40 text-zinc-500'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[9px] font-mono font-bold">{nd.num}</span>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            applyGradePatch({ nodeGraph: extraNodes.filter((x) => x.id !== nd.id) });
+                          }}
+                          className="text-[9px] text-zinc-500 hover:text-rose-400 opacity-0 group-hover:opacity-100 cursor-pointer"
+                          title="Delete Node"
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <div className="text-[9px] truncate mt-0.5">{nd.label}</div>
+                    </div>
+                    {i < extraNodes.length - 1 && <div className="w-2.5 h-0.5 bg-emerald-400/80" />}
+                  </div>
+                ))}
               </div>
             </aside>
           </>
@@ -796,175 +933,115 @@ export function ColorPage() {
         className="grid grid-cols-1 lg:grid-cols-12 bg-[#17181e] shrink-0 overflow-hidden"
       >
         <div className="lg:col-span-5 border-r border-[#292c36] flex flex-col overflow-hidden">
-          <div className="resolve-panel-header px-2.5 py-1 flex items-center justify-between text-[10px] text-zinc-300">
-            <span className="font-semibold">Primaries - Color Wheels</span>
+          <div className="resolve-panel-header px-2 py-1 flex items-center justify-between text-[10px] text-zinc-300">
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => applyGradePatch({ wheelMode: 'primary' })}
+                className={`px-2 py-0.5 rounded cursor-pointer ${wheelMode === 'primary' ? 'bg-[#e5484d] text-white font-semibold' : 'text-zinc-400 hover:text-white'}`}
+              >
+                Primary Wheels
+              </button>
+              <button
+                onClick={() => applyGradePatch({ wheelMode: 'log' })}
+                className={`px-2 py-0.5 rounded cursor-pointer ${wheelMode === 'log' ? 'bg-[#e5484d] text-white font-semibold' : 'text-zinc-400 hover:text-white'}`}
+                title="Switch to Log Wheels (Alt+Z)"
+              >
+                Log Wheels
+              </button>
+            </div>
             <div className="flex items-center gap-2 font-mono text-[9px] text-zinc-400">
-              <span>Temp {g.temperature}</span>
-              <span>Tint {g.tint}</span>
-              <span>Cont {(1 + g.contrast / 100).toFixed(2)}</span>
+              {wheelMode === 'log' ? (
+                <>
+                  <span>Low {logRange.low.toFixed(2)}</span>
+                  <span>High {logRange.high.toFixed(2)}</span>
+                </>
+              ) : (
+                <>
+                  <span>Temp {g.temperature}</span>
+                  <span>Cont {(1 + g.contrast / 100).toFixed(2)}</span>
+                </>
+              )}
             </div>
           </div>
 
-          <div className="flex-1 px-2 py-2 flex items-center justify-around gap-1 overflow-x-auto">
-            <ResolveColorWheel label="Lift" value={g.lift} onChange={(lift) => applyGradePatch({ lift })} onReset={() => applyGradePatch({ lift: { r: 0, g: 0, b: 0 } })} />
-            <ResolveColorWheel label="Gamma" value={g.gamma} onChange={(gamma) => applyGradePatch({ gamma })} onReset={() => applyGradePatch({ gamma: { r: 0, g: 0, b: 0 } })} />
-            <ResolveColorWheel label="Gain" value={g.gain} onChange={(gain) => applyGradePatch({ gain })} onReset={() => applyGradePatch({ gain: { r: 0, g: 0, b: 0 } })} />
+          <div className="flex-1 px-2 py-1.5 flex items-center justify-around gap-1 overflow-x-auto">
+            <ResolveColorWheel
+              label={wheelMode === 'log' ? 'Shadow' : 'Lift'}
+              value={g.lift}
+              masterY={wheelMaster.lift}
+              onChange={(lift) => applyGradePatch({ lift })}
+              onChangeMaster={(lift) => applyGradePatch({ wheelMaster: { ...wheelMaster, lift } })}
+              onReset={() => applyGradePatch({ lift: { r: 0, g: 0, b: 0 }, wheelMaster: { ...wheelMaster, lift: 0 } })}
+            />
+            <ResolveColorWheel
+              label={wheelMode === 'log' ? 'Midtone' : 'Gamma'}
+              value={g.gamma}
+              masterY={wheelMaster.gamma}
+              onChange={(gamma) => applyGradePatch({ gamma })}
+              onChangeMaster={(gamma) => applyGradePatch({ wheelMaster: { ...wheelMaster, gamma } })}
+              onReset={() => applyGradePatch({ gamma: { r: 0, g: 0, b: 0 }, wheelMaster: { ...wheelMaster, gamma: 0 } })}
+            />
+            <ResolveColorWheel
+              label={wheelMode === 'log' ? 'Highlight' : 'Gain'}
+              value={g.gain}
+              masterY={wheelMaster.gain}
+              onChange={(gain) => applyGradePatch({ gain })}
+              onChangeMaster={(gain) => applyGradePatch({ wheelMaster: { ...wheelMaster, gain } })}
+              onReset={() => applyGradePatch({ gain: { r: 0, g: 0, b: 0 }, wheelMaster: { ...wheelMaster, gain: 0 } })}
+            />
             <ResolveColorWheel
               label="Offset"
               value={offsetVal}
+              masterY={wheelMaster.offset}
               onChange={(offset) => applyGradePatch({ offset })}
-              onReset={() => applyGradePatch({ offset: { r: 0, g: 0, b: 0 } })}
+              onChangeMaster={(offset) => applyGradePatch({ wheelMaster: { ...wheelMaster, offset } })}
+              onReset={() => applyGradePatch({ offset: { r: 0, g: 0, b: 0 }, wheelMaster: { ...wheelMaster, offset: 0 } })}
             />
           </div>
 
-          <div className="px-2.5 py-1.5 border-t border-[#252831] bg-[#131419] grid grid-cols-4 gap-2 text-[9px] text-zinc-400">
-            <label className="flex items-center gap-1.5"><span>Exp</span><input type="range" min={-60} max={60} value={g.exposure} onChange={(e) => applyGradePatch({ exposure: Number(e.target.value) })} className="w-full" /></label>
-            <label className="flex items-center gap-1.5"><span>Cont</span><input type="range" min={-60} max={60} value={g.contrast} onChange={(e) => applyGradePatch({ contrast: Number(e.target.value) })} className="w-full" /></label>
-            <label className="flex items-center gap-1.5"><span>Sat</span><input type="range" min={-100} max={100} value={g.saturation} onChange={(e) => applyGradePatch({ saturation: Number(e.target.value) })} className="w-full" /></label>
-            <label className="flex items-center gap-1.5"><span>Temp</span><input type="range" min={-100} max={100} value={g.temperature} onChange={(e) => applyGradePatch({ temperature: Number(e.target.value) })} className="w-full" /></label>
-          </div>
-        </div>
-
-        <div className="lg:col-span-4 border-r border-[#292c36] flex flex-col overflow-hidden">
-          <div className="resolve-panel-header px-2.5 py-1 flex items-center justify-between text-[10px] text-zinc-300">
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setMidToolTab('hsl')}
-                className={`px-2 py-0.5 rounded cursor-pointer ${
-                  midToolTab === 'hsl' ? 'bg-[#e5484d] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                Qualifier - HSL
-              </button>
-              <button
-                onClick={() => setMidToolTab('curves')}
-                className={`px-2 py-0.5 rounded cursor-pointer ${
-                  midToolTab === 'curves' ? 'bg-[#e5484d] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                RGB Curves
-              </button>
-            </div>
-            <span className="text-zinc-500">{gradeScope === 'clip' ? 'Clip Node' : 'Timeline'}</span>
-          </div>
-
-          {midToolTab === 'hsl' ? (
-            <div className="flex-1 grid grid-cols-12 gap-2 p-2.5 text-[10px] overflow-hidden">
-              <div className="col-span-7 space-y-2 flex flex-col justify-center">
-                <div className="space-y-1">
-                  <div className="flex justify-between text-zinc-300"><span>Hue</span><span className="font-mono text-zinc-400">{hslHue}°</span></div>
-                  <div className="h-2 rounded-full" style={{ background: 'linear-gradient(to right, #ef4444, #f59e0b, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444)' }} />
-                  <input type="range" min={-180} max={180} value={hslHue} onChange={(e) => applyGradePatch({ hslHue: Number(e.target.value) })} className="w-full" />
-                </div>
-                <div className="space-y-1">
-                  <div className="flex justify-between text-zinc-300"><span>Saturation</span><span className="font-mono text-zinc-400">{hslSat}</span></div>
-                  <div className="h-2 rounded-full" style={{ background: 'linear-gradient(to right, #3f3f46, #7c3aed)' }} />
-                  <input type="range" min={0} max={100} value={hslSat} onChange={(e) => applyGradePatch({ hslSat: Number(e.target.value) })} className="w-full" />
-                </div>
-                <div className="space-y-1">
-                  <div className="flex justify-between text-zinc-300"><span>Luminance</span><span className="font-mono text-zinc-400">{hslLum}</span></div>
-                  <div className="h-2 rounded-full" style={{ background: 'linear-gradient(to right, #09090b, #e4e4e7)' }} />
-                  <input type="range" min={0} max={100} value={hslLum} onChange={(e) => applyGradePatch({ hslLum: Number(e.target.value) })} className="w-full" />
-                </div>
-              </div>
-
-              <div className="col-span-5 border-l border-[#262933] pl-2.5 space-y-3 flex flex-col justify-center text-[10px] text-zinc-400">
-                <label className="space-y-1">
-                  <div className="flex justify-between"><span>Tint</span><span className="font-mono text-zinc-200">{g.tint}</span></div>
-                  <input type="range" min={-100} max={100} value={g.tint} onChange={(e) => applyGradePatch({ tint: Number(e.target.value) })} className="w-full" />
-                </label>
-                <label className="space-y-1">
-                  <div className="flex justify-between"><span>Vignette</span><span className="font-mono text-zinc-200">{g.vignette}</span></div>
-                  <input type="range" min={0} max={100} value={g.vignette} onChange={(e) => applyGradePatch({ vignette: Number(e.target.value) })} className="w-full" />
-                </label>
-              </div>
+          {wheelMode === 'log' ? (
+            <div className="px-2.5 py-1.5 border-t border-[#252831] bg-[#131419] grid grid-cols-2 gap-3 text-[9px] text-zinc-400">
+              <label className="flex items-center gap-1.5"><span>Low Range</span><input type="range" min={0.05} max={0.5} step={0.02} value={logRange.low} onChange={(e) => applyGradePatch({ logRange: { ...logRange, low: Number(e.target.value) } })} className="w-full" /></label>
+              <label className="flex items-center gap-1.5"><span>High Range</span><input type="range" min={0.5} max={0.95} step={0.02} value={logRange.high} onChange={(e) => applyGradePatch({ logRange: { ...logRange, high: Number(e.target.value) } })} className="w-full" /></label>
             </div>
           ) : (
-            /* INTERACTIVE RGB TONE CURVE SPLINE EDITOR */
-            <div className="flex-1 grid grid-cols-12 gap-2.5 p-2.5 text-[10px] overflow-hidden">
-              <div className="col-span-6 bg-[#0b0c10] border border-[#282b36] rounded p-1.5 flex items-center justify-center">
-                <svg viewBox="0 0 100 100" className="w-full h-full max-h-36">
-                  {/* Grid */}
-                  {[25, 50, 75].map((p) => (
-                    <g key={p}>
-                      <line x1={p} y1={0} x2={p} y2={100} stroke="#232632" strokeWidth="0.7" />
-                      <line x1={0} y1={p} x2={100} y2={p} stroke="#232632" strokeWidth="0.7" />
-                    </g>
-                  ))}
-                  <line x1={0} y1={100} x2={100} y2={0} stroke="#3f4354" strokeDasharray="2 2" strokeWidth="0.8" />
-                  {/* Live Cubic Tone Curve */}
-                  <path
-                    d={`M 0 ${Math.max(4, Math.min(98, 100 - curves.shadow * 0.5))} C 28 ${Math.max(
-                      4,
-                      Math.min(96, 75 - curves.shadow * 0.9)
-                    )}, 50 ${Math.max(4, Math.min(96, 50 - curves.midtone * 0.9))}, 100 ${Math.max(
-                      2,
-                      Math.min(94, 0 - curves.highlight * 0.4 + 4)
-                    )}`}
-                    fill="none"
-                    stroke="#22d3ee"
-                    strokeWidth="2.2"
-                  />
-                  <circle cx={25} cy={Math.max(5, Math.min(95, 75 - curves.shadow * 0.85))} r="2.8" fill="#f25f64" />
-                  <circle cx={50} cy={Math.max(5, Math.min(95, 50 - curves.midtone * 0.85))} r="2.8" fill="#facc15" />
-                  <circle cx={75} cy={Math.max(5, Math.min(95, 25 - curves.highlight * 0.85))} r="2.8" fill="#22d3ee" />
-                </svg>
-              </div>
-              <div className="col-span-6 space-y-2 flex flex-col justify-center">
-                <label className="space-y-0.5">
-                  <div className="flex justify-between text-zinc-300"><span>Highlights</span><span className="font-mono text-cyan-300">{curves.highlight}</span></div>
-                  <input type="range" min={-40} max={40} value={curves.highlight} onChange={(e) => applyGradePatch({ curves: { ...curves, highlight: Number(e.target.value) } })} className="w-full" />
-                </label>
-                <label className="space-y-0.5">
-                  <div className="flex justify-between text-zinc-300"><span>Midtones</span><span className="font-mono text-amber-300">{curves.midtone}</span></div>
-                  <input type="range" min={-40} max={40} value={curves.midtone} onChange={(e) => applyGradePatch({ curves: { ...curves, midtone: Number(e.target.value) } })} className="w-full" />
-                </label>
-                <label className="space-y-0.5">
-                  <div className="flex justify-between text-zinc-300"><span>Shadows</span><span className="font-mono text-rose-300">{curves.shadow}</span></div>
-                  <input type="range" min={-40} max={40} value={curves.shadow} onChange={(e) => applyGradePatch({ curves: { ...curves, shadow: Number(e.target.value) } })} className="w-full" />
-                </label>
-                <button
-                  onClick={() => applyGradePatch({ curves: { shadow: 0, midtone: 0, highlight: 0 } })}
-                  className="btn-studio btn-secondary py-1 text-[10px]"
-                >
-                  Reset Curve
-                </button>
-              </div>
+            <div className="px-2.5 py-1.5 border-t border-[#252831] bg-[#131419] grid grid-cols-4 gap-2 text-[9px] text-zinc-400">
+              <label className="flex items-center gap-1.5"><span>Exp</span><input type="range" min={-60} max={60} value={g.exposure} onChange={(e) => applyGradePatch({ exposure: Number(e.target.value) })} className="w-full" /></label>
+              <label className="flex items-center gap-1.5"><span>Cont</span><input type="range" min={-60} max={60} value={g.contrast} onChange={(e) => applyGradePatch({ contrast: Number(e.target.value) })} className="w-full" /></label>
+              <label className="flex items-center gap-1.5"><span>Sat</span><input type="range" min={-100} max={100} value={g.saturation} onChange={(e) => applyGradePatch({ saturation: Number(e.target.value) })} className="w-full" /></label>
+              <label className="flex items-center gap-1.5"><span>Temp</span><input type="range" min={-100} max={100} value={g.temperature} onChange={(e) => applyGradePatch({ temperature: Number(e.target.value) })} className="w-full" /></label>
             </div>
           )}
         </div>
 
+        {/* MIDDLE COLOR DECK: Qualifier (Shift+H) | Curves (RGB + Hue vs) | Power Windows & Tracker */}
+        <ColorMidDeck
+          activeTab={midToolTab}
+          onChangeTab={setMidToolTab}
+          grade={g}
+          gradeScope={gradeScope}
+          highlightMask={highlightMask}
+          onToggleHighlight={() => setHighlightMask((v) => !v)}
+          onPatchGrade={applyGradePatch}
+        />
+
+        {/* RIGHT: REAL HTML5 CANVAS SCOPES (Vectorscope + Skin Tone Line, Parade, Waveform, Histogram) */}
         <div className="lg:col-span-3 flex flex-col overflow-hidden">
           <div className="resolve-panel-header px-2.5 py-1 flex items-center justify-between text-[10px]">
             <span className="font-semibold text-zinc-300">Scopes</span>
             <select
               value={scopeMode}
-              onChange={(e) => setScopeMode(e.target.value as typeof scopeMode)}
+              onChange={(e) => setScopeMode(e.target.value as ScopeMode)}
               className="bg-[#101116] border border-[#2c303c] rounded px-1.5 py-0.5 text-zinc-200 focus:outline-none cursor-pointer"
             >
-              <option value="Parade">Parade</option>
-              <option value="Waveform">Waveform</option>
+              <option value="Vectorscope">Vectorscope (Skin Line)</option>
+              <option value="Parade">RGB Parade</option>
+              <option value="Waveform">Waveform (0–1023)</option>
               <option value="Histogram">Histogram</option>
             </select>
           </div>
-          <div className="flex-1 bg-[#0b0c10] p-2 flex relative overflow-hidden">
-            <div className="w-7 flex flex-col justify-between text-[8px] font-mono text-amber-500/70 pr-1">
-              <span>1023</span><span>768</span><span>512</span><span>256</span><span>0</span>
-            </div>
-            <div className="flex-1 relative flex items-end justify-around gap-2 px-2">
-              {[0, 25, 50, 75, 100].map((p) => (
-                <div key={p} style={{ bottom: `${p}%` }} className="absolute inset-x-0 border-t border-amber-500/15 pointer-events-none" />
-              ))}
-              {[
-                { label: 'R', val: rLevel, grad: 'from-rose-600/20 via-rose-500/80 to-rose-300' },
-                { label: 'G', val: gLevel, grad: 'from-emerald-600/20 via-emerald-500/80 to-emerald-300' },
-                { label: 'B', val: bLevel, grad: 'from-sky-600/20 via-sky-500/80 to-sky-300' },
-              ].map((ch) => (
-                <div key={ch.label} className="flex-1 h-full flex flex-col items-center justify-end">
-                  <div style={{ height: `${ch.val}%` }} className={`w-8 rounded-t-sm bg-gradient-to-t ${ch.grad} transition-all duration-150`} />
-                </div>
-              ))}
-            </div>
+          <div className="flex-1 bg-[#090a0e] p-1 flex items-center justify-center overflow-hidden">
+            <ColorScopesCanvas mode={scopeMode} grade={g} />
           </div>
         </div>
       </div>

@@ -13,7 +13,7 @@ import type {
 } from '../../types/studio';
 import type { TimelineContextTarget } from './EditContextMenu';
 
-export type EditToolMode = 'select' | 'trim' | 'blade';
+export type EditToolMode = 'select' | 'trim' | 'dynamic-trim' | 'blade';
 
 function toTimecode(sec: number, fps: number) {
   const hrs = Math.floor(sec / 3600) + 1;
@@ -32,13 +32,18 @@ type DragState =
   | { kind: 'st1-move'; id: string; startX: number; origStart: number }
   | { kind: 'st1-trim'; id: string; startX: number; origDur: number }
   | { kind: 'audio-move'; id: string; startX: number; origStart: number }
-  | { kind: 'audio-trim'; id: string; startX: number; origDur: number };
+  | { kind: 'audio-trim'; id: string; startX: number; origDur: number }
+  | { kind: 'audio-gain'; id: string; startY: number; origVol: number };
 
 export function EditTimeline({
   height,
   pxPerSec,
   toolMode,
   snapping,
+  videoTrackHeight = 56,
+  audioTrackHeight = 42,
+  showWaveforms = true,
+  showGainLine = true,
   sceneRanges,
   totalSec,
   selectedOverlayId,
@@ -52,6 +57,10 @@ export function EditTimeline({
   pxPerSec: number;
   toolMode: EditToolMode;
   snapping: boolean;
+  videoTrackHeight?: number;
+  audioTrackHeight?: number;
+  showWaveforms?: boolean;
+  showGainLine?: boolean;
   sceneRanges: { scene: SceneItem; start: number; end: number }[];
   totalSec: number;
   selectedOverlayId: string | null;
@@ -92,7 +101,7 @@ export function EditTimeline({
   const sfxClips = project.audioClips.filter((c) => c.type === 'sfx');
 
   const getTrack = (id: TrackId) =>
-    project.trackStates?.[id] ?? { locked: false, visible: true, muted: false, solo: false };
+    project.trackStates?.[id] ?? { locked: false, visible: true, muted: false, solo: false, autoSelect: true };
 
   // Magnetic snap points: playhead + all V1 boundaries + all markers
   const snapPoints = [
@@ -241,6 +250,13 @@ export function EditTimeline({
       return;
     }
 
+    if (drag.kind === 'audio-gain') {
+      const dy = drag.startY - e.clientY;
+      const nextVol = Math.max(0, Math.min(100, Math.round(drag.origVol + dy * 1.8)));
+      updateAudioClip(drag.id, { volume: nextVol });
+      return;
+    }
+
     const dxSec = (e.clientX - drag.startX) / pxPerSec;
 
     if (drag.kind === 'v1-trim' && !getTrack('V1').locked) {
@@ -287,10 +303,11 @@ export function EditTimeline({
     const isDrop = dropTrackHighlight === trackId;
     return (
       <div
+        style={{ height: `${audioTrackHeight}px` }}
         onDragOver={(e) => handleTrackDragOver(trackId, e)}
         onDragLeave={() => setDropTrackHighlight(null)}
         onDrop={(e) => handleTrackDrop(trackId, e)}
-        className={`h-10 border-b border-[#22242d] relative transition-colors ${
+        className={`border-b border-[#22242d] relative transition-colors ${
           tr.muted ? 'opacity-45' : ''
         } ${isDrop ? 'bg-cyan-500/15 ring-1 ring-inset ring-cyan-400/60' : ''}`}
       >
@@ -299,6 +316,7 @@ export function EditTimeline({
             ? c.waveformPeaks
             : generateFallbackPeaks(36, idx * 7 + c.name.length);
           const hasDuck = (c.volumeKeyframes?.length ?? 0) > 2;
+          const gainTopPct = Math.max(8, Math.min(92, 100 - c.volume));
           return (
             <div
               key={c.id}
@@ -321,15 +339,46 @@ export function EditTimeline({
               } ${c.muted ? 'opacity-45' : ''} ${colorCls}`}
             >
               {/* Live Waveform Visualization Bars */}
-              <div className="absolute inset-0 flex items-end gap-[1px] px-0.5 pb-0.5 opacity-45 pointer-events-none">
-                {peaks.map((pk, pIdx) => (
-                  <div
-                    key={pIdx}
-                    style={{ height: `${Math.max(12, Math.round(pk * 92))}%` }}
-                    className={`flex-1 rounded-t-[1px] ${waveBarCls}`}
-                  />
-                ))}
-              </div>
+              {showWaveforms && (
+                <div className="absolute inset-0 flex items-end gap-[1px] px-0.5 pb-0.5 opacity-45 pointer-events-none">
+                  {peaks.map((pk, pIdx) => (
+                    <div
+                      key={pIdx}
+                      style={{ height: `${Math.max(12, Math.round(pk * 92))}%` }}
+                      className={`flex-1 rounded-t-[1px] ${waveBarCls}`}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {/* Fade-In / Fade-Out Crossfade Visual Wedges */}
+              {(c.fadeInSec ?? 0) > 0 && (
+                <div
+                  style={{ width: `${Math.min(40, (c.fadeInSec ?? 0) * pxPerSec)}px` }}
+                  className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-black/70 to-transparent pointer-events-none"
+                />
+              )}
+              {(c.fadeOutSec ?? 0) > 0 && (
+                <div
+                  style={{ width: `${Math.min(40, (c.fadeOutSec ?? 0) * pxPerSec)}px` }}
+                  className="absolute right-0 top-0 bottom-0 bg-gradient-to-l from-black/70 to-transparent pointer-events-none"
+                />
+              )}
+
+              {/* Resolve Interactive Draggable Clip Gain Line */}
+              {showGainLine && !tr.locked && (
+                <div
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    setDrag({ kind: 'audio-gain', id: c.id, startY: e.clientY, origVol: c.volume });
+                  }}
+                  style={{ top: `${gainTopPct}%` }}
+                  title={`Clip Gain Line: ${c.volume}% (Drag up/down to adjust volume)`}
+                  className="absolute inset-x-0 h-2 -mt-1 z-20 cursor-ns-resize flex items-center group/gain"
+                >
+                  <div className="w-full h-[1.5px] bg-white/75 group-hover/gain:bg-amber-300 group-hover/gain:h-[2px] shadow" />
+                </div>
+              )}
 
               <div className="relative z-10 px-1.5 py-0.5 flex items-center justify-between gap-1 text-[9px] pointer-events-none">
                 <span className="truncate font-medium drop-shadow">{c.name}</span>
@@ -413,14 +462,22 @@ export function EditTimeline({
             </div>
           </div>
 
-          {/* V1 Track Header */}
-          <div className="h-14 border-b border-[#252832] px-2 flex items-center justify-between text-[10px]">
+          {/* V1 Track Header (with Auto Track Selector <> + dynamic height) */}
+          <div style={{ height: `${videoTrackHeight}px` }} className="border-b border-[#252832] px-2 flex items-center justify-between text-[10px]">
             <div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
                 <span className="px-1.5 py-0.5 rounded-xs bg-[#2c1f22] border border-[#e5484d]/60 font-mono font-bold text-rose-200 text-[9px]">
                   V1
                 </span>
-                <span className="text-zinc-300 font-medium text-[10px]">Video 1</span>
+                <button
+                  onClick={() => updateTrackState('V1', { autoSelect: !(v1State.autoSelect ?? true) })}
+                  className={`px-1 rounded text-[8px] font-mono cursor-pointer ${
+                    (v1State.autoSelect ?? true) ? 'bg-cyan-500/20 text-cyan-300' : 'text-zinc-600'
+                  }`}
+                  title="Auto Track Selector (<>)"
+                >
+                  &lt;&gt;
+                </button>
               </div>
               <div className="text-[9px] text-zinc-500 mt-0.5">{project.scenes.length} Clips</div>
             </div>
@@ -434,7 +491,7 @@ export function EditTimeline({
             </div>
           </div>
 
-          {/* A1 / A2 / A3 Resolve Audio Track Headers */}
+          {/* A1 / A2 / A3 Resolve Audio Track Headers (dynamic height + Auto Select) */}
           {(
             [
               ['A1', 'VO', 'text-emerald-400'],
@@ -444,10 +501,19 @@ export function EditTimeline({
           ).map(([id, sub, col]) => {
             const st = getTrack(id);
             return (
-              <div key={id} className="h-10 border-b border-[#252832] px-2 flex items-center justify-between text-[9px]">
+              <div key={id} style={{ height: `${audioTrackHeight}px` }} className="border-b border-[#252832] px-2 flex items-center justify-between text-[9px]">
                 <div className="flex items-center gap-1">
                   <span className={`font-mono font-bold ${col}`}>{id}</span>
-                  <span className="text-zinc-500">{sub}</span>
+                  <button
+                    onClick={() => updateTrackState(id, { autoSelect: !(st.autoSelect ?? true) })}
+                    className={`px-0.5 rounded text-[8px] font-mono cursor-pointer ${
+                      (st.autoSelect ?? true) ? 'text-cyan-300' : 'text-zinc-600'
+                    }`}
+                    title={`Auto Track Selector (${id})`}
+                  >
+                    &lt;&gt;
+                  </button>
+                  <span className="text-zinc-500 text-[8px]">{sub}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   <button onClick={() => updateTrackState(id, { locked: !st.locked })} className={`p-0.5 cursor-pointer ${st.locked ? 'text-amber-400' : 'text-zinc-600 hover:text-zinc-300'}`}>
@@ -459,7 +525,6 @@ export function EditTimeline({
                   <button onClick={() => updateTrackState(id, { muted: !st.muted })} className={`px-1 rounded-xs font-bold cursor-pointer ${st.muted ? 'bg-[#e5484d] text-white' : 'bg-[#252730] text-zinc-400'}`}>
                     M
                   </button>
-                  <span className="text-[8px] font-mono text-zinc-600 ml-0.5">2.0</span>
                 </div>
               </div>
             );
@@ -634,12 +699,13 @@ export function EditTimeline({
             })}
           </div>
 
-          {/* V1 MAIN VIDEO TRACK (Drag-Drop, Right-Click Menu, Trim, Roll Edit, Blade Cut, Keyframe Diamonds) */}
+          {/* V1 MAIN VIDEO TRACK (Drag-Drop, Right-Click Menu, Trim, Dynamic Trim, Roll Edit, Blade Cut, Keyframe Diamonds) */}
           <div
+            style={{ height: `${videoTrackHeight}px` }}
             onDragOver={(e) => handleTrackDragOver('V1', e)}
             onDragLeave={() => setDropTrackHighlight(null)}
             onDrop={(e) => handleTrackDrop('V1', e)}
-            className={`h-14 border-b border-[#232630] relative transition-colors ${
+            className={`border-b border-[#232630] relative transition-colors ${
               !v1State.visible ? 'opacity-35' : ''
             } ${dropTrackHighlight === 'V1' ? 'bg-cyan-500/15 ring-1 ring-inset ring-cyan-400/60' : ''}`}
           >
@@ -738,7 +804,7 @@ export function EditTimeline({
                         onSelectOverlay(null);
                         onSelectSubtitle(null);
                         onSelectScene(scene.id);
-                        if (toolMode === 'trim' && nextScene) {
+                        if ((toolMode === 'trim' || toolMode === 'dynamic-trim') && nextScene) {
                           setDrag({
                             kind: 'v1-roll',
                             leftId: scene.id,
@@ -755,8 +821,8 @@ export function EditTimeline({
                         }
                       }}
                       className={`absolute right-0 top-0 bottom-0 w-2.5 cursor-ew-resize transition-colors ${
-                        toolMode === 'trim'
-                          ? 'bg-amber-400/25 hover:bg-amber-400/70'
+                        toolMode === 'trim' || toolMode === 'dynamic-trim'
+                          ? 'bg-amber-400/30 hover:bg-amber-400/75'
                           : 'hover:bg-white/30'
                       }`}
                       title={

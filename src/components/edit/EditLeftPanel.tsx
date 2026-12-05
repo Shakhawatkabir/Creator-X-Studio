@@ -9,8 +9,10 @@ import {
   Music,
   Plus,
   Search,
+  Settings2,
   Trash2,
   Unlock,
+  X,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { EditEffectsBrowser } from './EditEffectsBrowser';
@@ -51,13 +53,17 @@ export function EditLeftPanel({
     selectedSceneId,
     setPlayheadSec,
     addScene,
+    updateScene,
     addAudioClip,
     deleteMarker,
     updateTrackState,
   } = useStudioStore();
 
   const [indexSubTab, setIndexSubTab] = useState<'edits' | 'tracks' | 'markers'>('edits');
+  const [smartBin, setSmartBin] = useState<'all' | 'flagged' | 'fx' | 'video'>('all');
+  const [attrSceneId, setAttrSceneId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const attrScene = project.scenes.find((s) => s.id === attrSceneId);
 
   const trackList: { id: TrackId; label: string; kind: 'video' | 'audio' }[] = [
     { id: 'ST1', label: 'Subtitle 1 (Timed Captions)', kind: 'video' },
@@ -88,9 +94,24 @@ export function EditLeftPanel({
             </div>
             <div className="pt-2 border-t border-[#262933] text-zinc-500 space-y-1">
               <div className="font-semibold text-zinc-400">Smart Bins</div>
-              <div className="pl-1">V1 ({project.scenes.length})</div>
-              <div className="pl-1">V2 ({(project.overlayClips ?? []).length})</div>
-              <div className="pl-1">Audio ({project.audioClips.length})</div>
+              {(
+                [
+                  ['all', `All Clips (${project.scenes.length})`],
+                  ['flagged', `Flagged (${project.scenes.filter((s) => s.flagged).length})`],
+                  ['fx', `Has FX (${project.scenes.filter((s) => (s.effects?.length ?? 0) > 0).length})`],
+                  ['video', `Video (${project.scenes.filter((s) => Boolean(s.videoUrl)).length})`],
+                ] as const
+              ).map(([binId, lbl]) => (
+                <button
+                  key={binId}
+                  onClick={() => setSmartBin(binId)}
+                  className={`w-full text-left px-1.5 py-0.5 rounded truncate cursor-pointer ${
+                    smartBin === binId ? 'bg-[#272a35] text-cyan-300 font-semibold' : 'hover:text-zinc-200'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -116,11 +137,17 @@ export function EditLeftPanel({
 
             <div className="flex-1 overflow-y-auto p-2 grid grid-cols-2 gap-1.5 content-start">
               {sceneRanges
-                .filter(({ scene }) => scene.title.toLowerCase().includes(search.toLowerCase()))
+                .filter(({ scene }) => {
+                  if (!scene.title.toLowerCase().includes(search.toLowerCase())) return false;
+                  if (smartBin === 'flagged') return Boolean(scene.flagged);
+                  if (smartBin === 'fx') return (scene.effects?.length ?? 0) > 0;
+                  if (smartBin === 'video') return Boolean(scene.videoUrl);
+                  return true;
+                })
                 .map(({ scene, start }) => {
                   const thumb = scene.startFrame.upscaledUrl || scene.startFrame.imageUrl;
                   return (
-                    <button
+                    <div
                       key={scene.id}
                       draggable
                       onDragStart={(e) => {
@@ -131,13 +158,23 @@ export function EditLeftPanel({
                         e.dataTransfer.effectAllowed = 'copy';
                       }}
                       onClick={() => onSelectScene(scene.id, start)}
-                      title="Click to jump or drag onto V1 timeline to insert a copy"
-                      className={`rounded overflow-hidden border text-left transition-all cursor-grab active:cursor-grabbing ${
+                      title="Click to jump or drag onto V1 timeline"
+                      className={`rounded overflow-hidden border text-left transition-all cursor-grab active:cursor-grabbing relative group ${
                         selectedSceneId === scene.id
                           ? 'border-[#e5484d] bg-[#262934]'
                           : 'border-[#2d303c] bg-[#14151a] hover:border-zinc-500'
                       }`}
                     >
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setAttrSceneId(scene.id);
+                        }}
+                        title="Clip Attributes (FPS, Pixel Aspect, Audio Channels)"
+                        className="absolute top-1 right-1 z-10 p-0.5 rounded bg-black/70 text-zinc-300 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                      >
+                        <Settings2 className="w-3 h-3" />
+                      </button>
                       <div className="aspect-video bg-[#0b0c10] flex items-center justify-center overflow-hidden">
                         {thumb ? (
                           <img src={thumb} alt={scene.title} className="w-full h-full object-cover" />
@@ -149,13 +186,93 @@ export function EditLeftPanel({
                         <div className="text-[10px] font-medium text-zinc-200 truncate">
                           S{scene.order} {scene.title}
                         </div>
-                        <div className="text-[9px] font-mono text-zinc-500">{scene.durationSec}s</div>
+                        <div className="text-[9px] font-mono text-zinc-500">
+                          {scene.durationSec}s • {scene.clipAttributes?.fps ?? project.fps}fps
+                        </div>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
             </div>
           </div>
+
+          {/* Resolve Clip Attributes Modal */}
+          {attrScene && (
+            <div className="fixed inset-0 z-[130] bg-black/70 flex items-center justify-center p-4" onClick={() => setAttrSceneId(null)}>
+              <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-lg resolve-menu-dropdown p-4 space-y-3 text-xs text-zinc-200">
+                <div className="flex items-center justify-between border-b border-[#2e313d] pb-2">
+                  <span className="font-semibold">Clip Attributes — S{attrScene.order}: {attrScene.title}</span>
+                  <button onClick={() => setAttrSceneId(null)} className="text-zinc-500 hover:text-white cursor-pointer">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <label className="block space-y-1">
+                  <span className="text-[10px] text-zinc-400">Video Frame Rate</span>
+                  <select
+                    value={attrScene.clipAttributes?.fps ?? project.fps}
+                    onChange={(e) =>
+                      updateScene(attrScene.id, {
+                        clipAttributes: {
+                          pixelAspect: attrScene.clipAttributes?.pixelAspect ?? 'Square',
+                          audioChannels: attrScene.clipAttributes?.audioChannels ?? 'Stereo',
+                          fps: Number(e.target.value) as 24 | 30 | 60,
+                        },
+                      })
+                    }
+                    className="w-full studio-input rounded px-2 py-1 text-zinc-100"
+                  >
+                    <option value={24}>24.000 fps (Cinema)</option>
+                    <option value={30}>30.000 fps (Web)</option>
+                    <option value={60}>60.000 fps (Smooth)</option>
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[10px] text-zinc-400">Pixel Aspect Ratio</span>
+                  <select
+                    value={attrScene.clipAttributes?.pixelAspect ?? 'Square'}
+                    onChange={(e) =>
+                      updateScene(attrScene.id, {
+                        clipAttributes: {
+                          fps: attrScene.clipAttributes?.fps ?? project.fps,
+                          audioChannels: attrScene.clipAttributes?.audioChannels ?? 'Stereo',
+                          pixelAspect: e.target.value as 'Square' | 'Cinemascope',
+                        },
+                      })
+                    }
+                    className="w-full studio-input rounded px-2 py-1 text-zinc-100"
+                  >
+                    <option value="Square">Square (1.0)</option>
+                    <option value="Cinemascope">Cinemascope (2.0 Anamorphic)</option>
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[10px] text-zinc-400">Audio Channel Format</span>
+                  <select
+                    value={attrScene.clipAttributes?.audioChannels ?? 'Stereo'}
+                    onChange={(e) =>
+                      updateScene(attrScene.id, {
+                        clipAttributes: {
+                          fps: attrScene.clipAttributes?.fps ?? project.fps,
+                          pixelAspect: attrScene.clipAttributes?.pixelAspect ?? 'Square',
+                          audioChannels: e.target.value as 'Mono' | 'Stereo' | '5.1',
+                        },
+                      })
+                    }
+                    className="w-full studio-input rounded px-2 py-1 text-zinc-100"
+                  >
+                    <option value="Mono">Mono (1.0)</option>
+                    <option value="Stereo">Stereo (2.0)</option>
+                    <option value="5.1">Surround (5.1)</option>
+                  </select>
+                </label>
+                <div className="flex justify-end pt-1">
+                  <button onClick={() => setAttrSceneId(null)} className="btn-resolve-save px-4 py-1 text-xs">
+                    OK
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

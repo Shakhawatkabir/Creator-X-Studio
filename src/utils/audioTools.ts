@@ -1,4 +1,4 @@
-import type { AudioClipItem, VolumeKeyframe } from '../types/studio';
+import type { AudioClipItem, StudioProject, VolumeKeyframe } from '../types/studio';
 
 export type SfxPresetId = 'rain' | 'boom' | 'click' | 'whoosh' | 'drone';
 
@@ -243,4 +243,140 @@ export function inferSfxPreset(nameAndPrompt: string): SfxPresetId {
   if (lower.includes('click') || lower.includes('boot') || lower.includes('chime')) return 'click';
   if (lower.includes('whoosh') || lower.includes('wind') || lower.includes('whip')) return 'whoosh';
   return 'drone';
+}
+
+/**
+ * Builds a live Web Audio Fairlight processing chain (HPF + 3-Band EQ + Compressor + Limiter)
+ * for any audio clip so Fairlight EQ/Dynamics settings are genuinely audible and exportable!
+ */
+export function connectFairlightChain(
+  ctx: BaseAudioContext,
+  source: AudioNode,
+  destination: AudioNode,
+  clip: AudioClipItem,
+  masterGainMul = 1
+) {
+  let node: AudioNode = source;
+
+  // 1. Fairlight Parametric EQ (HPF 70-100Hz, Low-Mid 300Hz, Presence 3.2kHz, High Shelf 9kHz)
+  if (clip.eq?.enabled || clip.fairlightFx?.voiceIsolation) {
+    if (clip.eq?.hpfEnabled || clip.fairlightFx?.voiceIsolation) {
+      const hpf = ctx.createBiquadFilter();
+      hpf.type = 'highpass';
+      hpf.frequency.value = clip.eq?.hpfHz || 90;
+      node.connect(hpf);
+      node = hpf;
+    }
+    if (clip.eq?.enabled) {
+      const lowMid = ctx.createBiquadFilter();
+      lowMid.type = 'peaking';
+      lowMid.frequency.value = 320;
+      lowMid.Q.value = 1.2;
+      lowMid.gain.value = clip.eq.lowMidDb;
+      node.connect(lowMid);
+      node = lowMid;
+
+      const presence = ctx.createBiquadFilter();
+      presence.type = 'peaking';
+      presence.frequency.value = 3200;
+      presence.Q.value = 1.1;
+      presence.gain.value = clip.eq.presenceDb;
+      node.connect(presence);
+      node = presence;
+
+      const hiShelf = ctx.createBiquadFilter();
+      hiShelf.type = 'highshelf';
+      hiShelf.frequency.value = 9000;
+      hiShelf.gain.value = clip.eq.highShelfDb;
+      node.connect(hiShelf);
+      node = hiShelf;
+    }
+  }
+
+  // 2. Fairlight Dynamics: Compressor + Limiter
+  if (clip.dynamics?.compEnabled || clip.fairlightFx?.dialogueLeveler) {
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = clip.dynamics?.thresholdDb ?? -18;
+    comp.ratio.value = clip.dynamics?.ratio ?? 3.5;
+    comp.attack.value = (clip.dynamics?.attackMs ?? 12) / 1000;
+    comp.release.value = (clip.dynamics?.releaseMs ?? 150) / 1000;
+    node.connect(comp);
+    node = comp;
+  }
+
+  if (clip.dynamics?.limiterEnabled) {
+    const lim = ctx.createDynamicsCompressor();
+    lim.threshold.value = clip.dynamics.limiterCeilingDb ?? -1;
+    lim.ratio.value = 20;
+    lim.attack.value = 0.002;
+    lim.release.value = 0.05;
+    node.connect(lim);
+    node = lim;
+  }
+
+  // 3. Final Channel Gain + Fade In/Out envelope
+  const gain = ctx.createGain();
+  gain.gain.value = Math.max(0.0001, (clip.volume / 100) * masterGainMul);
+  node.connect(gain);
+  gain.connect(destination);
+  return gain;
+}
+
+/**
+ * Renders the full project Fairlight mix (A1..An with EQ, Compressor, Limiter, Fade In/Out)
+ * offline into a broadcast-grade 48kHz Stereo WAV Master Blob for Deliver Audio-Only export!
+ */
+export async function renderMasterAudioToWavBlob(project: StudioProject): Promise<Blob> {
+  const sampleRate = 48000;
+  const totalSec = Math.max(
+    1,
+    project.scenes.reduce((acc, s) => acc + s.durationSec, 0),
+    ...project.audioClips.map((c) => c.startTimeSec + c.durationSec)
+  );
+  const offline = new OfflineAudioContext(2, Math.floor(totalSec * sampleRate), sampleRate);
+  const anySolo = project.audioClips.some((c) => c.solo);
+
+  for (const clip of project.audioClips) {
+    const trId = clip.type === 'voiceover' ? 'A1' : clip.type === 'music' ? 'A2' : 'A3';
+    if (project.trackStates?.[trId]?.muted || clip.muted) continue;
+    if (anySolo && !clip.solo) continue;
+
+    let buf: AudioBuffer | null = null;
+    try {
+      if (clip.audioUrl) {
+        const res = await fetch(clip.audioUrl);
+        const ab = await res.arrayBuffer();
+        buf = await offline.decodeAudioData(ab.slice(0));
+      } else if (clip.type === 'sfx') {
+        buf = await synthesizeProceduralSfxBuffer(
+          inferSfxPreset(`${clip.name} ${clip.promptOrText}`),
+          Math.min(6, clip.durationSec),
+          sampleRate
+        );
+      }
+    } catch {
+      buf = null;
+    }
+    if (!buf) continue;
+
+    const src = offline.createBufferSource();
+    src.buffer = buf;
+    const gain = connectFairlightChain(offline, src, offline.destination, clip, 1);
+    const start = Math.max(0, clip.startTimeSec);
+    const dur = Math.min(clip.durationSec, buf.duration);
+    const baseGain = Math.max(0.0001, clip.volume / 100);
+    if ((clip.fadeInSec ?? 0) > 0) {
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(baseGain, start + Math.min(dur / 2, clip.fadeInSec!));
+    }
+    if ((clip.fadeOutSec ?? 0) > 0) {
+      const fOut = Math.min(dur / 2, clip.fadeOutSec!);
+      gain.gain.setValueAtTime(baseGain, start + dur - fOut);
+      gain.gain.linearRampToValueAtTime(0.0001, start + dur);
+    }
+    src.start(start, 0, dur);
+  }
+
+  const rendered = await offline.startRendering();
+  return audioBufferToWavBlob(rendered);
 }

@@ -191,6 +191,13 @@ export interface SceneItem {
     | 'hard-light';
   speed?: number;
   speedEnabled?: boolean;
+  speedPitchCorrection?: boolean;
+  speedRipple?: boolean;
+  clipAttributes?: {
+    fps: 24 | 30 | 60;
+    pixelAspect: 'Square' | 'Cinemascope';
+    audioChannels: 'Mono' | 'Stereo' | '5.1';
+  };
   stabilization?: {
     enabled: boolean;
     mode: 'perspective' | 'similarity' | 'translation';
@@ -269,9 +276,45 @@ export interface TrackStateItem {
   visible: boolean;
   muted: boolean;
   solo: boolean;
+  autoSelect?: boolean;
 }
 
 export type TrackStateMap = Record<TrackId, TrackStateItem>;
+
+export interface ColorNodeItem {
+  id: string;
+  num: string;
+  label: string;
+  kind: 'serial' | 'parallel' | 'layer' | 'outside';
+  enabled: boolean;
+}
+
+export interface PowerWindowSettings {
+  enabled: boolean;
+  shape: 'circle' | 'rectangle' | 'gradient';
+  x: number;        // 10..90%
+  y: number;        // 10..90%
+  size: number;     // 15..90%
+  softness: number; // 0..60
+  invert: boolean;
+  tracking?: {
+    pan: boolean;
+    tilt: boolean;
+    zoom: boolean;
+    rotate: boolean;
+    mode3d: boolean;
+    trackedFrames?: number;
+  };
+}
+
+export interface DataBurnInSettings {
+  enabled: boolean;
+  showTimecode: boolean;
+  showFrameNumber: boolean;
+  showClipName: boolean;
+  showProjectTitle: boolean;
+  watermarkText: string;
+}
 
 export interface ColorGradeSettings {
   preset: 'Neutral' | 'Teal & Orange' | 'Cyberpunk Neon' | 'Film Kodak 2383' | 'Noir B&W' | 'Warm Sunset';
@@ -285,9 +328,22 @@ export interface ColorGradeSettings {
   gamma: { r: number; g: number; b: number };
   gain: { r: number; g: number; b: number };
   offset?: { r: number; g: number; b: number };
+  wheelMode?: 'primary' | 'log';
+  wheelMaster?: { lift: number; gamma: number; gain: number; offset: number };
+  logRange?: { low: number; high: number };
   hslHue?: number;
   hslSat?: number;
   hslLum?: number;
+  qualifierClean?: { cleanBlack: number; cleanWhite: number; blurRadius: number };
+  hueCurves?: {
+    hueVsHue: number;
+    hueVsSat: number;
+    hueVsLum: number;
+    lumVsSat: number;
+    satVsSat: number;
+  };
+  powerWindow?: PowerWindowSettings;
+  nodeGraph?: ColorNodeItem[];
   bypass?: boolean;
   curves?: {
     shadow: number;    // -40 to 40
@@ -342,6 +398,35 @@ export interface AudioClipItem {
   volume: number; // 0 to 100
   muted: boolean;
   solo: boolean;
+  channels?: 'Mono' | 'Stereo' | '5.1' | '7.1';
+  bus?: 'Bus 1 (Main)' | 'Sub 1 (VO)' | 'Sub 2 (Music)';
+  fadeInSec?: number;
+  fadeOutSec?: number;
+  eq?: {
+    enabled: boolean;
+    hpfEnabled: boolean;
+    hpfHz: number;       // 60..160 Hz
+    lowMidDb: number;    // 250-400Hz (-12..+12)
+    presenceDb: number;  // 2-5kHz (-12..+12)
+    highShelfDb: number; // 8kHz+ (-12..+12)
+  };
+  dynamics?: {
+    compEnabled: boolean;
+    thresholdDb: number; // -40..0
+    ratio: number;       // 1..12
+    attackMs: number;    // 1..100
+    releaseMs: number;   // 20..500
+    gateEnabled: boolean;
+    gateThresholdDb: number;
+    limiterEnabled: boolean;
+    limiterCeilingDb: number; // -6..0 (default -1.0 dBTP)
+  };
+  fairlightFx?: {
+    dialogueLeveler: boolean;
+    voiceIsolation: boolean;
+    noiseReduction: number; // 0..100
+    reverbMix: number;      // 0..100
+  };
 }
 
 export interface UIPreferences {

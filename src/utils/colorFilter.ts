@@ -22,21 +22,36 @@ export function buildColorGradeFilter(g: ColorGradeSettings): string {
   const nodes = g.nodes ?? { primary: true, lut: true, vignette: true };
   const offset = g.offset ?? { r: 0, g: 0, b: 0 };
   const curves = g.curves ?? { shadow: 0, midtone: 0, highlight: 0 };
+  const wm = g.wheelMaster ?? { lift: 0, gamma: 0, gain: 0, offset: 0 };
+  const hc = g.hueCurves ?? { hueVsHue: 0, hueVsSat: 0, hueVsLum: 0, lumVsSat: 0, satVsSat: 0 };
   const hslHue = g.hslHue ?? 0;
   const hslSat = g.hslSat ?? 50;
   const hslLum = g.hslLum ?? 50;
 
-  const wheelShiftHue = (g.lift.r + g.gamma.r + g.gain.r + offset.r) * 0.25 + hslHue;
+  const extraNodesBoost = (g.nodeGraph ?? []).reduce(
+    (acc, n) => {
+      if (!n.enabled) return acc;
+      if (n.kind === 'layer') acc.contrast += 4;
+      if (n.kind === 'parallel') acc.sat += 5;
+      return acc;
+    },
+    { contrast: 0, sat: 0 }
+  );
+
+  const masterBright = (wm.lift * 0.25 + wm.gamma * 0.4 + wm.gain * 0.35 + wm.offset * 0.5) + hc.hueVsLum * 0.3;
+  const wheelShiftHue = (g.lift.r + g.gamma.r + g.gain.r + offset.r) * 0.25 + hslHue + hc.hueVsHue * 0.8;
   const wheelBright =
     (g.gain.g + g.gamma.g + offset.g) * 0.15 +
     (hslLum - 50) * 0.4 +
     curves.midtone * 0.45 +
-    curves.highlight * 0.2;
-  const curveContrast = (curves.highlight - curves.shadow) * 0.55;
+    curves.highlight * 0.2 +
+    masterBright;
+  const curveContrast = (curves.highlight - curves.shadow) * 0.55 + extraNodesBoost.contrast;
+  const satBoost = hc.hueVsSat * 0.5 + hc.lumVsSat * 0.3 + hc.satVsSat * 0.3 + extraNodesBoost.sat;
 
   const brightness = Math.max(20, 100 + (nodes.primary ? g.exposure + wheelBright : 0));
   const contrast = Math.max(20, 100 + (nodes.primary ? g.contrast + curveContrast : 0));
-  const saturate = Math.max(0, 100 + (nodes.lut ? g.saturation + (hslSat - 50) : 0));
+  const saturate = Math.max(0, 100 + (nodes.lut ? g.saturation + (hslSat - 50) + satBoost : 0));
   const hueRotate = (nodes.lut ? g.tint * 0.6 : 0) + (nodes.primary ? wheelShiftHue : 0);
   const sepia = Math.max(0, nodes.lut ? g.temperature * 0.38 : 0);
 

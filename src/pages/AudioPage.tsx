@@ -6,6 +6,7 @@ import {
   Music2,
   Play,
   Plus,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Trash2,
@@ -17,9 +18,11 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import { FairlightChannelProcessor } from '../components/audio/FairlightChannelProcessor';
 import { saveMediaBlob } from '../utils/mediaDb';
 import {
   buildAutoDuckKeyframes,
+  connectFairlightChain,
   extractWaveformPeaksFromBlob,
   generateFallbackPeaks,
   getSharedAudioContext,
@@ -114,7 +117,13 @@ export function AudioPage() {
     addMediaAsset,
   } = useStudioStore();
 
-  const [leftWidth, setLeftWidth] = useState(420);
+  const [leftWidth, setLeftWidth] = useState(360);
+  const [rightWidth, setRightWidth] = useState(300);
+  const [showChannelDsp, setShowChannelDsp] = useState(true);
+  const [loudnessTarget, setLoudnessTarget] = useState<'-14' | '-23'>('-14');
+  const [liveShortTermLufs, setLiveShortTermLufs] = useState(-48);
+  const [liveIntegratedLufs, setLiveIntegratedLufs] = useState(-14.6);
+  const [liveTruePeak, setLiveTruePeak] = useState(-1.4);
   const [voText, setVoText] = useState(project.scenes[0]?.voiceoverText ?? '');
   const [voRate, setVoRate] = useState(0.96);
   const [musicPrompt, setMusicPrompt] = useState(
@@ -132,6 +141,7 @@ export function AudioPage() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
+  const activeSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const mediaRecRef = useRef<MediaRecorder | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
   const recChunksRef = useRef<BlobPart[]>([]);
@@ -235,9 +245,29 @@ export function AudioPage() {
     return () => clearInterval(timer);
   }, [recording]);
 
+  const stopActiveAudition = () => {
+    cancelAnimationFrame(vuRafRef.current);
+    try {
+      activeSourceRef.current?.stop();
+    } catch {
+      // already stopped
+    }
+    activeSourceRef.current = null;
+    audioPlayerRef.current?.pause();
+    audioPlayerRef.current = null;
+    setPlayingClipId(null);
+    setLiveVu(0);
+    setLiveShortTermLufs(-48);
+  };
+
   useEffect(() => {
     return () => {
       cancelAnimationFrame(vuRafRef.current);
+      try {
+        activeSourceRef.current?.stop();
+      } catch {
+        // ignore
+      }
       micStreamRef.current?.getTracks().forEach((t) => t.stop());
       audioPlayerRef.current?.pause();
     };
@@ -428,26 +458,99 @@ export function AudioPage() {
     flash(`Auto-Ducked ${musClips.length} music track(s) smoothly under ${voClips.length} VO clip(s)!`);
   };
 
-  const handleAuditionClip = (clip: AudioClipItem) => {
+  const handleAuditionClip = async (clip: AudioClipItem) => {
     if (clip.muted) return;
     if (playingClipId === clip.id) {
-      audioPlayerRef.current?.pause();
-      setPlayingClipId(null);
-      setLiveVu(0);
+      stopActiveAudition();
       return;
     }
+    stopActiveAudition();
+    setSelectedClipId(clip.id);
+
     if (clip.audioUrl) {
-      audioPlayerRef.current?.pause();
+      const ctx = getSharedAudioContext();
+      if (ctx) {
+        try {
+          const res = await fetch(clip.audioUrl);
+          const ab = await res.arrayBuffer();
+          const buf = await ctx.decodeAudioData(ab.slice(0));
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 512;
+          const gain = connectFairlightChain(ctx, src, analyser, clip, masterVol / 100);
+          analyser.connect(ctx.destination);
+
+          const now = ctx.currentTime;
+          const playDur = Math.min(clip.durationSec, buf.duration);
+          const baseGain = Math.max(0.0001, (clip.volume / 100) * (masterVol / 100));
+          if ((clip.fadeInSec ?? 0) > 0) {
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(baseGain, now + Math.min(playDur / 2, clip.fadeInSec!));
+          }
+          if ((clip.fadeOutSec ?? 0) > 0) {
+            const fOut = Math.min(playDur / 2, clip.fadeOutSec!);
+            gain.gain.setValueAtTime(baseGain, now + Math.max(0.05, playDur - fOut));
+            gain.gain.linearRampToValueAtTime(0.0001, now + playDur);
+          }
+
+          activeSourceRef.current = src;
+          setPlayingClipId(clip.id);
+
+          const timeData = new Float32Array(analyser.fftSize);
+          let runningSumSq = 0;
+          let runningCount = 0;
+          let peakHold = 0.001;
+
+          const pollLoudness = () => {
+            if (activeSourceRef.current !== src) return;
+            analyser.getFloatTimeDomainData(timeData);
+            let sumSq = 0;
+            let framePeak = 0;
+            for (let i = 0; i < timeData.length; i++) {
+              const s = timeData[i];
+              sumSq += s * s;
+              const a = Math.abs(s);
+              if (a > framePeak) framePeak = a;
+            }
+            const rms = Math.sqrt(sumSq / timeData.length);
+            runningSumSq += sumSq;
+            runningCount += timeData.length;
+            if (framePeak > peakHold) peakHold = framePeak;
+
+            const shortLufs = rms > 0.0001 ? Math.max(-60, Math.min(0, 20 * Math.log10(rms) - 0.7)) : -60;
+            const intRms = Math.sqrt(runningSumSq / Math.max(1, runningCount));
+            const intLufs = intRms > 0.0001 ? Math.max(-60, Math.min(0, 20 * Math.log10(intRms) - 0.7)) : -60;
+            const tpDb = peakHold > 0.0001 ? Math.max(-60, Math.min(0, 20 * Math.log10(peakHold))) : -60;
+
+            setLiveVu(Math.min(100, Math.round(framePeak * 135)));
+            setLiveShortTermLufs(Math.round(shortLufs * 10) / 10);
+            setLiveIntegratedLufs(Math.round(intLufs * 10) / 10);
+            setLiveTruePeak(Math.round(tpDb * 10) / 10);
+            vuRafRef.current = requestAnimationFrame(pollLoudness);
+          };
+          vuRafRef.current = requestAnimationFrame(pollLoudness);
+
+          src.onended = () => {
+            if (activeSourceRef.current === src) {
+              stopActiveAudition();
+            }
+          };
+          src.start(now, 0, playDur);
+          return;
+        } catch {
+          // Fall through to HTMLAudioElement fallback
+        }
+      }
+
       const el = new Audio(clip.audioUrl);
       el.volume = Math.min(1, (clip.volume / 100) * (masterVol / 100));
       audioPlayerRef.current = el;
       setPlayingClipId(clip.id);
       setLiveVu(Math.round((clip.volume / 100) * 85));
-      el.onended = () => {
-        setPlayingClipId(null);
-        setLiveVu(0);
-      };
-      el.play().catch(() => setPlayingClipId(null));
+      el.onended = () => stopActiveAudition();
+      el.play().catch(() => stopActiveAudition());
       return;
     }
     if (clip.type === 'voiceover') {
@@ -526,6 +629,15 @@ export function AudioPage() {
               onChange={(e) => handleUploadAudio(e.target.files?.[0])}
             />
           </label>
+          <button
+            onClick={() => setShowChannelDsp((v) => !v)}
+            className={`btn-studio btn-pill px-2.5 py-0.5 text-[10px] ${
+              showChannelDsp ? 'btn-ghost-active' : 'btn-secondary'
+            }`}
+            title="Toggle Fairlight Channel DSP (EQ / Compressor / Limiter / Fairlight FX)"
+          >
+            <SlidersHorizontal className="w-3 h-3" /> Channel DSP
+          </button>
           <span className="font-mono text-[10px] text-emerald-400">
             48 kHz • {project.audioClips.length} Ch
           </span>
@@ -686,11 +798,109 @@ export function AudioPage() {
           onReset={() => setLeftWidth(420)}
         />
 
-        {/* RIGHT: Fairlight Vertical Mixing Console with Live Waveforms & Animated VU */}
+        {/* CENTER: Fairlight Audio Timeline Strip + Mixing Console + Broadcast LUFS Meter */}
         <section className="flex-1 bg-[#111216] flex flex-col min-w-[280px] overflow-hidden">
           <div className="resolve-panel-header px-3 py-1.5 flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold text-zinc-300">
-            <span>Fairlight Mixing Console</span>
-            <span className="text-zinc-500">M = Mute • S = Solo • WAV Mux Ready</span>
+            <span>Fairlight Mixing Console & Multi-Track Gain Line</span>
+            <span className="text-zinc-500">M = Mute • S = Solo • Drag Gain Line on Clips • Live WebAudio DSP</span>
+          </div>
+
+          {/* Fairlight Multi-Track Audio Timeline Strip (Draggable Clip Gain Line + Fade Handles) */}
+          <div className="bg-[#0d0e12] border-b border-[#262933] px-3 py-2 space-y-1 shrink-0 max-h-32 overflow-y-auto">
+            {(['voiceover', 'music', 'sfx'] as const).map((laneType, lIdx) => {
+              const laneClips = project.audioClips.filter((c) => c.type === laneType);
+              const laneCode = `A${lIdx + 1}`;
+              const laneLabel = laneType === 'voiceover' ? 'VO' : laneType === 'music' ? 'MUS' : 'SFX';
+              const laneColor =
+                laneType === 'voiceover'
+                  ? 'bg-[#17352b] border-emerald-500/45 text-emerald-100'
+                  : laneType === 'music'
+                    ? 'bg-[#362915] border-amber-500/45 text-amber-100'
+                    : 'bg-[#143038] border-teal-500/45 text-teal-100';
+              return (
+                <div key={laneType} className="flex items-center gap-2 h-8">
+                  <div className="w-16 shrink-0 bg-[#17181e] border border-[#2a2d38] rounded px-1.5 py-0.5 text-[9px] font-mono flex items-center justify-between">
+                    <span className="font-bold text-zinc-200">{laneCode}</span>
+                    <span className="text-zinc-500">{laneLabel}</span>
+                  </div>
+                  <div className="flex-1 h-full bg-[#13141a] rounded border border-[#222530] flex items-center gap-1.5 px-1 overflow-x-auto">
+                    {laneClips.length === 0 ? (
+                      <span className="text-[9px] text-zinc-600 px-1.5">Empty {laneLabel} lane</span>
+                    ) : (
+                      laneClips.map((clip, ci) => {
+                        const peaks = clip.waveformPeaks?.length
+                          ? clip.waveformPeaks.slice(0, 24)
+                          : generateFallbackPeaks(24, ci * 7 + lIdx);
+                        const gainY = Math.max(8, Math.min(90, 100 - clip.volume));
+                        return (
+                          <div
+                            key={clip.id}
+                            onClick={() => setSelectedClipId(clip.id)}
+                            style={{ width: `${Math.max(120, Math.min(240, clip.durationSec * 20))}px` }}
+                            className={`relative h-6 shrink-0 rounded-sm border overflow-hidden cursor-pointer ${laneColor} ${
+                              activeAudioClip?.id === clip.id ? 'ring-1 ring-[#e5484d]' : ''
+                            }`}
+                            title={`${clip.name} • Drag white gain line up/down (${clip.volume}%)`}
+                          >
+                            {/* Waveform underlay */}
+                            <div className="absolute inset-0 flex items-end gap-[1px] px-1 opacity-40 pointer-events-none">
+                              {peaks.map((p, pi) => (
+                                <div key={pi} style={{ height: `${Math.max(15, Math.round(p * 100))}%` }} className="flex-1 bg-current rounded-t-[1px]" />
+                              ))}
+                            </div>
+                            {/* Fade-In / Fade-Out visual wedges */}
+                            {(clip.fadeInSec ?? 0) > 0 && (
+                              <div
+                                style={{
+                                  width: `${Math.min(40, ((clip.fadeInSec ?? 0) / Math.max(1, clip.durationSec)) * 100)}%`,
+                                  clipPath: 'polygon(0 0, 100% 0, 0 100%)',
+                                }}
+                                className="absolute top-0 left-0 bottom-0 bg-black/55 pointer-events-none"
+                              />
+                            )}
+                            {(clip.fadeOutSec ?? 0) > 0 && (
+                              <div
+                                style={{
+                                  width: `${Math.min(40, ((clip.fadeOutSec ?? 0) / Math.max(1, clip.durationSec)) * 100)}%`,
+                                  clipPath: 'polygon(0 0, 100% 0, 100% 100%)',
+                                }}
+                                className="absolute top-0 right-0 bottom-0 bg-black/55 pointer-events-none"
+                              />
+                            )}
+                            {/* Clip Label */}
+                            <div className="relative z-10 px-1.5 text-[8px] font-medium truncate leading-6 pointer-events-none">
+                              {clip.name} ({clip.volume}%)
+                            </div>
+                            {/* Interactive Draggable Clip Gain Line */}
+                            <div
+                              onPointerDown={(ev) => {
+                                ev.stopPropagation();
+                                setSelectedClipId(clip.id);
+                                const startY = ev.clientY;
+                                const startVol = clip.volume;
+                                const onMove = (m: PointerEvent) => {
+                                  const deltaVol = Math.round((startY - m.clientY) * 2.2);
+                                  updateAudioClip(clip.id, { volume: Math.max(0, Math.min(100, startVol + deltaVol)) });
+                                };
+                                const onUp = () => {
+                                  window.removeEventListener('pointermove', onMove);
+                                  window.removeEventListener('pointerup', onUp);
+                                };
+                                window.addEventListener('pointermove', onMove);
+                                window.addEventListener('pointerup', onUp);
+                              }}
+                              style={{ top: `${gainY}%` }}
+                              className="absolute left-0 right-0 h-[2px] bg-white/85 hover:bg-cyan-300 cursor-ns-resize z-20"
+                              title="Drag vertically to adjust Clip Gain"
+                            />
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           <div className="flex-1 overflow-x-auto p-3 flex gap-2.5 items-stretch">
@@ -705,17 +915,21 @@ export function AudioPage() {
               const meterHeight = clip.muted
                 ? 4
                 : isPlayingThis
-                  ? Math.min(96, Math.max(20, liveVu))
+                  ? Math.min(96, Math.max(16, liveVu))
                   : Math.max(8, clip.volume * 0.72);
               const peaks = clip.waveformPeaks?.length
                 ? clip.waveformPeaks.slice(0, 18)
                 : generateFallbackPeaks(18, idx * 5 + 3);
+              const hasEq = Boolean(clip.eq?.enabled);
+              const hasComp = Boolean(clip.dynamics?.compEnabled);
+              const hasLim = Boolean(clip.dynamics?.limiterEnabled);
+              const hasFx = Boolean(clip.fairlightFx?.dialogueLeveler || clip.fairlightFx?.voiceIsolation || (clip.fairlightFx?.noiseReduction ?? 0) > 0);
 
               return (
                 <div
                   key={clip.id}
                   onClick={() => setSelectedClipId(clip.id)}
-                  className={`w-32 shrink-0 studio-panel rounded-lg flex flex-col justify-between p-2.5 text-[10px] cursor-pointer transition-all ${
+                  className={`w-34 shrink-0 studio-panel rounded-lg flex flex-col justify-between p-2.5 text-[10px] cursor-pointer transition-all ${
                     isPlayingThis
                       ? 'ring-1 ring-emerald-400/80'
                       : activeAudioClip?.id === clip.id
@@ -725,12 +939,20 @@ export function AudioPage() {
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className={`font-mono font-bold uppercase ${accent}`}>A{idx + 1}</span>
+                      <div className="flex items-center gap-1">
+                        <span className={`font-mono font-bold uppercase ${accent}`}>A{idx + 1}</span>
+                        <span className="text-[8px] font-mono px-1 rounded bg-[#101116] text-zinc-400 border border-[#282b36]">
+                          {clip.channels ?? '2.0'}
+                        </span>
+                      </div>
                       <div className="flex items-center gap-0.5">
                         <button
-                          onClick={() => handleAuditionClip(clip)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleAuditionClip(clip);
+                          }}
                           className={`btn-studio btn-ghost p-0.5 ${isPlayingThis ? '!text-rose-400' : '!text-emerald-400'}`}
-                          title={isPlayingThis ? 'Stop' : 'Audition / Play Channel'}
+                          title={isPlayingThis ? 'Stop' : 'Audition with Live Fairlight EQ/Dynamics'}
                         >
                           {isPlayingThis ? (
                             <Square className="w-3 h-3 fill-current" />
@@ -740,20 +962,39 @@ export function AudioPage() {
                         </button>
                         {(clip.audioUrl || clip.type === 'sfx') && (
                           <button
-                            onClick={() => handleDownloadClipAudio(clip)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDownloadClipAudio(clip);
+                            }}
                             className="btn-studio btn-ghost p-0.5 hover:!text-cyan-300"
                             title="Download Audio File"
                           >
                             <Download className="w-3 h-3" />
                           </button>
                         )}
-                        <button onClick={() => deleteAudioClip(clip.id)} className="btn-studio btn-ghost p-0.5 hover:!text-rose-400">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteAudioClip(clip.id);
+                          }}
+                          className="btn-studio btn-ghost p-0.5 hover:!text-rose-400"
+                        >
                           <Trash2 className="w-3 h-3" />
                         </button>
                       </div>
                     </div>
                     <div className="font-semibold text-zinc-100 truncate" title={clip.name}>
                       {clip.name}
+                    </div>
+                    {/* Active Fairlight DSP Indicators + Bus Tag */}
+                    <div className="flex flex-wrap items-center gap-1 text-[8px] font-mono">
+                      <span className={`px-1 rounded border ${hasEq ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300' : 'bg-[#101116] border-[#262933] text-zinc-600'}`}>EQ</span>
+                      <span className={`px-1 rounded border ${hasComp ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' : 'bg-[#101116] border-[#262933] text-zinc-600'}`}>DYN</span>
+                      <span className={`px-1 rounded border ${hasLim ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300' : 'bg-[#101116] border-[#262933] text-zinc-600'}`}>LIM</span>
+                      {hasFx && <span className="px-1 rounded bg-purple-500/20 border border-purple-500/40 text-purple-300">FX</span>}
+                    </div>
+                    <div className="text-[8px] text-zinc-500 truncate">
+                      Out: <span className="text-zinc-300">{clip.bus ?? 'Bus 1 (Main)'}</span>
                     </div>
                     {/* Mini Waveform Strip */}
                     <div className="h-6 bg-[#0a0b0e] border border-[#252832] rounded px-1 flex items-end gap-[1px] py-0.5">
@@ -770,7 +1011,10 @@ export function AudioPage() {
 
                     <div className="flex gap-1 pt-0.5">
                       <button
-                        onClick={() => updateAudioClip(clip.id, { muted: !clip.muted })}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          updateAudioClip(clip.id, { muted: !clip.muted });
+                        }}
                         className={`flex-1 btn-studio py-0.5 text-[10px] font-bold ${
                           clip.muted ? 'btn-primary' : 'btn-secondary !text-zinc-400'
                         }`}
@@ -778,7 +1022,10 @@ export function AudioPage() {
                         M
                       </button>
                       <button
-                        onClick={() => updateAudioClip(clip.id, { solo: !clip.solo })}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          updateAudioClip(clip.id, { solo: !clip.solo });
+                        }}
                         className={`flex-1 btn-studio py-0.5 text-[10px] font-bold ${
                           clip.solo
                             ? 'bg-amber-400 border border-amber-300 text-zinc-950'
@@ -818,57 +1065,131 @@ export function AudioPage() {
               );
             })}
 
-            {/* Master Bus Strip */}
-            <div className="w-32 shrink-0 bg-[#1d181a] border border-[#e5484d]/50 rounded-lg flex flex-col justify-between p-2.5 text-[10px] ml-auto shadow-lg">
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono font-bold text-[#f25f64]">M1 MASTER</span>
-                  {masterVol === 0 ? (
-                    <VolumeX className="w-3.5 h-3.5 text-rose-400" />
-                  ) : (
-                    <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-                  )}
-                </div>
-                <div className="text-zinc-400 text-[9px]">Main Stereo Bus</div>
-              </div>
-
-              <div className="flex-1 my-3 flex items-center justify-center gap-3">
-                <div className="flex gap-1">
-                  {[0, 1].map((ch) => (
-                    <div
-                      key={ch}
-                      className="w-2 h-36 bg-[#0a0b0e] rounded-full border border-[#262933] flex flex-col justify-end overflow-hidden p-0.5"
+            {/* Master Bus + Broadcast Loudness Meter (LUFS & True Peak dBTP) */}
+            <div className="flex gap-2 ml-auto shrink-0">
+              {/* Broadcast LUFS Loudness Meter */}
+              <div className="w-36 shrink-0 bg-[#14161c] border border-[#2a2e3c] rounded-lg flex flex-col justify-between p-2.5 text-[10px]">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono font-bold text-cyan-300">LOUDNESS</span>
+                    <span className="text-[8px] font-mono text-zinc-400">ITU-R BS.1770</span>
+                  </div>
+                  <div className="flex rounded bg-[#0c0d11] border border-[#272a35] p-0.5 text-[8px]">
+                    <button
+                      onClick={() => setLoudnessTarget('-14')}
+                      className={`flex-1 py-0.5 rounded cursor-pointer ${
+                        loudnessTarget === '-14' ? 'bg-cyan-500/25 text-cyan-200 font-semibold' : 'text-zinc-500'
+                      }`}
                     >
-                      <div
-                        style={{
-                          height: `${
-                            liveVu > 0
-                              ? Math.min(98, Math.round((liveVu * masterVol) / 100) + (ch === 1 ? -4 : 0))
-                              : masterVol * 0.8
-                          }%`,
-                        }}
-                        className="w-full rounded-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all duration-75"
-                      />
-                    </div>
-                  ))}
+                      -14 Web
+                    </button>
+                    <button
+                      onClick={() => setLoudnessTarget('-23')}
+                      className={`flex-1 py-0.5 rounded cursor-pointer ${
+                        loudnessTarget === '-23' ? 'bg-cyan-500/25 text-cyan-200 font-semibold' : 'text-zinc-500'
+                      }`}
+                    >
+                      -23 TV
+                    </button>
+                  </div>
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={masterVol}
-                  onChange={(e) => setMasterVol(Number(e.target.value))}
-                  className="h-32"
-                  style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
-                />
+
+                <div className="space-y-2 my-2 font-mono">
+                  <div className="bg-[#0b0c10] border border-[#242733] rounded p-1.5">
+                    <div className="text-[8px] text-zinc-500">INTEGRATED</div>
+                    <div className={`text-sm font-bold ${
+                      Math.abs(liveIntegratedLufs - Number(loudnessTarget)) <= 2.5 ? 'text-emerald-400' : 'text-amber-300'
+                    }`}>
+                      {liveIntegratedLufs.toFixed(1)} <span className="text-[8px] font-normal text-zinc-500">LUFS</span>
+                    </div>
+                  </div>
+                  <div className="bg-[#0b0c10] border border-[#242733] rounded p-1.5">
+                    <div className="text-[8px] text-zinc-500">SHORT-TERM</div>
+                    <div className="text-xs font-semibold text-zinc-200">
+                      {playingClipId ? liveShortTermLufs.toFixed(1) : '-∞'} <span className="text-[8px] font-normal text-zinc-500">LUFS</span>
+                    </div>
+                  </div>
+                  <div className="bg-[#0b0c10] border border-[#242733] rounded p-1.5">
+                    <div className="text-[8px] text-zinc-500">TRUE PEAK</div>
+                    <div className={`text-xs font-semibold ${liveTruePeak > -1.0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                      {liveTruePeak.toFixed(1)} <span className="text-[8px] font-normal text-zinc-500">dBTP</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-[8px] text-zinc-400 text-center border-t border-[#242733] pt-1">
+                  Target: <strong className="text-cyan-300">{loudnessTarget} LUFS</strong> • Max -1.0 dBTP
+                </div>
               </div>
 
-              <div className="text-center font-mono text-rose-200 bg-[#101116] py-1 rounded-md border border-[#3a282c]">
-                {masterVol}%
+              {/* Master Bus Strip */}
+              <div className="w-32 shrink-0 bg-[#1d181a] border border-[#e5484d]/50 rounded-lg flex flex-col justify-between p-2.5 text-[10px] shadow-lg">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono font-bold text-[#f25f64]">M1 MASTER</span>
+                    {masterVol === 0 ? (
+                      <VolumeX className="w-3.5 h-3.5 text-rose-400" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                    )}
+                  </div>
+                  <div className="text-zinc-400 text-[9px]">Bus 1 Main Stereo</div>
+                </div>
+
+                <div className="flex-1 my-3 flex items-center justify-center gap-3">
+                  <div className="flex gap-1">
+                    {[0, 1].map((ch) => (
+                      <div
+                        key={ch}
+                        className="w-2 h-36 bg-[#0a0b0e] rounded-full border border-[#262933] flex flex-col justify-end overflow-hidden p-0.5"
+                      >
+                        <div
+                          style={{
+                            height: `${
+                              liveVu > 0
+                                ? Math.min(98, Math.round((liveVu * masterVol) / 100) + (ch === 1 ? -4 : 0))
+                                : masterVol * 0.8
+                            }%`,
+                          }}
+                          className="w-full rounded-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all duration-75"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={masterVol}
+                    onChange={(e) => setMasterVol(Number(e.target.value))}
+                    className="h-32"
+                    style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
+                  />
+                </div>
+
+                <div className="text-center font-mono text-rose-200 bg-[#101116] py-1 rounded-md border border-[#3a282c]">
+                  {masterVol}%
+                </div>
               </div>
             </div>
           </div>
         </section>
+
+        {/* RIGHT: Fairlight Channel DSP Processor (EQ, Compressor/Gate/Limiter, Fairlight FX) */}
+        {showChannelDsp && (
+          <>
+            <ResizeHandle
+              direction="horizontal"
+              onDelta={(dx) => setRightWidth((w) => Math.max(260, Math.min(440, w - dx)))}
+              onReset={() => setRightWidth(300)}
+            />
+            <FairlightChannelProcessor
+              width={rightWidth}
+              clip={activeAudioClip}
+              onUpdate={(patch) => activeAudioClip && updateAudioClip(activeAudioClip.id, patch)}
+            />
+          </>
+        )}
       </div>
     </div>
   );

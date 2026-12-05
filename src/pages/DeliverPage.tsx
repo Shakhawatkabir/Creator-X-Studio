@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Download,
   FileJson,
   FileSpreadsheet,
@@ -20,6 +22,7 @@ import {
   Subtitles,
   Trash2,
   Users,
+  Volume2,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import {
@@ -28,7 +31,9 @@ import {
   getEffectiveColorGrade,
 } from '../utils/colorFilter';
 import { renderScenesToVideoBlob, triggerBlobDownload } from '../utils/videoRenderer';
+import { renderMasterAudioToWavBlob } from '../utils/audioTools';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import type { DataBurnInSettings } from '../types/studio';
 import {
   exportAllPromptsTxt,
   exportCharacterBibleJson,
@@ -51,8 +56,11 @@ interface RenderJob {
   resolution: string;
   fps: number;
   mode: 'single' | 'individual';
+  exportVideo: boolean;
+  exportAudio: boolean;
   status: 'queued' | 'rendering' | 'done';
   progress: number;
+  etaSec?: number;
 }
 
 function toTc(sec: number, fps: number) {
@@ -101,6 +109,21 @@ export function DeliverPage() {
   const [fps, setFps] = useState<number>(project.fps);
   const [quality, setQuality] = useState('22');
   const [renderRange, setRenderRange] = useState('Entire Timeline');
+  const [audioCodec, setAudioCodec] = useState<'AAC' | 'Linear PCM (WAV)' | 'Opus'>('AAC');
+  const [audioBitrate, setAudioBitrate] = useState<'192' | '320'>('320');
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [forceHighestSizing, setForceHighestSizing] = useState(true);
+  const [forceHighestDebayer, setForceHighestDebayer] = useState(true);
+  const [bypassReencode, setBypassReencode] = useState(true);
+  const [burnIn, setBurnIn] = useState<DataBurnInSettings>({
+    enabled: false,
+    showTimecode: true,
+    showFrameNumber: true,
+    showClipName: true,
+    showProjectTitle: false,
+    watermarkText: '',
+  });
+  const [audioOnlyBusy, setAudioOnlyBusy] = useState(false);
 
   const [queue, setQueue] = useState<RenderJob[]>([]);
   const [rendering, setRendering] = useState(false);
@@ -196,24 +219,47 @@ export function DeliverPage() {
 
   const applyPreset = (name: string) => {
     setPreset(name);
-    if (name === 'YouTube 1080p') { setFormat('MP4'); setCodec('H.264'); setResolution('1920x1080'); }
-    else if (name === 'YouTube 4K') { setFormat('MP4'); setCodec('H.265'); setResolution('3840x2160'); }
-    else if (name === 'Reels / TikTok 9:16') { setFormat('MP4'); setCodec('H.264'); setResolution('1080x1920'); }
-    else if (name === 'ProRes Master') { setFormat('QuickTime'); setCodec('ProRes 422'); setResolution('1920x1080'); }
+    if (name === 'YouTube 1080p') {
+      setExportVideo(true); setExportAudio(true); setFormat('MP4'); setCodec('H.264'); setResolution('1920x1080');
+    } else if (name === 'YouTube 4K') {
+      setExportVideo(true); setExportAudio(true); setFormat('MP4'); setCodec('H.265'); setResolution('3840x2160');
+    } else if (name === 'Reels / TikTok 9:16') {
+      setExportVideo(true); setExportAudio(true); setFormat('MP4'); setCodec('H.264'); setResolution('1080x1920');
+    } else if (name === 'ProRes Master') {
+      setExportVideo(true); setExportAudio(true); setFormat('QuickTime'); setCodec('ProRes 422 HQ'); setResolution('1920x1080');
+    } else if (name === 'Audio Only (WAV Master)') {
+      setExportVideo(false); setExportAudio(true); setFormat('WAV'); setAudioCodec('Linear PCM (WAV)'); setSettingsTab('audio');
+    }
+  };
+
+  const handleDirectAudioOnlyExport = async () => {
+    if (audioOnlyBusy) return;
+    setAudioOnlyBusy(true);
+    try {
+      const wavBlob = await renderMasterAudioToWavBlob(project);
+      triggerBlobDownload(wavBlob, `${fileName || 'master'}-48khz-master.wav`);
+    } finally {
+      setAudioOnlyBusy(false);
+    }
   };
 
   const handleAddToQueue = () => {
+    const isAudioOnly = !exportVideo && exportAudio;
     setQueue((prev) => [
       ...prev,
       {
         id: `job_${Date.now()}`,
-        fileName: `${fileName}.${format === 'QuickTime' ? 'mov' : format.toLowerCase()}`,
+        fileName: isAudioOnly
+          ? `${fileName}-master.wav`
+          : `${fileName}.${format === 'QuickTime' ? 'mov' : format.toLowerCase()}`,
         preset,
-        format,
-        codec,
-        resolution,
+        format: isAudioOnly ? 'WAV' : format,
+        codec: isAudioOnly ? 'Linear PCM 48kHz' : codec,
+        resolution: isAudioOnly ? 'Audio Only' : resolution,
         fps,
         mode: renderMode,
+        exportVideo,
+        exportAudio,
         status: 'queued',
         progress: 0,
       },
@@ -258,15 +304,31 @@ export function DeliverPage() {
     setRendering(true);
     for (const job of queue) {
       if (job.status === 'done') continue;
-      setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, status: 'rendering', progress: 2 } : j)));
+      const startedAt = performance.now();
+      setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, status: 'rendering', progress: 2, etaSec: undefined } : j)));
       const [wStr, hStr] = job.resolution.split('x');
       const width = Math.min(1920, Number(wStr) || 1280);
       const height = Math.min(1080, Number(hStr) || 720);
       const targetScenes = getScenesForRenderRange();
       const baseName = job.fileName.replace(/\.[^.]+$/, '');
 
+      const updateJobProgress = (pct: number) => {
+        const elapsedSec = (performance.now() - startedAt) / 1000;
+        const etaSec =
+          pct >= 4 && pct < 100
+            ? Math.max(1, Math.round((elapsedSec / pct) * (100 - pct)))
+            : undefined;
+        setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, progress: pct, etaSec } : j)));
+      };
+
       try {
-        if (job.mode === 'individual') {
+        // Audio-Only 48kHz Stereo WAV Master Render
+        if (!job.exportVideo && job.exportAudio) {
+          updateJobProgress(30);
+          const wavBlob = await renderMasterAudioToWavBlob(project);
+          updateJobProgress(95);
+          triggerBlobDownload(wavBlob, `${baseName}.wav`);
+        } else if (job.mode === 'individual') {
           for (let i = 0; i < targetScenes.length; i++) {
             const sc = targetScenes[i];
             const blob = await renderScenesToVideoBlob(project, [sc], {
@@ -274,10 +336,11 @@ export function DeliverPage() {
               height,
               fps: job.fps,
               includeSubtitles: true,
-              includeAudio: exportAudio,
+              includeAudio: job.exportAudio,
+              burnIn,
               onProgress: (p) => {
                 const overall = Math.round(((i + p / 100) / targetScenes.length) * 100);
-                setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, progress: overall } : j)));
+                updateJobProgress(overall);
               },
             });
             const finalOut = await maybeTranscodeViaFfmpeg(blob, job, `${baseName}-scene-${sc.order}`);
@@ -289,16 +352,21 @@ export function DeliverPage() {
             height,
             fps: job.fps,
             includeSubtitles: true,
-            includeAudio: exportAudio,
-            onProgress: (p) => setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, progress: p } : j))),
+            includeAudio: job.exportAudio,
+            burnIn,
+            onProgress: (p) => updateJobProgress(p),
           });
           const finalOut = await maybeTranscodeViaFfmpeg(blob, job, baseName);
           triggerBlobDownload(finalOut.blob, finalOut.filename);
         }
 
-        setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, progress: 100, status: 'done' } : j)));
+        setQueue((prev) =>
+          prev.map((j) => (j.id === job.id ? { ...j, progress: 100, status: 'done', etaSec: 0 } : j))
+        );
       } catch {
-        setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, status: 'queued', progress: 0 } : j)));
+        setQueue((prev) =>
+          prev.map((j) => (j.id === job.id ? { ...j, status: 'queued', progress: 0, etaSec: undefined } : j))
+        );
       }
     }
     setRendering(false);
@@ -346,6 +414,7 @@ export function DeliverPage() {
                   <option>YouTube 4K</option>
                   <option>Reels / TikTok 9:16</option>
                   <option>ProRes Master</option>
+                  <option>Audio Only (WAV Master)</option>
                 </select>
               </div>
 
@@ -421,7 +490,11 @@ export function DeliverPage() {
                 <div className="grid grid-cols-12 items-center gap-2">
                   <span className="col-span-4 text-right text-zinc-400">Codec</span>
                   <select value={codec} onChange={(e) => setCodec(e.target.value)} className="col-span-8 studio-input rounded-md px-2 py-1 text-zinc-100">
-                    <option>H.264</option><option>H.265</option><option>VP9</option><option>ProRes 422</option>
+                    <option>H.264</option>
+                    <option>H.265</option>
+                    <option>VP9</option>
+                    <option>ProRes 422</option>
+                    <option>ProRes 422 HQ</option>
                   </select>
                 </div>
 
@@ -446,11 +519,79 @@ export function DeliverPage() {
                   <span className="col-span-4 text-right text-zinc-400">ICQ Quality</span>
                   <input value={quality} onChange={(e) => setQuality(e.target.value)} className="col-span-8 studio-input rounded-md px-2 py-1 font-mono text-zinc-100" />
                 </div>
+
+                {/* Data Burn-In Panel (Resolve Workspace -> Data Burn-In) */}
+                <div className="rounded-md border border-[#2a2d3a] bg-[#121318] p-2.5 space-y-1.5">
+                  <label className="flex items-center justify-between text-zinc-200 cursor-pointer font-semibold">
+                    <span>Data Burn-In (Timecode / Watermark)</span>
+                    <input
+                      type="checkbox"
+                      checked={burnIn.enabled}
+                      onChange={(e) => setBurnIn((b) => ({ ...b, enabled: e.target.checked }))}
+                      className="accent-[#e5484d]"
+                    />
+                  </label>
+                  {burnIn.enabled && (
+                    <div className="space-y-1.5 pt-1 border-t border-[#242733] text-[10px]">
+                      <div className="grid grid-cols-2 gap-1.5 text-zinc-300">
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input type="checkbox" checked={burnIn.showTimecode} onChange={(e) => setBurnIn((b) => ({ ...b, showTimecode: e.target.checked }))} className="accent-[#e5484d]" />
+                          Source Timecode
+                        </label>
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input type="checkbox" checked={burnIn.showFrameNumber} onChange={(e) => setBurnIn((b) => ({ ...b, showFrameNumber: e.target.checked }))} className="accent-[#e5484d]" />
+                          Frame Counter
+                        </label>
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input type="checkbox" checked={burnIn.showClipName} onChange={(e) => setBurnIn((b) => ({ ...b, showClipName: e.target.checked }))} className="accent-[#e5484d]" />
+                          Clip Name
+                        </label>
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input type="checkbox" checked={burnIn.showProjectTitle} onChange={(e) => setBurnIn((b) => ({ ...b, showProjectTitle: e.target.checked }))} className="accent-[#e5484d]" />
+                          Project Title
+                        </label>
+                      </div>
+                      <input
+                        value={burnIn.watermarkText}
+                        onChange={(e) => setBurnIn((b) => ({ ...b, watermarkText: e.target.value }))}
+                        placeholder="Optional Watermark (e.g. CLIENT REVIEW)"
+                        className="w-full studio-input rounded px-2 py-1 text-[10px] text-zinc-100"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Collapsible Advanced Settings (DaVinci Resolve Quality Flags) */}
+                <div className="rounded-md border border-[#2a2d3a] bg-[#121318] overflow-hidden">
+                  <button
+                    onClick={() => setShowAdvanced((s) => !s)}
+                    className="w-full px-2.5 py-1.5 flex items-center justify-between text-[10px] font-semibold text-zinc-300 hover:text-white cursor-pointer"
+                  >
+                    <span>Advanced Settings</span>
+                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
+                  </button>
+                  {showAdvanced && (
+                    <div className="px-2.5 pb-2.5 pt-1 border-t border-[#242733] space-y-1.5 text-[10px] text-zinc-300">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" checked={forceHighestSizing} onChange={(e) => setForceHighestSizing(e.target.checked)} className="accent-[#e5484d]" />
+                        Force sizing to highest quality
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" checked={forceHighestDebayer} onChange={(e) => setForceHighestDebayer(e.target.checked)} className="accent-[#e5484d]" />
+                        Force debayer quality to highest
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" checked={bypassReencode} onChange={(e) => setBypassReencode(e.target.checked)} className="accent-[#e5484d]" />
+                        Bypass re-encode when possible
+                      </label>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
             {settingsTab === 'audio' && (
-              <div className="studio-surface rounded-lg p-3 space-y-2 text-[11px] text-zinc-300">
+              <div className="studio-surface rounded-lg p-3 space-y-2.5 text-[11px] text-zinc-300">
                 <label className="flex items-center gap-2 text-zinc-100 cursor-pointer">
                   <input
                     type="checkbox"
@@ -458,10 +599,47 @@ export function DeliverPage() {
                     onChange={(e) => setExportAudio(e.target.checked)}
                     className="accent-[#e5484d]"
                   />
-                  Export Audio (Mux Fairlight Tracks A1–A3 into Final Video)
+                  Export Audio (Fairlight DSP + EQ/Comp/Limiter)
                 </label>
-                <div className="text-zinc-400">Codec: Opus / AAC (via Local FFmpeg) • 192 kbps</div>
-                <div className="text-zinc-500">48000 Hz • Stereo Bus • {project.audioClips.length} tracks</div>
+
+                <div className="grid grid-cols-12 items-center gap-2">
+                  <span className="col-span-4 text-right text-zinc-400">Codec</span>
+                  <select
+                    value={audioCodec}
+                    onChange={(e) => setAudioCodec(e.target.value as typeof audioCodec)}
+                    className="col-span-8 studio-input rounded-md px-2 py-1 text-zinc-100"
+                  >
+                    <option value="AAC">AAC (Web / YouTube)</option>
+                    <option value="Linear PCM (WAV)">Linear PCM (48kHz WAV)</option>
+                    <option value="Opus">Opus (WebM Stream)</option>
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-12 items-center gap-2">
+                  <span className="col-span-4 text-right text-zinc-400">Bitrate</span>
+                  <select
+                    value={audioBitrate}
+                    onChange={(e) => setAudioBitrate(e.target.value as '192' | '320')}
+                    className="col-span-8 studio-input rounded-md px-2 py-1 text-zinc-100"
+                  >
+                    <option value="320">320 kbps (Studio)</option>
+                    <option value="192">192 kbps (Standard)</option>
+                  </select>
+                </div>
+
+                <div className="text-[10px] text-zinc-500">
+                  48,000 Hz • 16/24-bit Stereo Bus • {project.audioClips.length} tracks
+                </div>
+
+                <button
+                  onClick={handleDirectAudioOnlyExport}
+                  disabled={audioOnlyBusy}
+                  className="w-full btn-studio btn-ai btn-pill py-1.5 text-[11px]"
+                  title="Offline-render all active Fairlight tracks (with EQ, Compressor, Limiter & Fades) into a 48kHz Stereo WAV Master"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  {audioOnlyBusy ? 'Rendering 48kHz WAV...' : 'Export Audio-Only Master (.wav)'}
+                </button>
               </div>
             )}
 
@@ -591,6 +769,39 @@ export function DeliverPage() {
                 </div>
               </div>
             )}
+
+            {/* Live Data Burn-In Preview Overlay */}
+            {burnIn.enabled && (
+              <div className="pointer-events-none absolute inset-3 z-20 font-mono text-[10px] text-zinc-100">
+                {burnIn.showProjectTitle && (
+                  <div className="absolute top-1 left-1 bg-black/70 px-1.5 py-0.5 rounded-sm uppercase">
+                    {project.title}
+                  </div>
+                )}
+                {burnIn.showClipName && activeScene && (
+                  <div className="absolute top-1 right-1 bg-black/70 px-1.5 py-0.5 rounded-sm">
+                    S{String(activeScene.order).padStart(2, '0')} • {activeScene.title}
+                  </div>
+                )}
+                {burnIn.showTimecode && (
+                  <div className="absolute bottom-1 left-1 bg-black/70 px-1.5 py-0.5 rounded-sm">
+                    01:{toTc(activeIdx * (activeScene?.durationSec ?? 3), fps).slice(3)}
+                  </div>
+                )}
+                {burnIn.showFrameNumber && (
+                  <div className="absolute bottom-1 right-1 bg-black/70 px-1.5 py-0.5 rounded-sm">
+                    F{String(activeIdx * fps * 3 + 1).padStart(4, '0')}
+                  </div>
+                )}
+                {burnIn.watermarkText.trim() && (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <span className="-rotate-12 text-2xl font-black uppercase tracking-widest text-white/25">
+                      {burnIn.watermarkText}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="h-9 bg-[#17181e] border-t border-[#262933] flex items-center justify-center gap-1.5">
@@ -660,9 +871,13 @@ export function DeliverPage() {
                     />
                   </div>
                   <div className="flex items-center justify-between text-[9px] font-mono">
-                    <span className={job.status === 'done' ? 'text-emerald-400 flex items-center gap-1' : 'text-zinc-400'}>
+                    <span className={job.status === 'done' ? 'text-emerald-400 flex items-center gap-1' : 'text-zinc-400 flex items-center gap-1'}>
                       {job.status === 'done' && <CheckCircle2 className="w-3 h-3" />}
+                      {job.status === 'rendering' && <Clock className="w-3 h-3 text-amber-300 animate-pulse" />}
                       {job.status.toUpperCase()}
+                      {job.status === 'rendering' && job.etaSec != null && (
+                        <span className="text-amber-300 ml-1">• ETA ~{job.etaSec}s</span>
+                      )}
                     </span>
                     <span className="text-zinc-400">{job.progress}%</span>
                   </div>
