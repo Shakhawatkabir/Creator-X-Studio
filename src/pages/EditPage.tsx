@@ -73,15 +73,19 @@ export function EditPage() {
     setMarkOut,
     clearInOut,
     addMarker,
+    deleteMarker,
+    addScene,
     insertSceneAtIndex,
     splitSceneAtOffset,
     duplicateScene,
     updateScene,
     deleteScene,
+    reorderScenes,
     deleteOverlayClip,
     deleteSubtitleCue,
     updateAudioClip,
     deleteAudioClip,
+    updateTrackState,
     setActivePage,
   } = useStudioStore();
 
@@ -281,73 +285,265 @@ export function EditPage() {
     }
   };
 
-  // Complete DaVinci Resolve 21 Edit Keyboard Shortcuts
+  // Complete DaVinci Resolve 21 Edit Keyboard Shortcuts (synced with `DaVinci Resolve Keys.txt`)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
 
-      if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
+      // Split Clip: Ctrl+\ or Ctrl+B (editM2SplitClip / editBladeRazor)
+      if (mod && !e.shiftKey && !e.altKey && (e.key === '\\' || key === 'b')) {
         e.preventDefault();
         handleSplitAtPlayhead();
-      } else if (e.shiftKey && key === 'z' && !e.ctrlKey && !e.metaKey) {
+      } else if (mod && !e.shiftKey && !e.altKey && key === 't' && activeScene && !v1Locked) {
+        // editAddTransition := Ctrl+T
         e.preventDefault();
-        handleZoomToFit();
-      } else if (e.shiftKey && e.key === '3') {
+        updateScene(activeScene.id, { transition: 'crossfade' });
+      } else if (mod && !e.shiftKey && !e.altKey && e.key === '/') {
+        // controlLoop := Ctrl+/
+        e.preventDefault();
+        setLoop((l) => !l);
+      } else if (mod && !e.shiftKey && !e.altKey && (e.key === '=' || e.key === '+')) {
+        // viewZoomSubZoomIn := Ctrl+=
+        e.preventDefault();
+        setPxPerSec((p) => Math.min(90, p + 8));
+      } else if (mod && !e.shiftKey && !e.altKey && e.key === '-') {
+        // viewZoomSubZoomOut := Ctrl+-
+        e.preventDefault();
+        setPxPerSec((p) => Math.max(18, p - 8));
+      } else if (mod && !e.shiftKey && !e.altKey && e.key === '0') {
+        // viewZoomDefaultZoom := Ctrl+0
+        e.preventDefault();
+        setPxPerSec(40);
+      } else if (mod && !e.shiftKey && !e.altKey && key === 'f') {
+        // workspaceViewerModeCinemaViewer := Ctrl+F
+        e.preventDefault();
+        setShowLeft((v) => !v);
+        setShowInspector((v) => !v);
+      } else if (mod && !e.shiftKey && !e.altKey && e.key === '1') {
+        // viewActiveWindowSelectionMediaPoolFolders := Ctrl+1
+        e.preventDefault();
+        setLeftTab('media');
+        setShowLeft(true);
+      } else if (mod && !e.shiftKey && !e.altKey && e.key === '6') {
+        // viewActiveWindowSelectionEffects := Ctrl+6
+        e.preventDefault();
+        setLeftTab('effects');
+        setShowLeft(true);
+      } else if (mod && !e.shiftKey && !e.altKey && e.key === '7') {
+        // viewActiveWindowSelectionEditIndex := Ctrl+7
         e.preventDefault();
         setLeftTab('index');
         setShowLeft(true);
-      } else if (e.shiftKey && e.key === '5') {
+      } else if (mod && !e.shiftKey && !e.altKey && e.key === '9') {
+        // viewActiveWindowSelectionInspector := Ctrl+9
+        e.preventDefault();
+        setShowInspector((v) => !v);
+      } else if (mod && e.shiftKey && key === 'l') {
+        // editLinkedSelection := Shift+Ctrl+L
+        e.preventDefault();
+        setLinked((l) => !l);
+      } else if (mod && e.shiftKey && e.code === 'Digit1') {
+        // editEnableDisableToggleVideoTrack1 := Shift+Ctrl+1
+        e.preventDefault();
+        updateTrackState('V1', { visible: !v1Visible });
+      } else if (mod && e.shiftKey && e.code === 'Digit2') {
+        // editEnableDisableToggleVideoTrack2 := Shift+Ctrl+2
+        e.preventDefault();
+        updateTrackState('V2', { visible: !v2Visible });
+      } else if (mod && e.shiftKey && (e.key === '>' || e.key === '.')) {
+        // editNudgeSwapEditForward := Ctrl+Shift+.
+        e.preventDefault();
+        const idx = project.scenes.findIndex((s) => s.id === activeScene?.id);
+        if (!v1Locked && idx >= 0 && idx < project.scenes.length - 1) reorderScenes(idx, idx + 1);
+      } else if (mod && e.shiftKey && (e.key === '<' || e.key === ',')) {
+        // editNudgeSwapEditReverse := Ctrl+Shift+,
+        e.preventDefault();
+        const idx = project.scenes.findIndex((s) => s.id === activeScene?.id);
+        if (!v1Locked && idx > 0) reorderScenes(idx, idx - 1);
+      } else if (e.shiftKey && !mod && !e.altKey && e.code === 'Space') {
+        // editSearchInEffects := Shift+Space
+        e.preventDefault();
+        setLeftTab('effects');
+        setShowLeft(true);
+      } else if (e.shiftKey && !mod && !e.altKey && key === 'z') {
+        // viewZoomSubZoomToFit := Shift+Z
+        e.preventDefault();
+        handleZoomToFit();
+      } else if (e.shiftKey && !mod && !e.altKey && key === 'd') {
+        // viewBypassColorGrades := Shift+D
+        e.preventDefault();
+        setViewerGuides((g) => ({ ...g, bypassColorAndFx: !g.bypassColorAndFx }));
+      } else if (e.shiftKey && !mod && !e.altKey && e.code === 'Backquote') {
+        // viewShowViewerOverlay := Shift+`
+        e.preventDefault();
+        setTransformOverlay((v) => !v);
+      } else if (e.shiftKey && !mod && !e.altKey && key === 'l') {
+        // controlFastForward := Shift+L
+        setShuttleRate(4);
+      } else if (e.shiftKey && !mod && !e.altKey && key === 'j') {
+        // controlFastReverse := Shift+J
+        setShuttleRate(-4);
+      } else if (e.shiftKey && !mod && !e.altKey && key === 'k') {
+        // controlPlaySlow := Shift+K
+        setShuttleRate(0.5);
+      } else if (e.shiftKey && !mod && !e.altKey && key === 'i' && project.markInSec != null) {
+        // controlGotoIn := Shift+I
+        e.preventDefault();
+        setPlayheadSec(project.markInSec);
+      } else if (e.shiftKey && !mod && !e.altKey && key === 'o' && project.markOutSec != null) {
+        // controlGotoOut := Shift+O
+        e.preventDefault();
+        setPlayheadSec(project.markOutSec);
+      } else if (e.shiftKey && !mod && !e.altKey && e.code === 'BracketLeft' && activeScene && !v1Locked) {
+        // editNudgeTrimStepTrimStart := Shift+[
+        e.preventDefault();
+        updateScene(activeScene.id, { durationSec: Math.max(0.5, Math.round((activeScene.durationSec - 0.5) * 10) / 10) });
+      } else if (e.shiftKey && !mod && !e.altKey && e.code === 'BracketRight' && activeScene && !v1Locked) {
+        // editNudgeTrimStepTrimEnd := Shift+]
+        e.preventDefault();
+        updateScene(activeScene.id, { durationSec: Math.min(60, Math.round((activeScene.durationSec + 0.5) * 10) / 10) });
+      } else if (e.shiftKey && !mod && !e.altKey && e.key === 'F12' && !v1Locked) {
+        // editInsertOverwriteActionAppendAtEnd := Shift+F12
+        e.preventDefault();
+        addScene();
+      } else if (e.shiftKey && !mod && !e.altKey && e.code === 'Digit3') {
+        e.preventDefault();
+        setLeftTab('index');
+        setShowLeft(true);
+      } else if (e.shiftKey && !mod && !e.altKey && e.code === 'Digit5') {
         e.preventDefault();
         setShowMixer((v) => !v);
       } else if (e.key === 'F9') {
         e.preventDefault();
         handleInsertAtPlayhead();
-      } else if (e.code === 'Space') {
+      } else if (e.code === 'Space' && !e.shiftKey && !mod) {
         e.preventDefault();
         setShuttleRate((r) => (r === 0 ? 1 : 0));
-      } else if (key === 'k') {
-        setShuttleRate(0);
-      } else if (key === 'l') {
-        setShuttleRate((r) => (r <= 0 ? 1 : r === 1 ? 2 : 4));
-      } else if (key === 'j') {
-        setShuttleRate((r) => (r >= 0 ? -1 : r === -1 ? -2 : -4));
+      } else if (e.key === 'Home') {
+        // controlTimelineStart := Home
+        e.preventDefault();
+        setPlayheadSec(0);
+      } else if (e.key === 'End') {
+        // controlTimelineEnd := End
+        e.preventDefault();
+        setPlayheadSec(totalSec);
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         setShuttleRate(0);
-        setPlayheadSec(Math.max(0, playheadSec - 1 / project.fps));
+        const step = e.shiftKey ? 1 : 1 / project.fps;
+        setPlayheadSec(Math.max(0, playheadSec - step));
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         setShuttleRate(0);
-        setPlayheadSec(Math.min(totalSec, playheadSec + 1 / project.fps));
+        const step = e.shiftKey ? 1 : 1 / project.fps;
+        setPlayheadSec(Math.min(totalSec, playheadSec + step));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        jumpToEditPoint(-1);
+        if (e.shiftKey && markers.length > 0) {
+          // controlMarkersPrev := Shift+Up
+          const prevMk = [...markers].sort((a, b) => a.sec - b.sec).reverse().find((m) => m.sec < playheadSec - 0.08);
+          if (prevMk) setPlayheadSec(prevMk.sec);
+        } else {
+          jumpToEditPoint(-1);
+        }
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        jumpToEditPoint(1);
-      } else if (key === 'a' && !e.ctrlKey && !e.metaKey) {
+        if (e.shiftKey && markers.length > 0) {
+          // controlMarkersNext := Shift+Down
+          const nextMk = [...markers].sort((a, b) => a.sec - b.sec).find((m) => m.sec > playheadSec + 0.08);
+          if (nextMk) setPlayheadSec(nextMk.sec);
+        } else {
+          jumpToEditPoint(1);
+        }
+      } else if (!mod && !e.altKey && !e.shiftKey && e.key === '[') {
+        // controlKeyframePrev := [
+        if (activeRange && activeScene?.keyframes?.length) {
+          const prevKf = [...activeScene.keyframes]
+            .sort((a, b) => a.timeSec - b.timeSec)
+            .reverse()
+            .find((k) => k.timeSec < localPlayheadSec - 0.08);
+          if (prevKf) setPlayheadSec(activeRange.start + prevKf.timeSec);
+        }
+      } else if (!mod && !e.altKey && !e.shiftKey && e.key === ']') {
+        // controlKeyframeNext := ]
+        if (activeRange && activeScene?.keyframes?.length) {
+          const nextKf = [...activeScene.keyframes]
+            .sort((a, b) => a.timeSec - b.timeSec)
+            .find((k) => k.timeSec > localPlayheadSec + 0.08);
+          if (nextKf) setPlayheadSec(activeRange.start + nextKf.timeSec);
+        }
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'k') {
+        setShuttleRate(0);
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'l') {
+        setShuttleRate((r) => (r <= 0 ? 1 : r === 1 ? 2 : 4));
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'j') {
+        setShuttleRate((r) => (r >= 0 ? -1 : r === -1 ? -2 : -4));
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'a') {
         setToolMode('select');
-      } else if (key === 't' && !e.ctrlKey && !e.metaKey) {
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 't') {
         setToolMode('trim');
-      } else if (key === 'b' && !e.ctrlKey && !e.metaKey) {
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'b') {
         setToolMode('blade');
-      } else if (key === 'n') {
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'n') {
         setSnapping((v) => !v);
-      } else if (key === 'm') {
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'm') {
         addMarker(playheadSec);
-      } else if (key === 'i') {
+      } else if (e.altKey && !mod && key === 'm') {
+        // markMarkerClear := Alt+M
+        e.preventDefault();
+        const nearest = markers.find((m) => Math.abs(m.sec - playheadSec) <= 0.6);
+        if (nearest) deleteMarker(nearest.id);
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'g' && activeScene) {
+        // markFlagAdd := G
+        updateScene(activeScene.id, { flagged: !activeScene.flagged });
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'd' && activeScene && !v1Locked) {
+        // editClipEnabled := D
+        const curOp = activeScene.transform?.opacity ?? 100;
+        updateScene(activeScene.id, {
+          transform: {
+            zoom: 1,
+            rotation: 0,
+            ...(activeScene.transform ?? {}),
+            opacity: curOp > 0 ? 0 : 100,
+          },
+        });
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'x' && activeRange) {
+        // markClip := X
+        setMarkIn(activeRange.start);
+        setMarkOut(activeRange.end);
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'q') {
+        // viewViewerToggle := Q
+        setDualViewer((v) => !v);
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'z') {
+        // viewZoomViewerToFit := Z
+        setViewerZoom('Fit');
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'p') {
+        // workspaceViewerModeCinemaViewer := P
+        setShowLeft((v) => !v);
+        setShowInspector((v) => !v);
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'i') {
         setMarkIn(playheadSec);
-      } else if (key === 'o') {
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'o') {
         setMarkOut(playheadSec);
-      } else if (e.altKey && key === 'c' && activeScene) {
+      } else if (e.altKey && !mod && key === 'i') {
+        // markResetIn := Alt+I
+        e.preventDefault();
+        setMarkIn(null);
+      } else if (e.altKey && !mod && key === 'o') {
+        // markResetOut := Alt+O
+        e.preventDefault();
+        setMarkOut(null);
+      } else if (e.altKey && !mod && key === 'c' && activeScene) {
         e.preventDefault();
         handleCopyAttributes(activeScene.id);
-      } else if (e.altKey && key === 'v' && activeScene && copiedAttrs) {
+      } else if (e.altKey && !mod && key === 'v' && activeScene && copiedAttrs) {
         e.preventDefault();
         handlePasteAttributes(activeScene.id);
-      } else if (e.altKey && key === 'x') {
+      } else if (e.altKey && !mod && key === 'x') {
+        e.preventDefault();
         clearInOut();
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
@@ -366,11 +562,17 @@ export function EditPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     playheadSec,
+    localPlayheadSec,
     project.fps,
-    project.scenes.length,
+    project.scenes,
+    project.markInSec,
+    project.markOutSec,
     totalSec,
     currentRange,
+    activeRange,
     v1Locked,
+    v1Visible,
+    v2Visible,
     selectedOverlayId,
     selectedSubtitleId,
     copiedAttrs,
@@ -379,6 +581,11 @@ export function EditPage() {
     pxPerSec,
     sceneRanges,
     markers,
+    addScene,
+    updateScene,
+    reorderScenes,
+    updateTrackState,
+    deleteMarker,
     deleteOverlayClip,
     deleteSubtitleCue,
     deleteScene,

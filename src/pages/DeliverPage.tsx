@@ -106,6 +106,7 @@ export function DeliverPage() {
   const [rendering, setRendering] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
+  const [bypassPreviewGrade, setBypassPreviewGrade] = useState(false);
 
   const activeIdx = Math.max(0, project.scenes.findIndex((s) => s.id === selectedSceneId));
   const activeScene = project.scenes[activeIdx] ?? project.scenes[0];
@@ -127,7 +128,9 @@ export function DeliverPage() {
     }
     return project.scenes;
   };
-  const cssFilter = buildColorGradeFilter(getEffectiveColorGrade(project, activeScene));
+  const cssFilter = bypassPreviewGrade
+    ? 'none'
+    : buildColorGradeFilter(getEffectiveColorGrade(project, activeScene));
   const estMb = (totalSec * (resolution.includes('3840') ? 3.8 : 1.4)).toFixed(2);
 
   const stepClip = (delta: number) => {
@@ -145,6 +148,51 @@ export function DeliverPage() {
     }, Math.max(1200, (activeScene?.durationSec ?? 3) * 500));
     return () => clearTimeout(timer);
   }, [isPlaying, activeIdx, activeScene, project.scenes, loop, setSelectedSceneId]);
+
+  // Official DaVinci Resolve Deliver Page Keyboard Shortcuts (`DaVinci Resolve Keys.txt`)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+
+      if (mod && e.shiftKey && e.key === 'Enter') {
+        e.preventDefault();
+        handleRenderAll();
+      } else if (mod && !e.shiftKey && e.key === 'Enter') {
+        e.preventDefault();
+        handleAddToQueue();
+      } else if (e.shiftKey && !mod && !e.altKey && key === 'd') {
+        // viewBypassColorGrades := Shift+D
+        e.preventDefault();
+        setBypassPreviewGrade((b) => !b);
+      } else if (mod && e.key === '/') {
+        // controlLoop := Ctrl+/
+        e.preventDefault();
+        setLoop((l) => !l);
+      } else if (e.code === 'Space') {
+        e.preventDefault();
+        setIsPlaying((p) => !p);
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'k') {
+        setIsPlaying(false);
+      } else if (!mod && !e.altKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || key === 'j')) {
+        e.preventDefault();
+        stepClip(-1);
+      } else if (!mod && !e.altKey && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowRight' || key === 'l')) {
+        e.preventDefault();
+        stepClip(1);
+      } else if (e.key === 'Home' && project.scenes[0]) {
+        e.preventDefault();
+        setSelectedSceneId(project.scenes[0].id);
+      } else if (e.key === 'End' && project.scenes.length > 0) {
+        e.preventDefault();
+        setSelectedSceneId(project.scenes[project.scenes.length - 1].id);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeIdx, project.scenes, queue, rendering, fileName, format, codec, resolution, fps, renderMode, preset]);
 
   const applyPreset = (name: string) => {
     setPreset(name);

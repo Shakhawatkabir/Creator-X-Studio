@@ -125,6 +125,9 @@ export function AudioPage() {
   const [recordSec, setRecordSec] = useState(0);
   const [liveVu, setLiveVu] = useState(0);
   const [playingClipId, setPlayingClipId] = useState<string | null>(null);
+  const [selectedClipId, setSelectedClipId] = useState<string | null>(
+    project.audioClips[0]?.id ?? null
+  );
   const [ttsLoading, setTtsLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -137,7 +140,91 @@ export function AudioPage() {
   useEffect(() => {
     setVoText(project.scenes[0]?.voiceoverText ?? '');
     setMusicPrompt(`Cinematic ${project.genre} soundtrack, atmospheric synth, emotional build`);
+    setSelectedClipId(project.audioClips[0]?.id ?? null);
   }, [project.id, project.genre]);
+
+  const activeAudioClip =
+    project.audioClips.find((c) => c.id === selectedClipId) ?? project.audioClips[0];
+
+  // Official DaVinci Resolve Fairlight Keyboard Shortcuts (`DaVinci Resolve Keys.txt`)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      const clips = project.audioClips;
+      const curIdx = clips.findIndex((c) => c.id === activeAudioClip?.id);
+
+      if (e.code === 'Space' && activeAudioClip) {
+        e.preventDefault();
+        handleAuditionClip(activeAudioClip);
+      } else if (!mod && !e.altKey && (e.key === 'Tab' || e.key === 'ArrowRight') && clips.length > 0) {
+        // FairlightTimeline.trimMoveEditSelectionToNextEdit := Tab
+        e.preventDefault();
+        const dir = e.shiftKey ? -1 : 1;
+        const next = clips[(curIdx + dir + clips.length) % clips.length];
+        if (next) setSelectedClipId(next.id);
+      } else if (!mod && !e.altKey && e.key === 'ArrowLeft' && clips.length > 0) {
+        e.preventDefault();
+        const prev = clips[(curIdx - 1 + clips.length) % clips.length];
+        if (prev) setSelectedClipId(prev.id);
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'r') {
+        e.preventDefault();
+        handleToggleMicRecord();
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'm' && activeAudioClip) {
+        e.preventDefault();
+        updateAudioClip(activeAudioClip.id, { muted: !activeAudioClip.muted });
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 's' && activeAudioClip) {
+        e.preventDefault();
+        updateAudioClip(activeAudioClip.id, { solo: !activeAudioClip.solo });
+      } else if (mod && e.altKey && (e.key === '=' || e.key === '+') && activeAudioClip) {
+        // clipAudioIncreaseAudioLevel1dB := Ctrl+Alt+=
+        e.preventDefault();
+        updateAudioClip(activeAudioClip.id, { volume: Math.min(100, activeAudioClip.volume + 1) });
+      } else if (mod && e.altKey && e.key === '-' && activeAudioClip) {
+        // clipAudioDecreaseAudioLevel1dB := Ctrl+Alt+-
+        e.preventDefault();
+        updateAudioClip(activeAudioClip.id, { volume: Math.max(0, activeAudioClip.volume - 1) });
+      } else if (e.altKey && e.shiftKey && (e.key === '=' || e.key === '+') && activeAudioClip) {
+        // clipAudioIncreaseAudioLevel3dB := Alt+Shift+=
+        e.preventDefault();
+        updateAudioClip(activeAudioClip.id, { volume: Math.min(100, activeAudioClip.volume + 5) });
+      } else if (e.altKey && e.shiftKey && (e.key === '-' || e.key === '_') && activeAudioClip) {
+        // clipAudioDecreaseAudioLevel3dB := Alt+Shift+-
+        e.preventDefault();
+        updateAudioClip(activeAudioClip.id, { volume: Math.max(0, activeAudioClip.volume - 5) });
+      } else if (mod && e.shiftKey && key === 'd' && activeAudioClip) {
+        // FairlightTimeline.editDuplicateSelection := Ctrl+Shift+D
+        e.preventDefault();
+        addAudioClip({
+          name: `${activeAudioClip.name} (Copy)`,
+          type: activeAudioClip.type,
+          sceneId: activeAudioClip.sceneId,
+          promptOrText: activeAudioClip.promptOrText,
+          audioUrl: activeAudioClip.audioUrl,
+          audioMediaId: activeAudioClip.audioMediaId,
+          waveformPeaks: activeAudioClip.waveformPeaks,
+          startTimeSec: activeAudioClip.startTimeSec,
+          durationSec: activeAudioClip.durationSec,
+          volume: activeAudioClip.volume,
+          muted: false,
+          solo: false,
+        });
+        flash(`Duplicated "${activeAudioClip.name}" (Ctrl+Shift+D).`);
+      } else if (e.altKey && e.shiftKey && key === 'f') {
+        // FairlightTimeline.trimCrossfadeSelection := Alt+Shift+F -> Auto-Duck
+        e.preventDefault();
+        handleAutoDuckMusic();
+      } else if ((e.key === 'Delete' || (e.shiftKey && e.key === 'Backspace')) && activeAudioClip) {
+        // editDelete := Shift+Backspace | Del
+        e.preventDefault();
+        deleteAudioClip(activeAudioClip.id);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeAudioClip, project.audioClips, recording, masterVol, playingClipId, voRate]);
 
   useEffect(() => {
     if (!recording) return;
@@ -627,8 +714,13 @@ export function AudioPage() {
               return (
                 <div
                   key={clip.id}
-                  className={`w-32 shrink-0 studio-panel rounded-lg flex flex-col justify-between p-2.5 text-[10px] ${
-                    isPlayingThis ? 'ring-1 ring-emerald-400/70' : ''
+                  onClick={() => setSelectedClipId(clip.id)}
+                  className={`w-32 shrink-0 studio-panel rounded-lg flex flex-col justify-between p-2.5 text-[10px] cursor-pointer transition-all ${
+                    isPlayingThis
+                      ? 'ring-1 ring-emerald-400/80'
+                      : activeAudioClip?.id === clip.id
+                        ? 'ring-1 ring-[#e5484d]'
+                        : ''
                   }`}
                 >
                   <div className="space-y-1.5">

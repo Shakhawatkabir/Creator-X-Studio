@@ -139,6 +139,7 @@ export function ColorPage() {
   const [deckHeight, setDeckHeight] = useState(236);
 
   const [leftTab, setLeftTab] = useState<'gallery' | 'luts'>('luts');
+  const [stillCursor, setStillCursor] = useState(0);
   const [gradeScope, setGradeScope] = useState<'timeline' | 'clip'>('timeline');
   const [midToolTab, setMidToolTab] = useState<'hsl' | 'curves'>('hsl');
   const [lutNotice, setLutNotice] = useState<string | null>(null);
@@ -225,21 +226,137 @@ export function ColorPage() {
     return () => clearTimeout(timer);
   }, [isPlaying, activeIdx, activeScene, project.scenes, loop, setSelectedSceneId]);
 
+  // Official DaVinci Resolve Color Page Keyboard Shortcuts (`DaVinci Resolve Keys.txt`)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+
+      if (e.shiftKey && !mod && !e.altKey && key === 'd') {
+        // viewBypassColorGrades := Shift+D
         e.preventDefault();
-        updateColorGrade({ bypass: !useStudioStore.getState().project.colorGrade.bypass });
+        applyGradePatch({ bypass: !bypassGrade });
+      } else if (mod && !e.shiftKey && !e.altKey && key === 'd') {
+        // nodesToggleCurrent := Ctrl+D (toggles Primary node)
+        e.preventDefault();
+        applyGradePatch({ nodes: { ...nodes, primary: !nodes.primary } });
+      } else if (e.altKey && !mod && !e.shiftKey && key === 'd') {
+        // nodesToggleAll := Alt+D
+        e.preventDefault();
+        const anyOn = nodes.primary || nodes.lut || nodes.vignette;
+        applyGradePatch({ nodes: { primary: !anyOn, lut: !anyOn, vignette: !anyOn } });
+      } else if (mod && e.altKey && key === 'g') {
+        // viewStillsStillGrab := Ctrl+Alt+G
+        e.preventDefault();
+        handleGrabStill();
+      } else if (mod && e.altKey && key === 'n' && stills.length > 0) {
+        // viewStillsStillNext := Ctrl+Alt+N
+        e.preventDefault();
+        const nextIdx = (stillCursor + 1) % stills.length;
+        setStillCursor(nextIdx);
+        applyGradePatch(stills[nextIdx].grade);
+      } else if (mod && e.altKey && key === 'b' && stills.length > 0) {
+        // viewStillsStillPrev := Ctrl+Alt+B
+        e.preventDefault();
+        const prevIdx = (stillCursor - 1 + stills.length) % stills.length;
+        setStillCursor(prevIdx);
+        applyGradePatch(stills[prevIdx].grade);
+      } else if (mod && !e.shiftKey && !e.altKey && key === 'w') {
+        // viewReferenceWipeToggle := Ctrl+W
+        e.preventDefault();
+        setWipeCompare((w) => !w);
+      } else if (mod && e.shiftKey && key === 'w') {
+        // workspaceVideoScopesToggle := Ctrl+Shift+W
+        e.preventDefault();
+        setScopeMode((m) => (m === 'Parade' ? 'Waveform' : m === 'Waveform' ? 'Histogram' : 'Parade'));
+      } else if (e.altKey && !mod && key === 'z') {
+        // viewTogglePrimariesLogMode := Alt+Z (toggle HSL <-> RGB Curves)
+        e.preventDefault();
+        setMidToolTab((t) => (t === 'hsl' ? 'curves' : 'hsl'));
+      } else if ((mod || e.shiftKey) && e.key === 'Home') {
+        // sessionBaseMemoryReset := Ctrl+Home | Shift+Home
+        e.preventDefault();
+        handleResetGrade();
+      } else if (e.shiftKey && !mod && (e.key === '+' || e.key === '=') && activeIdx > 0) {
+        // sessionGradeFromOneClipPrior := Shift+=
+        e.preventDefault();
+        const prior = project.scenes[activeIdx - 1];
+        if (prior) {
+          setGradeScope('clip');
+          updateSceneColorGrade(activeScene.id, getEffectiveColorGrade(project, prior));
+        }
+      } else if (e.shiftKey && !mod && (e.key === '_' || e.key === '-') && activeIdx > 1) {
+        // sessionGradeFromTwoClipsPrior := Shift+-
+        e.preventDefault();
+        const prior2 = project.scenes[activeIdx - 2];
+        if (prior2) {
+          setGradeScope('clip');
+          updateSceneColorGrade(activeScene.id, getEffectiveColorGrade(project, prior2));
+        }
+      } else if (mod && e.key === '/') {
+        // controlLoop := Ctrl+/
+        e.preventDefault();
+        setLoop((l) => !l);
       } else if (e.code === 'Space') {
         e.preventDefault();
         setIsPlaying((p) => !p);
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'k') {
+        setIsPlaying(false);
+      } else if (!mod && !e.altKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || key === 'j')) {
+        e.preventDefault();
+        stepClip(-1);
+      } else if (!mod && !e.altKey && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowRight' || key === 'l')) {
+        e.preventDefault();
+        stepClip(1);
+      } else if (!mod && !e.shiftKey && e.key === 'Home' && project.scenes[0]) {
+        e.preventDefault();
+        setSelectedSceneId(project.scenes[0].id);
+      } else if (!mod && !e.shiftKey && e.key === 'End' && project.scenes.length > 0) {
+        e.preventDefault();
+        setSelectedSceneId(project.scenes[project.scenes.length - 1].id);
+      } else if (e.code === 'Numpad7') {
+        // Printer Lights Red +
+        applyGradePatch({ gain: { ...g.gain, r: Math.min(40, g.gain.r + 3) } });
+      } else if (e.code === 'Numpad4') {
+        // Printer Lights Red -
+        applyGradePatch({ gain: { ...g.gain, r: Math.max(-40, g.gain.r - 3) } });
+      } else if (e.code === 'Numpad8') {
+        // Printer Lights Green +
+        applyGradePatch({ gain: { ...g.gain, g: Math.min(40, g.gain.g + 3) } });
+      } else if (e.code === 'Numpad5') {
+        // Printer Lights Green -
+        applyGradePatch({ gain: { ...g.gain, g: Math.max(-40, g.gain.g - 3) } });
+      } else if (e.code === 'Numpad9') {
+        // Printer Lights Blue +
+        applyGradePatch({ gain: { ...g.gain, b: Math.min(40, g.gain.b + 3) } });
+      } else if (e.code === 'Numpad6') {
+        // Printer Lights Blue -
+        applyGradePatch({ gain: { ...g.gain, b: Math.max(-40, g.gain.b - 3) } });
+      } else if (e.code === 'NumpadAdd') {
+        // Printer Lights Master +
+        applyGradePatch({ exposure: Math.min(60, g.exposure + 3) });
+      } else if (e.code === 'NumpadSubtract') {
+        // Printer Lights Master -
+        applyGradePatch({ exposure: Math.max(-60, g.exposure - 3) });
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [updateColorGrade]);
+  }, [
+    g,
+    nodes,
+    bypassGrade,
+    gradeScope,
+    activeIdx,
+    activeScene,
+    project,
+    stills,
+    stillCursor,
+    setSelectedSceneId,
+    updateSceneColorGrade,
+  ]);
 
   const cssFilter = buildColorGradeFilter(g);
   const vignetteStrength = getEffectiveVignette(g);

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, RefreshCw, Search, X, XCircle } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { checkLocalBridge, type BridgeHealth } from '../../services/aiEngine';
+import { RESOLVE_SHORTCUTS, type ResolveShortcutEntry } from '../../data/resolveShortcuts';
 
 function detectWebGlGpu(): string {
   try {
@@ -19,23 +20,6 @@ function detectWebGlGpu(): string {
     return 'WebGL Hardware GPU';
   }
 }
-
-const SHORTCUTS = [
-  { key: 'Alt + 1 .. 9', action: 'Switch between the 9 Resolve workflow pages' },
-  { key: 'Space', action: 'Play / Pause timeline or Color clip preview' },
-  { key: 'J / K / L', action: 'Step Reverse / Stop / Play Forward (Resolve transport)' },
-  { key: 'I / O / Alt+X', action: 'Mark In / Mark Out / Clear In-Out Range' },
-  { key: 'A / B', action: 'Selection Mode / Blade Razor Split Mode' },
-  { key: 'N / M', action: 'Toggle Snapping / Drop Timeline Marker' },
-  { key: 'Ctrl + Z / Ctrl + Y', action: 'Undo / Redo (30-step project history)' },
-  { key: 'Ctrl + D', action: 'Bypass / Enable Color Grade' },
-  { key: 'Alt + Shift + C', action: 'Auto Color Balance (Kodak 2383)' },
-  { key: 'Ctrl + J', action: 'Toggle AI Director History Drawer' },
-  { key: 'Ctrl + K', action: 'Open Quick Command Palette' },
-  { key: 'Shift + 0', action: 'Open Project Manager' },
-  { key: 'Shift + 9', action: 'Open Project Settings' },
-  { key: 'Ctrl + ,', action: 'Open System / User Preferences' },
-];
 
 export function SettingsModal({
   initialTab = 'system',
@@ -58,6 +42,7 @@ export function SettingsModal({
   const [sysSection, setSysSection] = useState<'hardware' | 'engines' | 'cloud'>('hardware');
   const [userSection, setUserSection] = useState<'ui' | 'shortcuts'>('ui');
   const [search, setSearch] = useState('');
+  const [shortcutPage, setShortcutPage] = useState<'All' | ResolveShortcutEntry['page']>('All');
   const [checking, setChecking] = useState(false);
   const [health, setHealth] = useState<BridgeHealth | null>(null);
   const [memLimit, setMemLimit] = useState(75);
@@ -421,25 +406,54 @@ export function SettingsModal({
             )}
 
             {topTab === 'user' && userSection === 'shortcuts' && (
-              <div className="rounded border border-[#343744] overflow-hidden">
-                <table className="w-full text-left text-[11px]">
-                  <thead className="bg-[#18191e] text-zinc-400 border-b border-[#303340]">
-                    <tr>
-                      <th className="p-2.5 w-44">Shortcut</th>
-                      <th className="p-2.5">DaVinci Resolve / Creator X Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#2a2d38] bg-[#1b1c22]">
-                    {SHORTCUTS.filter((s) =>
-                      `${s.key} ${s.action}`.toLowerCase().includes(search.toLowerCase())
-                    ).map((s) => (
-                      <tr key={s.key} className="hover:bg-white/[0.02]">
-                        <td className="p-2.5 font-mono text-[#f25f64] font-semibold">{s.key}</td>
-                        <td className="p-2.5 text-zinc-200">{s.action}</td>
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(['All', 'Global', 'Edit', 'Color', 'Fairlight', 'Deliver'] as const).map((pg) => (
+                    <button
+                      key={pg}
+                      onClick={() => setShortcutPage(pg)}
+                      className={`btn-studio btn-pill px-2.5 py-0.5 text-[10px] ${
+                        shortcutPage === pg ? 'btn-primary' : 'btn-secondary'
+                      }`}
+                    >
+                      {pg}
+                    </button>
+                  ))}
+                  <span className="ml-auto text-[10px] text-zinc-500">
+                    Synced with DaVinci Resolve Keys.txt
+                  </span>
+                </div>
+
+                <div className="rounded border border-[#343744] overflow-hidden">
+                  <table className="w-full text-left text-[11px]">
+                    <thead className="bg-[#18191e] text-zinc-400 border-b border-[#303340]">
+                      <tr>
+                        <th className="p-2 w-20">Page</th>
+                        <th className="p-2 w-52">Shortcut</th>
+                        <th className="p-2">DaVinci Resolve / Creator X Action</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-[#2a2d38] bg-[#1b1c22]">
+                      {RESOLVE_SHORTCUTS.filter(
+                        (s) =>
+                          (shortcutPage === 'All' || s.page === shortcutPage) &&
+                          `${s.page} ${s.key} ${s.action} ${s.resolveId}`
+                            .toLowerCase()
+                            .includes(search.toLowerCase())
+                      ).map((s) => (
+                        <tr key={`${s.page}_${s.key}`} className="hover:bg-white/[0.02]">
+                          <td className="p-2">
+                            <span className="px-1.5 py-0.5 rounded bg-[#252834] text-[9px] font-mono text-cyan-300">
+                              {s.page}
+                            </span>
+                          </td>
+                          <td className="p-2 font-mono text-[#f25f64] font-semibold">{s.key}</td>
+                          <td className="p-2 text-zinc-200">{s.action}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </section>

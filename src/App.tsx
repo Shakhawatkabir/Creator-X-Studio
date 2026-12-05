@@ -12,7 +12,7 @@ import { ResizeHandle } from './components/ui/ResizeHandle';
 import { StudioErrorBoundary } from './components/ui/ErrorBoundary';
 import { useStudioStore } from './store/useStudioStore';
 import { checkLocalBridge } from './services/aiEngine';
-import { exportFullProjectJson } from './utils/exporters';
+import { exportDaVinciFcpxml, exportFullProjectJson } from './utils/exporters';
 import { getMediaObjectUrl } from './utils/mediaDb';
 import type { StudioPageId } from './types/studio';
 
@@ -155,13 +155,19 @@ export function App() {
         notify(`Saved "${project.title}" to Local Database.`);
         return;
       }
+      if (mod && e.shiftKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        exportDaVinciFcpxml(project);
+        notify('Exported DaVinci Resolve Timeline (.fcpxml).');
+        return;
+      }
       if (mod && e.key.toLowerCase() === 'e') {
         e.preventDefault();
         exportFullProjectJson(project);
         notify('Exported project JSON backup.');
         return;
       }
-      if (mod && e.key.toLowerCase() === 'k') {
+      if ((mod && e.key.toLowerCase() === 'k') || (mod && e.shiftKey && e.key === '?') || (mod && e.shiftKey && e.key === '/')) {
         e.preventDefault();
         setCommandOpen((v) => !v);
         return;
@@ -171,15 +177,38 @@ export function App() {
         setAiChatOpen((v) => !v);
         return;
       }
-      if (!isTyping && e.shiftKey && !mod && !e.altKey && (e.key === '0' || e.key === ')')) {
-        e.preventDefault();
-        setProjectsOpen(true);
-        return;
-      }
-      if (!isTyping && e.shiftKey && !mod && !e.altKey && (e.key === '9' || e.key === '(')) {
-        e.preventDefault();
-        setProjectSettingsOpen(true);
-        return;
+      if (!isTyping && e.shiftKey && !mod && !e.altKey) {
+        if (e.key === '0' || e.key === ')') {
+          e.preventDefault();
+          setProjectsOpen(true);
+          return;
+        }
+        if (e.key === '9' || e.key === '(') {
+          e.preventDefault();
+          setProjectSettingsOpen(true);
+          return;
+        }
+        // Official DaVinci Resolve Keys.txt Workspace Primary Switching (Shift+4 Edit, Shift+6 Color, Shift+7 Fairlight, Shift+8 Deliver)
+        if (e.code === 'Digit4') {
+          e.preventDefault();
+          setActivePage('edit');
+          return;
+        }
+        if (e.code === 'Digit6') {
+          e.preventDefault();
+          setActivePage('color');
+          return;
+        }
+        if (e.code === 'Digit7') {
+          e.preventDefault();
+          setActivePage('audio');
+          return;
+        }
+        if (e.code === 'Digit8') {
+          e.preventDefault();
+          setActivePage('deliver');
+          return;
+        }
       }
       if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'c') {
         e.preventDefault();
@@ -187,7 +216,8 @@ export function App() {
         notify('Applied Auto Color Balance (Film Kodak 2383).');
         return;
       }
-      if (mod && !isTyping && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+      // DaVinci Resolve editUndo := Ctrl+Z | `
+      if (!isTyping && ((mod && e.key.toLowerCase() === 'z' && !e.shiftKey) || (!mod && !e.shiftKey && !e.altKey && e.code === 'Backquote'))) {
         e.preventDefault();
         undo();
         return;
