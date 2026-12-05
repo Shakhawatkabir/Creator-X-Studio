@@ -1,6 +1,6 @@
 import {
   Clapperboard,
-  FolderKanban,
+  Home,
   Image,
   LayoutGrid,
   MessageSquareText,
@@ -55,20 +55,20 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
   };
 
   return (
-    <footer className="h-12 bg-[#16171b] border-t border-[#2a2d36] px-2.5 flex items-center justify-between shrink-0 select-none">
-      {/* Far Left: DaVinci Resolve-style Project Manager Home Button */}
+    <footer className="h-12 bg-[#141519] border-t border-[#282b35] px-3 flex items-center justify-between gap-2 shrink-0 select-none">
+      {/* Far Left: Resolve 21 Home / Project Manager */}
       <button
         onClick={onOpenProjects}
-        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded hover:bg-[#24262e] text-zinc-400 hover:text-zinc-100 text-[11px] transition-colors cursor-pointer"
-        title="Project Manager (Home)"
+        className="btn-studio btn-ghost px-2.5 py-1.5 text-[11px]"
+        title="Project Manager (Switch or Create Projects)"
       >
-        <FolderKanban className="w-4 h-4 text-zinc-300" />
-        <span className="hidden md:inline font-medium">Projects</span>
+        <Home className="w-4 h-4 text-zinc-300" />
+        <span className="hidden md:inline font-medium text-zinc-300">Projects</span>
       </button>
 
-      {/* Center: Iconic DaVinci Resolve Left-to-Right Page Bar */}
+      {/* Center: Iconic DaVinci Resolve 21 Left-to-Right Page Bar */}
       <nav
-        aria-label="DaVinci Resolve Workflow Dock"
+        aria-label="DaVinci Resolve Left-to-Right Workflow Dock"
         className="flex items-center justify-center gap-0.5 overflow-x-auto h-full"
       >
         {DOCK_PAGES.map((page) => {
@@ -81,16 +81,16 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
               key={page.id}
               onClick={() => setActivePage(page.id)}
               title={`${page.step}. ${page.label} (Alt+${page.step})`}
-              className={`relative h-full px-3 flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+              className={`relative h-full px-3 flex flex-col items-center justify-center transition-all cursor-pointer ${
                 isActive
-                  ? 'bg-[#22242c] text-zinc-100'
-                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#1c1e24]'
+                  ? 'bg-gradient-to-b from-[#23252f] to-[#191b22] text-white'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.03]'
               }`}
             >
               <div className="flex items-center gap-1.5">
                 <Icon
-                  className={`w-4 h-4 ${
-                    isActive ? 'text-[#e5484d]' : 'text-zinc-400'
+                  className={`w-4 h-4 transition-colors ${
+                    isActive ? 'text-[#f25f64]' : 'text-zinc-400'
                   }`}
                 />
                 <span className="hidden lg:inline text-[11px] font-medium tracking-wide">
@@ -98,10 +98,10 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
                 </span>
                 {count && (
                   <span
-                    className={`hidden xl:inline text-[9px] font-mono px-1 rounded ${
+                    className={`hidden xl:inline text-[9px] font-mono px-1.5 py-0.5 rounded-full ${
                       isActive
                         ? 'bg-[#e5484d]/20 text-rose-200'
-                        : 'bg-[#252730] text-zinc-500'
+                        : 'bg-[#21232c] text-zinc-500'
                     }`}
                   >
                     {count}
@@ -109,21 +109,21 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
                 )}
               </div>
               {isActive && (
-                <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#e5484d]" />
+                <span className="absolute bottom-0 left-1 right-1 h-[2.5px] rounded-t-full bg-gradient-to-r from-[#e5484d] to-[#f87171]" />
               )}
             </button>
           );
         })}
       </nav>
 
-      {/* Far Right: DaVinci Resolve-style Settings Gear */}
+      {/* Far Right: Resolve 21 Settings Gear */}
       <button
         onClick={() => setSettingsOpen(true)}
-        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded hover:bg-[#24262e] text-zinc-400 hover:text-zinc-100 text-[11px] transition-colors cursor-pointer"
+        className="btn-studio btn-ghost px-2.5 py-1.5 text-[11px]"
         title="Studio Preferences & Local AI Engines"
       >
-        <Settings className="w-4 h-4" />
-        <span className="hidden md:inline">Engines</span>
+        <Settings className="w-4 h-4 text-zinc-300" />
+        <span className="hidden md:inline text-zinc-300">Engines</span>
       </button>
     </footer>
   );

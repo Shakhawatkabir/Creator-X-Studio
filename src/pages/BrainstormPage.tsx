@@ -18,6 +18,7 @@ import { useStudioStore } from '../store/useStudioStore';
 import { generateAIText } from '../services/aiEngine';
 import { generateFullFlowPipeline } from '../services/flowPipeline';
 import { exportAllPromptsTxt, exportIdeaAndStoryMarkdown } from '../utils/exporters';
+import { ResizeHandle } from '../components/ui/ResizeHandle';
 
 const STYLE_PRESETS = [
   'Cinematic Realism',
@@ -31,10 +32,10 @@ const STYLE_PRESETS = [
 const TONE_PRESETS = ['Atmospheric & Tense', 'Epic & Inspiring', 'Emotional & Poetic', 'Fast & Viral', 'Dark Thriller'];
 
 const QUICK_CHIPS = [
-  'Write a viral 3-second opening hook for this concept',
-  'Suggest a surprising plot twist for the final scene',
-  'Upgrade every scene with cinematic lens & lighting cues',
-  'Give me 3 fresh alternative story concepts',
+  'Write a viral 3-second opening hook',
+  'Suggest a surprising ending twist',
+  'Upgrade camera & lighting prompts',
+  'Brainstorm 3 alternative concepts',
 ];
 
 export function BrainstormPage() {
@@ -48,6 +49,7 @@ export function BrainstormPage() {
     setActivePage,
   } = useStudioStore();
 
+  const [leftWidth, setLeftWidth] = useState(400);
   const [leftTab, setLeftTab] = useState<'flow' | 'script'>('flow');
   const [ideaInput, setIdeaInput] = useState(project.ideaNotes || '');
   const [stylePreset, setStylePreset] = useState(STYLE_PRESETS[1]);
@@ -76,13 +78,7 @@ export function BrainstormPage() {
 
     try {
       const output = await generateFullFlowPipeline(
-        {
-          idea,
-          sceneCount,
-          stylePreset,
-          aspectRatio: project.aspectRatio,
-          tone,
-        },
+        { idea, sceneCount, stylePreset, aspectRatio: project.aspectRatio, tone },
         engineSettings
       );
 
@@ -108,7 +104,7 @@ export function BrainstormPage() {
       addChatMessage({
         role: 'assistant',
         linkedAction: 'generated-storyboard',
-        content: `✨ Built **"${output.title}"** across your entire studio!\n\n• **Logline:** ${output.logline}\n• **Storyboard:** ${output.scenes.length} connected scenes with Start/End frame prompts, camera moves & lighting\n• **Characters:** ${output.characters.length} character blueprint(s) with consistency seeds\n• **Audio:** ${output.audioClips.length} voiceover, music & SFX tracks placed on the mixer\n\nYou can now jump straight to **Storyboard**, **Characters**, or **Image Studio** — or keep refining here in chat!`,
+        content: `✨ Built "${output.title}" across your entire studio!\n\n• Logline: ${output.logline}\n• Storyboard: ${output.scenes.length} connected scenes with Start/End prompts, camera & lighting\n• Characters: ${output.characters.length} cast sheet(s) with locked seeds\n• Audio: ${output.audioClips.length} voiceover, music & SFX tracks placed on Fairlight`,
       });
     } finally {
       setBuildingPipeline(false);
@@ -124,7 +120,7 @@ export function BrainstormPage() {
     try {
       const reply = await generateAIText(
         text,
-        `You are the Creative Director AI inside Creator X Studio. Project: "${project.title}" (${project.genre}, ${project.aspectRatio}). Logline: "${project.logline}". Scenes: ${project.scenes.length}. Help the creator brainstorm vividly, improve hooks, refine prompts, and structure visual storytelling. Reply clearly and concisely.`,
+        `You are the Creative Director AI inside Creator X Studio. Project: "${project.title}" (${project.genre}, ${project.aspectRatio}). Logline: "${project.logline}". Scenes: ${project.scenes.length}. Reply vividly and concisely.`,
         engineSettings
       );
       addChatMessage({ role: 'assistant', content: reply });
@@ -139,345 +135,311 @@ export function BrainstormPage() {
   };
 
   return (
-    <div className="h-full grid grid-cols-1 lg:grid-cols-12 gap-3 p-3 overflow-hidden">
-      {/* LEFT: Idea-to-Production Flow Agent + Script Blueprint */}
-      <aside className="lg:col-span-5 xl:col-span-4 studio-panel rounded-xl flex flex-col overflow-hidden">
-        {/* Segmented Header */}
-        <div className="p-2.5 border-b border-[#242836] flex items-center justify-between gap-2">
-          <div className="flex bg-[#0d0f15] p-0.5 rounded-lg border border-[#232735] text-[11px]">
+    <div className="h-full flex flex-col bg-[#0f1014] overflow-hidden select-none">
+      {/* Unified Resolve 21 Sub-Header */}
+      <div className="min-h-9 resolve-subbar px-3 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex bg-[#101116] p-0.5 rounded-full border border-[#2a2e3a]">
             <button
               onClick={() => setLeftTab('flow')}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-md font-semibold transition-all cursor-pointer ${
-                leftTab === 'flow'
-                  ? 'bg-gradient-to-r from-cyan-500/25 to-violet-500/20 text-cyan-200 border border-cyan-400/30'
-                  : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+              className={`btn-studio btn-pill px-3 py-0.5 text-[11px] ${
+                leftTab === 'flow' ? 'btn-ghost-active' : 'btn-ghost'
               }`}
             >
-              <Wand2 className="w-3.5 h-3.5" /> Flow Agent
+              <Wand2 className="w-3 h-3 text-cyan-300" /> Flow Agent
             </button>
             <button
               onClick={() => setLeftTab('script')}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-md font-semibold transition-all cursor-pointer ${
-                leftTab === 'script'
-                  ? 'bg-gradient-to-r from-cyan-500/25 to-violet-500/20 text-cyan-200 border border-cyan-400/30'
-                  : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+              className={`btn-studio btn-pill px-3 py-0.5 text-[11px] ${
+                leftTab === 'script' ? 'btn-ghost-active' : 'btn-ghost'
               }`}
             >
-              <FileText className="w-3.5 h-3.5" /> Story & Script
+              <FileText className="w-3 h-3" /> Story & Script
             </button>
           </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => exportIdeaAndStoryMarkdown(project)}
-              className="p-1.5 rounded-md bg-[#181c26] hover:bg-[#222836] text-zinc-300 border border-[#282e3d] cursor-pointer"
-              title="Export Story & Breakdown (.md)"
-            >
-              <Download className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => exportAllPromptsTxt(project)}
-              className="px-2 py-1 rounded-md bg-[#181c26] hover:bg-[#222836] text-[10px] font-medium text-zinc-300 border border-[#282e3d] cursor-pointer"
-              title="Export All Prompts (.txt)"
-            >
-              Prompts
-            </button>
-          </div>
+          <span className="hidden md:inline text-[10px] text-zinc-500">
+            1. Brainstorm & Idea-to-Production Flow
+          </span>
         </div>
 
-        {leftTab === 'flow' ? (
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
-                  1. Share Your Raw Idea
-                </label>
-                <span className="text-[10px] text-zinc-500">Any language / Banglish OK</span>
-              </div>
-              <textarea
-                rows={4}
-                value={ideaInput}
-                onChange={(e) => setIdeaInput(e.target.value)}
-                placeholder="Describe your video, short film, reel, ad, or story idea in 1-3 sentences... Creator X will plan every scene, character, prompt, and sound cue automatically."
-                className="w-full studio-input rounded-lg p-3 text-xs text-zinc-100 leading-relaxed resize-none"
-              />
-            </div>
-
-            {/* Visual Style Pills */}
-            <div className="space-y-1.5">
-              <span className="text-[11px] font-semibold text-zinc-400">Visual Style</span>
-              <div className="flex flex-wrap gap-1.5">
-                {STYLE_PRESETS.map((style) => (
-                  <button
-                    key={style}
-                    onClick={() => setStylePreset(style)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] border transition-all cursor-pointer ${
-                      stylePreset === style
-                        ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200 font-medium'
-                        : 'bg-[#12151d] border-[#252a38] text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    {style}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Controls Grid */}
-            <div className="grid grid-cols-3 gap-2">
-              <label className="space-y-1">
-                <span className="text-[11px] text-zinc-400">Scenes</span>
-                <select
-                  value={sceneCount}
-                  onChange={(e) => setSceneCount(Number(e.target.value))}
-                  className="w-full studio-input rounded-md px-2 py-1.5 text-zinc-100"
-                >
-                  <option value={3}>3 Scenes (Teaser)</option>
-                  <option value={5}>5 Scenes (Short)</option>
-                  <option value={8}>8 Scenes (Story)</option>
-                  <option value={12}>12 Scenes (Full)</option>
-                </select>
-              </label>
-
-              <label className="space-y-1">
-                <span className="text-[11px] text-zinc-400">Format</span>
-                <select
-                  value={project.aspectRatio}
-                  onChange={(e) =>
-                    updateProjectMeta({
-                      aspectRatio: e.target.value as typeof project.aspectRatio,
-                    })
-                  }
-                  className="w-full studio-input rounded-md px-2 py-1.5 text-zinc-100"
-                >
-                  <option value="16:9">16:9 YouTube</option>
-                  <option value="9:16">9:16 Reels</option>
-                  <option value="2.39:1">2.39:1 Cinema</option>
-                  <option value="1:1">1:1 Square</option>
-                </select>
-              </label>
-
-              <label className="space-y-1">
-                <span className="text-[11px] text-zinc-400">Tone</span>
-                <select
-                  value={tone}
-                  onChange={(e) => setTone(e.target.value)}
-                  className="w-full studio-input rounded-md px-2 py-1.5 text-zinc-100"
-                >
-                  {TONE_PRESETS.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            {/* Primary Flow CTA */}
-            <button
-              onClick={handleAutoBuildPipeline}
-              disabled={buildingPipeline}
-              className="w-full py-2.5 rounded-lg bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400 hover:brightness-110 disabled:opacity-60 text-zinc-950 font-bold text-xs flex items-center justify-center gap-2 glow-cyan transition-all cursor-pointer"
-            >
-              {buildingPipeline ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Building Story, Cast, Scenes & Audio...
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-4 h-4" />
-                  Auto-Build Full Production Pipeline
-                </>
-              )}
-            </button>
-
-            {/* Pipeline Readiness Card */}
-            {lastPipelineMeta && (
-              <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 p-3 space-y-2">
-                <div className="flex items-center gap-1.5 text-emerald-300 font-semibold">
-                  <CheckCircle2 className="w-4 h-4" />
-                  Pipeline Ready ({lastPipelineMeta.source})
-                </div>
-                <div className="grid grid-cols-3 gap-1.5 text-center">
-                  <button
-                    onClick={() => setActivePage('storyboard')}
-                    className="p-2 rounded bg-[#10141c] border border-[#242b3b] hover:border-cyan-400/50 cursor-pointer"
-                  >
-                    <div className="text-sm font-bold text-cyan-300">{lastPipelineMeta.scenes}</div>
-                    <div className="text-[10px] text-zinc-400">Scenes →</div>
-                  </button>
-                  <button
-                    onClick={() => setActivePage('characters')}
-                    className="p-2 rounded bg-[#10141c] border border-[#242b3b] hover:border-violet-400/50 cursor-pointer"
-                  >
-                    <div className="text-sm font-bold text-violet-300">{lastPipelineMeta.characters}</div>
-                    <div className="text-[10px] text-zinc-400">Cast →</div>
-                  </button>
-                  <button
-                    onClick={() => setActivePage('images')}
-                    className="p-2 rounded bg-[#10141c] border border-[#242b3b] hover:border-amber-400/50 cursor-pointer"
-                  >
-                    <div className="text-sm font-bold text-amber-300">{lastPipelineMeta.scenes * 2}</div>
-                    <div className="text-[10px] text-zinc-400">Frames →</div>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Quick Jump Strip */}
-            <div className="pt-1 border-t border-[#222634] flex items-center justify-between text-[11px] text-zinc-400">
-              <span>Next stage in workflow:</span>
-              <button
-                onClick={() => setActivePage('storyboard')}
-                className="text-cyan-300 hover:text-cyan-200 font-semibold flex items-center gap-1 cursor-pointer"
-              >
-                Multi-Scene Storyboard <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs flex flex-col">
-            <label className="space-y-1">
-              <span className="text-zinc-400">Logline</span>
-              <textarea
-                rows={2}
-                value={project.logline}
-                onChange={(e) => updateProjectMeta({ logline: e.target.value })}
-                className="w-full studio-input rounded-lg p-2.5 text-zinc-100 resize-none"
-              />
-            </label>
-            <label className="space-y-1 flex-1 flex flex-col">
-              <span className="text-zinc-400">Master Script</span>
-              <textarea
-                rows={12}
-                value={project.storyScript}
-                onChange={(e) => updateProjectMeta({ storyScript: e.target.value })}
-                className="w-full flex-1 studio-input rounded-lg p-3 text-zinc-100 font-mono text-[11px] leading-relaxed resize-none"
-              />
-            </label>
-          </div>
-        )}
-      </aside>
-
-      {/* RIGHT: Conversational AI Director Chat */}
-      <section className="lg:col-span-7 xl:col-span-8 studio-panel rounded-xl flex flex-col overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-[#242836] flex items-center justify-between bg-[#101219]/70">
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-cyan-500/30 to-violet-500/30 border border-cyan-400/30 flex items-center justify-center">
-              <Bot className="w-4 h-4 text-cyan-300" />
-            </div>
-            <div>
-              <div className="text-xs font-bold text-zinc-100 flex items-center gap-2">
-                AI Creative Director
-                <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                  {engineSettings.mode.toUpperCase()}
-                </span>
-              </div>
-              <div className="text-[10px] text-zinc-400">
-                Brainstorm ideas, dialogue, hooks, visual prompts & pacing
-              </div>
-            </div>
-          </div>
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
-            onClick={clearChat}
-            className="flex items-center gap-1 text-[11px] text-zinc-400 hover:text-rose-400 px-2 py-1 rounded hover:bg-rose-500/10 transition-colors cursor-pointer"
+            onClick={() => exportIdeaAndStoryMarkdown(project)}
+            className="btn-studio btn-secondary btn-pill px-3 py-1 text-[11px]"
           >
-            <Trash2 className="w-3.5 h-3.5" /> Clear
+            <Download className="w-3 h-3" /> Export Story
+          </button>
+          <button
+            onClick={() => exportAllPromptsTxt(project)}
+            className="btn-studio btn-secondary btn-pill px-3 py-1 text-[11px]"
+          >
+            Prompts (.txt)
+          </button>
+          <button
+            onClick={() => setActivePage('storyboard')}
+            className="btn-studio btn-primary btn-pill px-3 py-1 text-[11px]"
+          >
+            Storyboard <ArrowRight className="w-3 h-3" />
           </button>
         </div>
+      </div>
 
-        {/* Messages */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
-          {project.chatHistory.map((msg) => (
-            <div
-              key={msg.id}
-              className={`flex gap-2.5 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-            >
-              {msg.role !== 'user' && (
-                <div className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center shrink-0 mt-0.5">
-                  <Bot className="w-3.5 h-3.5 text-cyan-300" />
+      {/* Resizable Split Workspace */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {/* LEFT: Resizable Flow Agent & Script Blueprint */}
+        <aside
+          style={{ width: `${leftWidth}px` }}
+          className="shrink-0 bg-[#16171c] flex flex-col overflow-hidden min-w-[290px]"
+        >
+          <div className="resolve-panel-header px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-300">
+            {leftTab === 'flow' ? 'Idea-to-Production Flow Builder' : 'Master Story & Script'}
+          </div>
+
+          {leftTab === 'flow' ? (
+            <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-semibold text-zinc-200">Your Raw Idea</label>
+                  <span className="text-[10px] text-zinc-500">English / বাংলা / Banglish</span>
+                </div>
+                <textarea
+                  rows={4}
+                  value={ideaInput}
+                  onChange={(e) => setIdeaInput(e.target.value)}
+                  placeholder="Share your raw concept... Creator X will auto-generate the full script, characters, multi-scene storyboard, start/end prompts & sound tracks."
+                  className="w-full studio-input rounded-lg p-3 text-xs text-zinc-100 leading-relaxed resize-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-medium text-zinc-400">Visual Style</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {STYLE_PRESETS.map((style) => (
+                    <button
+                      key={style}
+                      onClick={() => setStylePreset(style)}
+                      className={`btn-studio btn-pill px-2.5 py-1 text-[10px] ${
+                        stylePreset === style ? 'btn-primary' : 'btn-secondary'
+                      }`}
+                    >
+                      {style}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <label className="space-y-1">
+                  <span className="text-[10px] text-zinc-400">Scenes</span>
+                  <select
+                    value={sceneCount}
+                    onChange={(e) => setSceneCount(Number(e.target.value))}
+                    className="w-full studio-input rounded-md px-2 py-1.5 text-zinc-100"
+                  >
+                    <option value={3}>3 Scenes</option>
+                    <option value={5}>5 Scenes</option>
+                    <option value={8}>8 Scenes</option>
+                    <option value={12}>12 Scenes</option>
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[10px] text-zinc-400">Format</span>
+                  <select
+                    value={project.aspectRatio}
+                    onChange={(e) =>
+                      updateProjectMeta({
+                        aspectRatio: e.target.value as typeof project.aspectRatio,
+                      })
+                    }
+                    className="w-full studio-input rounded-md px-2 py-1.5 text-zinc-100"
+                  >
+                    <option value="16:9">16:9</option>
+                    <option value="9:16">9:16 Reels</option>
+                    <option value="2.39:1">2.39:1</option>
+                    <option value="1:1">1:1</option>
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[10px] text-zinc-400">Tone</span>
+                  <select
+                    value={tone}
+                    onChange={(e) => setTone(e.target.value)}
+                    className="w-full studio-input rounded-md px-2 py-1.5 text-zinc-100"
+                  >
+                    {TONE_PRESETS.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <button
+                onClick={handleAutoBuildPipeline}
+                disabled={buildingPipeline}
+                className="w-full btn-studio btn-ai btn-pill py-2.5 text-xs"
+              >
+                {buildingPipeline ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Building Story, Cast, Scenes & Audio...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    Auto-Build Full Production Pipeline
+                  </>
+                )}
+              </button>
+
+              {lastPipelineMeta && (
+                <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 p-3 space-y-2">
+                  <div className="flex items-center gap-1.5 text-emerald-300 font-semibold">
+                    <CheckCircle2 className="w-4 h-4" />
+                    Ready ({lastPipelineMeta.source})
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 text-center">
+                    <button onClick={() => setActivePage('storyboard')} className="btn-studio btn-secondary flex-col py-2">
+                      <span className="text-sm font-bold text-cyan-300">{lastPipelineMeta.scenes}</span>
+                      <span className="text-[10px] text-zinc-400">Scenes</span>
+                    </button>
+                    <button onClick={() => setActivePage('characters')} className="btn-studio btn-secondary flex-col py-2">
+                      <span className="text-sm font-bold text-violet-300">{lastPipelineMeta.characters}</span>
+                      <span className="text-[10px] text-zinc-400">Cast</span>
+                    </button>
+                    <button onClick={() => setActivePage('images')} className="btn-studio btn-secondary flex-col py-2">
+                      <span className="text-sm font-bold text-amber-300">{lastPipelineMeta.scenes * 2}</span>
+                      <span className="text-[10px] text-zinc-400">Frames</span>
+                    </button>
+                  </div>
                 </div>
               )}
-              <div className="max-w-[82%] space-y-2">
-                <div
-                  className={`rounded-xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${
-                    msg.role === 'user'
-                      ? 'bg-gradient-to-r from-cyan-500/20 to-sky-500/15 border border-cyan-400/35 text-zinc-100'
-                      : 'bg-[#171b24] border border-[#282e3d] text-zinc-200'
-                  }`}
-                >
-                  {msg.content}
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs flex flex-col">
+              <label className="space-y-1">
+                <span className="text-zinc-400">Logline</span>
+                <textarea
+                  rows={2}
+                  value={project.logline}
+                  onChange={(e) => updateProjectMeta({ logline: e.target.value })}
+                  className="w-full studio-input rounded-lg p-2.5 text-zinc-100 resize-none"
+                />
+              </label>
+              <label className="space-y-1 flex-1 flex flex-col">
+                <span className="text-zinc-400">Master Script</span>
+                <textarea
+                  rows={12}
+                  value={project.storyScript}
+                  onChange={(e) => updateProjectMeta({ storyScript: e.target.value })}
+                  className="w-full flex-1 studio-input rounded-lg p-3 text-zinc-100 font-mono text-[11px] leading-relaxed resize-none"
+                />
+              </label>
+            </div>
+          )}
+        </aside>
+
+        <ResizeHandle
+          direction="horizontal"
+          onDelta={(dx) => setLeftWidth((w) => Math.max(290, Math.min(620, w + dx)))}
+          onReset={() => setLeftWidth(400)}
+        />
+
+        {/* RIGHT: AI Creative Director Chat Workspace */}
+        <section className="flex-1 bg-[#121317] flex flex-col min-w-[280px] overflow-hidden">
+          <div className="resolve-panel-header px-3.5 py-1.5 flex items-center justify-between text-xs">
+            <div className="flex items-center gap-2">
+              <Bot className="w-4 h-4 text-cyan-400" />
+              <span className="font-semibold text-zinc-200">AI Creative Director Workspace</span>
+              <span className="text-[9px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                {engineSettings.mode.toUpperCase()}
+              </span>
+            </div>
+            <button onClick={clearChat} className="btn-studio btn-ghost px-2 py-1 text-[11px] hover:!text-rose-400">
+              <Trash2 className="w-3.5 h-3.5" /> Clear
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
+            {project.chatHistory.map((msg) => (
+              <div key={msg.id} className={`flex gap-2.5 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                {msg.role !== 'user' && (
+                  <div className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center shrink-0 mt-0.5">
+                    <Bot className="w-3.5 h-3.5 text-cyan-300" />
+                  </div>
+                )}
+                <div className="max-w-[82%] space-y-2">
+                  <div
+                    className={`rounded-lg px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${
+                      msg.role === 'user'
+                        ? 'bg-[#242938] border border-cyan-400/30 text-zinc-100'
+                        : 'bg-[#1a1c24] border border-[#2a2e3b] text-zinc-200'
+                    }`}
+                  >
+                    {msg.content}
+                  </div>
+                  {msg.linkedAction === 'generated-storyboard' && (
+                    <div className="flex flex-wrap gap-1.5">
+                      <button onClick={() => setActivePage('storyboard')} className="btn-studio btn-secondary btn-pill px-3 py-1 text-[11px]">
+                        <Layers className="w-3 h-3 text-cyan-400" /> Open Storyboard
+                      </button>
+                      <button onClick={() => setActivePage('characters')} className="btn-studio btn-secondary btn-pill px-3 py-1 text-[11px]">
+                        <Users className="w-3 h-3 text-violet-400" /> Open Characters
+                      </button>
+                      <button onClick={() => setActivePage('images')} className="btn-studio btn-ai btn-pill px-3 py-1 text-[11px]">
+                        <Sparkles className="w-3 h-3" /> Generate Frames
+                      </button>
+                    </div>
+                  )}
                 </div>
-                {msg.linkedAction === 'generated-storyboard' && (
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      onClick={() => setActivePage('storyboard')}
-                      className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-md bg-cyan-500/15 border border-cyan-500/35 text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
-                    >
-                      <Layers className="w-3 h-3" /> Open Storyboard
-                    </button>
-                    <button
-                      onClick={() => setActivePage('characters')}
-                      className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-md bg-violet-500/15 border border-violet-500/35 text-violet-200 hover:bg-violet-500/25 cursor-pointer"
-                    >
-                      <Users className="w-3 h-3" /> Open Characters
-                    </button>
-                    <button
-                      onClick={() => setActivePage('images')}
-                      className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-500/35 text-amber-200 hover:bg-amber-500/25 cursor-pointer"
-                    >
-                      <Sparkles className="w-3 h-3" /> Generate Frames
-                    </button>
+                {msg.role === 'user' && (
+                  <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0 mt-0.5">
+                    <User className="w-3.5 h-3.5 text-amber-300" />
                   </div>
                 )}
               </div>
-              {msg.role === 'user' && (
-                <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0 mt-0.5">
-                  <User className="w-3.5 h-3.5 text-amber-300" />
-                </div>
-              )}
-            </div>
-          ))}
-          {chatLoading && (
-            <div className="flex items-center gap-2 text-xs text-cyan-300 pl-9">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" /> AI Director is thinking...
-            </div>
-          )}
-        </div>
-
-        {/* Quick Prompt Chips + Input */}
-        <div className="p-3 border-t border-[#242836] bg-[#0e1017] space-y-2.5">
-          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-            {QUICK_CHIPS.map((chip) => (
-              <button
-                key={chip}
-                onClick={() => handleSendChat(chip)}
-                className="shrink-0 text-[10px] px-2.5 py-1 rounded-full bg-[#171b25] border border-[#292f40] text-zinc-300 hover:border-cyan-400/50 hover:text-cyan-200 transition-colors cursor-pointer"
-              >
-                ✦ {chip}
-              </button>
             ))}
+            {chatLoading && (
+              <div className="flex items-center gap-2 text-xs text-cyan-300 pl-9">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" /> AI Director is thinking...
+              </div>
+            )}
           </div>
 
-          <div className="flex gap-2">
-            <input
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSendChat()}
-              placeholder="Chat with your AI Director — refine scenes, write dialogue, plan camera angles..."
-              className="flex-1 studio-input rounded-lg px-3.5 py-2.5 text-xs text-zinc-100"
-            />
-            <button
-              onClick={() => handleSendChat()}
-              disabled={chatLoading}
-              className="px-4 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-zinc-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
-            >
-              <Send className="w-3.5 h-3.5" /> Send
-            </button>
+          <div className="p-3 border-t border-[#272a34] bg-[#15161b] space-y-2">
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_CHIPS.map((chip) => (
+                <button
+                  key={chip}
+                  onClick={() => handleSendChat(chip)}
+                  className="btn-studio btn-secondary btn-pill px-2.5 py-1 text-[10px]"
+                >
+                  ✦ {chip}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <input
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleSendChat()}
+                placeholder="Brainstorm plot twists, dialogue, cinematic lenses, sound ideas..."
+                className="flex-1 studio-input rounded-lg px-3.5 py-2 text-xs text-zinc-100"
+              />
+              <button
+                onClick={() => handleSendChat()}
+                disabled={chatLoading || !chatInput.trim()}
+                className="btn-studio btn-primary btn-pill px-4 py-2 text-xs"
+              >
+                <Send className="w-3.5 h-3.5" /> Send
+              </button>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
     </div>
   );
 }

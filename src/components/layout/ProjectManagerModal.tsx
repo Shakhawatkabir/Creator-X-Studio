@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { exportFullProjectJson } from '../../utils/exporters';
+import { ResizeHandle } from '../ui/ResizeHandle';
 import type { StudioProject } from '../../types/studio';
 
 export function ProjectManagerModal({
@@ -36,6 +37,7 @@ export function ProjectManagerModal({
   } = useStudioStore();
 
   const [libraryTab, setLibraryTab] = useState<'local' | 'network' | 'cloud'>('local');
+  const [sidebarWidth, setSidebarWidth] = useState(240);
   const [selectedId, setSelectedId] = useState<string>(activeProject.id);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [cardScale, setCardScale] = useState<number>(4); // columns: 3, 4, 5
@@ -152,8 +154,11 @@ export function ProjectManagerModal({
 
       {/* BODY: Left Project Libraries Sidebar | Right Projects Grid */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* LEFT SIDEBAR: Project Libraries */}
-        <aside className="w-60 shrink-0 bg-[#15161a] border-r border-[#262831] flex flex-col justify-between p-3">
+        {/* LEFT SIDEBAR: Resizable Project Libraries */}
+        <aside
+          style={{ width: `${sidebarWidth}px` }}
+          className="shrink-0 bg-[#15161a] flex flex-col justify-between p-3 min-w-[180px]"
+        >
           <div className="space-y-3">
             <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-300 pb-2 border-b border-[#24262f]">
               <span>Project Libraries</span>
@@ -182,11 +187,17 @@ export function ProjectManagerModal({
 
           <button
             onClick={() => setCreatingNew(true)}
-            className="w-full py-1.5 rounded-full border border-[#3a3d4a] hover:border-zinc-400 text-[11px] text-zinc-300 hover:text-white transition-colors cursor-pointer"
+            className="w-full btn-studio btn-secondary btn-pill py-1.5 text-[11px]"
           >
             Add Project Library
           </button>
         </aside>
+
+        <ResizeHandle
+          direction="horizontal"
+          onDelta={(dx) => setSidebarWidth((w) => Math.max(180, Math.min(380, w + dx)))}
+          onReset={() => setSidebarWidth(240)}
+        />
 
         {/* RIGHT MAIN AREA: Projects */}
         <section className="flex-1 flex flex-col min-w-0 bg-[#18191e]">
@@ -425,12 +436,12 @@ export function ProjectManagerModal({
             )}
           </div>
 
-          {/* BOTTOM ACTION BAR (Exact Resolve 21 Pill Buttons: Export | Import ... New Project | Open / Close) */}
-          <footer className="h-12 bg-[#16171b] border-t border-[#262831] px-4 flex items-center justify-between shrink-0">
+          {/* BOTTOM ACTION BAR (Machined Resolve 21 Pill Buttons) */}
+          <footer className="h-12 bg-[#16171b] border-t border-[#262831] px-4 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2">
               <button
                 onClick={() => selectedProject && exportFullProjectJson(selectedProject)}
-                className="px-5 py-1 rounded-full border border-[#3a3e4d] hover:border-zinc-300 text-xs text-zinc-200 transition-colors cursor-pointer"
+                className="btn-studio btn-secondary btn-pill px-5 py-1.5 text-xs"
               >
                 Export
               </button>
@@ -443,7 +454,7 @@ export function ProjectManagerModal({
               />
               <button
                 onClick={() => fileRef.current?.click()}
-                className="px-5 py-1 rounded-full border border-[#3a3e4d] hover:border-zinc-300 text-xs text-zinc-200 transition-colors cursor-pointer"
+                className="btn-studio btn-secondary btn-pill px-5 py-1.5 text-xs"
               >
                 Import
               </button>
@@ -452,19 +463,19 @@ export function ProjectManagerModal({
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setCreatingNew(true)}
-                className="px-5 py-1 rounded-full border border-[#3a3e4d] hover:border-zinc-300 text-xs text-zinc-200 transition-colors cursor-pointer"
+                className="btn-studio btn-secondary btn-pill px-5 py-1.5 text-xs"
               >
                 New Project
               </button>
               <button
                 onClick={() => selectedProject && handleOpenProject(selectedProject.id)}
-                className="px-6 py-1 rounded-full bg-[#e5484d] hover:brightness-110 text-xs text-white font-semibold transition-all cursor-pointer"
+                className="btn-studio btn-primary btn-pill px-6 py-1.5 text-xs"
               >
                 Open
               </button>
               <button
                 onClick={onClose}
-                className="px-5 py-1 rounded-full border border-[#3a3e4d] hover:border-zinc-300 text-xs text-zinc-300 transition-colors cursor-pointer"
+                className="btn-studio btn-secondary btn-pill px-5 py-1.5 text-xs"
               >
                 Close
               </button>

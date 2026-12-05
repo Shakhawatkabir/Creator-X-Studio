@@ -2,22 +2,25 @@
 
 @layer base {
   :root {
-    /* Authentic DaVinci Resolve Matte Dark Slate Palette */
-    --resolve-bg: #121316;
-    --resolve-panel: #1a1b1f;
-    --resolve-header: #212329;
-    --resolve-surface: #25272e;
-    --resolve-input: #111216;
-    --resolve-border: #2c2f38;
-    --resolve-border-strong: #3b3f4c;
+    /* DaVinci Resolve Studio 21 + Modern Pro NLE Surface Hierarchy */
+    --resolve-bg: #0f1014;
+    --resolve-panel: #17181d;
+    --resolve-panel-alt: #1b1d23;
+    --resolve-header: #202229;
+    --resolve-surface: #23262f;
+    --resolve-input: #101116;
+    --resolve-border: #292c36;
+    --resolve-border-strong: #393d4b;
     --resolve-red: #e5484d;
+    --resolve-red-hi: #f25f64;
     --resolve-amber: #f59e0b;
     --resolve-cyan: #22d3ee;
+    --resolve-violet: #8b5cf6;
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: #353844 #121316;
+    scrollbar-color: #343846 #101115;
   }
 
   *::-webkit-scrollbar {
@@ -26,16 +29,63 @@
   }
 
   *::-webkit-scrollbar-track {
-    background: #121316;
+    background: #101115;
   }
 
   *::-webkit-scrollbar-thumb {
-    background-color: #353844;
-    border-radius: 3px;
+    background-color: #323644;
+    border-radius: 9999px;
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background-color: #4b5062;
+    background-color: #4b5166;
+  }
+
+  /* Custom DaVinci Resolve Precision Range Sliders (replaces cheap browser defaults) */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 3px;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, #323644, #3d4252);
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 11px;
+    height: 11px;
+    border-radius: 9999px;
+    background: linear-gradient(180deg, #f4f5f8 0%, #bfc4d2 100%);
+    border: 1px solid #0b0c10;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+    margin-top: -4px;
+    transition: transform 120ms ease, background 120ms ease;
+  }
+
+  input[type="range"]:hover::-webkit-slider-thumb {
+    transform: scale(1.15);
+    background: #ffffff;
+  }
+
+  input[type="range"]::-moz-range-track {
+    height: 3px;
+    border-radius: 9999px;
+    background: #353947;
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 11px;
+    height: 11px;
+    border-radius: 9999px;
+    background: linear-gradient(180deg, #f4f5f8 0%, #bfc4d2 100%);
+    border: 1px solid #0b0c10;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
   }
 }
 
@@ -46,29 +96,126 @@
 .studio-panel {
   background-color: var(--resolve-panel);
   border: 1px solid var(--resolve-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
 .resolve-panel-header {
-  background-color: var(--resolve-header);
+  background: linear-gradient(180deg, #22242c 0%, #1c1e25 100%);
+  border-bottom: 1px solid var(--resolve-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+
+.resolve-subbar {
+  background: linear-gradient(180deg, #1f2128 0%, #191b21 100%);
   border-bottom: 1px solid var(--resolve-border);
 }
 
 .studio-surface {
-  background-color: var(--resolve-surface);
+  background: linear-gradient(180deg, #21242d 0%, #1c1e26 100%);
   border: 1px solid var(--resolve-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
 .studio-input {
   background-color: var(--resolve-input);
-  border: 1px solid #2e313b;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  border: 1px solid #2a2e39;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.studio-input:hover {
+  border-color: #393f4f;
 }
 
 .studio-input:focus {
   outline: none;
-  border-color: #22d3ee;
-  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.25);
+  border-color: rgba(229, 72, 77, 0.8);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5), 0 0 0 2px rgba(229, 72, 77, 0.16);
+}
+
+/* Machined Modern Pro Studio Buttons (Resolve 21 x Linear Craft) */
+.btn-studio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  font-weight: 500;
+  border-radius: 0.45rem;
+  transition: all 140ms cubic-bezier(0.2, 0, 0, 1);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.btn-studio:active:not(:disabled) {
+  transform: translateY(0.5px) scale(0.985);
+}
+
+.btn-studio:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background: linear-gradient(180deg, #2a2d38 0%, #21242d 100%);
+  border: 1px solid #363b49;
+  color: #e4e6ee;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #323644 0%, #272b36 100%);
+  border-color: #4a5064;
+  color: #ffffff;
+}
+
+.btn-primary {
+  background: linear-gradient(180deg, #ee565b 0%, #d4383e 100%);
+  border: 1px solid #f47276;
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 10px rgba(229, 72, 77, 0.28);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #f5666b 0%, #df4248 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 3px 14px rgba(229, 72, 77, 0.38);
+}
+
+.btn-ai {
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.22) 0%, rgba(139, 92, 246, 0.26) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #d7f6ff;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 12px rgba(34, 211, 238, 0.14);
+}
+
+.btn-ai:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.32) 0%, rgba(139, 92, 246, 0.36) 100%);
+  border-color: rgba(103, 232, 249, 0.72);
+  color: #ffffff;
+}
+
+.btn-ghost {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #a1a7b8;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  color: #f4f5f8;
+}
+
+.btn-ghost-active {
+  background: linear-gradient(180deg, #2b2f3b 0%, #232630 100%);
+  border: 1px solid #3b4050;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.btn-pill {
+  border-radius: 9999px;
 }
 
 .resolve-timecode {
@@ -78,5 +225,5 @@
 }
 
 .glow-cyan {
-  box-shadow: 0 0 18px rgba(34, 211, 238, 0.2);
+  box-shadow: 0 0 22px rgba(34, 211, 238, 0.2);
 }

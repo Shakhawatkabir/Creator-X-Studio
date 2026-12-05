@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Mic, Music2, Play, Plus, Trash2, Volume2, VolumeX, Waves } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
+import { ResizeHandle } from '../components/ui/ResizeHandle';
 
 type SfxPresetId = 'rain' | 'boom' | 'click' | 'whoosh' | 'drone';
 
@@ -56,7 +57,6 @@ function playProceduralSfx(id: SfxPresetId) {
     osc.start(now);
     osc.stop(now + 1.85);
   } else {
-    // Filtered white noise for rain or whoosh
     const bufferSize = ctx.sampleRate * 1.4;
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -82,6 +82,7 @@ function playProceduralSfx(id: SfxPresetId) {
 
 export function AudioPage() {
   const { project, addAudioClip, updateAudioClip, deleteAudioClip } = useStudioStore();
+  const [leftWidth, setLeftWidth] = useState(410);
   const [voText, setVoText] = useState(project.scenes[0]?.voiceoverText ?? '');
   const [voRate, setVoRate] = useState(0.96);
   const [musicPrompt, setMusicPrompt] = useState(
@@ -98,283 +99,295 @@ export function AudioPage() {
   };
 
   return (
-    <div className="h-full grid grid-cols-1 lg:grid-cols-12 gap-1.5 p-1.5 overflow-hidden select-none">
-      {/* LEFT: Voiceover + Music + Playable SFX Library */}
-      <aside className="lg:col-span-5 studio-panel rounded flex flex-col overflow-hidden text-xs">
-        <div className="resolve-panel-header px-3 py-1.5 font-semibold text-zinc-200 text-[11px]">
-          Fairlight Sound Library — VO • Music • SFX
-        </div>
+    <div className="h-full flex flex-col bg-[#0f1014] overflow-hidden select-none">
+      {/* Unified Resolve 21 Sub-Header */}
+      <div className="min-h-9 resolve-subbar px-3 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+        <span className="font-semibold text-zinc-200">
+          8. Fairlight Sound Studio — Voiceover • Music • Live SFX Library • Console
+        </span>
+        <span className="font-mono text-[10px] text-emerald-400">
+          48 kHz • 24-bit Stereo • {project.audioClips.length} Channels
+        </span>
+      </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          {/* Voiceover TTS */}
-          <div className="studio-surface rounded p-3 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-zinc-100 flex items-center gap-1.5">
-                <Mic className="w-3.5 h-3.5 text-emerald-400" /> Voiceover (Kokoro-82M / F5-TTS / Web)
-              </span>
-              <span className="text-[10px] font-mono text-zinc-400">Speed {voRate.toFixed(2)}x</span>
-            </div>
-            <textarea
-              rows={2}
-              value={voText}
-              onChange={(e) => setVoText(e.target.value)}
-              placeholder="Type narration or character dialogue..."
-              className="w-full studio-input rounded p-2 text-zinc-100 resize-none"
-            />
-            <div className="flex items-center gap-2">
-              <input
-                type="range"
-                min={0.6}
-                max={1.4}
-                step={0.04}
-                value={voRate}
-                onChange={(e) => setVoRate(Number(e.target.value))}
-                className="w-24 accent-emerald-400"
-              />
-              <button
-                onClick={() => handlePreviewVoice(voText)}
-                className="flex-1 py-1.5 rounded bg-[#1a1c22] border border-[#343846] hover:border-emerald-400 text-zinc-100 flex items-center justify-center gap-1 cursor-pointer"
-              >
-                <Play className="w-3 h-3 text-emerald-400" /> Audition Voice
-              </button>
-              <button
-                onClick={() => {
-                  if (!voText.trim()) return;
-                  addAudioClip({
-                    name: `VO — ${voText.slice(0, 20)}`,
-                    type: 'voiceover',
-                    promptOrText: voText,
-                    startTimeSec: 0,
-                    durationSec: 5,
-                    volume: 90,
-                    muted: false,
-                    solo: false,
-                  });
-                }}
-                className="px-3 py-1.5 rounded bg-emerald-500 text-zinc-950 font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" /> Track
-              </button>
-            </div>
+      {/* Resizable Split Workspace */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {/* LEFT: Resizable Sound Library & Generators */}
+        <aside
+          style={{ width: `${leftWidth}px` }}
+          className="shrink-0 bg-[#16171c] flex flex-col overflow-hidden text-xs min-w-[280px]"
+        >
+          <div className="resolve-panel-header px-3 py-1.5 font-semibold text-zinc-300 text-[10px] uppercase tracking-wider">
+            VO, Music & Playable SFX Library
           </div>
 
-          {/* Playable Free SFX Library */}
-          <div className="studio-surface rounded p-3 space-y-2">
-            <div className="font-semibold text-zinc-100 flex items-center gap-1.5">
-              <Waves className="w-3.5 h-3.5 text-teal-400" /> Instant SFX Library (Click ▶ to Hear Live)
-            </div>
-            <div className="space-y-1.5">
-              {SFX_LIBRARY.map((sfx) => (
-                <div
-                  key={sfx.id}
-                  className="flex items-center justify-between gap-2 p-2 rounded bg-[#14161b] border border-[#282b36]"
-                >
-                  <div className="min-w-0">
-                    <div className="font-medium text-zinc-100 flex items-center gap-1.5">
-                      <span>{sfx.name}</span>
-                      <span className="text-[9px] px-1.5 py-0.2 rounded bg-teal-500/15 text-teal-300">
-                        {sfx.tag}
-                      </span>
-                    </div>
-                    <div className="text-[10px] text-zinc-500 truncate">{sfx.prompt}</div>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      onClick={() => playProceduralSfx(sfx.id)}
-                      className="p-1.5 rounded bg-[#222631] hover:bg-teal-500/25 text-teal-300 cursor-pointer"
-                      title="Play Live SFX Preview"
-                    >
-                      <Play className="w-3 h-3" />
-                    </button>
-                    <button
-                      onClick={() =>
-                        addAudioClip({
-                          name: `SFX — ${sfx.name}`,
-                          type: 'sfx',
-                          promptOrText: sfx.prompt,
-                          startTimeSec: 0,
-                          durationSec: 4,
-                          volume: 70,
-                          muted: false,
-                          solo: false,
-                        })
-                      }
-                      className="p-1.5 rounded bg-[#222631] hover:bg-cyan-500/25 text-zinc-200 cursor-pointer"
-                      title="Add to Mixer"
-                    >
-                      <Plus className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* AI Music */}
-          <div className="studio-surface rounded p-3 space-y-2">
-            <div className="font-semibold text-zinc-100 flex items-center gap-1.5">
-              <Music2 className="w-3.5 h-3.5 text-amber-400" /> AI Music Score (ACE-Step / MusicGen)
-            </div>
-            <input
-              value={musicPrompt}
-              onChange={(e) => setMusicPrompt(e.target.value)}
-              className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100"
-            />
-            <button
-              onClick={() =>
-                addAudioClip({
-                  name: `Music — ${project.genre}`,
-                  type: 'music',
-                  promptOrText: musicPrompt,
-                  startTimeSec: 0,
-                  durationSec: 15,
-                  volume: 68,
-                  muted: false,
-                  solo: false,
-                })
-              }
-              className="w-full py-1.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-200 hover:bg-amber-500/30 font-semibold cursor-pointer"
-            >
-              + Add Music Track to Console
-            </button>
-          </div>
-        </div>
-      </aside>
-
-      {/* RIGHT: Authentic Fairlight Vertical Mixing Console */}
-      <section className="lg:col-span-7 studio-panel rounded flex flex-col overflow-hidden">
-        <div className="resolve-panel-header px-3 py-1.5 flex items-center justify-between text-[11px]">
-          <span className="font-semibold text-zinc-200">
-            Fairlight Mixing Console ({project.audioClips.length} Channels + Master Bus)
-          </span>
-          <span className="font-mono text-[10px] text-emerald-400">48 kHz • 24-bit Stereo</span>
-        </div>
-
-        <div className="flex-1 overflow-x-auto p-3 flex gap-2 items-stretch bg-[#121317]">
-          {project.audioClips.map((clip, idx) => {
-            const accent =
-              clip.type === 'voiceover'
-                ? 'text-emerald-400 border-emerald-500/40'
-                : clip.type === 'music'
-                  ? 'text-amber-400 border-amber-500/40'
-                  : 'text-teal-400 border-teal-500/40';
-            const meterHeight = clip.muted ? 4 : Math.max(8, clip.volume * 0.88);
-
-            return (
-              <div
-                key={clip.id}
-                className="w-28 shrink-0 bg-[#1a1c21] border border-[#2b2e38] rounded flex flex-col justify-between p-2 text-[10px]"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className={`font-mono font-bold uppercase ${accent.split(' ')[0]}`}>
-                      A{idx + 1}
-                    </span>
-                    <button
-                      onClick={() => deleteAudioClip(clip.id)}
-                      className="text-zinc-600 hover:text-rose-400 cursor-pointer"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  </div>
-                  <div className="font-semibold text-zinc-100 truncate" title={clip.name}>
-                    {clip.name}
-                  </div>
-                  <div className="flex gap-1 pt-1">
-                    <button
-                      onClick={() => updateAudioClip(clip.id, { muted: !clip.muted })}
-                      className={`flex-1 py-0.5 rounded font-bold border cursor-pointer ${
-                        clip.muted
-                          ? 'bg-[#e5484d] border-[#e5484d] text-white'
-                          : 'bg-[#121317] border-[#303440] text-zinc-400'
-                      }`}
-                    >
-                      M
-                    </button>
-                    <button
-                      onClick={() => updateAudioClip(clip.id, { solo: !clip.solo })}
-                      className={`flex-1 py-0.5 rounded font-bold border cursor-pointer ${
-                        clip.solo
-                          ? 'bg-amber-400 border-amber-400 text-zinc-950'
-                          : 'bg-[#121317] border-[#303440] text-zinc-400'
-                      }`}
-                    >
-                      S
-                    </button>
-                  </div>
-                </div>
-
-                {/* Vertical VU Meter + Fader */}
-                <div className="flex-1 my-3 flex items-center justify-center gap-3">
-                  <div className="w-2.5 h-36 bg-[#0b0c10] rounded-xs border border-[#262933] flex flex-col justify-end overflow-hidden p-0.5">
-                    <div
-                      style={{ height: `${meterHeight}%` }}
-                      className="w-full rounded-xs bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all duration-150"
-                    />
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={clip.volume}
-                    onChange={(e) => updateAudioClip(clip.id, { volume: Number(e.target.value) })}
-                    className="h-32 accent-cyan-400 cursor-pointer"
-                    style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
-                  />
-                </div>
-
-                <div className="text-center font-mono text-zinc-300 bg-[#111216] py-1 rounded border border-[#262933]">
-                  {clip.muted ? 'MUTE' : `${clip.volume}%`}
-                </div>
-              </div>
-            );
-          })}
-
-          {/* Master Bus Strip */}
-          <div className="w-32 shrink-0 bg-[#201c1d] border border-[#e5484d]/50 rounded flex flex-col justify-between p-2 text-[10px] ml-auto">
-            <div className="space-y-1">
+          <div className="flex-1 overflow-y-auto p-3 space-y-3">
+            {/* Voiceover */}
+            <div className="studio-surface rounded-lg p-3 space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="font-mono font-bold text-[#e5484d]">M1 MASTER</span>
-                {masterVol === 0 ? (
-                  <VolumeX className="w-3.5 h-3.5 text-rose-400" />
-                ) : (
-                  <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-                )}
+                <span className="font-semibold text-zinc-100 flex items-center gap-1.5">
+                  <Mic className="w-3.5 h-3.5 text-emerald-400" /> Voiceover (Kokoro / F5-TTS / Web)
+                </span>
+                <span className="text-[10px] font-mono text-zinc-400">{voRate.toFixed(2)}x</span>
               </div>
-              <div className="text-zinc-400 text-[9px]">Main Stereo Out</div>
+              <textarea
+                rows={2}
+                value={voText}
+                onChange={(e) => setVoText(e.target.value)}
+                placeholder="Type narration or character dialogue..."
+                className="w-full studio-input rounded-md p-2 text-zinc-100 resize-none"
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="range"
+                  min={0.6}
+                  max={1.4}
+                  step={0.04}
+                  value={voRate}
+                  onChange={(e) => setVoRate(Number(e.target.value))}
+                  className="w-20"
+                />
+                <button
+                  onClick={() => handlePreviewVoice(voText)}
+                  className="flex-1 btn-studio btn-secondary btn-pill py-1.5 text-[11px]"
+                >
+                  <Play className="w-3 h-3 text-emerald-400" /> Audition
+                </button>
+                <button
+                  onClick={() => {
+                    if (!voText.trim()) return;
+                    addAudioClip({
+                      name: `VO — ${voText.slice(0, 20)}`,
+                      type: 'voiceover',
+                      promptOrText: voText,
+                      startTimeSec: 0,
+                      durationSec: 5,
+                      volume: 90,
+                      muted: false,
+                      solo: false,
+                    });
+                  }}
+                  className="btn-studio btn-primary btn-pill px-3 py-1.5 text-[11px]"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add
+                </button>
+              </div>
             </div>
 
-            <div className="flex-1 my-3 flex items-center justify-center gap-3">
-              <div className="flex gap-1">
-                {[0, 1].map((ch) => (
+            {/* Live SFX Library */}
+            <div className="studio-surface rounded-lg p-3 space-y-2">
+              <div className="font-semibold text-zinc-100 flex items-center gap-1.5">
+                <Waves className="w-3.5 h-3.5 text-teal-400" /> Instant SFX Library (Click ▶ to Hear)
+              </div>
+              <div className="space-y-1.5">
+                {SFX_LIBRARY.map((sfx) => (
                   <div
-                    key={ch}
-                    className="w-2 h-36 bg-[#0b0c10] rounded-xs border border-[#262933] flex flex-col justify-end overflow-hidden p-0.5"
+                    key={sfx.id}
+                    className="flex items-center justify-between gap-2 p-2 rounded-md bg-[#121318] border border-[#282b36]"
                   >
-                    <div
-                      style={{ height: `${masterVol * 0.85}%` }}
-                      className="w-full rounded-xs bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all"
-                    />
+                    <div className="min-w-0">
+                      <div className="font-medium text-zinc-100 flex items-center gap-1.5">
+                        <span className="truncate">{sfx.name}</span>
+                        <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-teal-500/15 text-teal-300 shrink-0">
+                          {sfx.tag}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-zinc-500 truncate">{sfx.prompt}</div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        onClick={() => playProceduralSfx(sfx.id)}
+                        className="btn-studio btn-secondary p-1.5 !text-teal-300"
+                        title="Play Live SFX Preview"
+                      >
+                        <Play className="w-3 h-3" />
+                      </button>
+                      <button
+                        onClick={() =>
+                          addAudioClip({
+                            name: `SFX — ${sfx.name}`,
+                            type: 'sfx',
+                            promptOrText: sfx.prompt,
+                            startTimeSec: 0,
+                            durationSec: 4,
+                            volume: 70,
+                            muted: false,
+                            solo: false,
+                          })
+                        }
+                        className="btn-studio btn-secondary p-1.5"
+                        title="Add to Console"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={masterVol}
-                onChange={(e) => setMasterVol(Number(e.target.value))}
-                className="h-32 accent-[#e5484d] cursor-pointer"
-                style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
-              />
             </div>
 
-            <div className="text-center font-mono text-rose-200 bg-[#111216] py-1 rounded border border-[#3a282c]">
-              {masterVol}%
+            {/* AI Music */}
+            <div className="studio-surface rounded-lg p-3 space-y-2">
+              <div className="font-semibold text-zinc-100 flex items-center gap-1.5">
+                <Music2 className="w-3.5 h-3.5 text-amber-400" /> AI Music (ACE-Step / MusicGen)
+              </div>
+              <input
+                value={musicPrompt}
+                onChange={(e) => setMusicPrompt(e.target.value)}
+                className="w-full studio-input rounded-md px-2.5 py-1.5 text-zinc-100"
+              />
+              <button
+                onClick={() =>
+                  addAudioClip({
+                    name: `Music — ${project.genre}`,
+                    type: 'music',
+                    promptOrText: musicPrompt,
+                    startTimeSec: 0,
+                    durationSec: 15,
+                    volume: 68,
+                    muted: false,
+                    solo: false,
+                  })
+                }
+                className="w-full btn-studio btn-ai btn-pill py-1.5 text-xs"
+              >
+                + Add AI Music Track
+              </button>
             </div>
           </div>
-        </div>
-      </section>
+        </aside>
+
+        <ResizeHandle
+          direction="horizontal"
+          onDelta={(dx) => setLeftWidth((w) => Math.max(280, Math.min(620, w + dx)))}
+          onReset={() => setLeftWidth(410)}
+        />
+
+        {/* RIGHT: Fairlight Vertical Mixing Console */}
+        <section className="flex-1 bg-[#111216] flex flex-col min-w-[280px] overflow-hidden">
+          <div className="resolve-panel-header px-3 py-1.5 flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold text-zinc-300">
+            <span>Fairlight Mixing Console</span>
+            <span className="text-zinc-500">M = Mute • S = Solo</span>
+          </div>
+
+          <div className="flex-1 overflow-x-auto p-3 flex gap-2.5 items-stretch">
+            {project.audioClips.map((clip, idx) => {
+              const accent =
+                clip.type === 'voiceover'
+                  ? 'text-emerald-400'
+                  : clip.type === 'music'
+                    ? 'text-amber-400'
+                    : 'text-teal-400';
+              const meterHeight = clip.muted ? 4 : Math.max(8, clip.volume * 0.88);
+
+              return (
+                <div
+                  key={clip.id}
+                  className="w-28 shrink-0 studio-panel rounded-lg flex flex-col justify-between p-2.5 text-[10px]"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className={`font-mono font-bold uppercase ${accent}`}>A{idx + 1}</span>
+                      <button onClick={() => deleteAudioClip(clip.id)} className="btn-studio btn-ghost p-0.5 hover:!text-rose-400">
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                    <div className="font-semibold text-zinc-100 truncate" title={clip.name}>
+                      {clip.name}
+                    </div>
+                    <div className="flex gap-1 pt-0.5">
+                      <button
+                        onClick={() => updateAudioClip(clip.id, { muted: !clip.muted })}
+                        className={`flex-1 btn-studio py-0.5 text-[10px] font-bold ${
+                          clip.muted ? 'btn-primary' : 'btn-secondary !text-zinc-400'
+                        }`}
+                      >
+                        M
+                      </button>
+                      <button
+                        onClick={() => updateAudioClip(clip.id, { solo: !clip.solo })}
+                        className={`flex-1 btn-studio py-0.5 text-[10px] font-bold ${
+                          clip.solo
+                            ? 'bg-amber-400 border border-amber-300 text-zinc-950'
+                            : 'btn-secondary !text-zinc-400'
+                        }`}
+                      >
+                        S
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex-1 my-3 flex items-center justify-center gap-3">
+                    <div className="w-2.5 h-36 bg-[#0a0b0e] rounded-full border border-[#262933] flex flex-col justify-end overflow-hidden p-0.5">
+                      <div
+                        style={{ height: `${meterHeight}%` }}
+                        className="w-full rounded-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all duration-150"
+                      />
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={clip.volume}
+                      onChange={(e) => updateAudioClip(clip.id, { volume: Number(e.target.value) })}
+                      className="h-32"
+                      style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
+                    />
+                  </div>
+
+                  <div className="text-center font-mono text-zinc-200 bg-[#101116] py-1 rounded-md border border-[#262933]">
+                    {clip.muted ? 'MUTE' : `${clip.volume}%`}
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Master Bus Strip */}
+            <div className="w-32 shrink-0 bg-[#1d181a] border border-[#e5484d]/50 rounded-lg flex flex-col justify-between p-2.5 text-[10px] ml-auto shadow-lg">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-bold text-[#f25f64]">M1 MASTER</span>
+                  {masterVol === 0 ? (
+                    <VolumeX className="w-3.5 h-3.5 text-rose-400" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                  )}
+                </div>
+                <div className="text-zinc-400 text-[9px]">Main Stereo Bus</div>
+              </div>
+
+              <div className="flex-1 my-3 flex items-center justify-center gap-3">
+                <div className="flex gap-1">
+                  {[0, 1].map((ch) => (
+                    <div
+                      key={ch}
+                      className="w-2 h-36 bg-[#0a0b0e] rounded-full border border-[#262933] flex flex-col justify-end overflow-hidden p-0.5"
+                    >
+                      <div
+                        style={{ height: `${masterVol * 0.85}%` }}
+                        className="w-full rounded-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all"
+                      />
+                    </div>
+                  ))}
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={masterVol}
+                  onChange={(e) => setMasterVol(Number(e.target.value))}
+                  className="h-32"
+                  style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
+                />
+              </div>
+
+              <div className="text-center font-mono text-rose-200 bg-[#101116] py-1 rounded-md border border-[#3a282c]">
+                {masterVol}%
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

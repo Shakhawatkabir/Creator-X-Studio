@@ -24,6 +24,7 @@ import {
 import { useStudioStore } from '../store/useStudioStore';
 import { buildColorGradeFilter } from '../utils/colorFilter';
 import { renderScenesToVideoBlob, triggerBlobDownload } from '../utils/videoRenderer';
+import { ResizeHandle } from '../components/ui/ResizeHandle';
 import {
   exportAllPromptsTxt,
   exportCharacterBibleJson,
@@ -59,6 +60,11 @@ export function DeliverPage() {
   const { project, localBridgeOnline, selectedSceneId, setSelectedSceneId } = useStudioStore();
   const totalSec = Math.max(1, project.scenes.reduce((acc, s) => acc + s.durationSec, 0));
 
+  // Resizable dimensions
+  const [leftWidth, setLeftWidth] = useState(340);
+  const [rightWidth, setRightWidth] = useState(275);
+  const [bottomHeight, setBottomHeight] = useState(124);
+
   const [settingsTab, setSettingsTab] = useState<'video' | 'audio' | 'file' | 'assets'>('video');
   const [preset, setPreset] = useState('Custom Export');
   const [fileName, setFileName] = useState(
@@ -79,10 +85,7 @@ export function DeliverPage() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
 
-  const activeIdx = Math.max(
-    0,
-    project.scenes.findIndex((s) => s.id === selectedSceneId)
-  );
+  const activeIdx = Math.max(0, project.scenes.findIndex((s) => s.id === selectedSceneId));
   const activeScene = project.scenes[activeIdx] ?? project.scenes[0];
   const cssFilter = buildColorGradeFilter(project.colorGrade);
   const estMb = (totalSec * (resolution.includes('3840') ? 3.8 : 1.4)).toFixed(2);
@@ -96,36 +99,19 @@ export function DeliverPage() {
   useEffect(() => {
     if (!isPlaying || project.scenes.length === 0) return;
     const timer = setTimeout(() => {
-      if (activeIdx + 1 < project.scenes.length) {
-        setSelectedSceneId(project.scenes[activeIdx + 1].id);
-      } else if (loop) {
-        setSelectedSceneId(project.scenes[0].id);
-      } else {
-        setIsPlaying(false);
-      }
+      if (activeIdx + 1 < project.scenes.length) setSelectedSceneId(project.scenes[activeIdx + 1].id);
+      else if (loop) setSelectedSceneId(project.scenes[0].id);
+      else setIsPlaying(false);
     }, Math.max(1200, (activeScene?.durationSec ?? 3) * 500));
     return () => clearTimeout(timer);
   }, [isPlaying, activeIdx, activeScene, project.scenes, loop, setSelectedSceneId]);
 
   const applyPreset = (name: string) => {
     setPreset(name);
-    if (name === 'YouTube 1080p') {
-      setFormat('MP4');
-      setCodec('H.264');
-      setResolution('1920x1080');
-    } else if (name === 'YouTube 4K') {
-      setFormat('MP4');
-      setCodec('H.265');
-      setResolution('3840x2160');
-    } else if (name === 'Reels / TikTok 9:16') {
-      setFormat('MP4');
-      setCodec('H.264');
-      setResolution('1080x1920');
-    } else if (name === 'ProRes Master') {
-      setFormat('QuickTime');
-      setCodec('ProRes 422');
-      setResolution('1920x1080');
-    }
+    if (name === 'YouTube 1080p') { setFormat('MP4'); setCodec('H.264'); setResolution('1920x1080'); }
+    else if (name === 'YouTube 4K') { setFormat('MP4'); setCodec('H.265'); setResolution('3840x2160'); }
+    else if (name === 'Reels / TikTok 9:16') { setFormat('MP4'); setCodec('H.264'); setResolution('1080x1920'); }
+    else if (name === 'ProRes Master') { setFormat('QuickTime'); setCodec('ProRes 422'); setResolution('1920x1080'); }
   };
 
   const handleAddToQueue = () => {
@@ -151,10 +137,7 @@ export function DeliverPage() {
     setRendering(true);
     for (const job of queue) {
       if (job.status === 'done') continue;
-      setQueue((prev) =>
-        prev.map((j) => (j.id === job.id ? { ...j, status: 'rendering', progress: 2 } : j))
-      );
-
+      setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, status: 'rendering', progress: 2 } : j)));
       const [wStr, hStr] = job.resolution.split('x');
       const width = Math.min(1920, Number(wStr) || 1280);
       const height = Math.min(1080, Number(hStr) || 720);
@@ -172,9 +155,7 @@ export function DeliverPage() {
               includeSubtitles: true,
               onProgress: (p) => {
                 const overall = Math.round(((i + p / 100) / targetScenes.length) * 100);
-                setQueue((prev) =>
-                  prev.map((j) => (j.id === job.id ? { ...j, progress: overall } : j))
-                );
+                setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, progress: overall } : j)));
               },
             });
             triggerBlobDownload(blob, `${job.fileName.replace(/\.[^.]+$/, '')}-scene-${sc.order}.webm`);
@@ -185,58 +166,55 @@ export function DeliverPage() {
             height,
             fps: job.fps,
             includeSubtitles: true,
-            onProgress: (p) =>
-              setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, progress: p } : j))),
+            onProgress: (p) => setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, progress: p } : j))),
           });
           triggerBlobDownload(blob, `${job.fileName.replace(/\.[^.]+$/, '')}.webm`);
         }
 
-        setQueue((prev) =>
-          prev.map((j) => (j.id === job.id ? { ...j, progress: 100, status: 'done' } : j))
-        );
+        setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, progress: 100, status: 'done' } : j)));
       } catch {
-        setQueue((prev) =>
-          prev.map((j) => (j.id === job.id ? { ...j, status: 'queued', progress: 0 } : j))
-        );
+        setQueue((prev) => prev.map((j) => (j.id === job.id ? { ...j, status: 'queued', progress: 0 } : j)));
       }
     }
     setRendering(false);
   };
 
   return (
-    <div className="h-full flex flex-col bg-[#121316] overflow-hidden select-none">
+    <div className="h-full flex flex-col bg-[#0f1014] overflow-hidden select-none">
       {/* RESOLVE 21 DELIVER SUB-HEADER */}
-      <div className="h-8 bg-[#1c1d22] border-b border-[#2a2d36] px-2.5 flex items-center justify-between text-[11px] shrink-0">
+      <div className="min-h-9 resolve-subbar px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
         <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-xs bg-[#2a2d38] text-zinc-100 font-medium">
+          <span className="btn-studio btn-ghost-active px-2.5 py-1 text-[11px]">
             <Settings2 className="w-3.5 h-3.5" /> Render Settings
           </span>
-          <span className="text-[10px] text-zinc-500">
-            Engine: {localBridgeOnline ? 'Local FFmpeg Hardware' : 'Web Export / FFmpeg.wasm'}
+          <span className="text-[10px] text-zinc-400">
+            Engine: {localBridgeOnline ? 'Local FFmpeg GPU' : 'Built-in Web Video Renderer'}
           </span>
         </div>
-        <div className="flex items-center gap-1.5 text-zinc-200 font-medium">
-          <ListChecks className="w-3.5 h-3.5 text-[#e5484d]" /> Render Queue ({queue.length})
-        </div>
+        <span className="flex items-center gap-1.5 text-zinc-200 font-medium px-2">
+          <ListChecks className="w-3.5 h-3.5 text-[#f25f64]" /> Render Queue ({queue.length})
+        </span>
       </div>
 
-      {/* UPPER 3-PANE WORKSPACE: Render Settings | Deliver Viewer | Render Queue */}
+      {/* UPPER RESIZABLE 3-PANE WORKSPACE */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* LEFT: Render Settings Panel (exact Resolve 21 layout) */}
-        <aside className="w-80 xl:w-96 shrink-0 bg-[#18191e] border-r border-[#2a2d36] flex flex-col overflow-hidden text-xs">
+        {/* LEFT: Resizable Render Settings */}
+        <aside
+          style={{ width: `${leftWidth}px` }}
+          className="shrink-0 bg-[#16171c] flex flex-col overflow-hidden text-xs min-w-[260px]"
+        >
           <div className="resolve-panel-header px-3 py-1.5 text-[11px] font-semibold text-zinc-200">
             Render Settings — {preset}
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-3">
-            {/* Preset + File Name + Location */}
             <div className="space-y-2">
               <div className="grid grid-cols-12 items-center gap-2">
                 <span className="col-span-3 text-right text-[11px] text-zinc-400">Preset</span>
                 <select
                   value={preset}
                   onChange={(e) => applyPreset(e.target.value)}
-                  className="col-span-9 studio-input rounded px-2 py-1 text-zinc-100"
+                  className="col-span-9 studio-input rounded-md px-2.5 py-1 text-zinc-100"
                 >
                   <option>Custom Export</option>
                   <option>YouTube 1080p</option>
@@ -251,7 +229,7 @@ export function DeliverPage() {
                 <input
                   value={fileName}
                   onChange={(e) => setFileName(e.target.value)}
-                  className="col-span-9 studio-input rounded px-2 py-1 text-zinc-100"
+                  className="col-span-9 studio-input rounded-md px-2.5 py-1 text-zinc-100"
                 />
               </div>
 
@@ -260,38 +238,27 @@ export function DeliverPage() {
                 <input
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  className="col-span-9 studio-input rounded px-2 py-1 text-zinc-300 font-mono text-[10px]"
+                  className="col-span-9 studio-input rounded-md px-2.5 py-1 text-zinc-300 font-mono text-[10px]"
                 />
               </div>
 
-              {/* Render Mode Radio */}
               <div className="grid grid-cols-12 items-center gap-2 pt-1">
                 <span className="col-span-3 text-right text-[11px] text-zinc-400">Render</span>
-                <div className="col-span-9 flex items-center gap-3 text-[11px] text-zinc-200">
-                  <label className="flex items-center gap-1 cursor-pointer">
-                    <input
-                      type="radio"
-                      checked={renderMode === 'single'}
-                      onChange={() => setRenderMode('single')}
-                      className="accent-[#e5484d]"
-                    />
+                <div className="col-span-9 flex flex-wrap items-center gap-3 text-[11px] text-zinc-200">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input type="radio" checked={renderMode === 'single'} onChange={() => setRenderMode('single')} className="accent-[#e5484d]" />
                     Single clip
                   </label>
-                  <label className="flex items-center gap-1 cursor-pointer">
-                    <input
-                      type="radio"
-                      checked={renderMode === 'individual'}
-                      onChange={() => setRenderMode('individual')}
-                      className="accent-[#e5484d]"
-                    />
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input type="radio" checked={renderMode === 'individual'} onChange={() => setRenderMode('individual')} className="accent-[#e5484d]" />
                     Individual clips
                   </label>
                 </div>
               </div>
             </div>
 
-            {/* Settings Tabs: Video | Audio | File | AI Assets */}
-            <div className="grid grid-cols-4 bg-[#121317] border border-[#2a2d36] rounded-xs text-[10px]">
+            {/* Segmented Settings Tabs */}
+            <div className="grid grid-cols-4 bg-[#101116] border border-[#2a2e3a] rounded-lg p-0.5 text-[10px]">
               {(
                 [
                   ['video', 'Video'],
@@ -303,10 +270,8 @@ export function DeliverPage() {
                 <button
                   key={id}
                   onClick={() => setSettingsTab(id)}
-                  className={`py-1.5 text-center cursor-pointer transition-colors ${
-                    settingsTab === id
-                      ? 'bg-[#282b36] text-white font-semibold'
-                      : 'text-zinc-400 hover:text-zinc-200'
+                  className={`btn-studio py-1 text-[10px] ${
+                    settingsTab === id ? 'btn-ghost-active' : 'btn-ghost'
                   }`}
                 >
                   {label}
@@ -317,49 +282,27 @@ export function DeliverPage() {
             {settingsTab === 'video' && (
               <div className="space-y-2.5 text-[11px]">
                 <label className="flex items-center gap-2 text-zinc-200 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={exportVideo}
-                    onChange={(e) => setExportVideo(e.target.checked)}
-                    className="accent-[#e5484d]"
-                  />
+                  <input type="checkbox" checked={exportVideo} onChange={(e) => setExportVideo(e.target.checked)} className="accent-[#e5484d]" />
                   Export Video
                 </label>
 
                 <div className="grid grid-cols-12 items-center gap-2">
                   <span className="col-span-4 text-right text-zinc-400">Format</span>
-                  <select
-                    value={format}
-                    onChange={(e) => setFormat(e.target.value)}
-                    className="col-span-8 studio-input rounded px-2 py-1 text-zinc-100"
-                  >
-                    <option>MP4</option>
-                    <option>QuickTime</option>
-                    <option>WebM</option>
+                  <select value={format} onChange={(e) => setFormat(e.target.value)} className="col-span-8 studio-input rounded-md px-2 py-1 text-zinc-100">
+                    <option>MP4</option><option>QuickTime</option><option>WebM</option>
                   </select>
                 </div>
 
                 <div className="grid grid-cols-12 items-center gap-2">
                   <span className="col-span-4 text-right text-zinc-400">Codec</span>
-                  <select
-                    value={codec}
-                    onChange={(e) => setCodec(e.target.value)}
-                    className="col-span-8 studio-input rounded px-2 py-1 text-zinc-100"
-                  >
-                    <option>H.264</option>
-                    <option>H.265</option>
-                    <option>VP9</option>
-                    <option>ProRes 422</option>
+                  <select value={codec} onChange={(e) => setCodec(e.target.value)} className="col-span-8 studio-input rounded-md px-2 py-1 text-zinc-100">
+                    <option>H.264</option><option>H.265</option><option>VP9</option><option>ProRes 422</option>
                   </select>
                 </div>
 
                 <div className="grid grid-cols-12 items-center gap-2">
                   <span className="col-span-4 text-right text-zinc-400">Resolution</span>
-                  <select
-                    value={resolution}
-                    onChange={(e) => setResolution(e.target.value)}
-                    className="col-span-8 studio-input rounded px-2 py-1 text-zinc-100"
-                  >
+                  <select value={resolution} onChange={(e) => setResolution(e.target.value)} className="col-span-8 studio-input rounded-md px-2 py-1 text-zinc-100">
                     <option value="1920x1080">1920 x 1080 (Full HD)</option>
                     <option value="3840x2160">3840 x 2160 (4K UHD)</option>
                     <option value="1080x1920">1080 x 1920 (9:16 Vertical)</option>
@@ -369,55 +312,31 @@ export function DeliverPage() {
 
                 <div className="grid grid-cols-12 items-center gap-2">
                   <span className="col-span-4 text-right text-zinc-400">Frame Rate</span>
-                  <select
-                    value={fps}
-                    onChange={(e) => setFps(Number(e.target.value))}
-                    className="col-span-8 studio-input rounded px-2 py-1 text-zinc-100"
-                  >
-                    <option value={24}>24 fps (Cinema)</option>
-                    <option value={30}>30 fps (Web)</option>
-                    <option value={60}>60 fps (Smooth)</option>
+                  <select value={fps} onChange={(e) => setFps(Number(e.target.value))} className="col-span-8 studio-input rounded-md px-2 py-1 text-zinc-100">
+                    <option value={24}>24 fps (Cinema)</option><option value={30}>30 fps (Web)</option><option value={60}>60 fps (Smooth)</option>
                   </select>
                 </div>
 
                 <div className="grid grid-cols-12 items-center gap-2">
                   <span className="col-span-4 text-right text-zinc-400">ICQ Quality</span>
-                  <input
-                    value={quality}
-                    onChange={(e) => setQuality(e.target.value)}
-                    className="col-span-8 studio-input rounded px-2 py-1 font-mono text-zinc-100"
-                  />
+                  <input value={quality} onChange={(e) => setQuality(e.target.value)} className="col-span-8 studio-input rounded-md px-2 py-1 font-mono text-zinc-100" />
                 </div>
               </div>
             )}
 
             {settingsTab === 'audio' && (
-              <div className="space-y-2 text-[11px] text-zinc-300">
-                <div className="p-2.5 rounded bg-[#131419] border border-[#282b35]">
-                  <div>Codec: AAC / Linear PCM</div>
-                  <div className="text-zinc-500">Sample Rate: 48000 Hz • Stereo Bus</div>
-                  <div className="text-zinc-500 mt-1">
-                    Active Channels: {project.audioClips.length} tracks
-                  </div>
-                </div>
+              <div className="studio-surface rounded-lg p-3 space-y-1 text-[11px] text-zinc-300">
+                <div>Codec: AAC / Linear PCM</div>
+                <div className="text-zinc-500">48000 Hz • Stereo Bus • {project.audioClips.length} tracks</div>
               </div>
             )}
 
             {settingsTab === 'file' && (
-              <div className="space-y-2 text-[11px] text-zinc-300">
-                <p className="text-zinc-400">
-                  Export individual metadata & subtitle files alongside your video render:
-                </p>
-                <button
-                  onClick={() => exportSubtitlesSrt(project)}
-                  className="w-full py-1.5 rounded bg-[#222530] border border-[#323645] hover:border-cyan-400 text-zinc-100 cursor-pointer"
-                >
+              <div className="space-y-2 text-[11px]">
+                <button onClick={() => exportSubtitlesSrt(project)} className="w-full btn-studio btn-secondary py-2">
                   Download Subtitles (.srt)
                 </button>
-                <button
-                  onClick={() => exportFullProjectJson(project)}
-                  className="w-full py-1.5 rounded bg-[#222530] border border-[#323645] hover:border-cyan-400 text-zinc-100 cursor-pointer"
-                >
+                <button onClick={() => exportFullProjectJson(project)} className="w-full btn-studio btn-secondary py-2">
                   Download Project File (.json)
                 </button>
               </div>
@@ -425,9 +344,6 @@ export function DeliverPage() {
 
             {settingsTab === 'assets' && (
               <div className="space-y-1.5 text-[11px]">
-                <div className="text-[10px] text-zinc-400 pb-1">
-                  1-Click Individual Export for every AI stage:
-                </div>
                 {[
                   { label: 'Idea, Story & Scenes (.md)', icon: FileText, fn: () => exportIdeaAndStoryMarkdown(project) },
                   { label: 'All AI Prompts Pack (.txt)', icon: FileText, fn: () => exportAllPromptsTxt(project) },
@@ -440,134 +356,113 @@ export function DeliverPage() {
                   <button
                     key={label}
                     onClick={fn}
-                    className="w-full px-2.5 py-2 rounded bg-[#131419] border border-[#2a2d37] hover:border-cyan-400/60 flex items-center justify-between text-zinc-200 cursor-pointer"
+                    className="w-full btn-studio btn-secondary justify-between px-3 py-2 text-[11px]"
                   >
                     <span className="flex items-center gap-1.5">
                       <Icon className="w-3.5 h-3.5 text-cyan-400" />
                       {label}
                     </span>
-                    <Download className="w-3 h-3 text-zinc-500" />
+                    <Download className="w-3 h-3 text-zinc-400" />
                   </button>
                 ))}
               </div>
             )}
           </div>
 
-          {/* Bottom Estimated Size + Add to Render Queue */}
-          <div className="p-2.5 border-t border-[#2a2d36] bg-[#15161b] flex items-center justify-between gap-2">
+          <div className="p-2.5 border-t border-[#292c36] bg-[#14151a] flex flex-wrap items-center justify-between gap-2">
             <span className="text-[10px] text-zinc-400">
-              Estimated Size: <strong className="text-zinc-200 font-mono">{estMb} MB</strong>
+              Est. Size: <strong className="text-zinc-200 font-mono">{estMb} MB</strong>
             </span>
-            <button
-              onClick={handleAddToQueue}
-              className="px-3 py-1.5 rounded-xs bg-[#2a2d38] hover:bg-[#353948] border border-[#3e4354] text-zinc-100 font-semibold text-[11px] cursor-pointer"
-            >
+            <button onClick={handleAddToQueue} className="btn-studio btn-secondary btn-pill px-3.5 py-1.5 text-[11px]">
               Add to Render Queue
             </button>
           </div>
         </aside>
 
-        {/* CENTER: Deliver Viewer with IN / OUT / DURATION */}
-        <section className="flex-1 bg-[#141519] flex flex-col min-w-0 overflow-hidden">
-          <div className="h-7 bg-[#1a1b20] border-b border-[#272a33] px-3 flex items-center justify-between text-[10px] resolve-timecode text-zinc-400">
+        <ResizeHandle
+          direction="horizontal"
+          onDelta={(dx) => setLeftWidth((w) => Math.max(260, Math.min(480, w + dx)))}
+          onReset={() => setLeftWidth(340)}
+        />
+
+        {/* CENTER: Deliver Viewer */}
+        <section className="flex-1 bg-[#121317] flex flex-col min-w-[260px] overflow-hidden">
+          <div className="h-8 resolve-panel-header px-3 flex items-center justify-between text-[10px] resolve-timecode text-zinc-400">
             <div className="flex gap-4">
               <span>IN <strong className="text-zinc-200">00:00:00:00</strong></span>
               <span>OUT <strong className="text-zinc-200">{toTc(totalSec, fps)}</strong></span>
             </div>
-            <span>DURATION <strong className="text-zinc-200">{toTc(totalSec, fps)}</strong></span>
+            <span>DUR <strong className="text-zinc-200">{toTc(totalSec, fps)}</strong></span>
           </div>
 
-          <div className="flex-1 bg-[#0b0c0f] flex items-center justify-center p-3 overflow-hidden relative">
+          <div className="flex-1 bg-[#0a0b0e] flex items-center justify-center p-3 overflow-hidden relative">
             {activeScene?.startFrame.imageUrl ? (
               <img
                 src={activeScene.startFrame.upscaledUrl || activeScene.startFrame.imageUrl}
                 alt={activeScene.title}
                 style={{ filter: cssFilter }}
-                className="max-h-full max-w-full object-contain"
+                className="max-h-full max-w-full object-contain rounded"
               />
             ) : (
               <div
                 style={{ filter: cssFilter }}
-                className="w-full max-w-lg aspect-video bg-[#13151b] border border-[#262a34] flex flex-col items-center justify-center text-center text-xs text-zinc-400 p-4 space-y-1"
+                className="w-full max-w-lg aspect-video bg-[#13151c] border border-[#272b37] rounded flex flex-col items-center justify-center text-center text-xs text-zinc-400 p-4 space-y-1"
               >
                 <Film className="w-7 h-7 text-zinc-600" />
                 <div className="text-zinc-100 font-semibold">
                   {activeScene ? `S${activeScene.order}: ${activeScene.title}` : 'Deliver Preview'}
                 </div>
-                <div className="text-[11px]">
-                  Master Output — {resolution} @ {fps}fps (Real WebM Video Render)
-                </div>
+                <div className="text-[11px]">Master Output — {resolution} @ {fps}fps</div>
               </div>
             )}
             {activeScene?.voiceoverText && (
               <div className="absolute bottom-3 left-6 right-6 flex justify-center pointer-events-none">
-                <div className="bg-black/75 px-3 py-1 rounded text-xs text-zinc-100 border border-white/10">
+                <div className="bg-black/75 px-3 py-1 rounded-md text-xs text-zinc-100 border border-white/10">
                   {activeScene.voiceoverText}
                 </div>
               </div>
             )}
           </div>
 
-          <div className="h-8 bg-[#18191e] border-t border-[#262932] flex items-center justify-center gap-2 text-zinc-400">
-            <button
-              onClick={() => project.scenes[0] && setSelectedSceneId(project.scenes[0].id)}
-              className="p-1 hover:text-white cursor-pointer"
-              title="First Clip"
-            >
+          <div className="h-9 bg-[#17181e] border-t border-[#262933] flex items-center justify-center gap-1.5">
+            <button onClick={() => project.scenes[0] && setSelectedSceneId(project.scenes[0].id)} className="btn-studio btn-ghost p-1.5" title="First">
               <SkipBack className="w-3.5 h-3.5" />
             </button>
-            <button
-              onClick={() => stepClip(-1)}
-              className="p-1 hover:text-white cursor-pointer"
-              title="Previous Clip"
-            >
+            <button onClick={() => stepClip(-1)} className="btn-studio btn-ghost p-1.5" title="Previous">
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
-            <button
-              onClick={() => setIsPlaying(false)}
-              className="p-1 hover:text-white cursor-pointer"
-              title="Stop"
-            >
+            <button onClick={() => setIsPlaying(false)} className="btn-studio btn-ghost p-1.5" title="Stop">
               <Square className="w-3 h-3 fill-current" />
             </button>
             <button
               onClick={() => setIsPlaying((p) => !p)}
-              className={`p-1 rounded cursor-pointer ${
-                isPlaying ? 'bg-[#e5484d] text-white' : 'hover:text-white text-zinc-200'
-              }`}
-              title="Play / Pause Preview"
+              className={`btn-studio btn-pill px-3.5 py-1 text-xs ${isPlaying ? 'btn-primary' : 'btn-secondary'}`}
             >
               {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
             </button>
-            <button
-              onClick={() => stepClip(1)}
-              className="p-1 hover:text-white cursor-pointer"
-              title="Next Clip"
-            >
+            <button onClick={() => stepClip(1)} className="btn-studio btn-ghost p-1.5" title="Next">
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
-            <button
-              onClick={() =>
-                project.scenes.length > 0 &&
-                setSelectedSceneId(project.scenes[project.scenes.length - 1].id)
-              }
-              className="p-1 hover:text-white cursor-pointer"
-              title="Last Clip"
-            >
+            <button onClick={() => project.scenes.length > 0 && setSelectedSceneId(project.scenes[project.scenes.length - 1].id)} className="btn-studio btn-ghost p-1.5" title="Last">
               <SkipForward className="w-3.5 h-3.5" />
             </button>
-            <button
-              onClick={() => setLoop((l) => !l)}
-              className={`p-1 rounded cursor-pointer ${loop ? 'text-cyan-400' : 'text-zinc-500'}`}
-              title="Loop Preview"
-            >
+            <button onClick={() => setLoop((l) => !l)} className={`btn-studio p-1.5 ${loop ? 'btn-ghost-active !text-cyan-300' : 'btn-ghost'}`} title="Loop">
               <Repeat className="w-3.5 h-3.5" />
             </button>
           </div>
         </section>
 
-        {/* RIGHT: Render Queue */}
-        <aside className="w-64 xl:w-72 shrink-0 bg-[#18191e] border-l border-[#2a2d36] flex flex-col overflow-hidden text-xs">
+        <ResizeHandle
+          direction="horizontal"
+          onDelta={(dx) => setRightWidth((w) => Math.max(210, Math.min(420, w - dx)))}
+          onReset={() => setRightWidth(275)}
+        />
+
+        {/* RIGHT: Resizable Render Queue */}
+        <aside
+          style={{ width: `${rightWidth}px` }}
+          className="shrink-0 bg-[#16171c] flex flex-col overflow-hidden text-xs min-w-[210px]"
+        >
           <div className="resolve-panel-header px-3 py-1.5 text-[11px] font-semibold text-zinc-200">
             Render Queue
           </div>
@@ -579,30 +474,20 @@ export function DeliverPage() {
               </div>
             ) : (
               queue.map((job) => (
-                <div
-                  key={job.id}
-                  className="p-2.5 rounded bg-[#131419] border border-[#2a2d38] space-y-1.5"
-                >
+                <div key={job.id} className="p-2.5 rounded-lg studio-surface space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-zinc-100 truncate text-[11px]">
-                      {job.fileName}
-                    </span>
-                    <button
-                      onClick={() => setQueue((prev) => prev.filter((j) => j.id !== job.id))}
-                      className="text-zinc-500 hover:text-rose-400 cursor-pointer"
-                    >
+                    <span className="font-semibold text-zinc-100 truncate text-[11px]">{job.fileName}</span>
+                    <button onClick={() => setQueue((prev) => prev.filter((j) => j.id !== job.id))} className="btn-studio btn-ghost p-1 hover:!text-rose-400">
                       <Trash2 className="w-3 h-3" />
                     </button>
                   </div>
                   <div className="text-[10px] text-zinc-400">
                     {job.format} • {job.codec} • {job.resolution} @ {job.fps}fps
                   </div>
-                  <div className="h-1.5 bg-[#0b0c10] rounded overflow-hidden">
+                  <div className="h-1.5 bg-[#0b0c10] rounded-full overflow-hidden">
                     <div
                       style={{ width: `${job.progress}%` }}
-                      className={`h-full transition-all duration-200 ${
-                        job.status === 'done' ? 'bg-emerald-400' : 'bg-[#e5484d]'
-                      }`}
+                      className={`h-full transition-all duration-200 ${job.status === 'done' ? 'bg-emerald-400' : 'bg-[#e5484d]'}`}
                     />
                   </div>
                   <div className="flex items-center justify-between text-[9px] font-mono">
@@ -617,21 +502,31 @@ export function DeliverPage() {
             )}
           </div>
 
-          <div className="p-2.5 border-t border-[#2a2d36] bg-[#15161b] flex justify-end">
+          <div className="p-2.5 border-t border-[#292c36] bg-[#14151a]">
             <button
               onClick={handleRenderAll}
               disabled={queue.length === 0 || rendering}
-              className="w-full py-1.5 rounded-xs bg-[#e5484d] hover:brightness-110 disabled:opacity-40 text-white font-bold text-xs cursor-pointer"
+              className="w-full btn-studio btn-primary btn-pill py-1.5 text-xs"
             >
-              {rendering ? 'Rendering...' : 'Render All'}
+              {rendering ? 'Rendering Video...' : 'Render All'}
             </button>
           </div>
         </aside>
       </div>
 
-      {/* BOTTOM: Deliver Timeline Range Strip (exact Resolve 21 bottom strip) */}
-      <section className="h-32 bg-[#121317] border-t border-[#2a2d36] flex flex-col shrink-0">
-        <div className="h-7 bg-[#1a1b20] border-b border-[#272a33] px-3 flex items-center justify-center gap-3 text-[11px]">
+      {/* VERTICAL RESIZE HANDLE FOR DELIVER TIMELINE */}
+      <ResizeHandle
+        direction="vertical"
+        onDelta={(dy) => setBottomHeight((h) => Math.max(96, Math.min(240, h - dy)))}
+        onReset={() => setBottomHeight(124)}
+      />
+
+      {/* RESIZABLE BOTTOM DELIVER TIMELINE */}
+      <section
+        style={{ height: `${bottomHeight}px` }}
+        className="bg-[#111216] flex flex-col shrink-0 overflow-hidden"
+      >
+        <div className="h-7 resolve-panel-header px-3 flex items-center justify-center gap-3 text-[11px]">
           <span className="text-zinc-400">Render</span>
           <select
             value={renderRange}
@@ -645,7 +540,7 @@ export function DeliverPage() {
         </div>
 
         <div className="flex-1 flex overflow-x-auto">
-          <div className="w-36 shrink-0 bg-[#18191e] border-r border-[#2a2d36] flex items-center justify-center resolve-timecode text-sm font-bold text-zinc-200">
+          <div className="w-36 shrink-0 bg-[#17181e] border-r border-[#292c36] flex items-center justify-center resolve-timecode text-sm font-bold text-zinc-200">
             01:00:00:00
           </div>
           <div className="flex-1 p-2 flex items-center gap-1.5 min-w-max">
@@ -654,7 +549,7 @@ export function DeliverPage() {
                 key={s.id}
                 onClick={() => setSelectedSceneId(s.id)}
                 style={{ width: `${Math.max(96, s.durationSec * 28)}px` }}
-                className={`h-12 rounded-xs px-2 text-left border cursor-pointer truncate ${
+                className={`h-12 rounded-sm px-2 text-left border cursor-pointer truncate ${
                   activeScene?.id === s.id
                     ? 'bg-[#2a4a6b] border-[#e5484d] text-white'
                     : 'bg-[#1d3247] border-[#335476] text-sky-100'
