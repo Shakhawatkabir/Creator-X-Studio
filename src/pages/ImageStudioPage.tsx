@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIImage, upscaleImageLocal } from '../services/aiEngine';
+import { persistImageSourceToVault } from '../utils/mediaDb';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
 import type { FrameVersionItem, SceneItem, StudioProject } from '../types/studio';
@@ -200,17 +201,26 @@ export function ImageStudioPage() {
     try {
       const width = aspectRatio === '9:16' ? 768 : aspectRatio === '1:1' ? 1024 : 1280;
       const height = aspectRatio === '9:16' ? 1344 : aspectRatio === '1:1' ? 1024 : 720;
-      const imageUrl = await generateAIImage(fullPrompt, { width, height, seed }, engineSettings);
+      const rawImageUrl = await generateAIImage(fullPrompt, { width, height, seed }, engineSettings);
+      const { mediaId, url } = await persistImageSourceToVault(
+        rawImageUrl,
+        `scene-${scene.order}-${slot}-${seed}.png`
+      );
+      setShowUpscaleCompare(false);
       updateScene(scene.id, {
         [slot]: {
           prompt: rawPrompt,
-          imageUrl,
+          imageUrl: url,
+          mediaId,
+          upscaledUrl: undefined,
+          upscaledMediaId: undefined,
           status: 'ready',
         },
       });
       appendSceneFrameVersion(scene.id, {
         slot,
-        url: imageUrl,
+        url,
+        mediaId,
         prompt: rawPrompt,
         model: modelName,
         seed,
@@ -253,29 +263,33 @@ export function ImageStudioPage() {
     setGenerating(false);
   };
 
-  const handleUploadImage = (file: File) => {
+  const handleUploadImage = async (file: File) => {
     if (!selectedScene) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      if (!dataUrl) return;
+    try {
+      const { mediaId, url } = await persistImageSourceToVault(file, file.name);
+      setShowUpscaleCompare(false);
       updateScene(selectedScene.id, {
         [activeSlot]: {
           ...selectedScene[activeSlot],
-          imageUrl: dataUrl,
+          imageUrl: url,
+          mediaId,
+          upscaledUrl: undefined,
+          upscaledMediaId: undefined,
           status: 'ready',
         },
       });
       appendSceneFrameVersion(selectedScene.id, {
         slot: activeSlot,
-        url: dataUrl,
+        url,
+        mediaId,
         prompt: promptText || selectedScene.title,
         model: 'Uploaded Asset',
         source: 'uploaded',
       });
-      flash('Uploaded image and appended to version history.');
-    };
-    reader.readAsDataURL(file);
+      flash('Uploaded image to IndexedDB vault and appended to version history.');
+    } catch {
+      flash('Failed to store uploaded image in IndexedDB vault.');
+    }
   };
 
   const handleUpscaleActive = async () => {
@@ -292,15 +306,21 @@ export function ImageStudioPage() {
     });
     try {
       const res = await upscaleImageLocal(currentUrl, engineSettings);
+      const { mediaId, url } = await persistImageSourceToVault(
+        res.upscaledUrl,
+        `scene-${selectedScene.order}-${activeSlot}-4x.png`
+      );
       updateScene(selectedScene.id, {
         [activeSlot]: {
           ...selectedScene[activeSlot],
-          upscaledUrl: res.upscaledUrl,
+          upscaledUrl: url,
+          upscaledMediaId: mediaId,
         },
       });
       appendSceneFrameVersion(selectedScene.id, {
         slot: activeSlot,
-        url: res.upscaledUrl,
+        url,
+        mediaId,
         prompt: selectedScene[activeSlot].prompt,
         model: res.engine || '4x Upscaler',
         source: 'upscaled',
@@ -319,16 +339,34 @@ export function ImageStudioPage() {
     }
   };
 
+  // Task 2.4: Clear or update `upscaledUrl` explicitly so stale upscaled previews never override restored versions
   const handleRestoreVersion = (ver: FrameVersionItem) => {
     if (!selectedScene) return;
-    updateScene(selectedScene.id, {
-      [ver.slot]: {
-        ...selectedScene[ver.slot],
-        imageUrl: ver.url,
-        prompt: ver.prompt,
-        status: 'ready',
-      },
-    });
+    if (ver.source === 'upscaled') {
+      updateScene(selectedScene.id, {
+        [ver.slot]: {
+          ...selectedScene[ver.slot],
+          imageUrl: selectedScene[ver.slot].imageUrl || ver.url,
+          upscaledUrl: ver.url,
+          upscaledMediaId: ver.mediaId,
+          prompt: ver.prompt,
+          status: 'ready',
+        },
+      });
+    } else {
+      setShowUpscaleCompare(false);
+      updateScene(selectedScene.id, {
+        [ver.slot]: {
+          ...selectedScene[ver.slot],
+          imageUrl: ver.url,
+          mediaId: ver.mediaId,
+          upscaledUrl: undefined,
+          upscaledMediaId: undefined,
+          prompt: ver.prompt,
+          status: 'ready',
+        },
+      });
+    }
     setPromptText(ver.prompt);
     flash(`Restored version (${ver.model}).`);
   };
@@ -372,9 +410,13 @@ export function ImageStudioPage() {
               {project.title}
             </span>
           </div>
-          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#35B779]">
+          <span
+            className={`hidden sm:inline-flex items-center gap-1 text-[11px] ${
+              saveState === 'error' ? 'text-[#E65A62]' : 'text-[#35B779]'
+            }`}
+          >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            {saveState === 'saving' ? 'Saving...' : 'Saved'}
+            {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save Failed' : 'Saved'}
           </span>
         </div>
 
@@ -419,7 +461,7 @@ export function ImageStudioPage() {
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) handleUploadImage(f);
+          if (f) void handleUploadImage(f);
           e.target.value = '';
         }}
       />
@@ -864,7 +906,7 @@ export function ImageStudioPage() {
                         key={ver.id}
                         onClick={() => handleRestoreVersion(ver)}
                         className={`w-36 shrink-0 rounded bg-[#22262D] border overflow-hidden text-left transition-colors ${
-                          activeAsset?.imageUrl === ver.url
+                          activeUrl === ver.url
                             ? 'border-[#F04B5B]'
                             : 'border-[#30353E] hover:border-[#A6ADB8]/60'
                         }`}

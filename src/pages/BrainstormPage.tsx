@@ -522,9 +522,13 @@ export function BrainstormPage() {
           <span className="hidden md:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
             {project.aspectRatio} · {project.fps}fps
           </span>
-          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#35B779]">
+          <span
+            className={`hidden sm:inline-flex items-center gap-1 text-[11px] ${
+              saveState === 'error' ? 'text-[#E65A62]' : 'text-[#35B779]'
+            }`}
+          >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            {saveState === 'saving' ? 'Saving...' : 'Saved'}
+            {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save Failed' : 'Saved'}
           </span>
         </div>
 

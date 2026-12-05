@@ -1,5 +1,6 @@
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIText, resolveOpenRouterKey } from './aiEngine';
+import { bridgeFetch } from '../utils/bridgeClient';
 import type { AITaskKind } from '../data/openrouterModels';
 import type { AgentPowerTier, EngineSettings, StudioAgentId } from '../types/studio';
 
@@ -167,7 +168,7 @@ export async function runStudioAgent(opts: RunAgentOptions): Promise<RunAgentRes
       try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 45000);
-        const res = await fetch(`${opts.settings.localBridgeUrl}/api/agent/run`, {
+        const res = await bridgeFetch(opts.settings.localBridgeUrl, '/api/agent/run', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,

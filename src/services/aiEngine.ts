@@ -1,4 +1,5 @@
 import type { EngineSettings } from '../types/studio';
+import { bridgeFetch } from '../utils/bridgeClient';
 import {
   DEFAULT_OPENROUTER_TASK_MODELS,
   TASK_ROUTING_META,
@@ -97,7 +98,7 @@ export async function checkLocalBridge(settings: EngineSettings): Promise<Bridge
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 1600);
-    const res = await fetch(`${settings.localBridgeUrl}/api/health`, {
+    const res = await bridgeFetch(settings.localBridgeUrl, '/api/health', {
       signal: controller.signal,
     });
     clearTimeout(timer);
@@ -125,7 +126,7 @@ export async function generateAIText(
   // 1. Local Ollama via Bridge (when explicitly in local mode or bridge available)
   if (settings.mode === 'local') {
     try {
-      const res = await fetch(`${settings.localBridgeUrl}/api/llm/chat`, {
+      const res = await bridgeFetch(settings.localBridgeUrl, '/api/llm/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -188,7 +189,7 @@ export async function generateAIText(
   // 3. Hybrid Local Ollama fallback if OpenRouter wasn't used
   if (settings.mode === 'hybrid') {
     try {
-      const res = await fetch(`${settings.localBridgeUrl}/api/llm/chat`, {
+      const res = await bridgeFetch(settings.localBridgeUrl, '/api/llm/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -307,7 +308,7 @@ export async function generateAIImage(
 
   if (settings.mode !== 'web-free') {
     try {
-      const res = await fetch(`${settings.localBridgeUrl}/api/image/generate`, {
+      const res = await bridgeFetch(settings.localBridgeUrl, '/api/image/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -367,11 +368,23 @@ export async function upscaleImageLocal(
   imageUrl: string,
   settings: EngineSettings
 ): Promise<{ upscaledUrl: string; engine: string }> {
-  const res = await fetch(`${settings.localBridgeUrl}/api/upscayl`, {
+  let payloadUrl = imageUrl;
+  if (imageUrl.startsWith('blob:')) {
+    const blobRes = await fetch(imageUrl);
+    const blob = await blobRes.blob();
+    payloadUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Failed to read image blob'));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  const res = await bridgeFetch(settings.localBridgeUrl, '/api/upscayl', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      imageUrl,
+      imageUrl: payloadUrl,
       binaryPath: settings.upscaylBinaryPath,
       model: settings.upscaylModel,
     }),

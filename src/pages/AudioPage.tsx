@@ -24,6 +24,7 @@ import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { FairlightChannelProcessor } from '../components/audio/FairlightChannelProcessor';
 import { buildColorGradeFilter, getEffectiveColorGrade } from '../utils/colorFilter';
 import { saveMediaBlob } from '../utils/mediaDb';
+import { bridgeFetch } from '../utils/bridgeClient';
 import {
   buildAutoDuckKeyframes,
   connectFairlightChain,
@@ -450,7 +451,7 @@ export function AudioPage() {
     if (!voText.trim() || ttsLoading) return;
     setTtsLoading(true);
     try {
-      const res = await fetch(`${engineSettings.localBridgeUrl}/api/audio/tts`, {
+      const res = await bridgeFetch(engineSettings.localBridgeUrl, '/api/audio/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

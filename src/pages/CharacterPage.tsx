@@ -24,14 +24,15 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIImage, upscaleImageLocal } from '../services/aiEngine';
+import { persistImageSourceToVault } from '../utils/mediaDb';
 import { exportCharacterBibleJson } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
-import type { CharacterProfile, CharacterTurnaround } from '../types/studio';
+import type { CharacterProfile } from '../types/studio';
 
 type CharFilter = 'all' | 'incomplete' | 'approved';
 type CharSort = 'recent' | 'name' | 'used';
-type TurnaroundSlot = keyof CharacterTurnaround;
+type TurnaroundSlot = 'front' | 'side' | 'threeQuarter' | 'expressions';
 
 const TURNAROUND_SLOTS: { key: TurnaroundSlot; label: string; promptHint: string }[] = [
   { key: 'front', label: 'Front View', promptHint: 'front-facing full portrait, neutral studio lighting, clear facial features' },
@@ -154,7 +155,7 @@ export function CharacterPage() {
     });
 
     try {
-      const imageUrl = await generateAIImage(
+      const rawImageUrl = await generateAIImage(
         prompt,
         {
           width: target === 'primary' ? 1024 : 1280,
@@ -163,11 +164,25 @@ export function CharacterPage() {
         },
         engineSettings
       );
+      const { mediaId, url } = await persistImageSourceToVault(
+        rawImageUrl,
+        `${selectedChar.name}-${target}-${selectedChar.seed}.png`
+      );
       if (target === 'primary') {
-        updateCharacter(selectedChar.id, { referenceImageUrl: imageUrl });
-      } else {
         updateCharacter(selectedChar.id, {
-          turnaround: { ...(selectedChar.turnaround ?? {}), [target]: imageUrl },
+          referenceImageUrl: url,
+          referenceMediaId: mediaId,
+          upscaledImageUrl: undefined,
+          upscaledMediaId: undefined,
+        });
+      } else {
+        const mediaField = `${target}MediaId` as const;
+        updateCharacter(selectedChar.id, {
+          turnaround: {
+            ...(selectedChar.turnaround ?? {}),
+            [target]: url,
+            [mediaField]: mediaId,
+          },
         });
       }
       updateGenerationTask(taskId, { status: 'completed' });
@@ -195,8 +210,15 @@ export function CharacterPage() {
     setBusySlot('upscale');
     try {
       const res = await upscaleImageLocal(selectedChar.referenceImageUrl, engineSettings);
-      updateCharacter(selectedChar.id, { upscaledImageUrl: res.upscaledUrl });
-      flash('Upscaled primary portrait 4x.');
+      const { mediaId, url } = await persistImageSourceToVault(
+        res.upscaledUrl,
+        `${selectedChar.name}-4x.png`
+      );
+      updateCharacter(selectedChar.id, {
+        upscaledImageUrl: url,
+        upscaledMediaId: mediaId,
+      });
+      flash('Upscaled primary portrait 4x (stored in IndexedDB).');
     } catch {
       flash('4x Upscale requires Local AI Bridge or valid image.');
     } finally {
@@ -204,23 +226,32 @@ export function CharacterPage() {
     }
   };
 
-  const handleUploadFile = (file: File) => {
+  const handleUploadFile = async (file: File) => {
     if (!selectedChar) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      if (!dataUrl) return;
+    try {
       const target = uploadTargetRef.current;
+      const { mediaId, url } = await persistImageSourceToVault(file, file.name);
       if (target === 'primary') {
-        updateCharacter(selectedChar.id, { referenceImageUrl: dataUrl });
-      } else {
         updateCharacter(selectedChar.id, {
-          turnaround: { ...(selectedChar.turnaround ?? {}), [target]: dataUrl },
+          referenceImageUrl: url,
+          referenceMediaId: mediaId,
+          upscaledImageUrl: undefined,
+          upscaledMediaId: undefined,
+        });
+      } else {
+        const mediaField = `${target}MediaId` as const;
+        updateCharacter(selectedChar.id, {
+          turnaround: {
+            ...(selectedChar.turnaround ?? {}),
+            [target]: url,
+            [mediaField]: mediaId,
+          },
         });
       }
-      flash('Uploaded reference image.');
-    };
-    reader.readAsDataURL(file);
+      flash('Uploaded reference image to IndexedDB vault.');
+    } catch {
+      flash('Failed to store uploaded reference image in IndexedDB.');
+    }
   };
 
   const handleAddOutfitVariant = () => {
@@ -283,9 +314,13 @@ export function CharacterPage() {
               {project.title}
             </span>
           </div>
-          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#35B779]">
+          <span
+            className={`hidden sm:inline-flex items-center gap-1 text-[11px] ${
+              saveState === 'error' ? 'text-[#E65A62]' : 'text-[#35B779]'
+            }`}
+          >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            {saveState === 'saving' ? 'Saving...' : 'Saved'}
+            {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save Failed' : 'Saved'}
           </span>
         </div>
 
@@ -337,7 +372,7 @@ export function CharacterPage() {
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) handleUploadFile(f);
+          if (f) void handleUploadFile(f);
           e.target.value = '';
         }}
       />

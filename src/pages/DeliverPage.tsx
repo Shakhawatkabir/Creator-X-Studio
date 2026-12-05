@@ -31,6 +31,7 @@ import {
   getEffectiveColorGrade,
 } from '../utils/colorFilter';
 import { renderScenesToVideoBlob, triggerBlobDownload } from '../utils/videoRenderer';
+import { bridgeFetch } from '../utils/bridgeClient';
 import { renderMasterAudioToWavBlob } from '../utils/audioTools';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { CanvasViewport } from '../components/ui/CanvasViewport';
@@ -301,8 +302,9 @@ export function DeliverPage() {
           fps: String(job.fps),
           quality,
         });
-        const res = await fetch(
-          `${engineSettings.localBridgeUrl}/api/render/transcode?${params.toString()}`,
+        const res = await bridgeFetch(
+          engineSettings.localBridgeUrl,
+          `/api/render/transcode?${params.toString()}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'video/webm' },

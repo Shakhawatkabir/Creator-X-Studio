@@ -1,19 +1,29 @@
 /**
- * Creator X Studio — Electron Desktop App Entry (Upscayl-style local wrapper).
- * Auto-starts the Local AI Bridge (`server/index.mjs`) and opens Creator X Studio
- * in a dark Resolve-themed native window with full GPU acceleration.
+ * Creator X Studio — Electron Desktop App Entry.
+ * Generates a cryptographic BRIDGE_SESSION_TOKEN, injects it into the spawned
+ * loopback Local Bridge (`server/index.mjs`), and exposes it securely to the renderer via IPC.
  */
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
 let mainWindow = null;
 let bridgeProcess = null;
 
+const BRIDGE_SESSION_TOKEN =
+  (process.env.BRIDGE_SESSION_TOKEN || '').trim() || crypto.randomBytes(32).toString('hex');
+
+ipcMain.handle('bridge:get-token', () => BRIDGE_SESSION_TOKEN);
+
 function startLocalBridge() {
   const bridgeScript = path.join(__dirname, '..', 'server', 'index.mjs');
   bridgeProcess = spawn(process.execPath, [bridgeScript], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: '1',
+      BRIDGE_SESSION_TOKEN,
+    },
     stdio: 'inherit',
   });
 }
@@ -31,6 +41,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   });
 

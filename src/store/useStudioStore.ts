@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { DEFAULT_OPENROUTER_TASK_MODELS } from '../data/openrouterModels';
+import { persistImageSourceToVault } from '../utils/mediaDb';
 import type {
   AgentRunLog,
   AudioClipItem,
@@ -350,48 +351,145 @@ const defaultUIPreferences: UIPreferences = {
   uiScale: 'auto',
 };
 
-function sanitizeProjectForStorage(proj: StudioProject): StudioProject {
+function stripVolatileOrBase64Url(url?: string): string | undefined {
+  if (!url) return undefined;
+  if (url.startsWith('blob:') || url.startsWith('data:')) return undefined;
+  return url;
+}
+
+export function sanitizeProjectForStorage(proj: StudioProject): StudioProject {
   return {
     ...proj,
-    scenes: proj.scenes.map((s) => ({
-      ...s,
-      videoUrl: s.videoUrl?.startsWith('blob:') ? undefined : s.videoUrl,
-      videoStatus: s.videoUrl?.startsWith('blob:') && !s.videoMediaId ? 'idle' : s.videoStatus,
-      videoVersions: s.videoVersions?.map((v) => ({
-        ...v,
-        url: v.url?.startsWith('blob:') ? undefined : v.url,
-      })),
+    characters: proj.characters.map((c) => ({
+      ...c,
+      referenceImageUrl: stripVolatileOrBase64Url(c.referenceImageUrl),
+      upscaledImageUrl: stripVolatileOrBase64Url(c.upscaledImageUrl),
+      turnaround: c.turnaround
+        ? {
+            ...c.turnaround,
+            front: stripVolatileOrBase64Url(c.turnaround.front),
+            side: stripVolatileOrBase64Url(c.turnaround.side),
+            threeQuarter: stripVolatileOrBase64Url(c.turnaround.threeQuarter),
+            expressions: stripVolatileOrBase64Url(c.turnaround.expressions),
+          }
+        : undefined,
+    })),
+    scenes: proj.scenes.map((s) => {
+      const cleanStartUrl = stripVolatileOrBase64Url(s.startFrame.imageUrl);
+      const cleanStartUpscaled = stripVolatileOrBase64Url(s.startFrame.upscaledUrl);
+      const cleanEndUrl = stripVolatileOrBase64Url(s.endFrame.imageUrl);
+      const cleanEndUpscaled = stripVolatileOrBase64Url(s.endFrame.upscaledUrl);
+      const cleanVideoUrl = stripVolatileOrBase64Url(s.videoUrl);
+      return {
+        ...s,
+        startFrame: {
+          ...s.startFrame,
+          imageUrl: cleanStartUrl,
+          upscaledUrl: cleanStartUpscaled,
+          status:
+            !cleanStartUrl && !s.startFrame.mediaId && s.startFrame.status === 'ready'
+              ? 'idle'
+              : s.startFrame.status,
+        },
+        endFrame: {
+          ...s.endFrame,
+          imageUrl: cleanEndUrl,
+          upscaledUrl: cleanEndUpscaled,
+          status:
+            !cleanEndUrl && !s.endFrame.mediaId && s.endFrame.status === 'ready'
+              ? 'idle'
+              : s.endFrame.status,
+        },
+        frameVersions: s.frameVersions
+          ?.filter((fv) => Boolean(fv.mediaId || stripVolatileOrBase64Url(fv.url)))
+          .map((fv) => ({
+            ...fv,
+            url: stripVolatileOrBase64Url(fv.url) || '',
+          })),
+        videoUrl: cleanVideoUrl,
+        videoStatus: !cleanVideoUrl && !s.videoMediaId && s.videoStatus === 'ready' ? 'idle' : s.videoStatus,
+        videoVersions: s.videoVersions?.map((v) => ({
+          ...v,
+          url: stripVolatileOrBase64Url(v.url),
+          sourceStartUrl: stripVolatileOrBase64Url(v.sourceStartUrl),
+          sourceEndUrl: stripVolatileOrBase64Url(v.sourceEndUrl),
+        })),
+      };
+    }),
+    colorStills: (proj.colorStills ?? []).map((st) => ({
+      ...st,
+      previewUrl: stripVolatileOrBase64Url(st.previewUrl),
     })),
     audioClips: proj.audioClips.map((a) => ({
       ...a,
-      audioUrl: a.audioUrl?.startsWith('blob:') ? undefined : a.audioUrl,
+      audioUrl: stripVolatileOrBase64Url(a.audioUrl),
     })),
     mediaLibrary: (proj.mediaLibrary ?? [])
-      .filter((m) => !m.url.startsWith('blob:') || Boolean(m.mediaId))
-      .map((m) => (m.url.startsWith('blob:') ? { ...m, url: '' } : m)),
+      .filter((m) => Boolean(m.mediaId || stripVolatileOrBase64Url(m.url)))
+      .map((m) => ({
+        ...m,
+        url: stripVolatileOrBase64Url(m.url) || '',
+      })),
   };
 }
+
+let lastPersistedJson: string | null = null;
+let isInternalStatusUpdate = false;
+let storageStatusSink: ((state: 'saving' | 'saved' | 'error', error: string | null) => void) | null =
+  null;
 
 const safeStudioStorage: StateStorage = {
   getItem: (name) => {
     try {
-      return localStorage.getItem(name);
-    } catch {
+      const val = localStorage.getItem(name);
+      lastPersistedJson = val;
+      return val;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to read browser localStorage.';
+      queueMicrotask(() => storageStatusSink?.('error', msg));
       return null;
     }
   },
   setItem: (name, value) => {
+    if (isInternalStatusUpdate || value === lastPersistedJson) {
+      return;
+    }
+    isInternalStatusUpdate = true;
+    storageStatusSink?.('saving', null);
+    isInternalStatusUpdate = false;
+
     try {
       localStorage.setItem(name, value);
-    } catch {
-      // Gracefully ignore QuotaExceededError when user uploads very large local images
+      lastPersistedJson = value;
+      queueMicrotask(() => {
+        isInternalStatusUpdate = true;
+        storageStatusSink?.('saved', null);
+        isInternalStatusUpdate = false;
+      });
+    } catch (err) {
+      const isQuota =
+        err instanceof DOMException &&
+        (err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED');
+      const msg = isQuota
+        ? 'Browser storage quota exceeded. Export a .cxproj.json backup or remove unused projects.'
+        : err instanceof Error
+        ? `Save failed: ${err.message}`
+        : 'Failed to persist project to localStorage.';
+      console.error('[Creator X Studio] Persistence error:', err);
+      queueMicrotask(() => {
+        isInternalStatusUpdate = true;
+        storageStatusSink?.('error', msg);
+        isInternalStatusUpdate = false;
+      });
     }
   },
   removeItem: (name) => {
     try {
       localStorage.removeItem(name);
-    } catch {
-      // ignore
+      lastPersistedJson = null;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to clear localStorage key.';
+      queueMicrotask(() => storageStatusSink?.('error', msg));
     }
   },
 };
@@ -422,7 +520,8 @@ interface StudioState {
   playheadSec: number;
   settingsOpen: boolean;
   localBridgeOnline: boolean;
-  saveState: 'saved' | 'saving';
+  saveState: 'saved' | 'saving' | 'error';
+  saveError: string | null;
   handoffContext: HandoffContext | null;
   generationTasks: GenerationTaskItem[];
   agentRunLogs: AgentRunLog[];
@@ -439,6 +538,8 @@ interface StudioState {
   setPlayheadSec: (sec: number) => void;
   setSettingsOpen: (open: boolean) => void;
   setLocalBridgeOnline: (online: boolean) => void;
+  retrySaveProject: () => void;
+  dismissSaveError: () => void;
   handoffToPage: (to: StudioPageId, summary: string) => void;
   clearHandoffContext: () => void;
   setStageApproval: (stage: PreProdStageId, approved: boolean, note?: string) => void;
@@ -561,6 +662,7 @@ export const useStudioStore = create<StudioState>()(
       settingsOpen: false,
       localBridgeOnline: false,
       saveState: 'saved',
+      saveError: null,
       handoffContext: null,
       generationTasks: [],
       agentRunLogs: [],
@@ -577,6 +679,19 @@ export const useStudioStore = create<StudioState>()(
       setPlayheadSec: (sec) => set({ playheadSec: Math.max(0, sec) }),
       setSettingsOpen: (open) => set({ settingsOpen: open }),
       setLocalBridgeOnline: (online) => set({ localBridgeOnline: online }),
+
+      retrySaveProject: () => {
+        lastPersistedJson = null;
+        set((state) => {
+          const bumped = { ...state.project, updatedAt: nowIso() };
+          return {
+            project: bumped,
+            projects: syncProjectList(state.projects, bumped),
+          };
+        });
+      },
+
+      dismissSaveError: () => set({ saveError: null }),
 
       handoffToPage: (to, summary) =>
         set((state) => ({
@@ -991,14 +1106,15 @@ export const useStudioStore = create<StudioState>()(
           };
         }),
 
-      addColorStill: (name, previewUrl) =>
+      addColorStill: (name, previewUrl) => {
+        const stillId = uid('still');
         set((state) => {
           const existing = state.project.colorStills ?? [];
           const still: ColorStillItem = {
-            id: uid('still'),
+            id: stillId,
             name,
             grade: { ...state.project.colorGrade },
-            previewUrl,
+            previewUrl: previewUrl?.startsWith('data:') ? undefined : previewUrl,
             createdAt: nowIso(),
           };
           const updated = {
@@ -1012,7 +1128,27 @@ export const useStudioStore = create<StudioState>()(
             project: updated,
             projects: syncProjectList(state.projects, updated),
           };
-        }),
+        });
+
+        if (previewUrl) {
+          void persistImageSourceToVault(previewUrl, `${name}.png`)
+            .then(({ mediaId, url }) => {
+              set((state) => {
+                const updated: StudioProject = {
+                  ...state.project,
+                  colorStills: (state.project.colorStills ?? []).map((st) =>
+                    st.id === stillId ? { ...st, previewUrl: url, previewMediaId: mediaId } : st
+                  ),
+                };
+                return {
+                  project: updated,
+                  projects: syncProjectList(state.projects, updated),
+                };
+              });
+            })
+            .catch(() => {});
+        }
+      },
 
       deleteColorStill: (id) =>
         set((state) => {
@@ -1747,8 +1883,55 @@ export const useStudioStore = create<StudioState>()(
           if (Object.keys(urlMap).length === 0) return state;
           const hydrateProj = (p: StudioProject): StudioProject => ({
             ...p,
+            characters: p.characters.map((c) => ({
+              ...c,
+              ...(c.referenceMediaId && urlMap[c.referenceMediaId]
+                ? { referenceImageUrl: urlMap[c.referenceMediaId] }
+                : {}),
+              ...(c.upscaledMediaId && urlMap[c.upscaledMediaId]
+                ? { upscaledImageUrl: urlMap[c.upscaledMediaId] }
+                : {}),
+              turnaround: c.turnaround
+                ? {
+                    ...c.turnaround,
+                    ...(c.turnaround.frontMediaId && urlMap[c.turnaround.frontMediaId]
+                      ? { front: urlMap[c.turnaround.frontMediaId] }
+                      : {}),
+                    ...(c.turnaround.sideMediaId && urlMap[c.turnaround.sideMediaId]
+                      ? { side: urlMap[c.turnaround.sideMediaId] }
+                      : {}),
+                    ...(c.turnaround.threeQuarterMediaId && urlMap[c.turnaround.threeQuarterMediaId]
+                      ? { threeQuarter: urlMap[c.turnaround.threeQuarterMediaId] }
+                      : {}),
+                    ...(c.turnaround.expressionsMediaId && urlMap[c.turnaround.expressionsMediaId]
+                      ? { expressions: urlMap[c.turnaround.expressionsMediaId] }
+                      : {}),
+                  }
+                : undefined,
+            })),
             scenes: p.scenes.map((s) => ({
               ...s,
+              startFrame: {
+                ...s.startFrame,
+                ...(s.startFrame.mediaId && urlMap[s.startFrame.mediaId]
+                  ? { imageUrl: urlMap[s.startFrame.mediaId], status: 'ready' as const }
+                  : {}),
+                ...(s.startFrame.upscaledMediaId && urlMap[s.startFrame.upscaledMediaId]
+                  ? { upscaledUrl: urlMap[s.startFrame.upscaledMediaId] }
+                  : {}),
+              },
+              endFrame: {
+                ...s.endFrame,
+                ...(s.endFrame.mediaId && urlMap[s.endFrame.mediaId]
+                  ? { imageUrl: urlMap[s.endFrame.mediaId], status: 'ready' as const }
+                  : {}),
+                ...(s.endFrame.upscaledMediaId && urlMap[s.endFrame.upscaledMediaId]
+                  ? { upscaledUrl: urlMap[s.endFrame.upscaledMediaId] }
+                  : {}),
+              },
+              frameVersions: s.frameVersions?.map((fv) =>
+                fv.mediaId && urlMap[fv.mediaId] ? { ...fv, url: urlMap[fv.mediaId] } : fv
+              ),
               ...(s.videoMediaId && urlMap[s.videoMediaId]
                 ? { videoUrl: urlMap[s.videoMediaId], videoStatus: 'ready' as const }
                 : {}),
@@ -1756,6 +1939,11 @@ export const useStudioStore = create<StudioState>()(
                 v.mediaId && urlMap[v.mediaId] ? { ...v, url: urlMap[v.mediaId] } : v
               ),
             })),
+            colorStills: (p.colorStills ?? []).map((st) =>
+              st.previewMediaId && urlMap[st.previewMediaId]
+                ? { ...st, previewUrl: urlMap[st.previewMediaId] }
+                : st
+            ),
             audioClips: p.audioClips.map((a) =>
               a.audioMediaId && urlMap[a.audioMediaId]
                 ? { ...a, audioUrl: urlMap[a.audioMediaId] }
@@ -1886,13 +2074,42 @@ export const useStudioStore = create<StudioState>()(
     {
       name: 'creator-x-studio-v3',
       storage: createJSONStorage(() => safeStudioStorage),
+      // Task 2.2: Deduplicated persistence — store `projects[]` + lightweight `activeProjectId` (never duplicate `project` root object)
       partialize: (state) => ({
-        projects: state.projects.map(sanitizeProjectForStorage),
-        project: sanitizeProjectForStorage(state.project),
+        projects: syncProjectList(state.projects, state.project).map(sanitizeProjectForStorage),
+        activeProjectId: state.project.id,
         engineSettings: state.engineSettings,
         uiPreferences: state.uiPreferences,
         activePage: state.activePage,
       }),
+      merge: (persistedState, currentState) => {
+        const p = (persistedState || {}) as Partial<StudioState> & {
+          activeProjectId?: string;
+          project?: StudioProject;
+        };
+        const rawProjects =
+          Array.isArray(p.projects) && p.projects.length > 0 ? p.projects : currentState.projects;
+        const mergedProjects = p.project ? syncProjectList(rawProjects, p.project) : rawProjects;
+        const targetId = p.activeProjectId || p.project?.id || mergedProjects[0]?.id;
+        const activeProject =
+          mergedProjects.find((proj) => proj.id === targetId) ||
+          mergedProjects[0] ||
+          currentState.project;
+        const { project: _legacyDuplicate, ...restPersisted } = p;
+        void _legacyDuplicate;
+        return {
+          ...currentState,
+          ...restPersisted,
+          projects: mergedProjects,
+          project: activeProject,
+          selectedSceneId: activeProject.scenes[0]?.id ?? null,
+          selectedCharacterId: activeProject.characters[0]?.id ?? null,
+        };
+      },
     }
   )
 );
+
+storageStatusSink = (saveState, saveError) => {
+  useStudioStore.setState({ saveState, saveError });
+};

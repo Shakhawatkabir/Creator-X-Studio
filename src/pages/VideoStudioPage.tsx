@@ -372,9 +372,13 @@ export function VideoStudioPage() {
               {project.title}
             </span>
           </div>
-          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#35B779]">
+          <span
+            className={`hidden sm:inline-flex items-center gap-1 text-[11px] ${
+              saveState === 'error' ? 'text-[#E65A62]' : 'text-[#35B779]'
+            }`}
+          >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            {saveState === 'saving' ? 'Saving...' : 'Saved'}
+            {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save Failed' : 'Saved'}
           </span>
         </div>
 

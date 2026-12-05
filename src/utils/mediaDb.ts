@@ -1,7 +1,7 @@
 /**
  * Persistent browser IndexedDB media vault (`creator-x-media-db`).
- * Stores large uploaded/recorded/generated Images, Videos, and Audio Blobs
- * so they survive page reloads without hitting localStorage's ~5MB ceiling.
+ * Stores ALL large uploaded/recorded/generated Images, Videos, and Audio Blobs
+ * so Zustand/localStorage only stores lightweight `mediaId` references.
  */
 
 const DB_NAME = 'creator-x-media-db';
@@ -18,6 +18,7 @@ interface StoredMediaRecord {
 }
 
 const liveUrlCache = new Map<string, string>();
+const urlRefCounts = new Map<string, number>();
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openMediaDb(): Promise<IDBDatabase> {
@@ -40,8 +41,25 @@ function openMediaDb(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
-export function createMediaKey(prefix = 'blob'): string {
+export function createMediaKey(prefix = 'med'): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function dataUrlToBlob(dataUrl: string): Blob {
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) {
+    throw new Error('Malformed data URL');
+  }
+  const header = dataUrl.slice(0, commaIdx);
+  const base64 = dataUrl.slice(commaIdx + 1);
+  const mimeMatch = header.match(/data:([^;]+)/i);
+  const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
 }
 
 export async function saveMediaBlob(
@@ -50,31 +68,84 @@ export async function saveMediaBlob(
   explicitId?: string
 ): Promise<{ mediaId: string; objectUrl: string }> {
   const mediaId = explicitId || createMediaKey('med');
-  const objectUrl = URL.createObjectURL(blob);
-  liveUrlCache.set(mediaId, objectUrl);
-
-  try {
-    const db = await openMediaDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      const record: StoredMediaRecord = {
-        id: mediaId,
-        blob,
-        mime: blob.type || 'application/octet-stream',
-        name,
-        size: blob.size,
-        createdAt: new Date().toISOString(),
-      };
-      store.put(record);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch {
-    // Even if IDB fails (e.g. private browsing), still return usable live objectUrl
+  const existingUrl = liveUrlCache.get(mediaId);
+  const objectUrl = existingUrl || URL.createObjectURL(blob);
+  if (!existingUrl) {
+    liveUrlCache.set(mediaId, objectUrl);
   }
 
+  const db = await openMediaDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    const record: StoredMediaRecord = {
+      id: mediaId,
+      blob,
+      mime: blob.type || 'application/octet-stream',
+      name,
+      size: blob.size,
+      createdAt: new Date().toISOString(),
+    };
+    store.put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('IndexedDB write failed'));
+  });
+
   return { mediaId, objectUrl };
+}
+
+/**
+ * Universal image-to-IndexedDB persister:
+ * - `File` / `Blob` -> saved to IndexedDB, returns `{ mediaId, url: objectUrl }`
+ * - `data:image/*;base64,...` -> decoded to `Blob`, saved to IndexedDB, returns `{ mediaId, url: objectUrl }`
+ * - `blob:...` -> fetched & saved to IndexedDB, returns `{ mediaId, url: objectUrl }`
+ * - `https://...` -> attempts CORS fetch into IndexedDB; if opaque/CORS-restricted, returns `{ mediaId: undefined, url }` (tiny external URL, zero Base64 bloat).
+ */
+export async function persistImageSourceToVault(
+  source: File | Blob | string,
+  name = 'image.png'
+): Promise<{ mediaId?: string; url: string }> {
+  if (source instanceof Blob) {
+    const fileName = source instanceof File && source.name ? source.name : name;
+    const { mediaId, objectUrl } = await saveMediaBlob(source, fileName);
+    return { mediaId, url: objectUrl };
+  }
+
+  const trimmed = source.trim();
+  if (!trimmed) {
+    throw new Error('Empty image source');
+  }
+
+  if (trimmed.startsWith('data:')) {
+    const blob = dataUrlToBlob(trimmed);
+    const { mediaId, objectUrl } = await saveMediaBlob(blob, name);
+    return { mediaId, url: objectUrl };
+  }
+
+  if (trimmed.startsWith('blob:')) {
+    const res = await fetch(trimmed);
+    const blob = await res.blob();
+    const { mediaId, objectUrl } = await saveMediaBlob(blob, name);
+    return { mediaId, url: objectUrl };
+  }
+
+  // External https: URL — attempt to cache Blob in IndexedDB; gracefully keep external URL if CORS prevents reading bytes
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    const res = await fetch(trimmed, { signal: controller.signal, mode: 'cors' });
+    clearTimeout(timer);
+    if (res.ok) {
+      const blob = await res.blob();
+      if (blob.size > 0) {
+        const { mediaId, objectUrl } = await saveMediaBlob(blob, name);
+        return { mediaId, url: objectUrl };
+      }
+    }
+  } catch {
+    // External image host did not allow CORS blob read; safe to keep lightweight https:// URL reference
+  }
+  return { mediaId: undefined, url: trimmed };
 }
 
 export async function loadMediaBlob(mediaId: string): Promise<Blob | null> {
@@ -104,7 +175,37 @@ export async function getMediaObjectUrl(mediaId: string): Promise<string | null>
   return url;
 }
 
+/**
+ * Ref-counted ObjectURL acquisition for React components.
+ * Pair with `releaseMediaObjectUrl(mediaId)` on unmount to safely call `URL.revokeObjectURL`.
+ */
+export async function acquireMediaObjectUrl(mediaId: string): Promise<string | null> {
+  const nextCount = (urlRefCounts.get(mediaId) ?? 0) + 1;
+  urlRefCounts.set(mediaId, nextCount);
+  const url = await getMediaObjectUrl(mediaId);
+  if (!url) {
+    urlRefCounts.set(mediaId, Math.max(0, (urlRefCounts.get(mediaId) ?? 1) - 1));
+    return null;
+  }
+  return url;
+}
+
+export function releaseMediaObjectUrl(mediaId: string): void {
+  const current = urlRefCounts.get(mediaId) ?? 0;
+  if (current <= 1) {
+    urlRefCounts.delete(mediaId);
+    const cached = liveUrlCache.get(mediaId);
+    if (cached) {
+      URL.revokeObjectURL(cached);
+      liveUrlCache.delete(mediaId);
+    }
+  } else {
+    urlRefCounts.set(mediaId, current - 1);
+  }
+}
+
 export async function deleteMediaBlob(mediaId: string): Promise<void> {
+  urlRefCounts.delete(mediaId);
   const cached = liveUrlCache.get(mediaId);
   if (cached) {
     URL.revokeObjectURL(cached);

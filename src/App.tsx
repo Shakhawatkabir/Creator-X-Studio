@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { AlertTriangle, Download, Loader2, RefreshCw, X } from 'lucide-react';
 import { TopBar } from './components/layout/TopBar';
 import { BottomDock } from './components/layout/BottomDock';
 import { SettingsModal } from './components/layout/SettingsModal';
@@ -14,7 +14,8 @@ import { StudioErrorBoundary } from './components/ui/ErrorBoundary';
 import { useStudioStore } from './store/useStudioStore';
 import { checkLocalBridge } from './services/aiEngine';
 import { exportDaVinciFcpxml, exportFullProjectJson } from './utils/exporters';
-import { getMediaObjectUrl } from './utils/mediaDb';
+import { exportOrganizedProjectBundle } from './utils/projectBundle';
+import { getMediaObjectUrl, persistImageSourceToVault } from './utils/mediaDb';
 import type { StudioPageId } from './types/studio';
 
 // Code-split each of the 9 Resolve pages for ultra-fast Vercel loads & zero chunk warnings
@@ -65,6 +66,12 @@ export function App() {
     uiPreferences,
     setSettingsOpen,
     setLocalBridgeOnline,
+    saveState,
+    saveError,
+    retrySaveProject,
+    dismissSaveError,
+    updateCharacter,
+    updateScene,
     undo,
     redo,
     autoColorBalance,
@@ -154,36 +161,116 @@ export function App() {
     };
   }, [engineSettings.localBridgeUrl, setLocalBridgeOnline]);
 
-  // Automatically re-hydrate persistent IndexedDB video/audio/image Blobs on boot & project switch
+  // Automatically re-hydrate persistent IndexedDB Image/Video/Audio Blobs AND migrate any legacy Base64 data: URLs into IndexedDB
   useEffect(() => {
     let cancelled = false;
     const neededIds = new Set<string>();
-    for (const s of project.scenes) {
-      if (s.videoMediaId && !s.videoUrl) neededIds.add(s.videoMediaId);
-    }
-    for (const a of project.audioClips) {
-      if (a.audioMediaId && !a.audioUrl) neededIds.add(a.audioMediaId);
-    }
-    for (const m of project.mediaLibrary ?? []) {
-      if (m.mediaId && !m.url) neededIds.add(m.mediaId);
-    }
-    if (neededIds.size === 0) return;
 
-    Promise.all(
-      Array.from(neededIds).map(async (id) => [id, await getMediaObjectUrl(id)] as const)
-    ).then((pairs) => {
-      if (cancelled) return;
-      const map: Record<string, string> = {};
-      for (const [id, url] of pairs) {
-        if (url) map[id] = url;
+    const collectFromProject = (proj: typeof project) => {
+      for (const c of proj.characters) {
+        if (c.referenceMediaId && !c.referenceImageUrl) neededIds.add(c.referenceMediaId);
+        if (c.upscaledMediaId && !c.upscaledImageUrl) neededIds.add(c.upscaledMediaId);
+        if (c.turnaround?.frontMediaId && !c.turnaround.front) neededIds.add(c.turnaround.frontMediaId);
+        if (c.turnaround?.sideMediaId && !c.turnaround.side) neededIds.add(c.turnaround.sideMediaId);
+        if (c.turnaround?.threeQuarterMediaId && !c.turnaround.threeQuarter) {
+          neededIds.add(c.turnaround.threeQuarterMediaId);
+        }
+        if (c.turnaround?.expressionsMediaId && !c.turnaround.expressions) {
+          neededIds.add(c.turnaround.expressionsMediaId);
+        }
       }
-      if (Object.keys(map).length > 0) hydrateProjectMediaUrls(map);
-    });
+      for (const s of proj.scenes) {
+        if (s.startFrame.mediaId && !s.startFrame.imageUrl) neededIds.add(s.startFrame.mediaId);
+        if (s.startFrame.upscaledMediaId && !s.startFrame.upscaledUrl) {
+          neededIds.add(s.startFrame.upscaledMediaId);
+        }
+        if (s.endFrame.mediaId && !s.endFrame.imageUrl) neededIds.add(s.endFrame.mediaId);
+        if (s.endFrame.upscaledMediaId && !s.endFrame.upscaledUrl) {
+          neededIds.add(s.endFrame.upscaledMediaId);
+        }
+        for (const fv of s.frameVersions ?? []) {
+          if (fv.mediaId && !fv.url) neededIds.add(fv.mediaId);
+        }
+        if (s.videoMediaId && !s.videoUrl) neededIds.add(s.videoMediaId);
+        for (const vv of s.videoVersions ?? []) {
+          if (vv.mediaId && !vv.url) neededIds.add(vv.mediaId);
+        }
+      }
+      for (const st of proj.colorStills ?? []) {
+        if (st.previewMediaId && !st.previewUrl) neededIds.add(st.previewMediaId);
+      }
+      for (const a of proj.audioClips) {
+        if (a.audioMediaId && !a.audioUrl) neededIds.add(a.audioMediaId);
+      }
+      for (const m of proj.mediaLibrary ?? []) {
+        if (m.mediaId && !m.url) neededIds.add(m.mediaId);
+      }
+    };
+
+    collectFromProject(project);
+    for (const p of projects) collectFromProject(p);
+
+    if (neededIds.size > 0) {
+      Promise.all(
+        Array.from(neededIds).map(async (id) => [id, await getMediaObjectUrl(id)] as const)
+      ).then((pairs) => {
+        if (cancelled) return;
+        const map: Record<string, string> = {};
+        for (const [id, url] of pairs) {
+          if (url) map[id] = url;
+        }
+        if (Object.keys(map).length > 0) hydrateProjectMediaUrls(map);
+      });
+    }
+
+    // One-time automatic migration of any legacy in-memory `data:` Base64 images to IndexedDB
+    void (async () => {
+      for (const c of project.characters) {
+        if (c.referenceImageUrl?.startsWith('data:') && !c.referenceMediaId) {
+          const { mediaId, url } = await persistImageSourceToVault(c.referenceImageUrl, `${c.name}.png`);
+          if (!cancelled && mediaId) {
+            updateCharacter(c.id, { referenceImageUrl: url, referenceMediaId: mediaId });
+          }
+        }
+        if (c.upscaledImageUrl?.startsWith('data:') && !c.upscaledMediaId) {
+          const { mediaId, url } = await persistImageSourceToVault(c.upscaledImageUrl, `${c.name}-4x.png`);
+          if (!cancelled && mediaId) {
+            updateCharacter(c.id, { upscaledImageUrl: url, upscaledMediaId: mediaId });
+          }
+        }
+      }
+      for (const s of project.scenes) {
+        if (s.startFrame.imageUrl?.startsWith('data:') && !s.startFrame.mediaId) {
+          const { mediaId, url } = await persistImageSourceToVault(s.startFrame.imageUrl, `scene-${s.order}-start.png`);
+          if (!cancelled && mediaId) {
+            updateScene(s.id, {
+              startFrame: { ...s.startFrame, imageUrl: url, mediaId },
+            });
+          }
+        }
+        if (s.endFrame.imageUrl?.startsWith('data:') && !s.endFrame.mediaId) {
+          const { mediaId, url } = await persistImageSourceToVault(s.endFrame.imageUrl, `scene-${s.order}-end.png`);
+          if (!cancelled && mediaId) {
+            updateScene(s.id, {
+              endFrame: { ...s.endFrame, imageUrl: url, mediaId },
+            });
+          }
+        }
+      }
+    })();
 
     return () => {
       cancelled = true;
     };
-  }, [project.id, project.scenes.length, project.audioClips.length, hydrateProjectMediaUrls]);
+  }, [
+    project.id,
+    project.characters.length,
+    project.scenes.length,
+    project.audioClips.length,
+    hydrateProjectMediaUrls,
+    updateCharacter,
+    updateScene,
+  ]);
 
   // Global Resolve 21 Keyboard Shortcuts
   useEffect(() => {
@@ -327,6 +414,43 @@ export function App() {
           onResetLayout={resetLayout}
           onNotify={notify}
         />
+
+        {saveState === 'error' && saveError && (
+          <div
+            role="alert"
+            className="shrink-0 px-4 py-2 bg-[#E65A62]/15 border-b border-[#E65A62]/50 flex flex-wrap items-center justify-between gap-2 text-xs text-[#F2F4F7]"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-[#E65A62] shrink-0" />
+              <span className="truncate">
+                <strong className="text-[#E65A62]">Storage Save Error:</strong> {saveError}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={retrySaveProject}
+                className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" />
+                Retry Save
+              </button>
+              <button
+                onClick={() => exportOrganizedProjectBundle(project)}
+                className="h-7 px-2.5 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[11px] font-medium text-white inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Download className="w-3 h-3" />
+                Export Backup
+              </button>
+              <button
+                onClick={dismissSaveError}
+                aria-label="Dismiss storage error"
+                className="p-1 text-[#A6ADB8] hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
 
         <ProductionStageBar />
         <HandoffBanner />

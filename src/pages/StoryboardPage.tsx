@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIImage } from '../services/aiEngine';
+import { persistImageSourceToVault } from '../utils/mediaDb';
 import { exportStoryboardCsv } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
@@ -230,17 +231,25 @@ export function StoryboardPage() {
       const seed = Math.floor(Math.random() * 900000) + 100000;
       const width = project.aspectRatio === '9:16' ? 768 : project.aspectRatio === '1:1' ? 1024 : 1280;
       const height = project.aspectRatio === '9:16' ? 1344 : project.aspectRatio === '1:1' ? 1024 : 720;
-      const imageUrl = await generateAIImage(prompt, { width, height, seed }, engineSettings);
+      const rawImageUrl = await generateAIImage(prompt, { width, height, seed }, engineSettings);
+      const { mediaId, url } = await persistImageSourceToVault(
+        rawImageUrl,
+        `storyboard-s${scene.order}-${seed}.png`
+      );
       updateScene(scene.id, {
         startFrame: {
           prompt,
-          imageUrl,
+          imageUrl: url,
+          mediaId,
+          upscaledUrl: undefined,
+          upscaledMediaId: undefined,
           status: 'ready',
         },
       });
       appendSceneFrameVersion(scene.id, {
         slot: 'startFrame',
-        url: imageUrl,
+        url,
+        mediaId,
         prompt,
         model: engineSettings.mode === 'local' ? 'ComfyUI' : 'Studio Image AI',
         seed,
@@ -276,29 +285,32 @@ export function StoryboardPage() {
     flash(`Finished generating ${missing.length} missing frames.`);
   };
 
-  const handleUploadFrame = (file: File) => {
+  const handleUploadFrame = async (file: File) => {
     if (!selectedScene) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      if (!dataUrl) return;
+    try {
+      const { mediaId, url } = await persistImageSourceToVault(file, file.name);
       updateScene(selectedScene.id, {
         startFrame: {
           ...selectedScene.startFrame,
-          imageUrl: dataUrl,
+          imageUrl: url,
+          mediaId,
+          upscaledUrl: undefined,
+          upscaledMediaId: undefined,
           status: 'ready',
         },
       });
       appendSceneFrameVersion(selectedScene.id, {
         slot: 'startFrame',
-        url: dataUrl,
+        url,
+        mediaId,
         prompt: selectedScene.visualPrompt || selectedScene.title,
         model: 'Uploaded File',
         source: 'uploaded',
       });
-      flash(`Uploaded frame to S${String(selectedScene.order).padStart(2, '0')}.`);
-    };
-    reader.readAsDataURL(file);
+      flash(`Uploaded frame to S${String(selectedScene.order).padStart(2, '0')} (IndexedDB).`);
+    } catch {
+      flash('Failed to persist uploaded frame to IndexedDB.');
+    }
   };
 
   const toggleCharacterLink = (scene: SceneItem, charId: string) => {
@@ -345,9 +357,13 @@ export function StoryboardPage() {
             <span className="text-[#30353E]">/</span>
             <span className="text-[12px] text-[#A6ADB8] truncate max-w-[200px]">{project.title}</span>
           </div>
-          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#35B779]">
+          <span
+            className={`hidden sm:inline-flex items-center gap-1 text-[11px] ${
+              saveState === 'error' ? 'text-[#E65A62]' : 'text-[#35B779]'
+            }`}
+          >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            {saveState === 'saving' ? 'Saving...' : 'Saved'}
+            {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save Failed' : 'Saved'}
           </span>
         </div>
 
@@ -1218,7 +1234,7 @@ export function StoryboardPage() {
                     className="hidden"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
-                      if (f) handleUploadFrame(f);
+                      if (f) void handleUploadFrame(f);
                       e.target.value = '';
                     }}
                   />
@@ -1344,11 +1360,19 @@ export function StoryboardPage() {
               startFrame: { ...selectedScene.startFrame, prompt: next },
             })
           }
-          onSelectVersion={(ver) =>
+          onSelectVersion={(ver) => {
+            const match = (selectedScene.frameVersions ?? []).find((fv) => fv.id === ver.id);
             updateScene(selectedScene.id, {
-              startFrame: { ...selectedScene.startFrame, imageUrl: ver.url, status: 'ready' },
-            })
-          }
+              startFrame: {
+                ...selectedScene.startFrame,
+                imageUrl: ver.url,
+                mediaId: match?.mediaId,
+                upscaledUrl: undefined,
+                upscaledMediaId: undefined,
+                status: 'ready',
+              },
+            });
+          }}
           onApprove={() => updateScene(selectedScene.id, { approvalStatus: 'approved' })}
           onReject={() => updateScene(selectedScene.id, { approvalStatus: 'draft' })}
           onRegenerate={async (nextPrompt) => {

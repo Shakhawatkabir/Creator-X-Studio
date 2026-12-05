@@ -1,4 +1,7 @@
 import http from 'node:http';
+import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
@@ -7,6 +10,7 @@ import os from 'node:os';
 
 const execFileAsync = promisify(execFile);
 const PORT = Number(process.env.PORT || 4310);
+const BIND_HOST = '127.0.0.1';
 
 // Load server-side secrets from .env.local safely (never exposed to browser)
 async function loadLocalEnvSecrets() {
@@ -30,6 +34,250 @@ async function loadLocalEnvSecrets() {
 }
 await loadLocalEnvSecrets();
 
+// Cryptographically random session token (or loaded from parent Electron / .env.local)
+const BRIDGE_SESSION_TOKEN =
+  (process.env.BRIDGE_SESSION_TOKEN || '').trim() || crypto.randomBytes(32).toString('hex');
+
+// Exact-origin allowlist (Task 1.2 — never wildcard *)
+const DEFAULT_ALLOWED_ORIGINS = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'app://-',
+];
+const envOrigins = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+const ALLOWED_ORIGINS = new Set([...DEFAULT_ALLOWED_ORIGINS, ...envOrigins]);
+
+// Strict server-side model allowlist for /api/agent/run (Task 1.4)
+const ALLOWED_AGENT_MODELS = new Set([
+  'nvidia/nemotron-3-ultra-550b-a55b:free',
+  'google/gemma-4-31b-it:free',
+  'nvidia/nemotron-3.5-super-vl:free',
+  'nvidia/nemotron-3.5-lightning:free',
+  'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+  'google/gemma-4-26b-a4b-it:free',
+  'scaledown/toolcall:free',
+  'baidu/ernie-5.5-flash-preview:free',
+  'recursive/flint-v1.1:free',
+  '~recursive/flint-latest:free',
+  'particle-ai/particle-1:free',
+  'liquid/lfm-3-1.7b:free',
+  'stealth/tinsel-alpha',
+  'openrouter/free',
+]);
+
+// Body size limits (Task 1.4)
+const LIMIT_JSON_BYTES = 2 * 1024 * 1024;       // 2 MB standard JSON
+const LIMIT_IMAGE_JSON_BYTES = 15 * 1024 * 1024; // 15 MB base64 image JSON
+const LIMIT_VIDEO_BYTES = 250 * 1024 * 1024;     // 250 MB local video transcode
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function getCorsHeaders(req) {
+  const origin = req.headers.origin;
+  const headers = {
+    Vary: 'Origin',
+  };
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
+    headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-CreatorX-Client';
+    headers['Access-Control-Allow-Private-Network'] = 'true';
+  }
+  return headers;
+}
+
+function isOriginPermitted(req) {
+  const origin = req.headers.origin;
+  // Requests from Electron file:// or same-machine Node tools may omit Origin or send 'file://'
+  if (!origin || origin === 'file://') return true;
+  return ALLOWED_ORIGINS.has(origin);
+}
+
+function verifyBearerToken(req) {
+  const auth = String(req.headers.authorization || '');
+  if (!auth.startsWith('Bearer ')) return false;
+  const provided = auth.slice(7).trim();
+  const expectedBuf = Buffer.from(BRIDGE_SESSION_TOKEN, 'utf8');
+  const providedBuf = Buffer.from(provided, 'utf8');
+  if (expectedBuf.length !== providedBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, providedBuf);
+}
+
+function sendJson(req, res, status, data) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json',
+    ...getCorsHeaders(req),
+  });
+  res.end(JSON.stringify(data));
+}
+
+function sendBinary(req, res, status, buffer, contentType) {
+  res.writeHead(status, {
+    'Content-Type': contentType,
+    'Content-Length': buffer.length,
+    ...getCorsHeaders(req),
+  });
+  res.end(buffer);
+}
+
+async function readRawBuffer(req, maxBytes = LIMIT_JSON_BYTES) {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > maxBytes) {
+      throw new HttpError(413, `Payload exceeds maximum allowed size (${Math.round(maxBytes / (1024 * 1024))}MB)`);
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function readBody(req, maxBytes = LIMIT_JSON_BYTES) {
+  const buf = await readRawBuffer(req, maxBytes);
+  try {
+    return JSON.parse(buf.toString('utf8') || '{}');
+  } catch {
+    throw new HttpError(400, 'Malformed JSON request body');
+  }
+}
+
+// Strict SSRF IP validator (Task 1.5 — blocks private, loopback, link-local, multicast & unspecified ranges)
+function isPrivateOrLoopbackIp(ip) {
+  const clean = ip.replace(/^::ffff:/i, '');
+  const version = net.isIP(clean);
+  if (version === 4) {
+    const parts = clean.split('.').map(Number);
+    const [a, b] = parts;
+    if (a === 0) return true;                           // 0.0.0.0/8
+    if (a === 10) return true;                          // 10.0.0.0/8
+    if (a === 127) return true;                         // 127.0.0.0/8 loopback
+    if (a === 169 && b === 254) return true;            // 169.254.0.0/16 link-local / cloud metadata
+    if (a === 172 && b >= 16 && b <= 31) return true;   // 172.16.0.0/12
+    if (a === 192 && b === 168) return true;            // 192.168.0.0/16
+    if (a === 100 && b >= 64 && b <= 127) return true;  // 100.64.0.0/10 CGNAT
+    if (a >= 224) return true;                          // multicast / reserved
+    return false;
+  }
+  if (version === 6) {
+    const lower = clean.toLowerCase();
+    if (lower === '::' || lower === '::1') return true;
+    if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // fc00::/7 ULA
+    if (lower.startsWith('fe8') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) {
+      return true; // fe80::/10 link-local
+    }
+    return false;
+  }
+  return true;
+}
+
+async function decodeSafeImageBuffer(imageUrl) {
+  if (typeof imageUrl !== 'string' || !imageUrl.trim()) {
+    throw new HttpError(400, 'imageUrl must be a non-empty string');
+  }
+  const trimmed = imageUrl.trim();
+
+  // Allow strictly `data:image/*;base64,...`
+  if (trimmed.startsWith('data:')) {
+    const match = trimmed.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i);
+    if (!match) {
+      throw new HttpError(400, 'Only base64 data:image/(png|jpeg|webp|gif) URLs are allowed');
+    }
+    const buf = Buffer.from(match[2], 'base64');
+    if (buf.length === 0 || buf.length > LIMIT_IMAGE_JSON_BYTES) {
+      throw new HttpError(413, 'Decoded image exceeds 15MB limit');
+    }
+    return buf;
+  }
+
+  // Otherwise must be a public `https:` URL with non-private DNS resolution
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new HttpError(400, 'Invalid image URL');
+  }
+
+  if (parsed.protocol !== 'https:') {
+    throw new HttpError(403, 'SSRF blocked: only https: or data:image/* URLs are permitted');
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    throw new HttpError(403, 'SSRF blocked: loopback/local hostnames are forbidden');
+  }
+
+  if (net.isIP(host)) {
+    if (isPrivateOrLoopbackIp(host)) {
+      throw new HttpError(403, 'SSRF blocked: private or loopback IP is forbidden');
+    }
+  } else {
+    let records;
+    try {
+      records = await dns.lookup(host, { all: true });
+    } catch {
+      throw new HttpError(400, 'Unable to resolve image hostname');
+    }
+    if (!records.length || records.some((r) => isPrivateOrLoopbackIp(r.address))) {
+      throw new HttpError(403, 'SSRF blocked: hostname resolves to a private or loopback IP');
+    }
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const imgRes = await fetch(parsed.toString(), {
+      signal: controller.signal,
+      redirect: 'error', // Block HTTPS -> HTTP/loopback redirect SSRF bypass
+    });
+    if (!imgRes.ok) {
+      throw new HttpError(502, `Upstream image fetch failed (${imgRes.status})`);
+    }
+    const contentType = (imgRes.headers.get('content-type') || '').toLowerCase();
+    if (contentType && !contentType.startsWith('image/')) {
+      throw new HttpError(400, 'Upstream URL did not return an image content-type');
+    }
+    const arrayBuf = await imgRes.arrayBuffer();
+    if (arrayBuf.byteLength > LIMIT_IMAGE_JSON_BYTES) {
+      throw new HttpError(413, 'Fetched image exceeds 15MB limit');
+    }
+    return Buffer.from(arrayBuf);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function assertLoopbackServiceUrl(rawUrl, fallbackUrl) {
+  const target = String(rawUrl || fallbackUrl).trim();
+  let parsed;
+  try {
+    parsed = new URL(target);
+  } catch {
+    throw new HttpError(400, 'Invalid local engine URL');
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new HttpError(400, 'Invalid local engine protocol');
+  }
+  const h = parsed.hostname.toLowerCase();
+  if (h !== 'localhost' && h !== '127.0.0.1') {
+    throw new HttpError(403, 'Local AI engine URLs must target localhost or 127.0.0.1');
+  }
+  return parsed.origin;
+}
+
 async function checkHttp(url) {
   try {
     const controller = new AbortController();
@@ -51,52 +299,6 @@ async function checkBinary(bin, args = ['-h']) {
   }
 }
 
-function sendJson(res, status, data) {
-  res.writeHead(status, {
-    'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
-    'Access-Control-Allow-Private-Network': 'true',
-  });
-  res.end(JSON.stringify(data));
-}
-
-function sendBinary(res, status, buffer, contentType) {
-  res.writeHead(status, {
-    'Content-Type': contentType,
-    'Content-Length': buffer.length,
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
-    'Access-Control-Allow-Private-Network': 'true',
-  });
-  res.end(buffer);
-}
-
-async function readRawBuffer(req) {
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  return Buffer.concat(chunks);
-}
-
-async function readBody(req) {
-  const buf = await readRawBuffer(req);
-  return JSON.parse(buf.toString('utf8') || '{}');
-}
-
-async function decodeImageBuffer(imageUrl) {
-  if (imageUrl.startsWith('data:')) {
-    const base64 = imageUrl.split(',')[1] || '';
-    return Buffer.from(base64, 'base64');
-  }
-  const imgRes = await fetch(imageUrl);
-  return Buffer.from(await imgRes.arrayBuffer());
-}
-
-/**
- * Discovers installed checkpoint models inside a running ComfyUI instance.
- */
 async function discoverComfyCheckpoints(comfyUiUrl) {
   try {
     const res = await fetch(`${comfyUiUrl}/object_info/CheckpointLoaderSimple`);
@@ -109,10 +311,6 @@ async function discoverComfyCheckpoints(comfyUiUrl) {
   }
 }
 
-/**
- * Submits a standard txt2img ComfyUI API workflow, polls history until completion,
- * downloads the generated PNG, and returns a base64 data URL.
- */
 async function runComfyTxt2Img({ comfyUiUrl, prompt, negativePrompt, width, height, seed, checkpoint }) {
   const checkpoints = await discoverComfyCheckpoints(comfyUiUrl);
   const ckptName = checkpoint || checkpoints[0];
@@ -185,7 +383,6 @@ async function runComfyTxt2Img({ comfyUiUrl, prompt, negativePrompt, width, heig
   const { prompt_id: promptId } = await queueRes.json();
   if (!promptId) throw new Error('ComfyUI did not return prompt_id');
 
-  // Poll up to 90 seconds for ComfyUI completion
   const deadline = Date.now() + 90_000;
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 900));
@@ -212,30 +409,49 @@ async function runComfyTxt2Img({ comfyUiUrl, prompt, negativePrompt, width, heig
 }
 
 const server = http.createServer(async (req, res) => {
+  // Enforce strict exact-origin allowlist on preflight and cross-origin calls
+  if (!isOriginPermitted(req)) {
+    res.writeHead(403, { 'Content-Type': 'application/json', Vary: 'Origin' });
+    return res.end(JSON.stringify({ error: 'Origin not allowed by Local Bridge CORS policy' }));
+  }
+
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
-      'Access-Control-Allow-Private-Network': 'true',
-    });
+    res.writeHead(204, getCorsHeaders(req));
     return res.end();
   }
 
-  const url = new URL(req.url || '/', `http://localhost:${PORT}`);
+  const url = new URL(req.url || '/', `http://${BIND_HOST}:${PORT}`);
 
   try {
+    // Secure Local Frontend Handshake (strictly requires allowed local origin + custom preflighted header + loopback socket)
+    if (req.method === 'POST' && url.pathname === '/auth/handshake') {
+      const remoteIp = (req.socket.remoteAddress || '').replace(/^::ffff:/i, '');
+      const clientHdr = req.headers['x-creatorx-client'];
+      if ((remoteIp !== '127.0.0.1' && remoteIp !== '::1') || clientHdr !== 'studio-local') {
+        return sendJson(req, res, 403, { error: 'Handshake forbidden' });
+      }
+      await readBody(req, 4096);
+      return sendJson(req, res, 200, { token: BRIDGE_SESSION_TOKEN });
+    }
+
+    // Require `Authorization: Bearer <BRIDGE_SESSION_TOKEN>` on ALL `/api/*` endpoints (Task 1.3)
+    if (url.pathname.startsWith('/api/')) {
+      if (!verifyBearerToken(req)) {
+        return sendJson(req, res, 401, { error: 'Unauthorized: valid Bearer session token required' });
+      }
+    }
+
     // 1. Health & Local Engine Auto-Discovery
     if (req.method === 'GET' && url.pathname === '/api/health') {
       const [ollama, comfyui, localAudio, upscayl, ffmpeg] = await Promise.all([
-        checkHttp('http://localhost:11434/api/tags'),
-        checkHttp('http://localhost:8188/system_stats'),
-        checkHttp('http://localhost:8000/health'),
+        checkHttp('http://127.0.0.1:11434/api/tags'),
+        checkHttp('http://127.0.0.1:8188/system_stats'),
+        checkHttp('http://127.0.0.1:8000/health'),
         checkBinary('upscayl-bin'),
         checkBinary('ffmpeg', ['-version']),
       ]);
-      const comfyCheckpoints = comfyui ? await discoverComfyCheckpoints('http://localhost:8188') : [];
-      return sendJson(res, 200, {
+      const comfyCheckpoints = comfyui ? await discoverComfyCheckpoints('http://127.0.0.1:8188') : [];
+      return sendJson(req, res, 200, {
         online: true,
         platform: process.platform,
         services: {
@@ -250,35 +466,42 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    // 2. Local Ollama LLM Chat Proxy
+    // 2. Local Ollama LLM Chat Proxy (2MB body limit + loopback URL validation)
     if (req.method === 'POST' && url.pathname === '/api/llm/chat') {
-      const { ollamaUrl = 'http://localhost:11434', model = 'qwen2.5:7b', system, prompt } =
-        await readBody(req);
-      const response = await fetch(`${ollamaUrl}/api/generate`, {
+      const { ollamaUrl = 'http://127.0.0.1:11434', model = 'qwen2.5:7b', system, prompt } =
+        await readBody(req, LIMIT_JSON_BYTES);
+      const safeOllama = assertLoopbackServiceUrl(ollamaUrl, 'http://127.0.0.1:11434');
+      const response = await fetch(`${safeOllama}/api/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, system, prompt, stream: false }),
+        body: JSON.stringify({ model: String(model), system: String(system || ''), prompt: String(prompt || ''), stream: false }),
       });
       if (!response.ok) {
-        return sendJson(res, 502, { error: `Ollama returned ${response.status}` });
+        return sendJson(req, res, 502, { error: `Ollama returned ${response.status}` });
       }
       const data = await response.json();
-      return sendJson(res, 200, { text: data.response || '' });
+      return sendJson(req, res, 200, { text: data.response || '' });
     }
 
-    // 2b. Secure Server-Side Multi-Agent Runner (keeps OpenRouter key on server + automatic failover)
+    // 2b. Secure Server-Side Multi-Agent Runner (strict model allowlist + 2MB body limit)
     if (req.method === 'POST' && url.pathname === '/api/agent/run') {
-      const body = await readBody(req);
+      const body = await readBody(req, LIMIT_JSON_BYTES);
       const prompt = String(body.prompt || '').trim();
       const system = String(body.system || 'You are a helpful AI studio agent.').trim();
-      const models = Array.isArray(body.models) && body.models.length > 0
-        ? body.models.map(String).slice(0, 6)
-        : ['openrouter/free'];
-      if (!prompt) return sendJson(res, 400, { error: 'prompt is required' });
+      const models =
+        Array.isArray(body.models) && body.models.length > 0
+          ? body.models.map((m) => String(m).trim()).slice(0, 6)
+          : ['openrouter/free'];
+      if (!prompt) return sendJson(req, res, 400, { error: 'prompt is required' });
+
+      const disallowed = models.find((m) => !ALLOWED_AGENT_MODELS.has(m));
+      if (disallowed) {
+        return sendJson(req, res, 403, { error: `Model not in server allowlist: ${disallowed}` });
+      }
 
       const apiKey = (process.env.OPENROUTER_API_KEY || process.env.VITE_OPENROUTER_API_KEY || '').trim();
       if (!apiKey) {
-        return sendJson(res, 503, { error: 'OPENROUTER_API_KEY not configured on local server' });
+        return sendJson(req, res, 503, { error: 'OPENROUTER_API_KEY not configured on local server' });
       }
 
       const started = Date.now();
@@ -308,7 +531,7 @@ const server = http.createServer(async (req, res) => {
             const data = await response.json();
             const text = data?.choices?.[0]?.message?.content;
             if (typeof text === 'string' && text.trim()) {
-              return sendJson(res, 200, {
+              return sendJson(req, res, 200, {
                 ok: true,
                 text: text.trim(),
                 modelUsed: modelId,
@@ -317,22 +540,22 @@ const server = http.createServer(async (req, res) => {
             }
           }
         } catch {
-          // try next model in cascade
+          // try next allowlisted model
         }
       }
-      return sendJson(res, 502, { error: 'All candidate OpenRouter free models failed or timed out' });
+      return sendJson(req, res, 502, { error: 'All candidate OpenRouter free models failed or timed out' });
     }
 
     // 3. Real Local ComfyUI txt2img API Workflow Dispatch
     if (req.method === 'POST' && url.pathname === '/api/image/generate') {
-      const body = await readBody(req);
-      const comfyUiUrl = body.comfyUiUrl || 'http://localhost:8188';
-      const alive = await checkHttp(`${comfyUiUrl}/system_stats`);
+      const body = await readBody(req, LIMIT_JSON_BYTES);
+      const safeComfy = assertLoopbackServiceUrl(body.comfyUiUrl, 'http://127.0.0.1:8188');
+      const alive = await checkHttp(`${safeComfy}/system_stats`);
       if (!alive) {
-        return sendJson(res, 503, { error: 'ComfyUI is not running at ' + comfyUiUrl });
+        return sendJson(req, res, 503, { error: 'ComfyUI is not running at ' + safeComfy });
       }
       const result = await runComfyTxt2Img({
-        comfyUiUrl,
+        comfyUiUrl: safeComfy,
         prompt: body.prompt,
         negativePrompt: body.negativePrompt,
         width: body.width,
@@ -340,53 +563,57 @@ const server = http.createServer(async (req, res) => {
         seed: body.seed,
         checkpoint: body.checkpoint,
       });
-      return sendJson(res, 200, result);
+      return sendJson(req, res, 200, result);
     }
 
-    // 4. Local Upscayl-NCNN (Real-ESRGAN Vulkan — works on Intel Arc, NVIDIA, AMD!)
+    // 4. Local Upscayl-NCNN (15MB image payload limit + strict SSRF protection + safe model allowlist)
     if (req.method === 'POST' && url.pathname === '/api/upscayl') {
       const { imageUrl, binaryPath = 'upscayl-bin', model = 'realesrgan-x4plus' } =
-        await readBody(req);
-      if (!imageUrl) return sendJson(res, 400, { error: 'imageUrl is required' });
+        await readBody(req, LIMIT_IMAGE_JSON_BYTES);
+      if (!imageUrl) return sendJson(req, res, 400, { error: 'imageUrl is required' });
+
+      const safeModel = String(model).replace(/[^a-zA-Z0-9_-]/g, '') || 'realesrgan-x4plus';
+      const safeBin = path.basename(String(binaryPath || 'upscayl-bin'));
 
       const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'creatorx-upscayl-'));
       const inputPath = path.join(tmpDir, 'input.png');
       const outputPath = path.join(tmpDir, 'output.png');
 
       try {
-        const buf = await decodeImageBuffer(imageUrl);
+        const buf = await decodeSafeImageBuffer(imageUrl);
         await fs.writeFile(inputPath, buf);
-        await execFileAsync(binaryPath, ['-i', inputPath, '-o', outputPath, '-n', model]);
+        await execFileAsync(safeBin, ['-i', inputPath, '-o', outputPath, '-n', safeModel]);
         const outBuf = await fs.readFile(outputPath);
         const dataUrl = `data:image/png;base64,${outBuf.toString('base64')}`;
-        return sendJson(res, 200, { upscaledUrl: dataUrl, engine: `upscayl-ncnn (${model})` });
+        return sendJson(req, res, 200, { upscaledUrl: dataUrl, engine: `upscayl-ncnn (${safeModel})` });
       } finally {
         await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
       }
     }
 
-    // 5. Real Downloadable WAV TTS (Tries Kokoro/OpenAI localAudioUrl -> falls back to built-in Windows SAPI WAV!)
+    // 5. Real Downloadable WAV TTS
     if (req.method === 'POST' && url.pathname === '/api/audio/tts') {
-      const { text = '', rate = 1.0, localAudioUrl = 'http://localhost:8000' } = await readBody(req);
-      const cleanText = String(text).trim();
-      if (!cleanText) return sendJson(res, 400, { error: 'text is required' });
+      const { text = '', rate = 1.0, localAudioUrl = 'http://127.0.0.1:8000' } =
+        await readBody(req, LIMIT_JSON_BYTES);
+      const cleanText = String(text).trim().slice(0, 8000);
+      if (!cleanText) return sendJson(req, res, 400, { error: 'text is required' });
 
-      // 5a. Try Kokoro / OpenAI-compatible local TTS server first
+      const safeAudioOrigin = assertLoopbackServiceUrl(localAudioUrl, 'http://127.0.0.1:8000');
+
       try {
-        const ttsRes = await fetch(`${localAudioUrl}/v1/audio/speech`, {
+        const ttsRes = await fetch(`${safeAudioOrigin}/v1/audio/speech`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ model: 'kokoro', voice: 'af_bella', input: cleanText, speed: rate }),
         });
         if (ttsRes.ok) {
           const buf = Buffer.from(await ttsRes.arrayBuffer());
-          return sendBinary(res, 200, buf, ttsRes.headers.get('content-type') || 'audio/wav');
+          return sendBinary(req, res, 200, buf, ttsRes.headers.get('content-type') || 'audio/wav');
         }
       } catch {
         // fall through to Windows built-in SAPI WAV synthesizer
       }
 
-      // 5b. Zero-install Windows SAPI SpeechSynthesizer -> real 44.1kHz WAV!
       if (process.platform === 'win32') {
         const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'creatorx-tts-'));
         const wavPath = path.join(tmpDir, 'voiceover.wav');
@@ -405,26 +632,26 @@ const server = http.createServer(async (req, res) => {
           ].join(' ');
           await execFileAsync('powershell.exe', ['-NoProfile', '-Command', psCmd]);
           const wavBuf = await fs.readFile(wavPath);
-          return sendBinary(res, 200, wavBuf, 'audio/wav');
+          return sendBinary(req, res, 200, wavBuf, 'audio/wav');
         } finally {
           await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
         }
       }
 
-      return sendJson(res, 503, { error: 'No local TTS service detected on port 8000.' });
+      return sendJson(req, res, 503, { error: 'No local TTS service detected on port 8000.' });
     }
 
-    // 6. Local FFmpeg Hardware/Software Transcoder (WebM -> True H.264/H.265 MP4 or ProRes MOV!)
+    // 6. Local FFmpeg Transcoder
     if (req.method === 'POST' && url.pathname === '/api/render/transcode') {
       const hasFfmpeg = await checkBinary('ffmpeg', ['-version']);
       if (!hasFfmpeg) {
-        return sendJson(res, 503, { error: 'FFmpeg is not installed in PATH.' });
+        return sendJson(req, res, 503, { error: 'FFmpeg is not installed in PATH.' });
       }
       const format = url.searchParams.get('format') || 'MP4';
       const codec = url.searchParams.get('codec') || 'H.264';
       const quality = Math.max(14, Math.min(35, Number(url.searchParams.get('quality') || 22)));
-      const inputBuf = await readRawBuffer(req);
-      if (inputBuf.length === 0) return sendJson(res, 400, { error: 'Empty video payload' });
+      const inputBuf = await readRawBuffer(req, LIMIT_VIDEO_BYTES);
+      if (inputBuf.length === 0) return sendJson(req, res, 400, { error: 'Empty video payload' });
 
       const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'creatorx-ff-'));
       const inPath = path.join(tmpDir, 'in.webm');
@@ -444,19 +671,21 @@ const server = http.createServer(async (req, res) => {
 
         await execFileAsync('ffmpeg', args);
         const outBuf = await fs.readFile(outPath);
-        return sendBinary(res, 200, outBuf, isMov ? 'video/quicktime' : 'video/mp4');
+        return sendBinary(req, res, 200, outBuf, isMov ? 'video/quicktime' : 'video/mp4');
       } finally {
         await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
       }
     }
 
-    sendJson(res, 404, { error: 'Not found' });
+    sendJson(req, res, 404, { error: 'Not found' });
   } catch (err) {
-    sendJson(res, 500, { error: err instanceof Error ? err.message : 'Bridge error' });
+    const status = err instanceof HttpError ? err.status : 500;
+    sendJson(req, res, status, { error: err instanceof Error ? err.message : 'Bridge error' });
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`[Creator X Local Bridge] Running on http://localhost:${PORT}`);
-  console.log('  - Ready: Ollama LLM | ComfyUI API Workflow | Upscayl-NCNN Vulkan | Local WAV TTS | FFmpeg MP4/ProRes');
+// Task 1.1: Strictly bind to loopback 127.0.0.1 (never 0.0.0.0)
+server.listen(PORT, BIND_HOST, () => {
+  console.log(`[Creator X Local Bridge] Bound strictly to http://${BIND_HOST}:${PORT}`);
+  console.log('  - Security: Loopback-only | Exact CORS allowlist | Bearer Session Auth | SSRF Guard');
 });

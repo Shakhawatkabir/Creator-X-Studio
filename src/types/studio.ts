@@ -54,9 +54,13 @@ export interface ChatMessage {
 
 export interface CharacterTurnaround {
   front?: string;
+  frontMediaId?: string;
   side?: string;
+  sideMediaId?: string;
   threeQuarter?: string;
+  threeQuarterMediaId?: string;
   expressions?: string;
+  expressionsMediaId?: string;
 }
 
 export interface CharacterOutfitVariant {
@@ -77,7 +81,9 @@ export interface CharacterProfile {
   visualPrompt: string;
   seed: number;
   referenceImageUrl?: string;
+  referenceMediaId?: string;
   upscaledImageUrl?: string;
+  upscaledMediaId?: string;
   turnaround?: CharacterTurnaround;
   lockLevel?: 'unlocked' | 'soft' | 'hard';
   continuityRules?: string;
@@ -113,6 +119,7 @@ export interface FrameVersionItem {
   id: string;
   slot: 'startFrame' | 'endFrame';
   url: string;
+  mediaId?: string;
   prompt: string;
   model: string;
   seed?: number;
@@ -189,7 +196,9 @@ export interface CustomLutItem {
 export interface SceneFrameAsset {
   prompt: string;
   imageUrl?: string;
+  mediaId?: string;
   upscaledUrl?: string;
+  upscaledMediaId?: string;
   status: 'idle' | 'generating' | 'ready' | 'error';
 }
 
@@ -473,6 +482,7 @@ export interface ColorStillItem {
   name: string;
   grade: ColorGradeSettings;
   previewUrl?: string;
+  previewMediaId?: string;
   createdAt: string;
 }
 
