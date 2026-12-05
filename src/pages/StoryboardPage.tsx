@@ -326,7 +326,7 @@ export function StoryboardPage() {
             <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
               02
             </span>
-            <h1 className="text-[14px] font-semibold text-[#F2F4F7] truncate">Storyboard</h1>
+            <h1 className="text-[14px] font-semibold text-[#F2F4F7] truncate">Board</h1>
             <span className="text-[#30353E]">/</span>
             <span className="text-[12px] text-[#A6ADB8] truncate max-w-[200px]">{project.title}</span>
           </div>

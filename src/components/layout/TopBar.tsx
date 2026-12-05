@@ -3,9 +3,9 @@ import {
   Check,
   Command,
   Download,
-  MessageSquareText,
   Redo2,
   Search,
+  Sparkles,
   Undo2,
   Upload,
   Wifi,
@@ -707,18 +707,18 @@ export function TopBar({
           <button
             onClick={undo}
             disabled={past.length === 0}
-            className="btn-studio btn-ghost p-1 shrink-0"
+            className="btn-studio btn-ghost p-1.5 shrink-0"
             title={`Undo (Ctrl+Z) — ${past.length}`}
           >
-            <Undo2 className="w-3.5 h-3.5" />
+            <Undo2 className="w-4 h-4" />
           </button>
           <button
             onClick={redo}
             disabled={future.length === 0}
-            className="btn-studio btn-ghost p-1 shrink-0"
+            className="btn-studio btn-ghost p-1.5 shrink-0"
             title={`Redo (Ctrl+Y) — ${future.length}`}
           >
-            <Redo2 className="w-3.5 h-3.5" />
+            <Redo2 className="w-4 h-4" />
           </button>
         </div>
 
@@ -748,10 +748,10 @@ export function TopBar({
             className={`btn-studio btn-pill px-2.5 py-1 text-[11px] ${
               aiChatOpen ? 'btn-primary' : 'btn-ai'
             }`}
-            title="Toggle AI Director History Panel (Ctrl+J)"
+            title="Toggle AI Director Panel (Ctrl+J)"
           >
-            <MessageSquareText className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">AI History</span>
+            <Sparkles className="w-4 h-4" />
+            <span className="hidden sm:inline">AI</span>
           </button>
 
           <button
@@ -759,8 +759,8 @@ export function TopBar({
             className="hidden md:inline-flex btn-studio btn-secondary btn-pill px-2 py-1 text-[10px]"
             title="Command Palette (Ctrl+K)"
           >
-            <Command className="w-3 h-3 text-zinc-400" />
-            <span>Ctrl+K</span>
+            <Command className="w-3.5 h-3.5 text-zinc-400" />
+            <span>⌘K</span>
           </button>
 
           <button
@@ -773,26 +773,26 @@ export function TopBar({
             title="Local AI Bridge & System Preferences (Ctrl+,)"
           >
             {localBridgeOnline ? (
-              <Wifi className="w-3.5 h-3.5 text-emerald-400" />
+              <Wifi className="w-4 h-4 text-emerald-400" />
             ) : (
-              <WifiOff className="w-3.5 h-3.5 text-zinc-500" />
+              <WifiOff className="w-4 h-4 text-zinc-500" />
             )}
           </button>
 
           <input ref={fileRef} type="file" accept=".json" onChange={handleImportFile} className="hidden" />
           <button
             onClick={() => fileRef.current?.click()}
-            className="btn-studio btn-ghost p-1"
+            className="btn-studio btn-ghost p-1.5"
             title="Import Project JSON"
           >
-            <Upload className="w-3.5 h-3.5" />
+            <Upload className="w-4 h-4" />
           </button>
           <button
             onClick={() => exportFullProjectJson(project)}
-            className="btn-studio btn-ghost p-1"
+            className="btn-studio btn-ghost p-1.5"
             title="Export Project JSON (Ctrl+E)"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="w-4 h-4" />
           </button>
         </div>
       </header>

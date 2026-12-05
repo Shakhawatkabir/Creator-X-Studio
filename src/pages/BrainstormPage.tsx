@@ -429,7 +429,7 @@ export function BrainstormPage() {
             <span className="text-[11px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
               01
             </span>
-            <h1 className="text-[14px] font-semibold text-[#F2F4F7] truncate">Brainstorm</h1>
+            <h1 className="text-[14px] font-semibold text-[#F2F4F7] truncate">Idea</h1>
             <span className="text-[#30353E]">/</span>
             <span className="text-[12px] text-[#A6ADB8] truncate max-w-[220px]">{project.title}</span>
           </div>

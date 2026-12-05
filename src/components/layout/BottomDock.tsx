@@ -1,34 +1,144 @@
-import {
-  Clapperboard,
-  Home,
-  Image,
-  LayoutGrid,
-  MessageSquareText,
-  Music,
-  Palette,
-  Rocket,
-  Scissors,
-  Settings,
-  Users,
-} from 'lucide-react';
+import type { SVGProps } from 'react';
 import { useStudioStore } from '../../store/useStudioStore';
 import type { StudioPageId } from '../../types/studio';
+
+type IconProps = SVGProps<SVGSVGElement>;
+
+/* ── Bespoke Studio-Grade 24px Page Icons ─────────────────────────────────── */
+
+function IdeaIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="M9 18h6" />
+      <path d="M10 21h4" />
+      <path d="M12 3a6 6 0 0 0-3.8 10.6c.7.6 1.2 1.4 1.3 2.4h5c.1-1 .6-1.8 1.3-2.4A6 6 0 0 0 12 3Z" fill="currentColor" fillOpacity={0.14} />
+      <path d="M12 7v3m0 0-1.5 1.5M12 10l1.5 1.5" />
+    </svg>
+  );
+}
+
+function BoardIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <rect x="2.5" y="4" width="8.5" height="6.5" rx="1.2" fill="currentColor" fillOpacity={0.14} />
+      <rect x="13" y="4" width="8.5" height="6.5" rx="1.2" />
+      <rect x="2.5" y="13.5" width="8.5" height="6.5" rx="1.2" />
+      <rect x="13" y="13.5" width="8.5" height="6.5" rx="1.2" fill="currentColor" fillOpacity={0.14} />
+      <path d="M5 12h14" strokeOpacity={0.4} />
+    </svg>
+  );
+}
+
+function CastIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2" strokeOpacity={0.65} />
+      <circle cx="12" cy="9.5" r="3" fill="currentColor" fillOpacity={0.16} />
+      <path d="M7.5 17.5c.8-2.4 2.5-3.5 4.5-3.5s3.7 1.1 4.5 3.5" />
+    </svg>
+  );
+}
+
+function ImageStudioIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <rect x="3" y="4" width="18" height="16" rx="2" fill="currentColor" fillOpacity={0.1} />
+      <circle cx="8.5" cy="9.5" r="1.6" fill="currentColor" />
+      <path d="M21 15.5 15.8 10.8a1.2 1.2 0 0 0-1.7.1L9.5 16l-2-2a1 1 0 0 0-1.4 0L3 17" />
+    </svg>
+  );
+}
+
+function VideoMotionIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <rect x="3" y="4.5" width="18" height="15" rx="2" fill="currentColor" fillOpacity={0.1} />
+      <path d="M3 8.5h18" />
+      <path d="M7.5 4.5 6 8.5M12.5 4.5 11 8.5M17.5 4.5 16 8.5" />
+      <path d="M10.5 11.7 15.2 14l-4.7 2.3v-4.6Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function EditTimelineIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="M12 3v18" strokeOpacity={0.75} />
+      <path d="M10 3h4l-2 2.5L10 3Z" fill="currentColor" />
+      <rect x="3" y="7.5" width="7" height="3.5" rx="0.8" fill="currentColor" fillOpacity={0.18} />
+      <rect x="14" y="7.5" width="7" height="3.5" rx="0.8" />
+      <rect x="5" y="13.5" width="14" height="3.5" rx="0.8" fill="currentColor" fillOpacity={0.14} />
+    </svg>
+  );
+}
+
+function ColorWheelsIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <circle cx="12" cy="8.5" r="4.5" fill="currentColor" fillOpacity={0.14} />
+      <circle cx="8.5" cy="14.8" r="4.5" fill="currentColor" fillOpacity={0.1} />
+      <circle cx="15.5" cy="14.8" r="4.5" fill="currentColor" fillOpacity={0.1} />
+    </svg>
+  );
+}
+
+function AudioMixIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="M9 17.5V6.5l10-2v11" />
+      <circle cx="6.5" cy="17.5" r="2.5" fill="currentColor" fillOpacity={0.18} />
+      <circle cx="16.5" cy="15.5" r="2.5" fill="currentColor" fillOpacity={0.18} />
+      <path d="M9 10.5l10-2" strokeOpacity={0.55} />
+    </svg>
+  );
+}
+
+function ExportDeliverIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="M12 3c3.2 2.2 4.8 5.4 4.8 9.2L15 15H9l-1.8-2.8C7.2 8.4 8.8 5.2 12 3Z" fill="currentColor" fillOpacity={0.15} />
+      <circle cx="12" cy="9.5" r="1.4" fill="currentColor" />
+      <path d="M9 15l-2.5 2.5M15 15l2.5 2.5" />
+      <path d="M10.5 18.5 12 21l1.5-2.5" />
+    </svg>
+  );
+}
+
+function HomeProjectsIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="M3.5 10.5 12 3.5l8.5 7" />
+      <path d="M5.5 9.5V19a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5" fill="currentColor" fillOpacity={0.12} />
+      <path d="M9.5 20v-5.5h5V20" />
+    </svg>
+  );
+}
+
+function StudioSetupIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <circle cx="12" cy="12" r="3.2" fill="currentColor" fillOpacity={0.15} />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+    </svg>
+  );
+}
 
 const DOCK_PAGES: {
   id: StudioPageId;
   step: number;
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
+  fullTitle: string;
+  icon: React.ComponentType<IconProps>;
 }[] = [
-  { id: 'brainstorm', step: 1, label: 'Brainstorm', icon: MessageSquareText },
-  { id: 'storyboard', step: 2, label: 'Storyboard', icon: LayoutGrid },
-  { id: 'characters', step: 3, label: 'Characters', icon: Users },
-  { id: 'images', step: 4, label: 'Images', icon: Image },
-  { id: 'video', step: 5, label: 'Video', icon: Clapperboard },
-  { id: 'edit', step: 6, label: 'Edit', icon: Scissors },
-  { id: 'color', step: 7, label: 'Color', icon: Palette },
-  { id: 'audio', step: 8, label: 'Fairlight', icon: Music },
-  { id: 'deliver', step: 9, label: 'Deliver', icon: Rocket },
+  { id: 'brainstorm', step: 1, label: 'Idea', fullTitle: 'Brainstorm & Script', icon: IdeaIcon },
+  { id: 'storyboard', step: 2, label: 'Board', fullTitle: 'Storyboard & Shots', icon: BoardIcon },
+  { id: 'characters', step: 3, label: 'Cast', fullTitle: 'Characters & Bible', icon: CastIcon },
+  { id: 'images', step: 4, label: 'Image', fullTitle: 'Image Studio', icon: ImageStudioIcon },
+  { id: 'video', step: 5, label: 'Video', fullTitle: 'Video Motion', icon: VideoMotionIcon },
+  { id: 'edit', step: 6, label: 'Edit', fullTitle: 'Edit Timeline', icon: EditTimelineIcon },
+  { id: 'color', step: 7, label: 'Color', fullTitle: 'Color Grading', icon: ColorWheelsIcon },
+  { id: 'audio', step: 8, label: 'Audio', fullTitle: 'Fairlight Audio', icon: AudioMixIcon },
+  { id: 'deliver', step: 9, label: 'Export', fullTitle: 'Deliver & Render', icon: ExportDeliverIcon },
 ];
 
 export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
@@ -55,21 +165,21 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
   };
 
   return (
-    <footer className="h-12 bg-[#141519] border-t border-[#282b35] px-3 flex items-center justify-between gap-2 shrink-0 select-none">
-      {/* Far Left: Resolve 21 Home / Project Manager */}
+    <footer className="h-[58px] bg-[#14161B] border-t border-[#30353E] px-3 flex items-center justify-between gap-2 shrink-0 select-none">
+      {/* Far Left: Project Manager Home */}
       <button
         onClick={onOpenProjects}
-        className="btn-studio btn-ghost px-2.5 py-1.5 text-[11px]"
-        title="Project Manager (Switch or Create Projects)"
+        className="h-11 px-3 rounded-md hover:bg-[#22262D] text-[#A6ADB8] hover:text-[#F2F4F7] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer shrink-0"
+        title="Projects (Switch or Create Projects)"
       >
-        <Home className="w-4 h-4 text-zinc-300" />
-        <span className="hidden md:inline font-medium text-zinc-300">Projects</span>
+        <HomeProjectsIcon className="w-[22px] h-[22px]" />
+        <span className="text-[10px] font-medium leading-none tracking-wide">Home</span>
       </button>
 
-      {/* Center: Iconic DaVinci Resolve 21 Left-to-Right Page Bar */}
+      {/* Center: Studio Workflow Page Dock */}
       <nav
-        aria-label="DaVinci Resolve Left-to-Right Workflow Dock"
-        className="flex items-center justify-center gap-0.5 overflow-x-auto h-full"
+        aria-label="Studio Workflow Dock"
+        className="flex items-center justify-center gap-1 overflow-x-auto h-full"
       >
         {DOCK_PAGES.map((page) => {
           const Icon = page.icon;
@@ -80,50 +190,54 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
             <button
               key={page.id}
               onClick={() => setActivePage(page.id)}
-              title={`${page.step}. ${page.label} (Alt+${page.step})`}
-              className={`relative h-full px-3 flex flex-col items-center justify-center transition-all cursor-pointer ${
+              title={`${page.step}. ${page.fullTitle} (Alt+${page.step})`}
+              className={`relative h-full min-w-[64px] px-3 flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
                 isActive
-                  ? 'bg-gradient-to-b from-[#23252f] to-[#191b22] text-white'
-                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.03]'
+                  ? 'bg-[#22262D] text-[#F2F4F7]'
+                  : 'text-[#A6ADB8] hover:text-[#F2F4F7] hover:bg-[#191C21]'
               }`}
             >
-              <div className="flex items-center gap-1.5">
+              <div className="relative flex items-center justify-center">
                 <Icon
-                  className={`w-4 h-4 transition-colors ${
-                    isActive ? 'text-[#f25f64]' : 'text-zinc-400'
+                  className={`w-[23px] h-[23px] transition-transform ${
+                    isActive ? 'text-[#F04B5B] scale-105' : 'text-[#A6ADB8]'
                   }`}
                 />
-                <span className="hidden lg:inline text-[11px] font-medium tracking-wide">
-                  {page.label}
-                </span>
                 {count && (
                   <span
-                    className={`hidden xl:inline text-[9px] font-mono px-1.5 py-0.5 rounded-full ${
+                    className={`hidden xl:inline-flex items-center justify-center absolute -top-1.5 -right-3.5 text-[9px] font-mono px-1 min-w-[16px] h-[14px] rounded-full border ${
                       isActive
-                        ? 'bg-[#e5484d]/20 text-rose-200'
-                        : 'bg-[#21232c] text-zinc-500'
+                        ? 'bg-[#F04B5B] border-[#F04B5B] text-white'
+                        : 'bg-[#191C21] border-[#30353E] text-[#A6ADB8]'
                     }`}
                   >
                     {count}
                   </span>
                 )}
               </div>
+              <span
+                className={`text-[10px] font-medium leading-none tracking-wide ${
+                  isActive ? 'text-[#F2F4F7]' : 'text-[#A6ADB8]'
+                }`}
+              >
+                {page.label}
+              </span>
               {isActive && (
-                <span className="absolute bottom-0 left-1 right-1 h-[2.5px] rounded-t-full bg-gradient-to-r from-[#e5484d] to-[#f87171]" />
+                <span className="absolute bottom-0 left-1.5 right-1.5 h-[2.5px] rounded-t-full bg-[#F04B5B]" />
               )}
             </button>
           );
         })}
       </nav>
 
-      {/* Far Right: Resolve 21 Settings Gear */}
+      {/* Far Right: Studio Settings & Engines */}
       <button
         onClick={() => setSettingsOpen(true)}
-        className="btn-studio btn-ghost px-2.5 py-1.5 text-[11px]"
-        title="Studio Preferences & Local AI Engines"
+        className="h-11 px-3 rounded-md hover:bg-[#22262D] text-[#A6ADB8] hover:text-[#F2F4F7] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer shrink-0"
+        title="Studio Setup & AI Engines (Ctrl+,)"
       >
-        <Settings className="w-4 h-4 text-zinc-300" />
-        <span className="hidden md:inline text-zinc-300">Engines</span>
+        <StudioSetupIcon className="w-[22px] h-[22px]" />
+        <span className="text-[10px] font-medium leading-none tracking-wide">Setup</span>
       </button>
     </footer>
   );
