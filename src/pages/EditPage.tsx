@@ -12,6 +12,7 @@ import {
   List,
   Magnet,
   Maximize2,
+  Minimize2,
   MousePointer2,
   MoveHorizontal,
   Music,
@@ -132,9 +133,82 @@ export function EditPage() {
   const [prevZoom, setPrevZoom] = useState<number | null>(null);
   const [dimAudio, setDimAudio] = useState(false);
   const [monitorVol, setMonitorVol] = useState(85);
-  const [viewerZoom, setViewerZoom] = useState<'Fit' | '50%' | '100%'>('Fit');
+  const [viewerZoom, setViewerZoom] = useState<number>(1);
+  const [viewerZoomMode, setViewerZoomMode] = useState<'fit' | 'custom'>('fit');
+  const [canvasPan, setCanvasPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isPanningCanvas, setIsPanningCanvas] = useState(false);
+  const [canvasFullScreen, setCanvasFullScreen] = useState(false);
+  const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>({ w: 720, h: 405 });
   const lastSpokenSceneRef = useRef<string | null>(null);
   const videoElRef = useRef<HTMLVideoElement | null>(null);
+  const viewerSectionRef = useRef<HTMLElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const panDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const clipDragRef = useRef<{ startX: number; startY: number; origPosX: number; origPosY: number } | null>(null);
+
+  const resetCanvasView = () => {
+    setViewerZoom(1);
+    setViewerZoomMode('fit');
+    setCanvasPan({ x: 0, y: 0 });
+  };
+
+  const toggleCanvasFullScreen = () => {
+    const el = viewerSectionRef.current;
+    if (!canvasFullScreen) {
+      setCanvasFullScreen(true);
+      if (el && document.fullscreenElement !== el) {
+        el.requestFullscreen?.().catch(() => {});
+      }
+    } else {
+      setCanvasFullScreen(false);
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    }
+  };
+
+  // Sync native browser Fullscreen exit (Esc) with canvasFullScreen state
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) setCanvasFullScreen(false);
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  // Live ResizeObserver on the Viewer Viewport so Main Canvas ALWAYS fits exact project aspectRatio
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 40 && r.height > 40) {
+        setViewportSize({ w: r.width, h: r.height });
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [dualViewer, canvasFullScreen, showLeft, showInspector, showMixer]);
+
+  // Smooth Mouse Wheel Scroll Zoom directly on Viewer Canvas (non-passive so browser never scrolls page)
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      setViewerZoomMode('custom');
+      setViewerZoom((prev) => {
+        const next = Math.max(0.25, Math.min(6, Math.round(prev * factor * 100) / 100));
+        if (next <= 1) setCanvasPan({ x: 0, y: 0 });
+        return next;
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [dualViewer, canvasFullScreen]);
 
   const isPlaying = shuttleRate !== 0;
 
@@ -323,11 +397,14 @@ export function EditPage() {
         // viewZoomDefaultZoom := Ctrl+0
         e.preventDefault();
         setPxPerSec(40);
-      } else if (mod && !e.shiftKey && !e.altKey && key === 'f') {
-        // workspaceViewerModeCinemaViewer := Ctrl+F
+      } else if (e.key === 'Escape' && canvasFullScreen) {
         e.preventDefault();
-        setShowLeft((v) => !v);
-        setShowInspector((v) => !v);
+        setCanvasFullScreen(false);
+        if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+      } else if (mod && !e.shiftKey && !e.altKey && key === 'f') {
+        // workspaceViewerModeCinemaViewer := Ctrl+F -> Toggle Full Screen Canvas!
+        e.preventDefault();
+        toggleCanvasFullScreen();
       } else if (mod && !e.shiftKey && !e.altKey && e.key === '1') {
         // viewActiveWindowSelectionMediaPoolFolders := Ctrl+1
         e.preventDefault();
@@ -532,11 +609,10 @@ export function EditPage() {
         setDualViewer((v) => !v);
       } else if (!mod && !e.altKey && !e.shiftKey && key === 'z') {
         // viewZoomViewerToFit := Z
-        setViewerZoom('Fit');
+        resetCanvasView();
       } else if (!mod && !e.altKey && !e.shiftKey && key === 'p') {
-        // workspaceViewerModeCinemaViewer := P
-        setShowLeft((v) => !v);
-        setShowInspector((v) => !v);
+        // workspaceViewerModeCinemaViewer := P -> Full Screen Canvas
+        toggleCanvasFullScreen();
       } else if (!mod && !e.altKey && !e.shiftKey && key === 'i') {
         setMarkIn(playheadSec);
       } else if (!mod && !e.altKey && !e.shiftKey && key === 'o') {
@@ -658,7 +734,7 @@ export function EditPage() {
   const cssFilter = [gradeCss, fxVisuals.extraCssFilter].filter(Boolean).join(' ') || 'none';
   const vignetteStrength = viewerGuides.bypassColorAndFx ? 0 : getEffectiveVignette(effectiveGrade);
 
-  const zoomMult = (viewerZoom === '50%' ? 0.65 : 1) * fxVisuals.extraScale;
+  const zoomMult = fxVisuals.extraScale;
   const scaleX = (trEnabled ? tr.zoom : 1) * (trEnabled && tr.flipH ? -1 : 1) * zoomMult;
   const scaleY = (trEnabled ? tr.zoomY : 1) * (trEnabled && tr.flipV ? -1 : 1) * zoomMult;
   const posX = (trEnabled ? tr.posX : 0) + fxVisuals.extraPosX;
@@ -668,6 +744,25 @@ export function EditPage() {
   const yawY = trEnabled ? rawTr?.yaw ?? 0 : 0;
   const anchorX = 50 + (rawTr?.anchorX ?? 0);
   const anchorY = 50 + (rawTr?.anchorY ?? 0);
+
+  // Exact fitted Main Canvas pixel dimensions matching project.aspectRatio (16:9 / 9:16 / 1:1 / 2.39:1)
+  const projectAspectNum =
+    project.aspectRatio === '9:16'
+      ? 9 / 16
+      : project.aspectRatio === '1:1'
+        ? 1
+        : project.aspectRatio === '2.39:1'
+          ? 2.39
+          : 16 / 9;
+  const canvasPad = canvasFullScreen ? 8 : 20;
+  const availW = Math.max(160, viewportSize.w - canvasPad);
+  const availH = Math.max(90, viewportSize.h - canvasPad);
+  const mainCanvasW = Math.round(
+    availW / availH > projectAspectNum ? availH * projectAspectNum : availW
+  );
+  const mainCanvasH = Math.round(mainCanvasW / projectAspectNum);
+  const zoomPct = Math.round(viewerZoom * 100);
+  const PRESET_ZOOMS = [25, 50, 75, 100, 150, 200, 300, 400];
 
   return (
     <div className="h-full flex flex-col bg-[#131419] overflow-hidden select-none">
@@ -769,20 +864,53 @@ export function EditPage() {
           </>
         )}
 
-        {/* CENTER: DUAL OR SINGLE RESOLVE VIEWER */}
-        <section className="flex-1 bg-[#14151a] flex flex-col min-w-[260px] overflow-hidden">
-          <div className="h-8 resolve-panel-header px-3 flex items-center justify-between gap-2 text-[10px] text-zinc-400">
-            <div className="flex items-center gap-2">
+        {/* CENTER: DUAL OR SINGLE RESOLVE VIEWER (Supports Full Screen Canvas Mode!) */}
+        <section
+          ref={viewerSectionRef}
+          className={
+            canvasFullScreen
+              ? 'fixed inset-0 z-[120] bg-[#050608] flex flex-col overflow-hidden'
+              : 'flex-1 bg-[#14151a] flex flex-col min-w-[260px] overflow-hidden'
+          }
+        >
+          <div className="h-8 resolve-panel-header px-3 flex items-center justify-between gap-2 text-[10px] text-zinc-400 shrink-0">
+            <div className="flex items-center gap-1.5">
               <select
-                value={viewerZoom}
-                onChange={(e) => setViewerZoom(e.target.value as typeof viewerZoom)}
-                className="bg-[#121318] border border-[#323542] rounded px-1.5 py-0.5 text-zinc-200 focus:outline-none cursor-pointer"
+                value={viewerZoomMode === 'fit' ? 'fit' : String(zoomPct)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === 'fit') {
+                    resetCanvasView();
+                  } else {
+                    const next = Math.max(0.25, Math.min(6, Number(val) / 100));
+                    setViewerZoomMode('custom');
+                    setViewerZoom(next);
+                    if (next <= 1) setCanvasPan({ x: 0, y: 0 });
+                  }
+                }}
+                className="bg-[#121318] border border-[#323542] rounded px-1.5 py-0.5 text-zinc-200 focus:outline-none cursor-pointer font-mono"
+                title="Canvas Zoom (Use Mouse Scroll on Canvas to Zoom In / Out)"
               >
-                <option value="Fit">Fit</option>
-                <option value="50%">50%</option>
-                <option value="100%">100%</option>
+                <option value="fit">Fit</option>
+                {viewerZoomMode === 'custom' && !PRESET_ZOOMS.includes(zoomPct) && (
+                  <option value={String(zoomPct)}>{zoomPct}%</option>
+                )}
+                {PRESET_ZOOMS.map((p) => (
+                  <option key={p} value={String(p)}>
+                    {p}%
+                  </option>
+                ))}
               </select>
-              <span className="resolve-timecode text-zinc-200 font-semibold">
+              {viewerZoomMode === 'custom' && (
+                <button
+                  onClick={resetCanvasView}
+                  className="px-1.5 py-0.5 rounded bg-[#232632] hover:bg-[#323646] text-cyan-300 text-[9px] font-mono cursor-pointer"
+                  title="Reset Canvas Zoom & Pan to Fit (Double-Click Canvas)"
+                >
+                  Fit
+                </button>
+              )}
+              <span className="resolve-timecode text-zinc-200 font-semibold ml-1">
                 {toTimecode(playheadSec, project.fps)}
               </span>
               {shuttleRate !== 0 && (
@@ -792,21 +920,32 @@ export function EditPage() {
               )}
             </div>
             <span className="text-zinc-200 font-medium truncate">
-              Timeline 1 {displayScene ? `— S${displayScene.order}: ${displayScene.title}` : ''}
+              Timeline 1 {displayScene ? `— S${displayScene.order}: ${displayScene.title}` : ''} ({project.aspectRatio})
             </span>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <span className="resolve-timecode text-zinc-400">{toTimecode(totalSec, project.fps)}</span>
               <EditViewerToolbarControls
                 state={viewerGuides}
                 onChange={(patch) => setViewerGuides((prev) => ({ ...prev, ...patch }))}
               />
+              <button
+                onClick={toggleCanvasFullScreen}
+                className={`btn-studio p-1 ${canvasFullScreen ? 'btn-primary' : 'btn-ghost hover:!text-white'}`}
+                title={canvasFullScreen ? 'Exit Full Screen Canvas (Esc)' : 'Full Screen Canvas (Ctrl+F)'}
+              >
+                {canvasFullScreen ? (
+                  <Minimize2 className="w-3.5 h-3.5" />
+                ) : (
+                  <Maximize2 className="w-3.5 h-3.5" />
+                )}
+              </button>
             </div>
           </div>
 
           {/* Monitor Canvas Area */}
           <div className="flex-1 flex min-h-0 overflow-hidden">
-            {/* Optional Source Viewer (Dual Mode) */}
-            {dualViewer && (
+            {/* Optional Source Viewer (Dual Mode, hidden during Full Screen Canvas) */}
+            {dualViewer && !canvasFullScreen && (
               <div
                 className={`flex-1 border-r border-[#2b2e39] flex flex-col items-center justify-center p-3 relative ${
                   uiPreferences.grayViewerBackground ? 'bg-[#282a30]' : 'bg-[#0b0c10]'
@@ -830,266 +969,344 @@ export function EditPage() {
               </div>
             )}
 
-            {/* Main Live Composited Program Viewer */}
+            {/* Outer Neutral Viewport Backdrop (ONLY hosts the centered Main Canvas — NOTHING renders outside Main Canvas!) */}
             <div
-              className={`flex-1 relative flex items-center justify-center overflow-hidden p-3 transition-colors ${
-                uiPreferences.grayViewerBackground ? 'bg-[#282a30]' : 'bg-[#0a0b0e]'
-              }`}
+              ref={viewportRef}
+              onDoubleClick={() => {
+                if (!transformOverlay) resetCanvasView();
+              }}
+              onPointerDown={(e) => {
+                // Middle-click OR Alt+drag OR left-drag while zoomed in (when Transform Overlay is off) pans the Main Canvas
+                const wantsPan =
+                  e.button === 1 || e.altKey || (e.button === 0 && !transformOverlay && viewerZoom > 1);
+                if (wantsPan) {
+                  e.preventDefault();
+                  setIsPanningCanvas(true);
+                  panDragRef.current = {
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    origX: canvasPan.x,
+                    origY: canvasPan.y,
+                  };
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }
+              }}
+              onPointerMove={(e) => {
+                if (panDragRef.current) {
+                  const dx = e.clientX - panDragRef.current.startX;
+                  const dy = e.clientY - panDragRef.current.startY;
+                  setCanvasPan({
+                    x: Math.round(panDragRef.current.origX + dx),
+                    y: Math.round(panDragRef.current.origY + dy),
+                  });
+                } else if (clipDragRef.current && displayScene && !v1Locked) {
+                  const dx = (e.clientX - clipDragRef.current.startX) / viewerZoom;
+                  const dy = (e.clientY - clipDragRef.current.startY) / viewerZoom;
+                  updateScene(displayScene.id, {
+                    transform: {
+                      zoom: displayScene.transform?.zoom ?? 1,
+                      rotation: displayScene.transform?.rotation ?? 0,
+                      opacity: displayScene.transform?.opacity ?? 100,
+                      ...displayScene.transform,
+                      posX: Math.round(clipDragRef.current.origPosX + dx),
+                      posY: Math.round(clipDragRef.current.origPosY + dy),
+                    },
+                  });
+                }
+              }}
+              onPointerUp={() => {
+                panDragRef.current = null;
+                clipDragRef.current = null;
+                setIsPanningCanvas(false);
+              }}
+              onPointerCancel={() => {
+                panDragRef.current = null;
+                clipDragRef.current = null;
+                setIsPanningCanvas(false);
+              }}
+              className={`flex-1 relative flex items-center justify-center overflow-hidden transition-colors ${
+                uiPreferences.grayViewerBackground ? 'bg-[#282a30]' : 'bg-[#07080a]'
+              } ${isPanningCanvas ? 'cursor-grabbing' : viewerZoom > 1 && !transformOverlay ? 'cursor-grab' : ''}`}
             >
-              {/* Social Media / Broadcast Aspect Masks, Safe Area Guides & Rulers (Screenshots 10 & 11) */}
-              <ViewerGuideCanvasOverlay
-                state={viewerGuides}
-                globalSafeGuides={uiPreferences.showSafeAreaGuides}
-              />
+              {/* === MAIN CANVAS: STRICTLY CLIPPED (overflow-hidden) — ALL V1/V2/FX/SUBTITLES/GUIDES LIVE ONLY INSIDE HERE === */}
+              <div
+                style={{
+                  width: `${mainCanvasW}px`,
+                  height: `${mainCanvasH}px`,
+                  transform: `translate(${canvasPan.x}px, ${canvasPan.y}px) scale(${viewerZoom})`,
+                  transformOrigin: 'center center',
+                }}
+                onPointerDown={(e) => {
+                  if (transformOverlay && e.button === 0 && !e.altKey && displayScene && !v1Locked) {
+                    e.stopPropagation();
+                    clipDragRef.current = {
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      origPosX: displayScene.transform?.posX ?? 0,
+                      origPosY: displayScene.transform?.posY ?? 0,
+                    };
+                    viewportRef.current?.setPointerCapture(e.pointerId);
+                  }
+                }}
+                className={`relative shrink-0 overflow-hidden bg-black shadow-[0_0_0_1px_rgba(255,255,255,0.09),0_18px_48px_rgba(0,0,0,0.85)] ${
+                  transformOverlay ? 'cursor-move' : ''
+                }`}
+              >
+                {/* Fusion Repeat FX Clones Behind Main Clip (Strictly Inside Main Canvas) */}
+                {v1Visible &&
+                  fxVisuals.repeatConfig &&
+                  displayScene?.startFrame.imageUrl &&
+                  Array.from({ length: fxVisuals.repeatConfig.copies }, (_, idx) => {
+                    const step = idx + 1;
+                    const rep = fxVisuals.repeatConfig!;
+                    const cloneScale = Math.pow(rep.size, step);
+                    return (
+                      <img
+                        key={`rep_${step}`}
+                        src={displayScene.startFrame.upscaledUrl || displayScene.startFrame.imageUrl}
+                        alt=""
+                        style={{
+                          transform: `translate(${posX + rep.xPos * 160 * step}px, ${posY + rep.yPos * 120 * step}px) scale(${scaleX * cloneScale}, ${scaleY * cloneScale}) rotate(${rotZ + rep.angle * step}deg)`,
+                          opacity: Math.max(0.08, (rep.blend * (tr.opacity / 100)) / (step + 0.6)),
+                          filter: cssFilter,
+                        }}
+                        className="w-full h-full object-contain absolute inset-0 pointer-events-none"
+                      />
+                    );
+                  })}
 
-              {/* Fusion Repeat FX Clones Behind Main Clip (Screenshots 7 & 8) */}
-              {v1Visible &&
-                fxVisuals.repeatConfig &&
-                displayScene?.startFrame.imageUrl &&
-                Array.from({ length: fxVisuals.repeatConfig.copies }, (_, idx) => {
-                  const step = idx + 1;
-                  const rep = fxVisuals.repeatConfig!;
-                  const cloneScale = Math.pow(rep.size, step);
+                {/* V1 MAIN VIDEO LAYER (3D Pitch/Yaw + Anchor + Crop + Resolve FX — Strictly Clipped to Main Canvas) */}
+                {v1Visible && (
+                  <div
+                    style={{
+                      transformOrigin: `${anchorX}% ${anchorY}%`,
+                      transform: `perspective(900px) translate(${posX}px, ${posY}px) scale(${scaleX}, ${scaleY}) rotate(${rotZ}deg) rotateX(${pitchX}deg) rotateY(${yawY}deg)`,
+                      opacity: compositeEnabled ? tr.opacity / 100 : 1,
+                      filter: cssFilter,
+                      clipPath: cropEnabled
+                        ? `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`
+                        : undefined,
+                      mixBlendMode: compositeEnabled ? displayScene?.compositeMode ?? 'normal' : 'normal',
+                      border: fxVisuals.pipBorderPx ? `${fxVisuals.pipBorderPx}px solid #ffffff` : undefined,
+                    }}
+                    className={`absolute inset-0 w-full h-full transition-transform duration-75 flex items-center justify-center ${
+                      transformOverlay ? 'ring-1 ring-inset ring-cyan-400' : ''
+                    }`}
+                  >
+                    {displayScene?.videoUrl ? (
+                      <video
+                        ref={videoElRef}
+                        key={displayScene.videoUrl}
+                        src={displayScene.videoUrl}
+                        muted={dimAudio || monitorVol === 0}
+                        loop
+                        playsInline
+                        className="w-full h-full object-contain"
+                      />
+                    ) : displayScene?.startFrame.imageUrl ? (
+                      <img
+                        src={displayScene.startFrame.upscaledUrl || displayScene.startFrame.imageUrl}
+                        alt={displayScene.title}
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-[#0e1017] flex flex-col items-center justify-center text-center p-6">
+                        <span className="text-[10px] font-mono text-cyan-400 uppercase tracking-widest">
+                          S{displayScene?.order ?? 1} • {displayScene?.cameraMove}
+                        </span>
+                        <div className="text-sm font-bold text-zinc-100 mt-1">{displayScene?.title}</div>
+                        <p className="text-[11px] text-zinc-400 mt-1 max-w-sm">{displayScene?.description}</p>
+                      </div>
+                    )}
+
+                    {/* On-Screen Transform Bounding Handles */}
+                    {transformOverlay && (
+                      <>
+                        <span className="w-2.5 h-2.5 bg-white border border-cyan-500 absolute top-0.5 left-0.5 pointer-events-none" />
+                        <span className="w-2.5 h-2.5 bg-white border border-cyan-500 absolute top-0.5 right-0.5 pointer-events-none" />
+                        <span className="w-2.5 h-2.5 bg-white border border-cyan-500 absolute bottom-0.5 left-0.5 pointer-events-none" />
+                        <span className="w-2.5 h-2.5 bg-white border border-cyan-500 absolute bottom-0.5 right-0.5 pointer-events-none" />
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {/* Live Resolve FX Visual Overlays: Glow, Haze, Lens Flare, Scanlines, Analog Noise */}
+                {fxVisuals.glowStrength > 0 && (
+                  <div
+                    className="pointer-events-none absolute inset-0 z-10 mix-blend-screen"
+                    style={{
+                      background: `radial-gradient(circle at 50% 45%, rgba(255,245,220,${(fxVisuals.glowStrength * 0.45).toFixed(2)}), transparent 70%)`,
+                    }}
+                  />
+                )}
+                {fxVisuals.hazeStrength > 0 && (
+                  <div
+                    className="pointer-events-none absolute inset-0 z-10"
+                    style={{
+                      background: `linear-gradient(180deg, rgba(180,210,240,${(fxVisuals.hazeStrength * 0.35).toFixed(2)}), rgba(255,210,170,${(fxVisuals.hazeStrength * 0.25).toFixed(2)}))`,
+                    }}
+                  />
+                )}
+                {fxVisuals.flare && (
+                  <div
+                    className="pointer-events-none absolute inset-0 z-10 mix-blend-screen"
+                    style={{
+                      background: `radial-gradient(circle at ${fxVisuals.flare.posX * 100}% ${fxVisuals.flare.posY * 100}%, rgba(255,235,190,${(fxVisuals.flare.brightness * 0.85).toFixed(2)}) 0%, rgba(56,189,248,${(fxVisuals.flare.brightness * 0.3).toFixed(2)}) 18%, transparent 52%)`,
+                    }}
+                  />
+                )}
+                {fxVisuals.scanlinesOpacity > 0 && (
+                  <div
+                    className="pointer-events-none absolute inset-0 z-10"
+                    style={{
+                      opacity: fxVisuals.scanlinesOpacity,
+                      backgroundImage:
+                        'repeating-linear-gradient(0deg, rgba(0,0,0,0.65) 0px, rgba(0,0,0,0.65) 1px, transparent 1px, transparent 4px)',
+                    }}
+                  />
+                )}
+                {fxVisuals.analogNoise > 0 && (
+                  <div
+                    className="pointer-events-none absolute inset-0 z-10 mix-blend-overlay"
+                    style={{
+                      opacity: fxVisuals.analogNoise * 0.55,
+                      backgroundImage:
+                        'repeating-radial-gradient(circle at 20% 30%, rgba(255,255,255,0.22) 0, rgba(0,0,0,0.22) 2px, transparent 3px)',
+                    }}
+                  />
+                )}
+
+                {/* V2 LIVE OVERLAYS / RESOLVE TITLES (Strictly Inside Main Canvas!) */}
+                {visibleOverlaysAtPlayhead.map((ov) => {
+                  const ds = ov.dropShadow;
+                  const bg = ov.background;
+                  const textShadow = ds?.enabled
+                    ? `${ds.offsetX}px ${ds.offsetY}px ${ds.blur}px ${ds.color}`
+                    : '0 2px 8px rgba(0,0,0,0.75)';
                   return (
-                    <img
-                      key={`rep_${step}`}
-                      src={displayScene.startFrame.upscaledUrl || displayScene.startFrame.imageUrl}
-                      alt=""
+                    <div
+                      key={ov.id}
+                      onClick={() => setSelectedOverlayId(ov.id)}
                       style={{
-                        transform: `translate(${posX + rep.xPos * 160 * step}px, ${posY + rep.yPos * 120 * step}px) scale(${scaleX * cloneScale}, ${scaleY * cloneScale}) rotate(${rotZ + rep.angle * step}deg)`,
-                        opacity: Math.max(0.08, (rep.blend * (tr.opacity / 100)) / (step + 0.6)),
-                        filter: cssFilter,
+                        opacity: ov.opacity / 100,
+                        mixBlendMode: ov.compositeMode,
                       }}
-                      className="max-h-[340px] max-w-full object-contain rounded-xs absolute pointer-events-none"
-                    />
+                      className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"
+                    >
+                      {ov.kind === 'solid' && (
+                        <div className="w-full h-full" style={{ backgroundColor: ov.bgColor }} />
+                      )}
+                      {ov.kind === 'gradient' && (
+                        <div
+                          className="w-full h-full"
+                          style={{
+                            background: `linear-gradient(135deg, ${ov.color}99 0%, ${ov.bgColor}cc 100%)`,
+                          }}
+                        />
+                      )}
+                      {(ov.kind === 'title' || ov.kind === 'lower-third') && (
+                        <div
+                          style={{
+                            transform: `translate(${ov.posX * 4}px, ${ov.posY * 3}px) scale(${ov.zoom ?? 1}) rotate(${ov.rotation ?? 0}deg)`,
+                            textAlign: ov.align ?? (ov.kind === 'lower-third' ? 'left' : 'center'),
+                            backgroundColor: bg?.enabled
+                              ? `${bg.color}${Math.round((bg.opacity / 100) * 255)
+                                  .toString(16)
+                                  .padStart(2, '0')}`
+                              : ov.kind === 'lower-third'
+                                ? 'rgba(0,0,0,0.72)'
+                                : 'transparent',
+                            border:
+                              bg?.enabled && bg.outlineWidth > 0
+                                ? `${bg.outlineWidth}px solid ${bg.outlineColor}`
+                                : undefined,
+                            borderLeft:
+                              !bg?.enabled && ov.kind === 'lower-third'
+                                ? `4px solid ${ov.bgColor}`
+                                : undefined,
+                            borderRadius: bg?.enabled ? `${Math.round(bg.cornerRadius * 48)}px` : '4px',
+                            minWidth: bg?.enabled ? `${Math.round(bg.width * 240)}px` : undefined,
+                            padding: bg?.enabled || ov.kind === 'lower-third' ? '10px 18px' : '0 16px',
+                            backdropFilter: bg?.enabled ? 'blur(8px)' : undefined,
+                          }}
+                        >
+                          <div
+                            style={{
+                              color: ov.color,
+                              fontSize: `${ov.fontSize}px`,
+                              fontFamily: ov.fontFamily || 'Inter, sans-serif',
+                              fontWeight: ov.fontWeight || '800',
+                              textShadow,
+                            }}
+                            className="tracking-tight leading-tight whitespace-pre-wrap"
+                          >
+                            {ov.text}
+                          </div>
+                          {ov.subtext && (
+                            <div className="text-xs tracking-widest uppercase text-zinc-300 mt-1 drop-shadow">
+                              {ov.subtext}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
 
-              {/* V1 MAIN VIDEO LAYER (3D Pitch/Yaw + Anchor + Crop + Resolve FX) */}
-              {v1Visible && (
-                <div
-                  style={{
-                    transformOrigin: `${anchorX}% ${anchorY}%`,
-                    transform: `perspective(900px) translate(${posX}px, ${posY}px) scale(${scaleX}, ${scaleY}) rotate(${rotZ}deg) rotateX(${pitchX}deg) rotateY(${yawY}deg)`,
-                    opacity: compositeEnabled ? tr.opacity / 100 : 1,
-                    filter: cssFilter,
-                    clipPath: cropEnabled
-                      ? `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`
-                      : undefined,
-                    mixBlendMode: compositeEnabled ? displayScene?.compositeMode ?? 'normal' : 'normal',
-                    border: fxVisuals.pipBorderPx ? `${fxVisuals.pipBorderPx}px solid #ffffff` : undefined,
-                  }}
-                  className={`relative max-h-full max-w-full transition-transform duration-75 flex items-center justify-center ${
-                    transformOverlay ? 'ring-1 ring-cyan-400' : ''
-                  }`}
-                >
-                  {displayScene?.videoUrl ? (
-                    <video
-                      ref={videoElRef}
-                      key={displayScene.videoUrl}
-                      src={displayScene.videoUrl}
-                      muted={dimAudio || monitorVol === 0}
-                      loop
-                      playsInline
-                      className="max-h-[340px] max-w-full object-contain rounded-xs shadow-2xl"
-                    />
-                  ) : displayScene?.startFrame.imageUrl ? (
-                    <img
-                      src={displayScene.startFrame.upscaledUrl || displayScene.startFrame.imageUrl}
-                      alt={displayScene.title}
-                      className="max-h-[340px] max-w-full object-contain rounded-xs shadow-2xl"
-                    />
-                  ) : (
-                    <div className="w-[480px] max-w-full aspect-video bg-[#14161e] border border-[#2b2f3c] rounded-xs flex flex-col items-center justify-center text-center p-6">
-                      <span className="text-[10px] font-mono text-cyan-400 uppercase tracking-widest">
-                        S{displayScene?.order ?? 1} • {displayScene?.cameraMove}
-                      </span>
-                      <div className="text-sm font-bold text-zinc-100 mt-1">{displayScene?.title}</div>
-                      <p className="text-[11px] text-zinc-400 mt-1 max-w-sm">{displayScene?.description}</p>
-                    </div>
-                  )}
-
-                  {/* On-Screen Transform Bounding Handles */}
-                  {transformOverlay && (
-                    <>
-                      <span className="w-2.5 h-2.5 bg-white border border-cyan-500 absolute -top-1 -left-1 pointer-events-none" />
-                      <span className="w-2.5 h-2.5 bg-white border border-cyan-500 absolute -top-1 -right-1 pointer-events-none" />
-                      <span className="w-2.5 h-2.5 bg-white border border-cyan-500 absolute -bottom-1 -left-1 pointer-events-none" />
-                      <span className="w-2.5 h-2.5 bg-white border border-cyan-500 absolute -bottom-1 -right-1 pointer-events-none" />
-                    </>
-                  )}
-                </div>
-              )}
-
-              {/* Live Resolve FX Visual Overlays: Glow, Haze, Lens Flare, Scanlines, Analog Noise */}
-              {fxVisuals.glowStrength > 0 && (
-                <div
-                  className="pointer-events-none absolute inset-0 z-10 mix-blend-screen"
-                  style={{
-                    background: `radial-gradient(circle at 50% 45%, rgba(255,245,220,${(fxVisuals.glowStrength * 0.45).toFixed(2)}), transparent 70%)`,
-                  }}
-                />
-              )}
-              {fxVisuals.hazeStrength > 0 && (
-                <div
-                  className="pointer-events-none absolute inset-0 z-10"
-                  style={{
-                    background: `linear-gradient(180deg, rgba(180,210,240,${(fxVisuals.hazeStrength * 0.35).toFixed(2)}), rgba(255,210,170,${(fxVisuals.hazeStrength * 0.25).toFixed(2)}))`,
-                  }}
-                />
-              )}
-              {fxVisuals.flare && (
-                <div
-                  className="pointer-events-none absolute inset-0 z-10 mix-blend-screen"
-                  style={{
-                    background: `radial-gradient(circle at ${fxVisuals.flare.posX * 100}% ${fxVisuals.flare.posY * 100}%, rgba(255,235,190,${(fxVisuals.flare.brightness * 0.85).toFixed(2)}) 0%, rgba(56,189,248,${(fxVisuals.flare.brightness * 0.3).toFixed(2)}) 18%, transparent 52%)`,
-                  }}
-                />
-              )}
-              {fxVisuals.scanlinesOpacity > 0 && (
-                <div
-                  className="pointer-events-none absolute inset-0 z-10"
-                  style={{
-                    opacity: fxVisuals.scanlinesOpacity,
-                    backgroundImage:
-                      'repeating-linear-gradient(0deg, rgba(0,0,0,0.65) 0px, rgba(0,0,0,0.65) 1px, transparent 1px, transparent 4px)',
-                  }}
-                />
-              )}
-              {fxVisuals.analogNoise > 0 && (
-                <div
-                  className="pointer-events-none absolute inset-0 z-10 mix-blend-overlay"
-                  style={{
-                    opacity: fxVisuals.analogNoise * 0.55,
-                    backgroundImage:
-                      'repeating-radial-gradient(circle at 20% 30%, rgba(255,255,255,0.22) 0, rgba(0,0,0,0.22) 2px, transparent 3px)',
-                  }}
-                />
-              )}
-
-              {/* V2 LIVE OVERLAYS / RESOLVE TITLES (With Formatting, Drop Shadow & Background Box!) */}
-              {visibleOverlaysAtPlayhead.map((ov) => {
-                const ds = ov.dropShadow;
-                const bg = ov.background;
-                const textShadow = ds?.enabled
-                  ? `${ds.offsetX}px ${ds.offsetY}px ${ds.blur}px ${ds.color}`
-                  : '0 2px 8px rgba(0,0,0,0.75)';
-                return (
+                {/* Color Vignette (Strictly Inside Main Canvas) */}
+                {vignetteStrength > 0 && (
                   <div
-                    key={ov.id}
-                    onClick={() => setSelectedOverlayId(ov.id)}
+                    className="pointer-events-none absolute inset-0 z-10"
                     style={{
-                      opacity: ov.opacity / 100,
-                      mixBlendMode: ov.compositeMode,
+                      boxShadow: `inset 0 0 ${vignetteStrength * 2.2}px rgba(0,0,0,${vignetteStrength / 100})`,
                     }}
-                    className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"
-                  >
-                    {ov.kind === 'solid' && (
-                      <div className="w-full h-full" style={{ backgroundColor: ov.bgColor }} />
-                    )}
-                    {ov.kind === 'gradient' && (
-                      <div
-                        className="w-full h-full"
-                        style={{
-                          background: `linear-gradient(135deg, ${ov.color}99 0%, ${ov.bgColor}cc 100%)`,
-                        }}
-                      />
-                    )}
-                    {(ov.kind === 'title' || ov.kind === 'lower-third') && (
-                      <div
-                        style={{
-                          transform: `translate(${ov.posX * 4}px, ${ov.posY * 3}px) scale(${ov.zoom ?? 1}) rotate(${ov.rotation ?? 0}deg)`,
-                          textAlign: ov.align ?? (ov.kind === 'lower-third' ? 'left' : 'center'),
-                          backgroundColor: bg?.enabled
-                            ? `${bg.color}${Math.round((bg.opacity / 100) * 255)
-                                .toString(16)
-                                .padStart(2, '0')}`
-                            : ov.kind === 'lower-third'
-                              ? 'rgba(0,0,0,0.72)'
-                              : 'transparent',
-                          border:
-                            bg?.enabled && bg.outlineWidth > 0
-                              ? `${bg.outlineWidth}px solid ${bg.outlineColor}`
-                              : undefined,
-                          borderLeft:
-                            !bg?.enabled && ov.kind === 'lower-third'
-                              ? `4px solid ${ov.bgColor}`
-                              : undefined,
-                          borderRadius: bg?.enabled ? `${Math.round(bg.cornerRadius * 48)}px` : '4px',
-                          minWidth: bg?.enabled ? `${Math.round(bg.width * 240)}px` : undefined,
-                          padding: bg?.enabled || ov.kind === 'lower-third' ? '10px 18px' : '0 16px',
-                          backdropFilter: bg?.enabled ? 'blur(8px)' : undefined,
-                        }}
-                      >
-                        <div
-                          style={{
-                            color: ov.color,
-                            fontSize: `${ov.fontSize}px`,
-                            fontFamily: ov.fontFamily || 'Inter, sans-serif',
-                            fontWeight: ov.fontWeight || '800',
-                            textShadow,
-                          }}
-                          className="tracking-tight leading-tight whitespace-pre-wrap"
-                        >
-                          {ov.text}
-                        </div>
-                        {ov.subtext && (
-                          <div className="text-xs tracking-widest uppercase text-zinc-300 mt-1 drop-shadow">
-                            {ov.subtext}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-
-              {/* Color Vignette */}
-              {vignetteStrength > 0 && (
-                <div
-                  className="pointer-events-none absolute inset-0 z-10"
-                  style={{
-                    boxShadow: `inset 0 0 ${vignetteStrength * 2.2}px rgba(0,0,0,${vignetteStrength / 100})`,
-                  }}
-                />
-              )}
-
-              {/* ST1 Timed Subtitles or Voiceover Fallback with Reels / Cinema Styling */}
-              {uiPreferences.showSubtitleRegions &&
-                st1Visible &&
-                (activeSubAtPlayhead?.text || (subtitles.length === 0 && displayScene?.voiceoverText)) && (
-                  <div
-                    style={{ bottom: `${subStyle.posY}%` }}
-                    className="absolute left-6 right-6 flex justify-center pointer-events-none z-20"
-                  >
-                    <div
-                      style={{
-                        fontSize: `${Math.max(12, Math.round(subStyle.fontSize * 0.65))}px`,
-                        color: subStyle.preset === 'reels-pop' ? subStyle.accentColor : subStyle.color,
-                        textShadow:
-                          subStyle.preset === 'cyber-glow'
-                            ? `0 0 12px ${subStyle.accentColor}, 0 2px 4px #000`
-                            : '0 2px 4px rgba(0,0,0,0.95)',
-                      }}
-                      className={`px-3.5 py-1 rounded text-center max-w-[85%] leading-snug ${
-                        subStyle.preset === 'cinema'
-                          ? 'bg-black/75 backdrop-blur-xs border border-white/10 font-medium'
-                          : subStyle.preset === 'reels-pop'
-                            ? 'bg-black/85 font-extrabold uppercase tracking-wide border border-amber-400/40 shadow-xl'
-                            : subStyle.preset === 'netflix-bold'
-                              ? 'font-extrabold tracking-tight'
-                              : 'bg-black/55 font-bold'
-                      }`}
-                    >
-                      {activeSubAtPlayhead?.text || displayScene?.voiceoverText}
-                    </div>
-                  </div>
+                  />
                 )}
+
+                {/* ST1 Timed Subtitles or Voiceover Fallback (Strictly Inside Main Canvas) */}
+                {uiPreferences.showSubtitleRegions &&
+                  st1Visible &&
+                  (activeSubAtPlayhead?.text || (subtitles.length === 0 && displayScene?.voiceoverText)) && (
+                    <div
+                      style={{ bottom: `${subStyle.posY}%` }}
+                      className="absolute left-4 right-4 flex justify-center pointer-events-none z-20"
+                    >
+                      <div
+                        style={{
+                          fontSize: `${Math.max(12, Math.round(subStyle.fontSize * 0.65))}px`,
+                          color: subStyle.preset === 'reels-pop' ? subStyle.accentColor : subStyle.color,
+                          textShadow:
+                            subStyle.preset === 'cyber-glow'
+                              ? `0 0 12px ${subStyle.accentColor}, 0 2px 4px #000`
+                              : '0 2px 4px rgba(0,0,0,0.95)',
+                        }}
+                        className={`px-3.5 py-1 rounded text-center max-w-[90%] leading-snug ${
+                          subStyle.preset === 'cinema'
+                            ? 'bg-black/75 backdrop-blur-xs border border-white/10 font-medium'
+                            : subStyle.preset === 'reels-pop'
+                              ? 'bg-black/85 font-extrabold uppercase tracking-wide border border-amber-400/40 shadow-xl'
+                              : subStyle.preset === 'netflix-bold'
+                                ? 'font-extrabold tracking-tight'
+                                : 'bg-black/55 font-bold'
+                        }`}
+                      >
+                        {activeSubAtPlayhead?.text || displayScene?.voiceoverText}
+                      </div>
+                    </div>
+                  )}
+
+                {/* Social Media / Broadcast Aspect Masks, Safe Area Guides & Rulers (Strictly Inside Main Canvas!) */}
+                <ViewerGuideCanvasOverlay
+                  state={viewerGuides}
+                  globalSafeGuides={uiPreferences.showSafeAreaGuides}
+                />
+              </div>
             </div>
           </div>
 
           {/* Scrubber + Resolve 21 Transport Controls */}
-          <div className="bg-[#191a20] border-t border-[#2a2d38] px-3 py-1.5 space-y-1.5">
+          <div className="bg-[#191a20] border-t border-[#2a2d38] px-3 py-1.5 space-y-1.5 shrink-0">
             <input
               type="range"
               min={0}
@@ -1100,13 +1317,18 @@ export function EditPage() {
               className="w-full"
             />
             <div className="flex items-center justify-between gap-2">
-              <button
-                onClick={() => setTransformOverlay((v) => !v)}
-                className={`btn-studio p-1 ${transformOverlay ? 'btn-ghost-active !text-cyan-300' : 'btn-ghost'}`}
-                title="Toggle On-Screen Transform Overlay"
-              >
-                <Crop className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => setTransformOverlay((v) => !v)}
+                  className={`btn-studio p-1 ${transformOverlay ? 'btn-ghost-active !text-cyan-300' : 'btn-ghost'}`}
+                  title="Toggle On-Screen Transform Overlay (Drag Inside Main Canvas to Move Clip)"
+                >
+                  <Crop className="w-3.5 h-3.5" />
+                </button>
+                <span className="text-[10px] font-mono text-zinc-500 hidden xl:inline">
+                  Scroll = Zoom ({viewerZoomMode === 'fit' ? 'Fit' : `${zoomPct}%`})
+                </span>
+              </div>
 
               <div className="flex items-center justify-center gap-1">
                 <button onClick={() => jumpToEditPoint(-1)} className="btn-studio btn-ghost p-1.5" title="Previous Edit Point (↑)">
@@ -1148,9 +1370,28 @@ export function EditPage() {
                 </button>
               </div>
 
-              <span className="text-[10px] font-mono text-zinc-500 hidden sm:inline">
-                J/K/L • ←/→ Frame • ↑/↓ Cut
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-mono text-zinc-500 hidden sm:inline">
+                  J/K/L • ←/→ Frame
+                </span>
+                <button
+                  onClick={toggleCanvasFullScreen}
+                  className={`btn-studio px-2 py-0.5 text-[10px] ${
+                    canvasFullScreen ? 'btn-primary' : 'btn-secondary'
+                  }`}
+                  title={canvasFullScreen ? 'Exit Full Screen (Esc)' : 'Full Screen Canvas (Ctrl+F)'}
+                >
+                  {canvasFullScreen ? (
+                    <>
+                      <Minimize2 className="w-3 h-3" /> Exit Full
+                    </>
+                  ) : (
+                    <>
+                      <Maximize2 className="w-3 h-3" /> Full Screen
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </section>
