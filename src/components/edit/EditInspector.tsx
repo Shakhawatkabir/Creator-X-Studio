@@ -967,21 +967,35 @@ export function EditInspector({
             )}
 
             {tab === 'transition' && (
-              <div className="space-y-2">
-                <div className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">
+              <div className="space-y-3">
+                <div className="text-[10.5px] uppercase tracking-wider text-zinc-400 font-semibold">
                   Out Transition — S{activeScene.order}
                 </div>
-                {VIDEO_TRANSITIONS.map((t) => (
+                <div className="space-y-1.5">
+                  {VIDEO_TRANSITIONS.map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => updateScene(activeScene.id, { transition: t.id })}
+                      className={`w-full btn-studio justify-start px-3 py-2 text-[11.5px] ${
+                        activeScene.transition === t.id ? 'btn-primary' : 'btn-secondary'
+                      }`}
+                    >
+                      {t.name}
+                    </button>
+                  ))}
+                </div>
+                <div className="pt-2 border-t border-[#292929] space-y-2">
                   <button
-                    key={t.id}
-                    onClick={() => updateScene(activeScene.id, { transition: t.id })}
-                    className={`w-full btn-studio justify-start px-3 py-2 text-[11px] ${
-                      activeScene.transition === t.id ? 'btn-primary' : 'btn-secondary'
-                    }`}
+                    onClick={() =>
+                      project.scenes.forEach((sc) =>
+                        updateScene(sc.id, { transition: activeScene.transition })
+                      )
+                    }
+                    className="w-full btn-studio btn-ai py-1.5 text-[11px]"
                   >
-                    {t.name}
+                    Apply &quot;{VIDEO_TRANSITIONS.find((t) => t.id === activeScene.transition)?.name ?? activeScene.transition}&quot; to All {project.scenes.length} Cuts
                   </button>
-                ))}
+                </div>
               </div>
             )}
 
@@ -1003,11 +1017,19 @@ export function EditInspector({
             )}
 
             {tab === 'file' && (
-              <div className="space-y-2 text-[11px]">
+              <div className="space-y-2.5 text-[11px]">
                 <label className="block space-y-1">
                   <span className="text-zinc-400">Clip Name</span>
                   <input value={activeScene.title} onChange={(e) => updateScene(activeScene.id, { title: e.target.value })} className="w-full studio-input rounded px-2.5 py-1 text-zinc-100" />
                 </label>
+                <div className="rounded-md border border-[#292929] bg-[#171717] p-2.5 space-y-1.5 text-[10.5px]">
+                  <div className="text-zinc-400 font-semibold uppercase text-[9.5px]">Clip File &amp; Codec Info</div>
+                  <div className="flex justify-between"><span className="text-zinc-500">Scene / Track</span><span className="font-mono text-zinc-200">V1 · S{activeScene.order}</span></div>
+                  <div className="flex justify-between"><span className="text-zinc-500">Duration / FPS</span><span className="font-mono text-zinc-200">{activeScene.durationSec}s @ {project.fps}fps</span></div>
+                  <div className="flex justify-between"><span className="text-zinc-500">Speed</span><span className="font-mono text-zinc-200">{(activeScene.speed ?? 1).toFixed(2)}x</span></div>
+                  <div className="flex justify-between"><span className="text-zinc-500">Aspect / Canvas</span><span className="font-mono text-zinc-200">{project.aspectRatio} ({project.timelineResolution || '1920x1080'})</span></div>
+                  <div className="flex justify-between"><span className="text-zinc-500">Source Video</span><span className="font-mono text-emerald-400">{activeScene.videoUrl ? 'Ready (Clip)' : 'Frame / Animatic'}</span></div>
+                </div>
                 <label className="block space-y-1">
                   <span className="text-zinc-400">AI Visual Prompt</span>
                   <textarea rows={4} value={activeScene.visualPrompt} onChange={(e) => updateScene(activeScene.id, { visualPrompt: e.target.value })} className="w-full studio-input rounded p-2 font-mono text-[10px] text-cyan-200 resize-none" />

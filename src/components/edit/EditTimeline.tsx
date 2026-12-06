@@ -333,6 +333,21 @@ export function EditTimeline({
               onPointerDown={(e) => {
                 if (tr.locked || e.button !== 0) return;
                 e.stopPropagation();
+                if (toolMode === 'blade') {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const clickOffset = Math.round(((e.clientX - rect.left) / pxPerSec) * 10) / 10;
+                  if (clickOffset >= 0.3 && clickOffset <= c.durationSec - 0.3) {
+                    const tailDur = Math.round((c.durationSec - clickOffset) * 10) / 10;
+                    updateAudioClip(c.id, { durationSec: clickOffset });
+                    addAudioClip({
+                      ...c,
+                      name: `${c.name} (Cut)`,
+                      startTimeSec: Math.round((c.startTimeSec + clickOffset) * 10) / 10,
+                      durationSec: tailDur,
+                    });
+                  }
+                  return;
+                }
                 setDrag({ kind: 'audio-move', id: c.id, startX: e.clientX, origStart: c.startTimeSec });
               }}
               onContextMenu={(e) => {
@@ -345,7 +360,11 @@ export function EditTimeline({
                 width: `${Math.max(46, c.durationSec * pxPerSec - 2)}px`,
               }}
               className={`absolute top-1 bottom-1 rounded-xs border overflow-hidden select-none group ${
-                tr.locked ? 'cursor-not-allowed' : 'cursor-grab active:cursor-grabbing'
+                tr.locked
+                  ? 'cursor-not-allowed'
+                  : toolMode === 'blade'
+                    ? 'cursor-crosshair'
+                    : 'cursor-grab active:cursor-grabbing'
               } ${c.muted ? 'opacity-45' : ''} ${colorCls}`}
             >
               {/* Live Waveform Visualization Bars */}
@@ -686,9 +705,23 @@ export function EditTimeline({
                     e.stopPropagation();
                     onSelectSubtitle(null);
                     onSelectOverlay(ov.id);
-                    if (!v2State.locked) {
-                      setDrag({ kind: 'v2-move', id: ov.id, startX: e.clientX, origStart: ov.startTimeSec });
+                    if (v2State.locked) return;
+                    if (toolMode === 'blade') {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const clickOffset = Math.round(((e.clientX - rect.left) / pxPerSec) * 10) / 10;
+                      if (clickOffset >= 0.3 && clickOffset <= ov.durationSec - 0.3) {
+                        const tailDur = Math.round((ov.durationSec - clickOffset) * 10) / 10;
+                        updateOverlayClip(ov.id, { durationSec: clickOffset });
+                        addOverlayClip({
+                          ...ov,
+                          name: `${ov.name} (Cut)`,
+                          startTimeSec: Math.round((ov.startTimeSec + clickOffset) * 10) / 10,
+                          durationSec: tailDur,
+                        });
+                      }
+                      return;
                     }
+                    setDrag({ kind: 'v2-move', id: ov.id, startX: e.clientX, origStart: ov.startTimeSec });
                   }}
                   onContextMenu={(e) => {
                     e.preventDefault();
@@ -700,7 +733,11 @@ export function EditTimeline({
                     width: `${Math.max(46, ov.durationSec * pxPerSec - 2)}px`,
                   }}
                   className={`absolute top-1 bottom-1 rounded-xs border px-2 flex items-center gap-1 text-[10px] truncate select-none ${
-                    v2State.locked ? 'cursor-not-allowed' : 'cursor-grab active:cursor-grabbing'
+                    v2State.locked
+                      ? 'cursor-not-allowed'
+                      : toolMode === 'blade'
+                        ? 'cursor-crosshair'
+                        : 'cursor-grab active:cursor-grabbing'
                   } ${
                     isSel
                       ? 'bg-[#8C6496] border-[#FCA5A5] text-white shadow'

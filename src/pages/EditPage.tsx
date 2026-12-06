@@ -10,14 +10,18 @@ import {
   Columns2,
   Crop,
   Diamond,
+  Download,
   Film,
   Flag,
   Layers,
   Link2,
   List,
+  Loader2,
   Lock,
   Magnet,
   Maximize2,
+  Mic,
+  MicOff,
   Minimize2,
   MoreHorizontal,
   MousePointer2,
@@ -36,9 +40,11 @@ import {
   Sparkles,
   Square,
   Subtitles,
+  Trash2,
   Unlock,
   Volume2,
   VolumeX,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -48,12 +54,17 @@ import {
   getEffectiveColorGrade,
   getEffectiveVignette,
 } from '../utils/colorFilter';
-import { evaluateSceneTransformAt, upsertClipKeyframe } from '../utils/keyframes';
+import { evaluateSceneTransformAt, removeKeyframeNear, upsertClipKeyframe } from '../utils/keyframes';
 import {
   buildAutoDuckKeyframes,
   connectFairlightChain,
+  extractWaveformPeaksFromBlob,
   getSharedAudioContext,
+  renderMasterAudioToWavBlob,
 } from '../utils/audioTools';
+import { renderAnimaticPreviewFallback, triggerBlobDownload } from '../utils/videoRenderer';
+import { exportCmx3600Edl, exportDaVinciFcpxml } from '../utils/exporters';
+import { saveMediaBlob } from '../utils/mediaDb';
 import { computeSceneFxVisuals } from '../data/resolveFxCatalog';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { EditLeftPanel, type EditLeftTab } from '../components/edit/EditLeftPanel';
@@ -80,6 +91,7 @@ function toTimecode(sec: number, fps: number) {
 export function EditPage() {
   const {
     project,
+    systemPreferences,
     uiPreferences,
     selectedSceneId,
     setSelectedSceneId,
@@ -98,12 +110,15 @@ export function EditPage() {
     updateScene,
     deleteScene,
     reorderScenes,
+    addOverlayClip,
     deleteOverlayClip,
     updateOverlayClip,
     deleteSubtitleCue,
     autoGenerateSubtitlesFromScenes,
+    addAudioClip,
     updateAudioClip,
     deleteAudioClip,
+    addMediaAsset,
     updateTrackState,
     setActivePage,
   } = useStudioStore();
@@ -127,6 +142,12 @@ export function EditPage() {
     nonce: number;
   } | null>(null);
   const [showMixer, setShowMixer] = useState(true);
+  const [showKeyframes, setShowKeyframes] = useState(false);
+  const [quickExportOpen, setQuickExportOpen] = useState(false);
+  const [quickExportProgress, setQuickExportProgress] = useState<number | null>(null);
+  const [recordingVo, setRecordingVo] = useState(false);
+  const voRecorderRef = useRef<MediaRecorder | null>(null);
+  const voChunksRef = useRef<Blob[]>([]);
   const [dualViewer, setDualViewer] = useState(false);
   const [transformOverlay, setTransformOverlay] = useState(false);
   const [viewerOverlayMode, setViewerOverlayMode] = useState<'transform' | 'crop' | 'dynamic-zoom'>('transform');
@@ -397,6 +418,85 @@ export function EditPage() {
     const outSec = project.markOutSec ?? totalSec;
     const targetDur = Math.max(0.5, Math.min(60, Math.round((outSec - inSec) * 10) / 10));
     updateScene(activeScene.id, { durationSec: targetDur });
+  };
+
+  // Place on Top (V2 Overlay / Callout at Playhead — Resolve F12)
+  const handlePlaceOnTop = () => {
+    const v2Locked = project.trackStates?.V2?.locked;
+    if (v2Locked) return;
+    const created = addOverlayClip({
+      name: activeScene ? `Overlay: S${activeScene.order}` : 'Title Overlay',
+      kind: 'title',
+      text: activeScene?.title || project.title,
+      subtext: activeScene?.cameraMove || 'B-Roll / Callout',
+      startTimeSec: Math.round(playheadSec * 10) / 10,
+      durationSec: Math.min(4, activeScene?.durationSec ?? 4),
+      posX: 50,
+      posY: 82,
+      fontSize: 36,
+      color: '#FFFFFF',
+      bgColor: 'rgba(17, 17, 19, 0.72)',
+      opacity: 95,
+      compositeMode: 'normal',
+    });
+    setSelectedSubtitleId(null);
+    setSelectedOverlayId(created.id);
+    setShowInspector(true);
+  };
+
+  // Ripple Overwrite (Adjust active clip to match In/Out or +1s ripple)
+  const handleRippleOverwrite = () => {
+    if (v1Locked || !activeScene) return;
+    if (project.markInSec != null && project.markOutSec != null && project.markOutSec > project.markInSec) {
+      const targetDur = Math.max(0.5, Math.min(60, Math.round((project.markOutSec - project.markInSec) * 10) / 10));
+      updateScene(activeScene.id, { durationSec: targetDur });
+    } else {
+      duplicateScene(activeScene.id);
+    }
+  };
+
+  // Live Record Voiceover directly onto A1 at Playhead (Resolve Edit Mic Button)
+  const handleToggleVoRecord = async () => {
+    if (recordingVo) {
+      voRecorderRef.current?.stop();
+      setRecordingVo(false);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      voChunksRef.current = [];
+      const recordAt = Math.round(playheadSec * 10) / 10;
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) voChunksRef.current.push(e.data);
+      };
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(voChunksRef.current, { type: rec.mimeType || 'audio/webm' });
+        const name = `Edit VO Take ${project.audioClips.filter((c) => c.type === 'voiceover').length + 1}`;
+        const { mediaId, objectUrl } = await saveMediaBlob(blob, `${name}.webm`);
+        const { peaks, durationSec } = await extractWaveformPeaksFromBlob(blob);
+        addMediaAsset({ name: `${name}.webm`, kind: 'audio', url: objectUrl, mediaId, bin: 'Generated' });
+        addAudioClip({
+          name,
+          type: 'voiceover',
+          promptOrText: 'Recorded on Edit Timeline',
+          audioUrl: objectUrl,
+          audioMediaId: mediaId,
+          waveformPeaks: peaks,
+          startTimeSec: recordAt,
+          durationSec,
+          volume: 92,
+          muted: false,
+          solo: false,
+        });
+      };
+      voRecorderRef.current = rec;
+      setRecordingVo(true);
+      rec.start();
+    } catch {
+      setRecordingVo(false);
+    }
   };
 
   // Lock / Unlock All Timeline Tracks together
@@ -969,58 +1069,131 @@ export function EditPage() {
                     setShowLeft(true);
                   }
                 }}
-                className={`btn-studio px-2.5 py-1 text-[11px] ${active ? 'btn-ghost-active' : 'btn-ghost'}`}
+                className={`btn-studio px-3 py-1.5 text-[11.5px] rounded-lg ${active ? 'btn-ghost-active' : 'btn-ghost'}`}
               >
-                <Icon className="w-3.5 h-3.5" />
+                <Icon className="w-4 h-4" />
                 {label}
               </button>
             );
           })}
           <button
-            onClick={() => {
-              if (!activeScene) return;
-              const evalT = evaluateSceneTransformAt(activeScene, localPlayheadSec);
-              updateScene(activeScene.id, {
-                keyframes: upsertClipKeyframe(activeScene.keyframes, localPlayheadSec, {
-                  zoom: evalT.zoom,
-                  posX: evalT.posX,
-                  posY: evalT.posY,
-                  rotation: evalT.rotation,
-                  opacity: evalT.opacity,
-                }),
-              });
-              setShowInspector(true);
-              setRequestedInspectorTab({ tab: 'video', nonce: Date.now() });
-            }}
-            className="btn-studio btn-ghost px-2.5 py-1 text-[11px]"
-            title="Keyframes — Add Transform Keyframe & Open Keyframe Inspector"
+            onClick={() => setShowKeyframes((v) => !v)}
+            className={`btn-studio px-3 py-1.5 text-[11.5px] rounded-lg ${showKeyframes ? 'btn-ghost-active' : 'btn-ghost'}`}
+            title="Keyframes — Toggle Interactive Transform Keyframes Strip"
           >
-            <Diamond className="w-3.5 h-3.5 text-amber-400" />
+            <Diamond className="w-4 h-4 text-amber-400" />
             <span>Keyframes</span>
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 relative">
           <button
             onClick={() => setDualViewer((v) => !v)}
-            className={`btn-studio px-2.5 py-1 text-[11px] ${dualViewer ? 'btn-ghost-active' : 'btn-ghost'}`}
+            className={`btn-studio px-3 py-1.5 text-[11.5px] rounded-lg ${dualViewer ? 'btn-ghost-active' : 'btn-ghost'}`}
             title="Toggle Dual Viewer (Source + Timeline)"
           >
-            <Columns2 className="w-3.5 h-3.5" />
+            <Columns2 className="w-4 h-4" />
             <span className="hidden md:inline">Dual</span>
           </button>
           <button
-            onClick={() => setActivePage('deliver')}
-            className="btn-studio btn-secondary btn-pill px-3 py-1 text-[11px]"
+            onClick={() => setQuickExportOpen((v) => !v)}
+            className={`btn-studio px-3 py-1.5 text-[11.5px] rounded-lg ${quickExportOpen ? 'btn-primary' : 'btn-secondary'}`}
+            title="Quick Export directly from Edit Page"
           >
-            Quick Export
+            <Download className="w-4 h-4" />
+            <span>Quick Export</span>
           </button>
+          {quickExportOpen && (
+            <div className="absolute top-10 right-0 z-[115] w-64 rounded-lg resolve-menu-dropdown p-3 space-y-2 text-[11px] shadow-2xl">
+              <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
+                <span className="font-semibold text-white">Quick Export</span>
+                <button onClick={() => setQuickExportOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              {quickExportProgress !== null && (
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[10px] font-mono text-[#FCA5A5]">
+                    <span>Rendering Timeline...</span>
+                    <span>{quickExportProgress}%</span>
+                  </div>
+                  <div className="h-1.5 bg-[#121212] rounded overflow-hidden">
+                    <div style={{ width: `${quickExportProgress}%` }} className="h-full bg-[#F04B5B] transition-all" />
+                  </div>
+                </div>
+              )}
+              <button
+                disabled={quickExportProgress !== null}
+                onClick={async () => {
+                  setQuickExportProgress(5);
+                  try {
+                    const blob = await renderAnimaticPreviewFallback(project, project.scenes, {
+                      width: 1280,
+                      height: 720,
+                      fps: project.fps,
+                      includeSubtitles: true,
+                      includeAudio: true,
+                      onProgress: (p) => setQuickExportProgress(p),
+                    });
+                    triggerBlobDownload(blob, `${project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'edit'}-quick.webm`);
+                    setQuickExportOpen(false);
+                  } finally {
+                    setQuickExportProgress(null);
+                  }
+                }}
+                className="w-full btn-studio btn-primary py-1.5 text-xs disabled:opacity-50"
+              >
+                {quickExportProgress !== null ? <Loader2 className="w-4 h-4 animate-spin" /> : <Film className="w-4 h-4" />}
+                <span>Export 720p Timeline Video</span>
+              </button>
+              <button
+                onClick={async () => {
+                  const rate = systemPreferences.audioSampleRate || 48000;
+                  const wav = await renderMasterAudioToWavBlob(project, rate);
+                  triggerBlobDownload(wav, `${project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'edit'}-master.wav`);
+                  setQuickExportOpen(false);
+                }}
+                className="w-full btn-studio btn-secondary py-1.5 text-[11px]"
+              >
+                Export Audio Master (.wav)
+              </button>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  onClick={() => {
+                    exportDaVinciFcpxml(project);
+                    setQuickExportOpen(false);
+                  }}
+                  className="btn-studio btn-secondary py-1.5 text-[10.5px]"
+                >
+                  Resolve .fcpxml
+                </button>
+                <button
+                  onClick={() => {
+                    exportCmx3600Edl(project);
+                    setQuickExportOpen(false);
+                  }}
+                  className="btn-studio btn-secondary py-1.5 text-[10.5px]"
+                >
+                  CMX 3600 .edl
+                </button>
+              </div>
+              <button
+                onClick={() => {
+                  setQuickExportOpen(false);
+                  setActivePage('deliver');
+                }}
+                className="w-full text-center text-[10.5px] text-[#FCA5A5] hover:underline pt-1 cursor-pointer"
+              >
+                Open Full Deliver Workspace →
+              </button>
+            </div>
+          )}
           <button
             onClick={() => setShowMixer((v) => !v)}
-            className={`btn-studio px-2.5 py-1 text-[11px] ${showMixer ? 'btn-ghost-active' : 'btn-ghost'}`}
+            className={`btn-studio px-3 py-1.5 text-[11.5px] rounded-lg ${showMixer ? 'btn-ghost-active' : 'btn-ghost'}`}
             title="Toggle Edit Audio Mixer (Shift+5)"
           >
-            <SlidersVertical className="w-3.5 h-3.5" />
+            <SlidersVertical className="w-4 h-4" />
             Mixer
           </button>
           <button
@@ -1028,17 +1201,17 @@ export function EditPage() {
               setShowInspector(true);
               setRequestedInspectorTab({ tab: 'file', nonce: Date.now() });
             }}
-            className="btn-studio btn-ghost px-2.5 py-1 text-[11px]"
+            className="btn-studio btn-ghost px-3 py-1.5 text-[11.5px] rounded-lg"
             title="Inspect Clip Metadata & File Properties"
           >
-            <Film className="w-3.5 h-3.5" />
+            <Film className="w-4 h-4" />
             <span className="hidden xl:inline">Metadata</span>
           </button>
           <button
             onClick={() => setShowInspector((v) => !v)}
-            className={`btn-studio px-2.5 py-1 text-[11px] ${showInspector ? 'btn-ghost-active' : 'btn-ghost'}`}
+            className={`btn-studio px-3 py-1.5 text-[11.5px] rounded-lg ${showInspector ? 'btn-ghost-active' : 'btn-ghost'}`}
           >
-            <Sliders className="w-3.5 h-3.5" />
+            <Sliders className="w-4 h-4" />
             Inspector
           </button>
         </div>
@@ -1730,10 +1903,10 @@ export function EditPage() {
                     setShuttleRate(0);
                     setPlayheadSec(Math.max(0, playheadSec - step));
                   }}
-                  className="btn-studio btn-ghost p-1 hidden sm:inline-flex"
+                  className="btn-studio btn-ghost p-1.5 hidden sm:inline-flex"
                   title="Step Back 1 Frame (Left Arrow)"
                 >
-                  <ChevronLeft className="w-3 h-3" />
+                  <ChevronLeft className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => {
@@ -1741,10 +1914,10 @@ export function EditPage() {
                     setShuttleRate(0);
                     setPlayheadSec(Math.min(totalSec, playheadSec + step));
                   }}
-                  className="btn-studio btn-ghost p-1 hidden sm:inline-flex"
+                  className="btn-studio btn-ghost p-1.5 hidden sm:inline-flex"
                   title="Step Forward 1 Frame (Right Arrow)"
                 >
-                  <ChevronRight className="w-3 h-3" />
+                  <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
 
@@ -1758,7 +1931,7 @@ export function EditPage() {
                   className="btn-studio btn-ghost p-1.5"
                   title="Jump to Timeline Start (Home)"
                 >
-                  <SkipBack className="w-3.5 h-3.5" />
+                  <SkipBack className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => {
@@ -1768,7 +1941,7 @@ export function EditPage() {
                   className={`btn-studio p-1.5 ${shuttleRate < 0 ? 'btn-primary' : 'btn-ghost'}`}
                   title="Reverse Shuttle (J)"
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <ChevronLeft className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => {
@@ -1778,17 +1951,17 @@ export function EditPage() {
                   className="btn-studio btn-ghost p-1.5"
                   title="Stop (K)"
                 >
-                  <Square className="w-3 h-3 fill-current" />
+                  <Square className="w-3.5 h-3.5 fill-current" />
                 </button>
                 <button
                   onClick={() => {
                     setPlayInOutActive(false);
                     setShuttleRate((r) => (r === 0 ? 1 : 0));
                   }}
-                  className={`btn-studio btn-pill px-3.5 py-1 text-xs ${shuttleRate > 0 ? 'btn-primary' : 'btn-secondary'}`}
+                  className={`btn-studio px-4 py-1.5 text-xs rounded-lg ${shuttleRate > 0 ? 'btn-primary' : 'btn-secondary'}`}
                   title="Play / Pause (Space / L)"
                 >
-                  {shuttleRate > 0 ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+                  {shuttleRate > 0 ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
                 </button>
                 <button
                   onClick={() => {
@@ -1798,21 +1971,21 @@ export function EditPage() {
                   className={`btn-studio p-1.5 ${shuttleRate > 1 ? 'btn-primary' : 'btn-ghost'}`}
                   title="Fast Forward Shuttle (L)"
                 >
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <ChevronRight className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => setPlayheadSec(totalSec)}
                   className="btn-studio btn-ghost p-1.5"
                   title="Jump to Timeline End (End)"
                 >
-                  <SkipForward className="w-3.5 h-3.5" />
+                  <SkipForward className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => setLoop((l) => !l)}
                   className={`btn-studio p-1.5 ${loop ? 'btn-ghost-active !text-cyan-300' : 'btn-ghost'}`}
                   title="Loop Playback (Ctrl+/)"
                 >
-                  <Repeat className="w-3.5 h-3.5" />
+                  <Repeat className="w-4 h-4" />
                 </button>
               </div>
 
@@ -1899,16 +2072,90 @@ export function EditPage() {
         onReset={() => setTimelineHeight(228)}
       />
 
+      {/* INTERACTIVE KEYFRAMES STRIP (Resolve Keyframes Toggle) */}
+      {showKeyframes && activeScene && (
+        <div className="shrink-0 bg-[#17171A] border-t border-[#292929] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-amber-300 shrink-0">
+              <Diamond className="w-4 h-4" />
+              Keyframes · S{activeScene.order} ({displayLocalSec.toFixed(2)}s)
+            </span>
+            <button
+              onClick={() => {
+                const evalT = evaluateSceneTransformAt(activeScene, displayLocalSec);
+                updateScene(activeScene.id, {
+                  keyframes: upsertClipKeyframe(activeScene.keyframes, displayLocalSec, {
+                    zoom: evalT.zoom,
+                    posX: evalT.posX,
+                    posY: evalT.posY,
+                    rotation: evalT.rotation,
+                    opacity: evalT.opacity,
+                  }),
+                });
+              }}
+              className="btn-studio btn-secondary px-2.5 py-1 text-[10.5px]"
+            >
+              + Add Keyframe @ Playhead
+            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(activeScene.keyframes ?? []).length === 0 ? (
+                <span className="text-zinc-500 text-[10.5px]">No transform keyframes on this clip yet.</span>
+              ) : (
+                (activeScene.keyframes ?? []).map((kf) => (
+                  <div
+                    key={kf.id}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#222226] border border-amber-400/35 text-amber-200 text-[10.5px]"
+                  >
+                    <button
+                      onClick={() => currentRange && setPlayheadSec(currentRange.start + kf.timeSec)}
+                      className="hover:underline font-mono cursor-pointer"
+                      title="Jump playhead to keyframe"
+                    >
+                      ◆ {kf.timeSec.toFixed(2)}s (Z:{(kf.zoom ?? 1).toFixed(2)})
+                    </button>
+                    <button
+                      onClick={() =>
+                        updateScene(activeScene.id, {
+                          keyframes: removeKeyframeNear(activeScene.keyframes, kf.timeSec),
+                        })
+                      }
+                      className="text-zinc-400 hover:text-rose-400 cursor-pointer"
+                      title="Delete Keyframe"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+          <button
+            onClick={() => setShowKeyframes(false)}
+            className="text-zinc-400 hover:text-white cursor-pointer"
+            title="Hide Keyframes Strip"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* MIDDLE RESOLVE 21 TIMELINE TOOLBAR */}
-      <div className="min-h-9 resolve-subbar px-3 py-1 flex flex-wrap items-center justify-between gap-2 text-zinc-400 shrink-0">
-        {/* Left & Center Tools: Captions | Modes (A, T, W, B) | Split | Cut All | F9 Insert | Overwrite | Replace | Fit-to-Fill | Append | Snap | Link | Lock All | Flag | Marker | IN/OUT */}
+      <div className="min-h-10 resolve-subbar px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-zinc-400 shrink-0">
+        {/* Left & Center Tools: Captions | Mic VO | Modes (A, T, W, B) | Split | Cut All | F9 Insert | F10 Overwrite | F11 Replace | Fit | Top | Ripple | Snap | Link | Lock All | Flag | Marker | IN/OUT */}
         <div className="flex flex-wrap items-center gap-1">
           <button
             onClick={autoGenerateSubtitlesFromScenes}
             className="btn-studio btn-ghost p-1.5"
             title="Auto-Generate ST1 Timed Captions from Scenes"
           >
-            <Subtitles className="w-3.5 h-3.5 text-amber-300" />
+            <Subtitles className="w-4 h-4 text-amber-300" />
+          </button>
+          <button
+            onClick={() => void handleToggleVoRecord()}
+            className={`btn-studio p-1.5 ${recordingVo ? 'btn-primary animate-pulse' : 'btn-ghost'}`}
+            title={recordingVo ? 'Stop Recording & Drop Voiceover on A1' : 'Record Live Microphone Voiceover directly onto A1'}
+          >
+            {recordingVo ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4 text-[#F87171]" />}
           </button>
 
           <span className="w-px h-4 bg-[#323232] mx-0.5" />
@@ -1918,18 +2165,18 @@ export function EditPage() {
             className={`btn-studio p-1.5 ${toolMode === 'select' ? 'btn-primary' : 'btn-ghost'}`}
             title="Selection Mode (A) — Drag clips & trim edges"
           >
-            <MousePointer2 className="w-3.5 h-3.5" />
+            <MousePointer2 className="w-4 h-4" />
           </button>
           <button
             onClick={() => setToolMode('trim')}
             className={`btn-studio p-1.5 ${toolMode === 'trim' ? 'btn-primary' : 'btn-ghost'}`}
             title="Trim / Ripple Roll Mode (T)"
           >
-            <MoveHorizontal className="w-3.5 h-3.5" />
+            <MoveHorizontal className="w-4 h-4" />
           </button>
           <button
             onClick={() => setToolMode((m) => (m === 'dynamic-trim' ? 'select' : 'dynamic-trim'))}
-            className={`btn-studio px-2 py-1 text-[10px] font-mono ${
+            className={`btn-studio px-2.5 py-1 text-[11px] font-mono ${
               toolMode === 'dynamic-trim' ? 'bg-amber-400 text-zinc-950 font-bold' : 'btn-ghost'
             }`}
             title="Dynamic Trim Mode (W) — Roll / Slip under playhead"
@@ -1939,33 +2186,33 @@ export function EditPage() {
           <button
             onClick={() => setToolMode('blade')}
             className={`btn-studio p-1.5 ${toolMode === 'blade' ? 'btn-primary' : 'btn-ghost'}`}
-            title="Blade Edit Mode (B) — Shift+B cuts ALL tracks at playhead"
+            title="Blade Edit Mode (B) — Click any Video/Overlay/Audio clip to slice; Shift+B cuts ALL tracks"
           >
-            <Scissors className="w-3.5 h-3.5" />
+            <Scissors className="w-4 h-4" />
           </button>
 
           <span className="w-px h-4 bg-[#323232] mx-0.5" />
 
           <button
             onClick={handleSplitAtPlayhead}
-            className="btn-studio btn-secondary px-2 py-1 text-[10px]"
+            className="btn-studio btn-secondary px-2.5 py-1 text-[11px]"
             title="Split V1 Clip at Playhead (Ctrl+\ or Ctrl+B)"
           >
             Split
           </button>
           <button
             onClick={() => splitAllTracksAtPlayhead(playheadSec)}
-            className="btn-studio btn-secondary px-2 py-1 text-[10px]"
+            className="btn-studio btn-secondary px-2.5 py-1 text-[11px]"
             title="Cut ALL Unlocked Tracks at Playhead (Shift+B)"
           >
             Cut All
           </button>
           <button
             onClick={() => handleInsertAtPlayhead()}
-            className="btn-studio btn-ghost px-1.5 py-1 text-[10px]"
+            className="btn-studio btn-ghost px-2 py-1 text-[11px]"
             title="Insert Clip at Playhead (F9)"
           >
-            <ArrowDownToLine className="w-3.5 h-3.5 text-cyan-400" />
+            <ArrowDownToLine className="w-4 h-4 text-cyan-400" />
             <span className="hidden xl:inline">F9</span>
           </button>
           <button
@@ -1973,25 +2220,39 @@ export function EditPage() {
             className="btn-studio btn-ghost p-1.5"
             title="Overwrite at Playhead (F10)"
           >
-            <PlusSquare className="w-3.5 h-3.5" />
+            <PlusSquare className="w-4 h-4" />
           </button>
           <button
             onClick={handleReplaceWithCopy}
             className="btn-studio btn-ghost p-1.5"
-            title="Duplicate / Replace Active Shot (F11)"
+            title="Replace / Duplicate Active Shot (F11)"
           >
-            <Replace className="w-3.5 h-3.5" />
+            <Replace className="w-4 h-4" />
+          </button>
+          <button
+            onClick={handlePlaceOnTop}
+            className="btn-studio btn-ghost px-2 py-1 text-[10.5px] hidden lg:inline-flex"
+            title="Place Overlay / Title on Top (V2) at Playhead"
+          >
+            Top
+          </button>
+          <button
+            onClick={handleRippleOverwrite}
+            className="btn-studio btn-ghost px-2 py-1 text-[10.5px] hidden xl:inline-flex"
+            title="Ripple Overwrite (Match In/Out or Ripple Duplicate)"
+          >
+            Ripple
           </button>
           <button
             onClick={handleFitToFill}
-            className="btn-studio btn-ghost px-1.5 py-1 text-[10px] hidden lg:inline-flex"
+            className="btn-studio btn-ghost px-2 py-1 text-[10.5px] hidden lg:inline-flex"
             title="Fit Clip Duration to In/Out Range (Shift+F11)"
           >
             Fit
           </button>
           <button
             onClick={() => addScene()}
-            className="btn-studio btn-ghost px-1.5 py-1 text-[10px]"
+            className="btn-studio btn-ghost px-2 py-1 text-[10.5px]"
             title="Append New Shot to End of Timeline (Shift+F12)"
           >
             +Shot
@@ -2004,35 +2265,35 @@ export function EditPage() {
             className={`btn-studio p-1.5 ${snapping ? 'btn-ghost-active !text-cyan-300' : 'btn-ghost'}`}
             title="Magnetic Snapping (N)"
           >
-            <Magnet className="w-3.5 h-3.5" />
+            <Magnet className="w-4 h-4" />
           </button>
           <button
             onClick={() => setLinked((l) => !l)}
             className={`btn-studio p-1.5 ${linked ? 'btn-ghost-active !text-cyan-300' : 'btn-ghost'}`}
             title="Linked Selection (Ctrl+Shift+L)"
           >
-            <Link2 className="w-3.5 h-3.5" />
+            <Link2 className="w-4 h-4" />
           </button>
           <button
             onClick={toggleLockAllTracks}
             className={`btn-studio p-1.5 ${allTracksLocked ? 'bg-amber-500/20 text-amber-300 border border-amber-400/50' : 'btn-ghost'}`}
             title={allTracksLocked ? 'Unlock All Timeline Tracks' : 'Lock All Timeline Tracks'}
           >
-            {allTracksLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+            {allTracksLocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
           </button>
           <button
             onClick={() => activeScene && updateScene(activeScene.id, { flagged: !activeScene.flagged })}
             className={`btn-studio p-1.5 ${activeScene?.flagged ? 'btn-ghost-active !text-amber-300' : 'btn-ghost'}`}
             title="Toggle Flag on Active Shot (G)"
           >
-            <Flag className="w-3.5 h-3.5" />
+            <Flag className="w-4 h-4" />
           </button>
           <button
             onClick={() => addMarker(playheadSec)}
-            className="btn-studio btn-ghost px-1.5 py-1 text-[10px]"
+            className="btn-studio btn-ghost px-2 py-1 text-[11px]"
             title="Add Timeline Marker at Playhead (M)"
           >
-            <Bookmark className="w-3.5 h-3.5 text-cyan-400" />
+            <Bookmark className="w-4 h-4 text-cyan-400" />
             {markers.length > 0 && <span className="font-mono text-cyan-300">{markers.length}</span>}
           </button>
 
@@ -2104,17 +2365,24 @@ export function EditPage() {
           )}
           <button
             onClick={handleZoomToFit}
-            className="btn-studio btn-ghost p-1"
+            className="btn-studio btn-ghost p-1.5"
             title="Full Extent Zoom to Fit (Shift+Z)"
           >
-            <Maximize2 className="w-3.5 h-3.5" />
+            <Maximize2 className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => setPxPerSec((p) => (p >= 65 ? 40 : 72))}
+            className={`btn-studio px-2 py-1 text-[10.5px] font-mono ${pxPerSec >= 65 ? 'btn-ghost-active !text-cyan-300' : 'btn-ghost'}`}
+            title="Detail Zoom Toggle (Close-up Frame Editing)"
+          >
+            Detail
           </button>
           <button
             onClick={() => setPxPerSec((p) => Math.max(18, p - 8))}
-            className="btn-studio btn-ghost p-1"
+            className="btn-studio btn-ghost p-1.5"
             title="Zoom Out Timeline (Ctrl+-)"
           >
-            <ZoomOut className="w-3.5 h-3.5" />
+            <ZoomOut className="w-4 h-4" />
           </button>
           <input
             type="range"
@@ -2127,10 +2395,10 @@ export function EditPage() {
           />
           <button
             onClick={() => setPxPerSec((p) => Math.min(90, p + 8))}
-            className="btn-studio btn-ghost p-1"
+            className="btn-studio btn-ghost p-1.5"
             title="Zoom In Timeline (Ctrl+=)"
           >
-            <ZoomIn className="w-3.5 h-3.5" />
+            <ZoomIn className="w-4 h-4" />
           </button>
         </div>
 

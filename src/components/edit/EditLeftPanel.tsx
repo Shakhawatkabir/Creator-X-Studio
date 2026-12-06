@@ -7,9 +7,11 @@ import {
   Folder,
   Lock,
   Music,
+  Play,
   Plus,
   Search,
   Settings2,
+  Square,
   Trash2,
   Unlock,
   Upload,
@@ -17,7 +19,14 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { saveMediaBlob } from '../../utils/mediaDb';
-import { extractWaveformPeaksFromBlob } from '../../utils/audioTools';
+import {
+  audioBufferToWavBlob,
+  extractPeaksFromAudioBuffer,
+  extractWaveformPeaksFromBlob,
+  getSharedAudioContext,
+  synthesizeProceduralSfxBuffer,
+  type SfxPresetId,
+} from '../../utils/audioTools';
 import { EditEffectsBrowser } from './EditEffectsBrowser';
 import type { SceneItem, TrackId } from '../../types/studio';
 
@@ -110,7 +119,71 @@ export function EditLeftPanel({
   const [smartBin, setSmartBin] = useState<'all' | 'flagged' | 'fx' | 'video'>('all');
   const [attrSceneId, setAttrSceneId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
   const attrScene = project.scenes.find((s) => s.id === attrSceneId);
+
+  const SFX_LIBRARY: { id: SfxPresetId; name: string; dur: number }[] = [
+    { id: 'rain', name: 'Monsoon Rain Bed', dur: 4 },
+    { id: 'boom', name: 'Cinematic Sub Boom', dur: 2 },
+    { id: 'whoosh', name: 'Transition Whoosh', dur: 1.5 },
+    { id: 'click', name: 'Camera Shutter Click', dur: 0.6 },
+    { id: 'drone', name: 'Dark Analog Drone', dur: 4 },
+  ];
+
+  const handleAuditionSoundPreset = async (preset: SfxPresetId, keyId: string) => {
+    const ctx = getSharedAudioContext();
+    if (!ctx) return;
+    setPlayingAudioId(keyId);
+    try {
+      const buf = await synthesizeProceduralSfxBuffer(preset, 2.2, ctx.sampleRate);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.onended = () => setPlayingAudioId((cur) => (cur === keyId ? null : cur));
+      src.start();
+    } catch {
+      setPlayingAudioId(null);
+    }
+  };
+
+  const handleAddSynthesizedSfx = async (preset: SfxPresetId, name: string, dur: number) => {
+    const buf = await synthesizeProceduralSfxBuffer(preset, dur, 48000);
+    const wav = audioBufferToWavBlob(buf);
+    const peaks = extractPeaksFromAudioBuffer(buf, 40);
+    const { mediaId, objectUrl } = await saveMediaBlob(wav, `${name}.wav`);
+    addAudioClip({
+      name: `SFX — ${name}`,
+      type: 'sfx',
+      promptOrText: `Synthesized ${name}`,
+      audioUrl: objectUrl,
+      audioMediaId: mediaId,
+      waveformPeaks: peaks,
+      startTimeSec: Math.round(playheadSec * 10) / 10,
+      durationSec: dur,
+      volume: 78,
+      muted: false,
+      solo: false,
+    });
+  };
+
+  const handleAuditionProjectClip = async (clipId: string, url?: string) => {
+    if (!url) return;
+    const ctx = getSharedAudioContext();
+    if (!ctx) return;
+    setPlayingAudioId(clipId);
+    try {
+      const res = await fetch(url);
+      const ab = await res.arrayBuffer();
+      const buf = await ctx.decodeAudioData(ab.slice(0));
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.onended = () => setPlayingAudioId((cur) => (cur === clipId ? null : cur));
+      src.start(0, 0, Math.min(6, buf.duration));
+    } catch {
+      setPlayingAudioId(null);
+    }
+  };
 
   const trackList: { id: TrackId; label: string; kind: 'video' | 'audio' }[] = [
     { id: 'ST1', label: 'Subtitle 1 (Timed Captions)', kind: 'video' },
@@ -483,39 +556,86 @@ export function EditLeftPanel({
         </div>
       )}
 
-      {/* SOUND LIBRARY TAB */}
+      {/* SOUND LIBRARY TAB (Audition & Synthesize WAV SFX + Project Audio Clips) */}
       {tab === 'sound' && (
-        <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold flex items-center gap-1">
-              <Music className="w-3 h-3 text-emerald-400" /> Project Audio ({project.audioClips.length})
-            </span>
-            <button
-              onClick={() =>
-                addAudioClip({
-                  name: `SFX — Ambience ${project.audioClips.length + 1}`,
-                  type: 'sfx',
-                  promptOrText: 'Cinematic ambient soundscape',
-                  startTimeSec: Math.round(playheadSec),
-                  durationSec: 5,
-                  volume: 70,
-                  muted: false,
-                  solo: false,
-                })
-              }
-              className="btn-studio btn-secondary px-2 py-0.5 text-[10px]"
-            >
-              + SFX
-            </button>
-          </div>
-          {project.audioClips.map((c) => (
-            <div key={c.id} className="p-2 rounded studio-surface text-[11px]">
-              <div className="font-medium text-zinc-200 truncate">{c.name}</div>
-              <div className="text-[10px] text-zinc-500 uppercase">
-                {c.type} • @{c.startTimeSec}s • {c.durationSec}s
-              </div>
+        <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
+          <div className="space-y-1.5">
+            <div className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold flex items-center gap-1.5">
+              <Music className="w-3.5 h-3.5 text-cyan-400" /> Built-In Sound Effects (WAV)
             </div>
-          ))}
+            {SFX_LIBRARY.map((sfx) => (
+              <div
+                key={sfx.id}
+                className="p-2 rounded-md bg-[#171717] border border-[#292929] flex items-center justify-between gap-1.5 text-[11px]"
+              >
+                <div className="min-w-0">
+                  <div className="font-medium text-zinc-200 truncate">{sfx.name}</div>
+                  <div className="text-[9.5px] text-zinc-500">{sfx.dur}s WAV</div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => void handleAuditionSoundPreset(sfx.id, `sfx_${sfx.id}`)}
+                    className={`p-1.5 rounded bg-[#222222] hover:bg-[#2C2C32] cursor-pointer ${
+                      playingAudioId === `sfx_${sfx.id}` ? 'text-[#F04B5B]' : 'text-zinc-300'
+                    }`}
+                    title="Preview Sound"
+                  >
+                    {playingAudioId === `sfx_${sfx.id}` ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+                  </button>
+                  <button
+                    onClick={() => void handleAddSynthesizedSfx(sfx.id, sfx.name, sfx.dur)}
+                    className="btn-studio btn-secondary px-2 py-1 text-[10px]"
+                    title="Drop SFX onto A3 at Playhead"
+                  >
+                    + Add
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-1.5 pt-2 border-t border-[#292929]">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold flex items-center gap-1.5">
+                <Music className="w-3.5 h-3.5 text-emerald-400" /> Project Audio ({project.audioClips.length})
+              </span>
+            </div>
+            {project.audioClips.map((c) => (
+              <div key={c.id} className="p-2 rounded-md studio-surface flex items-center justify-between gap-2 text-[11px]">
+                <div className="min-w-0">
+                  <div className="font-medium text-zinc-200 truncate">{c.name}</div>
+                  <div className="text-[9.5px] text-zinc-500 uppercase">
+                    {c.type} • @{c.startTimeSec}s • {c.durationSec}s
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  {c.audioUrl && (
+                    <button
+                      onClick={() => void handleAuditionProjectClip(c.id, c.audioUrl)}
+                      className={`p-1.5 rounded bg-[#222222] hover:bg-[#2C2C32] cursor-pointer ${
+                        playingAudioId === c.id ? 'text-[#F04B5B]' : 'text-zinc-300'
+                      }`}
+                      title="Preview Audio Clip"
+                    >
+                      <Play className="w-3 h-3 fill-current" />
+                    </button>
+                  )}
+                  <button
+                    onClick={() =>
+                      addAudioClip({
+                        ...c,
+                        startTimeSec: Math.round(playheadSec * 10) / 10,
+                      })
+                    }
+                    className="btn-studio btn-secondary px-2 py-1 text-[10px]"
+                    title="Insert Copy at Playhead"
+                  >
+                    + Use
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </aside>

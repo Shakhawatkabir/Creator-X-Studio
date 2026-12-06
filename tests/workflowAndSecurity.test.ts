@@ -1,5 +1,6 @@
 import test from 'node:test';
 import { AI_CONTROL_GROUPS, runStudioAICommand } from '../src/services/aiStudioActions';
+import { removeKeyframeNear, upsertClipKeyframe } from '../src/utils/keyframes';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -686,5 +687,51 @@ test('9. AI UI Control executes dropdown commands & populates live aiControlStat
     useStudioStore.getState().updateUIPreferences({ grayViewerBackground: beforeGray });
     useStudioStore.getState().updateColorGrade({ preset: beforeGrade });
     useStudioStore.getState().clearAiControlStatus();
+  }
+});
+
+test('10. Edit Page core timeline actions: split, insert, V2 overlay, keyframes add/delete & transition apply', () => {
+  const beforeProject = useStudioStore.getState().project;
+  const origSceneCount = beforeProject.scenes.length;
+  const firstScene = beforeProject.scenes[0];
+  assert.ok(firstScene, 'Starter project has at least 1 scene');
+
+  try {
+    // 1. Keyframe upsert & delete
+    const withKf = upsertClipKeyframe([], 1.2, { zoom: 1.25, posX: 12, posY: -4, rotation: 2, opacity: 95 });
+    assert.equal(withKf.length, 1);
+    assert.equal(withKf[0].zoom, 1.25);
+    const afterDelKf = removeKeyframeNear(withKf, 1.2);
+    assert.equal(afterDelKf.length, 0);
+
+    // 2. Insert scene at index 1 & split at offset
+    useStudioStore.getState().insertSceneAtIndex(1, { title: 'Inserted Cut', durationSec: 6 });
+    assert.equal(useStudioStore.getState().project.scenes.length, origSceneCount + 1);
+    const inserted = useStudioStore.getState().project.scenes[1];
+    assert.equal(inserted.title, 'Inserted Cut');
+    useStudioStore.getState().splitSceneAtOffset(inserted.id, 3);
+    assert.equal(useStudioStore.getState().project.scenes.length, origSceneCount + 2);
+
+    // 3. Place on Top (V2 Overlay) & Transition update
+    const ov = useStudioStore.getState().addOverlayClip({
+      name: 'Overlay Test',
+      kind: 'title',
+      text: 'TEST',
+      startTimeSec: 1.5,
+      durationSec: 3,
+      posX: 50,
+      posY: 80,
+      fontSize: 32,
+      color: '#FFFFFF',
+      bgColor: 'rgba(0,0,0,0.6)',
+      opacity: 100,
+      compositeMode: 'normal',
+    });
+    assert.ok(ov.id);
+    assert.ok((useStudioStore.getState().project.overlayClips ?? []).some((x) => x.id === ov.id));
+    useStudioStore.getState().updateScene(firstScene.id, { transition: 'whip-pan' });
+    assert.equal(useStudioStore.getState().project.scenes[0].transition, 'whip-pan');
+  } finally {
+    useStudioStore.getState().importProjectJson(beforeProject);
   }
 });

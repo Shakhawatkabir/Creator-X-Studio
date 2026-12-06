@@ -288,8 +288,20 @@ export function EditMixerPanel({
               Bus 1
             </div>
             <div className="flex justify-center gap-0.5 text-[7px] font-mono">
-              <span className="px-1 rounded-xs bg-emerald-500/15 text-emerald-300">DY</span>
-              <span className="px-1 rounded-xs bg-cyan-500/15 text-cyan-300">EQ</span>
+              <button
+                onClick={() => onInspectTrackAudio?.('voiceover', 'audio')}
+                className="px-1 rounded-xs bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 cursor-pointer"
+                title="Inspect Bus 1 Master Dynamics"
+              >
+                DY
+              </button>
+              <button
+                onClick={() => onInspectTrackAudio?.('voiceover', 'effects')}
+                className="px-1 rounded-xs bg-cyan-500/15 hover:bg-cyan-500/30 text-cyan-300 cursor-pointer"
+                title="Inspect Bus 1 Master EQ / FX"
+              >
+                EQ
+              </button>
             </div>
             <div className="mx-auto w-12 h-6 rounded-xs bg-[#171717] border border-[#3A242B] relative flex items-center justify-center">
               <span className="text-[7px] font-mono text-rose-200/75">MAIN</span>

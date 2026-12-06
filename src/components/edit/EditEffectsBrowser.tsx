@@ -31,8 +31,21 @@ type TreeCategory =
   | 'generators'
   | 'fusion'
   | 'filters'
+  | 'rfx-transitions'
   | 'audiofx'
+  | 'user-presets'
   | 'favorites';
+
+interface UserClipPreset {
+  id: string;
+  name: string;
+  transition: SceneItem['transition'];
+  transform?: SceneItem['transform'];
+  effectsCount: number;
+  effects: NonNullable<SceneItem['effects']>;
+}
+
+const USER_PRESETS_KEY = 'cx_edit_user_presets_v1';
 
 const VIDEO_TRANSITION_GROUPS: {
   group: string;
@@ -103,6 +116,39 @@ export function EditEffectsBrowser({
   const [search, setSearch] = useState('');
   const [favorites, setFavorites] = useState<string[]>(['gaussian-blur', 'glow', 'fusion-repeat', 'analog-damage']);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [presetNameDraft, setPresetNameDraft] = useState('');
+  const [userPresets, setUserPresets] = useState<UserClipPreset[]>(() => {
+    try {
+      const raw = localStorage.getItem(USER_PRESETS_KEY);
+      return raw ? (JSON.parse(raw) as UserClipPreset[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const saveUserPresetsList = (next: UserClipPreset[]) => {
+    setUserPresets(next);
+    try {
+      localStorage.setItem(USER_PRESETS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage quota
+    }
+  };
+
+  const handleSaveCurrentAsPreset = () => {
+    if (!activeScene) return;
+    const label = presetNameDraft.trim() || `Preset: ${activeScene.title}`;
+    const item: UserClipPreset = {
+      id: `up_${Date.now()}`,
+      name: label,
+      transition: activeScene.transition,
+      transform: activeScene.transform ? { ...activeScene.transform } : undefined,
+      effectsCount: (activeScene.effects ?? []).length,
+      effects: (activeScene.effects ?? []).map((e) => ({ ...e, params: { ...e.params } })),
+    };
+    saveUserPresetsList([item, ...userPresets]);
+    setPresetNameDraft('');
+  };
 
   const toggleFav = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -196,13 +242,15 @@ export function EditEffectsBrowser({
             Resolve FX
           </div>
           {treeRow('filters', 'Filters', true)}
+          {treeRow('rfx-transitions', 'Transitions', true)}
 
           <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-500 px-1.5 pt-2">
             Audio FX
           </div>
           {treeRow('audiofx', 'Fairlight FX', true)}
 
-          <div className="pt-2 mt-2 border-t border-[#292929]">
+          <div className="pt-2 mt-2 border-t border-[#292929] space-y-0.5">
+            {treeRow('user-presets', `User Presets (${userPresets.length})`, false)}
             {treeRow('favorites', `★ Favorites (${favorites.length})`, false)}
           </div>
         </div>
@@ -353,6 +401,88 @@ export function EditEffectsBrowser({
                   <Plus className="w-3 h-3 text-zinc-400 shrink-0" />
                 </button>
               ))}
+            </div>
+          )}
+
+          {/* RESOLVE FX TRANSITIONS */}
+          {!q && category === 'rfx-transitions' && (
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-semibold text-zinc-300">Resolve FX Transitions</div>
+              {[
+                { name: 'Light Leak Dissolve', mapTo: 'crossfade' as const },
+                { name: 'Prism Blur Wipe', mapTo: 'whip-pan' as const },
+                { name: 'Film Burn Dip', mapTo: 'fade-black' as const },
+                { name: 'Directional Whip Cut', mapTo: 'whip-pan' as const },
+              ].map((rt) => (
+                <button
+                  key={rt.name}
+                  onClick={() => activeScene && updateScene(activeScene.id, { transition: rt.mapTo })}
+                  className="w-full rounded-md border border-[#323232] bg-[#1C1C1C] hover:border-[#F87171]/70 px-2.5 py-1.5 flex items-center justify-between text-[10.5px] text-zinc-200 cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5 truncate">
+                    <Sparkles className="w-3.5 h-3.5 text-[#FCA5A5] shrink-0" />
+                    <span className="truncate">{rt.name}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* USER PRESETS (Save & Reuse Clip FX + Transform Templates) */}
+          {!q && category === 'user-presets' && (
+            <div className="space-y-2">
+              <div className="text-[10px] font-semibold text-zinc-300">User Presets</div>
+              <div className="flex gap-1">
+                <input
+                  value={presetNameDraft}
+                  onChange={(e) => setPresetNameDraft(e.target.value)}
+                  placeholder="Preset name..."
+                  className="flex-1 min-w-0 studio-input px-2 py-1 text-[10.5px]"
+                />
+                <button
+                  onClick={handleSaveCurrentAsPreset}
+                  disabled={!activeScene}
+                  className="btn-studio btn-primary px-2.5 py-1 text-[10px] disabled:opacity-40"
+                >
+                  Save
+                </button>
+              </div>
+              {userPresets.length === 0 ? (
+                <div className="text-[10px] text-zinc-500 py-3">
+                  Select a clip with Transform / Resolve FX and click Save to build reusable presets.
+                </div>
+              ) : (
+                userPresets.map((up) => (
+                  <div
+                    key={up.id}
+                    className="rounded-md border border-[#323232] bg-[#1C1C1C] p-2 flex items-center justify-between gap-1.5 text-[10.5px]"
+                  >
+                    <button
+                      onClick={() =>
+                        activeScene &&
+                        updateScene(activeScene.id, {
+                          transition: up.transition,
+                          ...(up.transform ? { transform: { ...up.transform } } : {}),
+                          effects: up.effects.map((e) => ({ ...e, id: `fx_${Date.now()}_${Math.random().toString(36).slice(2, 5)}` })),
+                        })
+                      }
+                      className="text-left min-w-0 flex-1 hover:text-white text-zinc-200 cursor-pointer"
+                    >
+                      <div className="font-medium truncate">{up.name}</div>
+                      <div className="text-[9px] text-zinc-500">
+                        {up.effectsCount} FX • {up.transition}
+                      </div>
+                    </button>
+                    <button
+                      onClick={() => saveUserPresetsList(userPresets.filter((x) => x.id !== up.id))}
+                      className="text-zinc-500 hover:text-rose-400 cursor-pointer px-1"
+                      title="Delete Preset"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           )}
 
