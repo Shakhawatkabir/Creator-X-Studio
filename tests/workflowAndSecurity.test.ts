@@ -35,7 +35,9 @@ import {
   CURRENT_PIPELINE_SCHEMA_VERSION,
   PRE_PROD_STAGE_ORDER,
   STAGE_LABELS,
+  evaluateAllDockTrafficLights,
   evaluateAllStages,
+  evaluateDockTrafficLight,
   evaluateStageValidation,
   getMissingImportantSteps,
   isPreProdStage,
@@ -1177,4 +1179,166 @@ test('18. Generation error formatting, Pollinations cooldown, and full Agent/Ski
   });
   assert.equal(cleanSandbox.passed, true);
   assert.ok(cleanSandbox.score >= 70);
+});
+
+test('19. BottomDock 3-light traffic workflow tracks Red, Yellow, Green across all 9 tabs', () => {
+  const prevProjects = useStudioStore.getState().projects;
+  const prevActive = useStudioStore.getState().project;
+  let createdId: string | null = null;
+  try {
+    const blank = useStudioStore.getState().createProject({
+      title: 'Traffic Light Test Film',
+      genre: 'Sci-Fi',
+      aspectRatio: '16:9',
+      fps: 24,
+    });
+    createdId = blank.id;
+
+    // 1. Blank project -> all 9 tabs present and Red
+    const blankLights = evaluateAllDockTrafficLights(blank);
+    assert.deepEqual(Object.keys(blankLights).sort(), [
+      'audio',
+      'brainstorm',
+      'characters',
+      'color',
+      'deliver',
+      'edit',
+      'images',
+      'storyboard',
+      'video',
+    ]);
+    for (const tab of Object.values(blankLights)) {
+      assert.equal(tab.color, 'red', `Blank project tab ${tab.pageId} should start red`);
+    }
+
+    // 2. Partial work -> Yellow (scene without visuals/audio yet + active task on brainstorm)
+    const partialProject = {
+      ...blank,
+      ideaNotes: 'A lone courier crosses neon flooded streets with an encrypted memory chip.',
+      logline: 'A neon-noir courier protects an encrypted chip across flooded city rooftops.',
+      storyScript: 'EXT. FLOODED ROOFTOP - NIGHT. Rain pours as the courier leaps across neon signs.',
+      scenes: [
+        {
+          id: 'sc_tl_1',
+          order: 1,
+          title: 'Rooftop Sprint',
+          description: 'Courier crosses wet rooftops under neon rain.',
+          visualPrompt: 'Wide cinematic shot, wet neon rooftop, runner in dark coat.',
+          durationSec: 5,
+          cameraMove: 'Tracking' as const,
+          lighting: 'Neon Night',
+          mood: 'Tense',
+          characterIds: ['ch_tl_1'],
+          voiceoverText: '',
+          dialogue: '',
+          sfxCues: '',
+          musicMood: '',
+          startFrame: { status: 'idle' as const, prompt: 'Wide shot' },
+          endFrame: { status: 'idle' as const, prompt: '' },
+          transition: 'crossfade' as const,
+          approvalStatus: 'draft' as const,
+        },
+      ],
+    };
+    const partialLights = evaluateAllDockTrafficLights(partialProject, [
+      {
+        id: 't_tl_1',
+        workspace: 'brainstorm',
+        label: 'Refining concept',
+        status: 'processing',
+        model: 'test-model',
+        promptSnapshot: 'Refine concept',
+        startedAt: new Date().toISOString(),
+      },
+    ]);
+    assert.equal(partialLights.brainstorm.color, 'yellow');
+    assert.equal(partialLights.characters.color, 'red');
+    assert.equal(partialLights.edit.color, 'yellow');
+    assert.equal(partialLights.audio.color, 'yellow');
+    assert.equal(partialLights.color.color, 'red'); // No visual media yet
+    assert.equal(partialLights.deliver.color, 'red'); // No visual media yet
+
+    // Visual frame exists, default color grade -> color & deliver turn Yellow
+    const withFrame = {
+      ...partialProject,
+      scenes: [
+        {
+          ...partialProject.scenes[0],
+          startFrame: {
+            status: 'ready' as const,
+            prompt: 'Wide shot',
+            imageUrl: 'data:image/png;base64,AAA',
+          },
+        },
+      ],
+    };
+    assert.equal(evaluateDockTrafficLight(withFrame, 'color').color, 'yellow');
+    assert.equal(evaluateDockTrafficLight(withFrame, 'deliver').color, 'yellow');
+
+    // 3. Complete stage work -> Green across pre-prod, edit, color, audio, deliver
+    const completed = {
+      ...withFrame,
+      characters: [
+        {
+          id: 'ch_tl_1',
+          name: 'Arif',
+          role: 'Lead Courier',
+          appearance: 'Rain-soaked trench coat, glowing visor',
+          outfit: 'Dark tech coat',
+          personality: 'Resilient',
+          visualPrompt: 'Photorealistic neon courier portrait',
+          seed: 101,
+          referenceImageUrl: 'data:image/png;base64,BBB',
+          approvalStatus: 'approved' as const,
+        },
+      ],
+      scenes: [
+        {
+          ...withFrame.scenes[0],
+          videoUrl: 'blob:video-tl-1',
+          approvalStatus: 'approved' as const,
+        },
+      ],
+      colorGrade: {
+        ...withFrame.colorGrade,
+        preset: 'Teal & Orange' as const,
+      },
+      audioClips: [
+        {
+          id: 'aud_tl_1',
+          name: 'Rain Ambience + Score',
+          type: 'music' as const,
+          trackIndex: 1,
+          promptOrText: 'Moody synth',
+          startTimeSec: 0,
+          durationSec: 5,
+          volume: 80,
+          muted: false,
+          solo: false,
+        },
+      ],
+      stageApprovals: {
+        brainstorm: { approved: true, status: 'approved' as const, stale: false },
+        characters: { approved: true, status: 'approved' as const, stale: false },
+        storyboard: { approved: true, status: 'approved' as const, stale: false },
+        images: { approved: true, status: 'approved' as const, stale: false },
+        video: { approved: true, status: 'approved' as const, stale: false },
+      },
+    };
+    const greenLights = evaluateAllDockTrafficLights(completed);
+    for (const tab of Object.values(greenLights)) {
+      assert.equal(
+        tab.color,
+        'green',
+        `Completed workflow tab ${tab.pageId} expected green, got ${tab.color} (${tab.reason})`
+      );
+    }
+  } finally {
+    if (createdId) {
+      useStudioStore.getState().deleteProject(createdId);
+    }
+    if (prevProjects.some((p) => p.id === prevActive.id)) {
+      useStudioStore.getState().switchProject(prevActive.id);
+    }
+  }
 });

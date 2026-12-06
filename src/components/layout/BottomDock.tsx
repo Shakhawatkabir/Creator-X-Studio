@@ -1,7 +1,7 @@
-import type { SVGProps } from 'react';
+import { useMemo, type SVGProps } from 'react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { AppLogo } from '../ui/AppLogo';
-import { getMissingImportantSteps, isPreProdStage } from '../../services/approvalEngine';
+import { evaluateAllDockTrafficLights } from '../../services/approvalEngine';
 import type { StudioPageId } from '../../types/studio';
 
 type IconProps = SVGProps<SVGSVGElement>;
@@ -144,7 +144,12 @@ const DOCK_PAGES: {
   ];
 
 export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
-  const { activePage, setActivePage, setSettingsOpen, project } = useStudioStore();
+  const { activePage, setActivePage, setSettingsOpen, project, generationTasks } = useStudioStore();
+
+  const trafficLights = useMemo(
+    () => evaluateAllDockTrafficLights(project, generationTasks),
+    [project, generationTasks]
+  );
 
   const readyFrames = project.scenes.reduce(
     (acc, s) => acc + (s.startFrame.imageUrl ? 1 : 0) + (s.endFrame.imageUrl ? 1 : 0),
@@ -203,19 +208,17 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
             const Icon = page.icon;
             const isActive = activePage === page.id;
             const count = getCount(page.id);
-            const missingSteps = isPreProdStage(page.id)
-              ? getMissingImportantSteps(project, page.id)
-              : [];
-            const approvalRec = isPreProdStage(page.id) ? project.stageApprovals?.[page.id] : undefined;
-            const isStageApproved = Boolean(approvalRec?.approved && !approvalRec?.stale);
-            const isStale = Boolean(approvalRec?.stale);
-            const hasPendingStep = isPreProdStage(page.id) && !isStageApproved && (isStale || missingSteps.length > 0);
+            const traffic = trafficLights[page.id];
+            const isRed = traffic.color === 'red';
+            const isYellow = traffic.color === 'yellow';
+            const isGreen = traffic.color === 'green';
 
             return (
               <button
                 key={page.id}
                 role="tab"
                 aria-selected={isActive}
+                aria-label={`${page.label} — ${traffic.statusLabel}: ${traffic.reason}`}
                 onClick={() => setActivePage(page.id)}
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowRight') {
@@ -228,42 +231,49 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
                     setActivePage(prev.id);
                   }
                 }}
-                title={`${page.step}. ${page.fullTitle} (Alt+${page.step})${
-                  isStageApproved
-                    ? ' · Approved ✓'
-                    : isStale
-                      ? ' · STALE (Re-approve)'
-                      : missingSteps.length > 0
-                        ? ` · Pending earlier step: ${missingSteps.map((m) => m.label).join(', ')}`
-                        : ''
-                }${count ? ` — ${count.tooltip}` : ''}`}
+                title={`${page.step}. ${page.fullTitle} (Alt+${page.step}) · [${traffic.statusLabel}] ${traffic.reason}${
+                  count ? ` — ${count.tooltip}` : ''
+                }`}
                 className={`relative h-full min-w-[78px] sm:min-w-[88px] px-3 rounded-t-md flex flex-col items-center justify-center gap-1 transition-all focus:outline-none focus-visible:ring-1 focus-visible:ring-[#EF4444]/60 shrink-0 cursor-pointer ${
                   isActive
                     ? 'bg-[#09090B]/95 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.10)]'
                     : 'text-zinc-400 hover:text-white hover:bg-white/[0.06]'
                 }`}
               >
+                {/* 3-Light Traffic Signal Capsule (Red / Yellow / Green) */}
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-2 flex flex-col items-center gap-[2px] px-[2.5px] py-[3px] rounded-full bg-[#09090B]/95 border border-white/[0.12] shadow-sm"
+                >
+                  <span
+                    className={`w-[4.5px] h-[4.5px] rounded-full transition-all ${
+                      isRed
+                        ? 'bg-[#EF4444] shadow-[0_0_6px_rgba(239,68,68,0.95)]'
+                        : 'bg-[#EF4444]/20'
+                    }`}
+                  />
+                  <span
+                    className={`w-[4.5px] h-[4.5px] rounded-full transition-all ${
+                      isYellow
+                        ? 'bg-[#F59E0B] shadow-[0_0_6px_rgba(245,158,11,0.95)]'
+                        : 'bg-[#F59E0B]/20'
+                    }`}
+                  />
+                  <span
+                    className={`w-[4.5px] h-[4.5px] rounded-full transition-all ${
+                      isGreen
+                        ? 'bg-[#22C55E] shadow-[0_0_6px_rgba(34,197,94,0.95)]'
+                        : 'bg-[#22C55E]/20'
+                    }`}
+                  />
+                </span>
+
                 <div className="relative flex items-center justify-center">
                   <Icon
                     className={`w-[21px] h-[21px] transition-transform ${
                       isActive ? 'text-[#F04B5B] scale-105' : 'text-zinc-300'
                     }`}
                   />
-                  {isStageApproved ? (
-                    <span
-                      title="Stage Approved"
-                      className="absolute -top-0.5 -right-1.5 w-1.5 h-1.5 rounded-full bg-[#22C55E] shadow-[0_0_5px_rgba(34,197,94,0.9)]"
-                    />
-                  ) : hasPendingStep ? (
-                    <span
-                      title={
-                        isStale
-                          ? 'Upstream Modified — Needs Re-Approval'
-                          : `Important step pending: ${missingSteps[0]?.label}`
-                      }
-                      className="absolute -top-0.5 -right-1.5 w-1.5 h-1.5 rounded-full bg-[#F59E0B] shadow-[0_0_5px_rgba(245,158,11,0.85)]"
-                    />
-                  ) : null}
                 </div>
                 <div className="flex items-center justify-center leading-none">
                   <span

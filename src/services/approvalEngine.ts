@@ -4,6 +4,7 @@ import {
   synthesizeBlueprintFromLegacyProject,
 } from './flowPipeline';
 import type {
+  ColorGradeSettings,
   GenerationTaskItem,
   PreProdStageId,
   ProductionWarning,
@@ -999,4 +1000,258 @@ export function evaluateAllStages(
   ]);
 
   return { reports, allWarnings };
+}
+
+export type TrafficLightColor = 'red' | 'yellow' | 'green';
+
+export interface TrafficLightReport {
+  pageId: StudioPageId;
+  color: TrafficLightColor;
+  statusLabel: string;
+  reason: string;
+}
+
+const ALL_STUDIO_PAGES: StudioPageId[] = [
+  'brainstorm',
+  'characters',
+  'storyboard',
+  'images',
+  'video',
+  'edit',
+  'color',
+  'audio',
+  'deliver',
+];
+
+function isNonDefaultColorGrade(grade?: ColorGradeSettings): boolean {
+  if (!grade) return false;
+  return (
+    grade.preset !== 'Neutral' ||
+    grade.exposure !== 0 ||
+    grade.contrast !== 8 ||
+    grade.saturation !== 5 ||
+    grade.temperature !== 0 ||
+    grade.tint !== 0 ||
+    Boolean(grade.customLutName)
+  );
+}
+
+/**
+ * Evaluates a live 3-state traffic light ('red' | 'yellow' | 'green') for every dock tab
+ * based on upstream dependencies, active tasks, and completion of stage deliverables.
+ */
+export function evaluateDockTrafficLight(
+  project: StudioProject,
+  pageId: StudioPageId,
+  activeTasks: GenerationTaskItem[] = []
+): TrafficLightReport {
+  if (isPreProdStage(pageId)) {
+    const report = evaluateStageValidation(project, pageId, activeTasks);
+    const rec = project.stageApprovals?.[pageId];
+    const hasActiveTask = activeTasks.some(
+      (t) =>
+        t.workspace === pageId &&
+        (t.status === 'processing' || t.status === 'queued')
+    );
+
+    if (report.signal === 'APPROVED') {
+      return {
+        pageId,
+        color: 'green',
+        statusLabel: 'Approved',
+        reason: 'Stage approved and ready.',
+      };
+    }
+    if (report.signal === 'GREEN') {
+      return {
+        pageId,
+        color: 'green',
+        statusLabel: 'Ready',
+        reason: 'All checks passed — ready for approval.',
+      };
+    }
+    if (hasActiveTask) {
+      return {
+        pageId,
+        color: 'yellow',
+        statusLabel: 'In Progress',
+        reason: 'Active task running in this workspace.',
+      };
+    }
+    if (rec?.stale) {
+      return {
+        pageId,
+        color: 'yellow',
+        statusLabel: 'Stale · Review',
+        reason: rec.staleReason || 'Upstream stage changed — re-approve when ready.',
+      };
+    }
+    if (
+      pageId === 'characters' &&
+      project.characters.length === 0 &&
+      !project.ideaNotes.trim() &&
+      !project.storyScript.trim() &&
+      !project.logline.trim()
+    ) {
+      return {
+        pageId,
+        color: 'red',
+        statusLabel: 'Not Started',
+        reason: 'Start with Idea or add cast members.',
+      };
+    }
+    if ((pageId === 'images' || pageId === 'video') && project.scenes.length === 0) {
+      return {
+        pageId,
+        color: 'red',
+        statusLabel: 'Waiting for Scenes',
+        reason: 'Create storyboard scenes before generating visuals or video.',
+      };
+    }
+    if (report.signal === 'AMBER') {
+      return {
+        pageId,
+        color: 'yellow',
+        statusLabel: 'Needs Review',
+        reason: report.warnings[0]?.title || 'Complete pending review items.',
+      };
+    }
+    return {
+      pageId,
+      color: 'red',
+      statusLabel: 'Blocked',
+      reason: report.blockers[0]?.title || 'Required step not started yet.',
+    };
+  }
+
+  const hasAnyVisual = project.scenes.some((s) =>
+    Boolean(s.videoUrl || s.startFrame.imageUrl)
+  );
+  const allHaveVisual =
+    project.scenes.length > 0 &&
+    project.scenes.every((s) => Boolean(s.videoUrl || s.startFrame.imageUrl));
+
+  switch (pageId) {
+    case 'edit': {
+      if (project.scenes.length === 0) {
+        return {
+          pageId,
+          color: 'red',
+          statusLabel: 'Not Started',
+          reason: 'Add scenes in Board before assembling timeline.',
+        };
+      }
+      const anyVideoOrApproved =
+        project.scenes.some((s) => Boolean(s.videoUrl)) ||
+        Boolean(project.stageApprovals?.video?.approved);
+      if (allHaveVisual && anyVideoOrApproved) {
+        return {
+          pageId,
+          color: 'green',
+          statusLabel: 'Ready',
+          reason: 'Timeline assembled with ready scene visuals.',
+        };
+      }
+      return {
+        pageId,
+        color: 'yellow',
+        statusLabel: 'In Progress',
+        reason: 'Generate remaining frames or video clips to complete timeline.',
+      };
+    }
+
+    case 'color': {
+      if (project.scenes.length === 0 || !hasAnyVisual) {
+        return {
+          pageId,
+          color: 'red',
+          statusLabel: 'Waiting for Media',
+          reason: 'Generate shot frames or videos before color grading.',
+        };
+      }
+      const isGraded =
+        isNonDefaultColorGrade(project.colorGrade) ||
+        project.scenes.some((s) => isNonDefaultColorGrade(s.colorGrade)) ||
+        (project.customLuts?.length ?? 0) > 0;
+      if (isGraded) {
+        return {
+          pageId,
+          color: 'green',
+          statusLabel: 'Graded',
+          reason: 'Color grade or custom LUT applied.',
+        };
+      }
+      return {
+        pageId,
+        color: 'yellow',
+        statusLabel: 'Ready to Grade',
+        reason: 'Visuals available — apply a color look or LUT.',
+      };
+    }
+
+    case 'audio': {
+      if (project.scenes.length === 0 && project.audioClips.length === 0) {
+        return {
+          pageId,
+          color: 'red',
+          statusLabel: 'Not Started',
+          reason: 'Create scenes or add voiceover, music, or SFX tracks.',
+        };
+      }
+      if (project.audioClips.length > 0) {
+        return {
+          pageId,
+          color: 'green',
+          statusLabel: 'Mixed',
+          reason: `${project.audioClips.length} audio clip(s) arranged in Fairlight.`,
+        };
+      }
+      return {
+        pageId,
+        color: 'yellow',
+        statusLabel: 'Needs Audio',
+        reason: 'Add voiceover, music, or SFX tracks.',
+      };
+    }
+
+    case 'deliver':
+    default: {
+      if (project.scenes.length === 0 || !hasAnyVisual) {
+        return {
+          pageId,
+          color: 'red',
+          statusLabel: 'Not Ready',
+          reason: 'Need scene visuals or video clips before export.',
+        };
+      }
+      const allHaveVideo =
+        project.scenes.length > 0 && project.scenes.every((s) => Boolean(s.videoUrl));
+      const noMissingPreProd = getMissingImportantSteps(project).length === 0;
+      if (allHaveVisual && (noMissingPreProd || (allHaveVideo && project.audioClips.length > 0))) {
+        return {
+          pageId,
+          color: 'green',
+          statusLabel: 'Ready to Export',
+          reason: 'All scenes and production steps verified for export.',
+        };
+      }
+      return {
+        pageId,
+        color: 'yellow',
+        statusLabel: 'Partial / Pre-Export',
+        reason: 'Complete remaining clips, audio, or pre-production approvals.',
+      };
+    }
+  }
+}
+
+export function evaluateAllDockTrafficLights(
+  project: StudioProject,
+  activeTasks: GenerationTaskItem[] = []
+): Record<StudioPageId, TrafficLightReport> {
+  const result = {} as Record<StudioPageId, TrafficLightReport>;
+  for (const pageId of ALL_STUDIO_PAGES) {
+    result[pageId] = evaluateDockTrafficLight(project, pageId, activeTasks);
+  }
+  return result;
 }
