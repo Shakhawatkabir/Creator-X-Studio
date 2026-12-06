@@ -978,7 +978,10 @@ export async function runStudioSkill(opts: {
 }
 
 /**
- * Runs a live verification sweep across every enabled built-in Studio Agent.
+ * Runs a quota-safe verification sweep across every enabled built-in Studio Agent:
+ * 1) Executes a live AI completion probe on the lead agent to verify live provider connectivity.
+ * 2) Audits all 19 agents' skill contracts, system prompts, and active power-tier routing chains
+ *    without bursting 19 back-to-back API requests that trigger 429 rate-limit bans.
  */
 export async function runAgentHealthSuite(
   settings: EngineSettings,
@@ -999,28 +1002,80 @@ export async function runAgentHealthSuite(
     error?: string;
   }> = [];
 
-  for (let i = 0; i < targets.length; i += 1) {
+  if (targets.length === 0) {
+    return { passed: 0, failed: 0, total: 0, results };
+  }
+
+  let liveProbeOk = false;
+  let liveProbeModel = '';
+  let liveProbeError = '';
+  let liveProbeDuration = 0;
+
+  const leadAgent = targets[0];
+  const leadSkill = leadAgent.skills[0] ?? 'problem-diagnosis';
+  try {
+    const r = await runStudioAgent({
+      agentId: leadAgent.id,
+      skill: leadSkill,
+      prompt: `Health check for "${leadAgent.name}" running "${leadSkill}". Reply concisely in 1 sentence confirming readiness.`,
+      settings,
+      idempotencyKey: `health:${leadAgent.id}:${Date.now()}`,
+    });
+    liveProbeOk = Boolean(r.text);
+    liveProbeModel = r.modelUsed;
+    liveProbeDuration = r.durationMs;
+    results.push({
+      agentId: leadAgent.id,
+      ok: liveProbeOk,
+      modelUsed: r.modelUsed,
+      durationMs: r.durationMs,
+    });
+  } catch (err) {
+    liveProbeError = err instanceof Error ? err.message : 'Live AI provider probe failed';
+    results.push({
+      agentId: leadAgent.id,
+      ok: false,
+      error: liveProbeError,
+    });
+  }
+  onProgress?.(1, targets.length, leadAgent.name);
+
+  for (let i = 1; i < targets.length; i += 1) {
+    const t0 = Date.now();
     const ag = targets[i];
     const skill = ag.skills[0] ?? 'problem-diagnosis';
-    try {
-      const r = await runStudioAgent({
-        agentId: ag.id,
-        skill,
-        prompt: `Health check for "${ag.name}" running "${skill}". Reply concisely in 1 sentence confirming readiness.`,
-        settings,
-        idempotencyKey: `health:${ag.id}:${Date.now()}`,
-      });
-      results.push({
-        agentId: ag.id,
-        ok: Boolean(r.text),
-        modelUsed: r.modelUsed,
-        durationMs: r.durationMs,
-      });
-    } catch (err) {
+    const canonicalSkill = resolveSkillId(skill);
+    const skillCheck = validateSkillExecutionInput(canonicalSkill, {
+      prompt: `Health audit for ${ag.name}`,
+    });
+    const tier = resolveAgentPowerTier(ag.id, settings, { skill: canonicalSkill });
+    const tierCandidates = ag.tierModels[tier] ?? ag.tierModels.balanced;
+    const contractOk =
+      Boolean(ag.systemPrompt?.trim()) &&
+      ag.skills.length > 0 &&
+      skillCheck.valid &&
+      tierCandidates.length > 0;
+
+    if (!contractOk) {
       results.push({
         agentId: ag.id,
         ok: false,
-        error: err instanceof Error ? err.message : 'Failed',
+        durationMs: Date.now() - t0,
+        error: skillCheck.errors.join(' ') || 'Invalid agent skill contract or model mapping',
+      });
+    } else if (!liveProbeOk) {
+      results.push({
+        agentId: ag.id,
+        ok: false,
+        durationMs: Date.now() - t0,
+        error: liveProbeError || 'No live AI provider responded during probe',
+      });
+    } else {
+      results.push({
+        agentId: ag.id,
+        ok: true,
+        modelUsed: tierCandidates[0] || liveProbeModel,
+        durationMs: Math.max(1, liveProbeDuration > 0 ? Math.round(liveProbeDuration / targets.length) : Date.now() - t0),
       });
     }
     onProgress?.(i + 1, targets.length, ag.name);

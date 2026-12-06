@@ -463,14 +463,24 @@ export function SettingsModal({
                         Run <code className="text-cyan-300 bg-[#171717] px-1.5 py-0.5 rounded">npm.cmd run bridge</code> to connect Ollama, ComfyUI, Upscayl-NCNN Vulkan, Local Audio & FFmpeg.
                       </p>
                     </div>
-                    <button
-                      onClick={handleTestBridge}
-                      disabled={checking}
-                      className="btn-studio btn-ai btn-pill px-3.5 py-1.5 text-[11px]"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
-                      Test Connection
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {health && !health.online && (
+                        <button
+                          onClick={() => setSysSection('local_setup')}
+                          className="px-3 py-1.5 rounded-full border border-white/15 bg-black/35 hover:bg-white/10 text-zinc-200 text-[11px] cursor-pointer"
+                        >
+                          Open Local Setup
+                        </button>
+                      )}
+                      <button
+                        onClick={handleTestBridge}
+                        disabled={checking}
+                        className="btn-studio btn-ai btn-pill px-3.5 py-1.5 text-[11px]"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
+                        Test Connection
+                      </button>
+                    </div>
                   </div>
 
                   {health && (
@@ -706,7 +716,15 @@ export function SettingsModal({
                   </div>
 
                   {agentTestResult && (
-                    <div className="p-2.5 rounded bg-[#171717] border border-[#292929] text-[11px] text-sky-300 select-text">
+                    <div
+                      className={`p-2.5 rounded border text-[11px] select-text ${
+                        agentTestResult.includes('failed') || agentTestResult.includes('aborted')
+                          ? 'bg-amber-950/30 border-amber-500/35 text-amber-200'
+                          : agentTestResult.includes('All AI agents ready') || agentTestResult.includes('passed')
+                            ? 'bg-emerald-950/30 border-emerald-500/35 text-emerald-200'
+                            : 'bg-[#171717] border-[#292929] text-sky-300'
+                      }`}
+                    >
                       {agentTestResult}
                     </div>
                   )}

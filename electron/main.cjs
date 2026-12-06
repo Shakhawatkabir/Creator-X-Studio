@@ -50,6 +50,7 @@ function startLocalBridge() {
   const bridgeScript = resolveBridgeScript();
   if (!fs.existsSync(bridgeScript)) return;
   bridgeProcess = spawn(process.execPath, [bridgeScript], {
+    cwd: path.join(__dirname, '..'),
     env: {
       ...process.env,
       ELECTRON_RUN_AS_NODE: '1',

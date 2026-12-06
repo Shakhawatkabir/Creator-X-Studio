@@ -344,41 +344,67 @@ export async function generateAIText(
     }
   }
 
-  // 6. Zero-key Free Web POST (Pollinations OpenAI-compatible with explicit timeout)
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
-    const postRes = await fetch('https://text.pollinations.ai/openai', {
-      method: 'POST',
-      signal: controller.signal,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'openai',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: prompt },
-        ],
-      }),
-    });
-    clearTimeout(timer);
-    if (postRes.ok) {
-      const data = await postRes.json();
-      const text = data?.choices?.[0]?.message?.content;
-      if (text) return text;
+  // 6. Zero-key Free Web POST (Pollinations OpenAI-compatible with explicit timeout & transient 429/5xx backoff)
+  const sleepMs = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
+      const postRes = await fetch('https://text.pollinations.ai/openai', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'openai',
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: prompt },
+          ],
+        }),
+      });
+      clearTimeout(timer);
+      if (postRes.ok) {
+        const data = await postRes.json();
+        const text = data?.choices?.[0]?.message?.content;
+        if (text) return text;
+      }
+      if (attempt === 0 && [429, 502, 503, 504].includes(postRes.status)) {
+        await sleepMs(1200);
+        continue;
+      }
+      break;
+    } catch {
+      if (attempt === 0) {
+        await sleepMs(1200);
+        continue;
+      }
     }
-  } catch {
-    // fallback to GET below
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 16000);
   const encoded = encodeURIComponent(`${systemPrompt}\n\nUser request:\n${prompt}`.slice(0, 1800));
-  const res = await fetch(`https://text.pollinations.ai/${encoded}`, { signal: controller.signal });
-  clearTimeout(timer);
-  if (!res.ok) {
-    throw new Error('AI providers rate-limited or offline. Add OpenRouter credits or Gemini/Groq key in Setup.');
+  let res: Response | null = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 16000);
+    try {
+      res = await fetch(`https://text.pollinations.ai/${encoded}`, { signal: controller.signal });
+      clearTimeout(timer);
+      if (res.ok) return await res.text();
+      if (attempt === 0 && [429, 502, 503, 504].includes(res.status)) {
+        await sleepMs(1200);
+        continue;
+      }
+      break;
+    } catch (err) {
+      clearTimeout(timer);
+      if (attempt === 0) {
+        await sleepMs(1200);
+        continue;
+      }
+      throw err;
+    }
   }
-  return await res.text();
+  throw new Error('AI providers rate-limited or offline. Add OpenRouter credits or Gemini/Groq key in Setup.');
 }
 
 export type ReferenceRole = 'character' | 'style' | 'start_frame' | 'end_frame';
