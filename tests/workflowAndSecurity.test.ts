@@ -6,6 +6,12 @@ import {
   getMergedFontList,
 } from '../src/utils/studioFonts';
 import {
+  IDEA_DELIVERABLE_OPTIONS,
+  buildSourceDigestForExtraction,
+  detectAttachmentKind,
+  extractActionableIdeaFromUploads,
+} from '../src/services/ideaExtractor';
+import {
   UPSCAYL_MODELS,
   buildUpscaylCliArgs,
   sanitizeUpscaylGpuId,
@@ -897,4 +903,54 @@ test('14. Built-in free Studio fonts include global Unicode families and merge O
   const merged = getMergedFontList(['Inter', 'Custom OS Font', 'Times New Roman']);
   assert.ok(merged.includes('Custom OS Font'));
   assert.equal(merged.filter((f) => f === 'Inter').length, 1);
+});
+
+test('15. Idea Upload Extractor detects image/video/audio/story and extracts selected deliverables', async () => {
+  assert.equal(detectAttachmentKind({ name: 'ref.png', type: 'image/png' }), 'image');
+  assert.equal(detectAttachmentKind({ name: 'clip.mp4', type: 'video/mp4' }), 'video');
+  assert.equal(detectAttachmentKind({ name: 'vo.wav', type: 'audio/wav' }), 'audio');
+  assert.equal(detectAttachmentKind({ name: 'story.txt', type: 'text/plain' }), 'document');
+  assert.equal(IDEA_DELIVERABLE_OPTIONS.length, 9);
+
+  const sampleAttachments = [
+    {
+      id: 'att_1',
+      name: 'neon-street.png',
+      kind: 'image' as const,
+      dimensions: '1920x1080',
+      lightingHint: 'low-key moody night, cool cyan-blue tones',
+    },
+    {
+      id: 'att_2',
+      name: 'story-draft.txt',
+      kind: 'document' as const,
+      textContent: 'A courier races through a neon rainstorm to deliver a memory drive before midnight.',
+    },
+  ];
+
+  const digest = buildSourceDigestForExtraction(
+    sampleAttachments,
+    '',
+    'Create a 15s teaser with voiceover, music, and SFX'
+  );
+  assert.ok(digest.includes('neon-street.png'));
+  assert.ok(digest.includes('memory drive'));
+
+  const pkg = await extractActionableIdeaFromUploads({
+    attachments: sampleAttachments,
+    rawIdeaText: '',
+    userGoal: 'Create a 15s teaser with script, prompts, scenes, voiceover, music, and SFX',
+    deliverables: ['script', 'prompts', 'scenes', 'image', 'voice', 'music', 'sfx', 'audio'],
+    project: makeValidProject(),
+    settings: useStudioStore.getState().engineSettings,
+  });
+
+  assert.ok(pkg.logline.length > 10);
+  assert.ok(pkg.script && pkg.script.length > 20);
+  assert.ok(Array.isArray(pkg.visualPrompts) && pkg.visualPrompts.length >= 1);
+  assert.ok(Array.isArray(pkg.scenes) && pkg.scenes.length >= 1);
+  assert.ok(pkg.voiceoverPlan && pkg.voiceoverPlan.length > 10);
+  assert.ok(pkg.musicPlan && pkg.musicPlan.length > 10);
+  assert.ok(Array.isArray(pkg.sfxCues) && pkg.sfxCues.length >= 1);
+  assert.ok(pkg.audioMixPlan && pkg.audioMixPlan.length > 10);
 });

@@ -43,6 +43,7 @@ import { exportAllPromptsTxt, exportIdeaAndStoryMarkdown } from '../utils/export
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
 import { ProductionBlueprintWorkspace } from '../components/idea/ProductionBlueprintWorkspace';
+import { IdeaUploadExtractorCard } from '../components/idea/IdeaUploadExtractorCard';
 import type { CreativeBrief, StudioProject } from '../types/studio';
 
 type MainTab = 'idea' | 'blueprint' | 'brief' | 'story' | 'script' | 'outline';
@@ -1253,19 +1254,11 @@ export function BrainstormPage() {
                     className="w-full p-3.5 rounded-xl bg-[#121212] border border-white/10 text-[13px] leading-relaxed text-[#F4F4F5] placeholder:text-[#A1A1AA]/50 focus:outline-none focus:border-[#F04B5B] resize-y"
                   />
 
-                  {/* Reference Attachments Chips */}
-                  {(project.ideaReferenceAttachments ?? []).length > 0 && (
-                    <div className="flex flex-wrap gap-2">
-                      {(project.ideaReferenceAttachments ?? []).map((att) => (
-                        <div key={att.id} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/10 text-[11px]">
-                          {att.url && att.kind === 'image' && (
-                            <img src={att.url} alt={att.name} className="w-5 h-5 rounded object-cover" />
-                          )}
-                          <span className="truncate max-w-[160px] text-[#F4F4F5]">{att.name}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  {/* Multi-Format Upload & Deliverable Extractor (Image / Video / Story / Audio) */}
+                  <IdeaUploadExtractorCard
+                    rawIdeaText={rawInputDraft}
+                    onNotify={flashNotice}
+                  />
 
                   {refineSuggestion && (
                     <div className="p-4 rounded-xl bg-[#171717]/95 border border-[#F04B5B]/45 space-y-3 text-[12px]">

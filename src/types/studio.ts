@@ -426,10 +426,16 @@ export interface BlueprintChangeRequest {
 export interface IdeaReferenceAttachment {
   id: string;
   name: string;
-  kind: 'image' | 'document' | 'note';
+  kind: 'image' | 'video' | 'audio' | 'document' | 'note';
   url?: string;
   mediaId?: string;
+  thumbnailUrl?: string;
   note?: string;
+  textContent?: string;
+  durationSec?: number;
+  dimensions?: string;
+  palette?: string[];
+  lightingHint?: string;
 }
 
 export interface CreativeBrief {
