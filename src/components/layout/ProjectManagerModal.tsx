@@ -11,11 +11,14 @@ import {
   LayoutGrid,
   List,
   Music,
+  Palette,
   Pencil,
   Play,
   Plus,
   Search,
+  Sliders,
   Sparkles,
+  Subtitles,
   Trash2,
   Upload,
   X,
@@ -26,23 +29,97 @@ import {
   exportNativeCxStudioPackage,
   importNativeCxStudioOrJsonFile,
 } from '../../utils/projectBundle';
-import type { StudioProject } from '../../types/studio';
+import type { PreProdStageId, StudioProject } from '../../types/studio';
 
 type AspectFilter = 'all' | StudioProject['aspectRatio'];
 
-const ASPECT_PRESETS: { id: StudioProject['aspectRatio']; label: string; sub: string; fps: 24 | 30 | 60 }[] = [
-  { id: '16:9', label: '16:9 Widescreen', sub: 'YouTube / Film', fps: 24 },
-  { id: '9:16', label: '9:16 Vertical', sub: 'Reels / Shorts', fps: 30 },
-  { id: '2.39:1', label: '2.39:1 Cinema', sub: 'Anamorphic Scope', fps: 24 },
-  { id: '1:1', label: '1:1 Square', sub: 'Social Feed', fps: 30 },
+const ASPECT_PRESETS: {
+  id: StudioProject['aspectRatio'];
+  label: string;
+  sub: string;
+  res: string;
+  fps: 24 | 30 | 60;
+  genre: string;
+}[] = [
+  {
+    id: '16:9',
+    label: 'YouTube / Film',
+    sub: '16:9 · 1080p · 24fps',
+    res: '1920 x 1080 HD',
+    fps: 24,
+    genre: 'Cinematic Film',
+  },
+  {
+    id: '9:16',
+    label: 'Reels / Shorts',
+    sub: '9:16 · Vertical · 30fps',
+    res: '1080 x 1920 Vertical',
+    fps: 30,
+    genre: 'Short Reel / Viral',
+  },
+  {
+    id: '2.39:1',
+    label: 'Cinema Scope',
+    sub: '2.39:1 · Anamorphic · 24fps',
+    res: '2560 x 1080 Cinemascope',
+    fps: 24,
+    genre: 'Cinematic Film',
+  },
+  {
+    id: '1:1',
+    label: 'Social Square',
+    sub: '1:1 · Feed Ad · 30fps',
+    res: '1080 x 1080 Square',
+    fps: 30,
+    genre: 'Commercial / Ad',
+  },
 ];
+
+const GENRE_OPTIONS = [
+  'Cinematic Film',
+  'Commercial / Ad',
+  'YouTube Documentary',
+  'Short Reel / Viral',
+  'Music Video',
+  'Sci-Fi / Cyberpunk',
+  'Horror / Thriller',
+  'Animation / Anime',
+  'Product Showcase',
+  'Vlog / Lifestyle',
+];
+
+const STAGE_IDS: PreProdStageId[] = [
+  'brainstorm',
+  'characters',
+  'storyboard',
+  'images',
+  'video',
+];
+
+function countApprovedStages(p: StudioProject): number {
+  if (!p.stageApprovals) return 0;
+  return STAGE_IDS.filter((id) => p.stageApprovals?.[id]?.approved).length;
+}
+
+function formatUpdatedAt(iso?: string): string {
+  if (!iso) return 'Just now';
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return 'Recent';
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  } catch {
+    return 'Recent';
+  }
+}
 
 export function ProjectManagerModal({
   open,
   onClose,
+  onOpenProjectSettings,
 }: {
   open: boolean;
   onClose: () => void;
+  onOpenProjectSettings?: () => void;
 }) {
   const {
     projects,
@@ -70,7 +147,7 @@ export function ProjectManagerModal({
   const [newTitle, setNewTitle] = useState('');
   const [newAspect, setNewAspect] = useState<StudioProject['aspectRatio']>('16:9');
   const [newFps, setNewFps] = useState<24 | 30 | 60>(24);
-  const [newGenre, setNewGenre] = useState('Cinematic Film');
+  const [newGenre, setNewGenre] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -118,22 +195,43 @@ export function ProjectManagerModal({
   const selectedTotalSec = Math.round(
     selectedProject?.scenes.reduce((acc, s) => acc + s.durationSec, 0) ?? 0
   );
+  const selectedApprovedCount = selectedProject ? countApprovedStages(selectedProject) : 0;
+
+  const activeCount = projects.filter((p) => !p.archived).length;
+  const archivedCount = projects.filter((p) => p.archived).length;
 
   const handleOpenProject = (id: string) => {
     switchProject(id);
     onClose();
   };
 
+  const handleOpenSettingsForProject = (id: string) => {
+    if (id !== activeProject.id) {
+      switchProject(id);
+    }
+    setSelectedId(id);
+    onOpenProjectSettings?.();
+  };
+
+  const handleStartFromTemplate = (preset: (typeof ASPECT_PRESETS)[number]) => {
+    setNewAspect(preset.id);
+    setNewFps(preset.fps);
+    setNewGenre(preset.genre);
+    setCreatingNew(true);
+  };
+
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const created = createProject({
       title: newTitle.trim() || `Untitled Project ${projects.length + 1}`,
-      genre: newGenre.trim() || 'Cinematic Film',
+      genre: newGenre.trim(),
       aspectRatio: newAspect,
       fps: newFps,
+      idea: '',
     });
     setSelectedId(created.id);
     setNewTitle('');
+    setNewGenre('');
     setCreatingNew(false);
     onClose();
   };
@@ -159,456 +257,620 @@ export function ProjectManagerModal({
       setPackageNotice('Failed to import project package.');
     } finally {
       e.target.value = '';
-      setTimeout(() => setPackageNotice(null), 4000);
     }
   };
 
+  const handleExportPackage = async (p: StudioProject) => {
+    try {
+      const res = await exportNativeCxStudioPackage(p);
+      setPackageNotice(
+        `Exported "${p.title}" (.cxstudio)${res.mediaCount > 0 ? ` with ${res.mediaCount} embedded media files.` : '.'}`
+      );
+    } catch {
+      setPackageNotice('Failed to export .cxstudio package.');
+    }
+  };
+
+  const handleCommitRename = () => {
+    if (selectedProject && draftTitle.trim()) {
+      renameProject(selectedProject.id, draftTitle.trim());
+    }
+    setEditingTitle(false);
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-[#08090B] text-zinc-100 flex flex-col select-none">
-      {/* SLEEK DAVINCI BLACK LIQUID GLASS HEADER */}
-      <header className="h-14 lg-glass-soft border-b border-white/[0.08] px-5 flex items-center justify-between gap-4 shrink-0">
-        {/* Brand + Local Badge */}
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="w-9 h-9 rounded-lg bg-gradient-to-b from-white/15 to-white/[0.04] border border-white/20 flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]">
-            <span className="relative flex items-center justify-center w-4 h-4">
-              <span className="w-2 h-2 rounded-full bg-[#EF4444] absolute top-0 left-1 shadow-[0_0_8px_#EF4444]" />
-              <span className="w-2 h-2 rounded-full bg-[#22C55E] absolute bottom-0 left-0 shadow-[0_0_8px_#22C55E]" />
-              <span className="w-2 h-2 rounded-full bg-white/90 absolute bottom-0 right-0 shadow-[0_0_8px_rgba(255,255,255,0.65)]" />
-            </span>
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold tracking-tight text-white">Creator X Studio</span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#22C55E]/10 border border-[#22C55E]/30 text-[10px] font-mono text-[#22C55E]">
-                <HardDrive className="w-3.5 h-3.5" /> LOCAL STUDIO
-              </span>
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-2xl flex items-center justify-center p-3 sm:p-5 select-none"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[1380px] h-[88vh] max-h-[860px] lg-glass rounded-xl shadow-2xl border border-white/[0.12] flex flex-col overflow-hidden text-xs"
+      >
+        {/* Top Studio Home Header */}
+        <header className="h-14 bg-black/55 border-b border-white/[0.08] px-5 flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[#F04B5B]/20 border border-[#F04B5B]/45 flex items-center justify-center shrink-0">
+              <Film className="w-4 h-4 text-[#F04B5B]" />
             </div>
-            <div className="text-[10.5px] text-white/55">
-              {projects.length} local project{projects.length === 1 ? '' : 's'} saved on this device
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-white tracking-tight truncate">
+                Creator X Studio — Home &amp; Project Manager
+              </div>
+              <div className="text-[11px] text-zinc-400 flex items-center gap-2 truncate">
+                <span className="flex items-center gap-1">
+                  <HardDrive className="w-3.5 h-3.5 text-zinc-500" />
+                  Local Studio Database
+                </span>
+                <span>·</span>
+                <span>{activeCount} active</span>
+                {archivedCount > 0 && (
+                  <>
+                    <span>·</span>
+                    <span>{archivedCount} archived</span>
+                  </>
+                )}
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Center Search Input */}
-        <div className="relative flex-1 max-w-md hidden md:block">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-white/45" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search projects by title, genre or aspect ratio..."
-            className="w-full studio-input rounded-lg pl-9 pr-8 py-1.5 text-xs text-zinc-100 placeholder:text-white/40"
-          />
-          {search && (
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="relative hidden md:block w-60">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search projects..."
+                className="w-full studio-input rounded-lg pl-9 pr-3 py-1.5 text-xs text-zinc-100"
+              />
+            </div>
+
+            {onOpenProjectSettings && selectedProject && (
+              <button
+                type="button"
+                onClick={() => handleOpenSettingsForProject(selectedProject.id)}
+                className="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-zinc-100 font-medium flex items-center gap-2 cursor-pointer transition-colors"
+                title="Open Video Project Settings"
+              >
+                <Sliders className="w-4 h-4 text-[#F04B5B]" />
+                <span className="hidden sm:inline">Project Settings</span>
+              </button>
+            )}
+
             <button
-              onClick={() => setSearch('')}
-              className="lg-circle-btn w-6 h-6 absolute right-2 top-1/2 -translate-y-1/2 text-white/60 hover:text-white cursor-pointer"
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-zinc-200 flex items-center gap-2 cursor-pointer transition-colors"
             >
-              <X className="w-3.5 h-3.5" />
+              <Upload className="w-4 h-4 text-zinc-300" />
+              <span className="hidden sm:inline">Import</span>
             </button>
-          )}
-        </div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".cxstudio,.json"
+              onChange={handleImportFile}
+              className="hidden"
+            />
 
-        {/* Right Actions */}
-        <div className="flex items-center gap-2 shrink-0">
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".cxstudio,.zip,.json,.cxproj.json"
-            onChange={handleImportFile}
-            className="hidden"
-          />
-          <button
-            onClick={() => fileRef.current?.click()}
-            className="btn-studio btn-secondary px-3.5 py-1.5 text-xs"
-            title="Import .cxstudio Package or .cxproj.json Backup"
-          >
-            <Upload className="w-4 h-4 text-[#F04B5B]" />
-            <span className="hidden sm:inline">Import .cxstudio</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setCreatingNew((v) => !v)}
+              className="px-3.5 py-1.5 rounded-lg bg-[#F04B5B] hover:bg-[#e13c4d] text-white font-semibold flex items-center gap-1.5 cursor-pointer shadow-lg shadow-[#F04B5B]/20 transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>New Project</span>
+            </button>
 
-          <button
-            onClick={() => setCreatingNew((v) => !v)}
-            className="btn-studio btn-primary px-4 py-1.5 text-xs shadow-lg shadow-rose-950/40"
-          >
-            <Plus className="w-4 h-4" />
-            New Project
-          </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Home"
+              className="w-8 h-8 rounded-lg bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.08] flex items-center justify-center text-zinc-300 hover:text-white cursor-pointer transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </header>
 
-          <button
-            onClick={onClose}
-            className="p-2 rounded-lg bg-[#222222] hover:bg-[#292929] border border-[#323232] text-zinc-300 hover:text-white transition-colors cursor-pointer"
-            title="Close Project Hub (Esc)"
-          >
-            <X className="w-[18px] h-[18px]" />
-          </button>
-        </div>
-      </header>
+        {/* Main 3-Zone Body */}
+        <div className="flex-1 flex min-h-0 overflow-hidden">
+          {/* Left Library Sidebar */}
+          <aside className="w-52 shrink-0 bg-black/35 border-r border-white/[0.08] p-3.5 hidden lg:flex flex-col gap-4">
+            <div className="space-y-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 px-2 pb-1">
+                Workspace Library
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowArchived(false)}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                  !showArchived
+                    ? 'bg-[#F04B5B]/15 text-white font-semibold border border-[#F04B5B]/40'
+                    : 'text-zinc-400 hover:text-white hover:bg-white/[0.06] border border-transparent'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <FolderOpen className="w-4 h-4 text-[#F04B5B]" />
+                  Active Projects
+                </span>
+                <span className="font-mono text-[11px]">{activeCount}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowArchived(true)}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                  showArchived
+                    ? 'bg-[#F04B5B]/15 text-white font-semibold border border-[#F04B5B]/40'
+                    : 'text-zinc-400 hover:text-white hover:bg-white/[0.06] border border-transparent'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Archive className="w-4 h-4 text-zinc-400" />
+                  Archived
+                </span>
+                <span className="font-mono text-[11px]">{archivedCount}</span>
+              </button>
+            </div>
 
-      {/* BODY: Main Projects Stage + Right Project Inspector */}
-      <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* MAIN PROJECTS STAGE */}
-        <main className="flex-1 flex flex-col min-w-0 overflow-hidden bg-gradient-to-b from-[#171717] to-[#121212]">
-          {/* Filter Pills + Sort + Grid/List Toolbar */}
-          <div className="px-5 py-3 border-b border-[#222222] flex flex-wrap items-center justify-between gap-3 shrink-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  ['all', 'All Projects'],
-                  ['16:9', '16:9 Widescreen'],
-                  ['9:16', '9:16 Reels'],
-                  ['2.39:1', '2.39:1 Cinema'],
-                  ['1:1', '1:1 Square'],
-                ] as const
-              ).map(([id, label]) => (
+            <div className="space-y-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 px-2 pb-1">
+                Filter Format
+              </div>
+              {(['all', '16:9', '9:16', '2.39:1', '1:1'] as AspectFilter[]).map((af) => (
                 <button
-                  key={id}
-                  onClick={() => setAspectFilter(id)}
-                  className={`px-3 py-1 rounded-full text-[11px] font-medium transition-all cursor-pointer border ${aspectFilter === id
-                      ? 'bg-[#F87171]/15 border-[#F87171] text-rose-200'
-                      : 'bg-[#1C1C1C] border-[#292929] text-zinc-400 hover:text-zinc-200 hover:border-zinc-500'
-                    }`}
+                  key={af}
+                  type="button"
+                  onClick={() => setAspectFilter(af)}
+                  className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
+                    aspectFilter === af
+                      ? 'bg-white/[0.1] text-white font-medium border border-white/[0.14]'
+                      : 'text-zinc-400 hover:text-white hover:bg-white/[0.05] border border-transparent'
+                  }`}
                 >
-                  {label}
+                  <span>{af === 'all' ? 'All Formats' : af}</span>
+                  <span className="font-mono text-[10px] text-zinc-500">
+                    {
+                      projects.filter(
+                        (p) =>
+                          (showArchived ? p.archived : !p.archived) &&
+                          (af === 'all' || p.aspectRatio === af)
+                      ).length
+                    }
+                  </span>
                 </button>
               ))}
             </div>
 
-            <div className="flex items-center gap-2 text-xs">
-              <button
-                onClick={() => setShowArchived((v) => !v)}
-                className={`px-2.5 py-1 rounded-md border text-[11px] inline-flex items-center gap-1 cursor-pointer ${showArchived
-                    ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
-                    : 'bg-[#1C1C1C] border-[#292929] text-zinc-400 hover:text-zinc-200'
-                  }`}
-              >
-                <Archive className="w-3 h-3" />
-                <span>{showArchived ? 'Archived' : 'Active'}</span>
-              </button>
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                className="bg-[#1C1C1C] border border-[#292929] rounded-md px-2.5 py-1 text-[11px] text-zinc-300 focus:outline-none cursor-pointer"
-              >
-                <option value="recent">Sort: Recently Updated</option>
-                <option value="name">Sort: Name (A–Z)</option>
-                <option value="scenes">Sort: Most Scenes</option>
-              </select>
-
-              <div className="flex items-center bg-[#1C1C1C] border border-[#292929] rounded-md p-0.5">
-                <button
-                  onClick={() => setViewMode('grid')}
-                  className={`p-1.5 rounded-xs cursor-pointer ${viewMode === 'grid' ? 'bg-[#323232] text-white' : 'text-zinc-500 hover:text-zinc-200'
-                    }`}
-                  title="Grid View"
-                >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={() => setViewMode('list')}
-                  className={`p-1.5 rounded-xs cursor-pointer ${viewMode === 'list' ? 'bg-[#323232] text-white' : 'text-zinc-500 hover:text-zinc-200'
-                    }`}
-                  title="List View"
-                >
-                  <List className="w-3.5 h-3.5" />
-                </button>
+            <div className="mt-auto p-3 rounded-lg bg-white/[0.03] border border-white/[0.07] space-y-1.5 text-[11px] text-zinc-400">
+              <div className="flex items-center gap-1.5 text-zinc-200 font-medium">
+                <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />
+                Studio Telemetry
+              </div>
+              <div className="flex justify-between">
+                <span>Total Projects</span>
+                <span className="font-mono text-zinc-200">{projects.length}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>AI Agent Runs</span>
+                <span className="font-mono text-zinc-200">{agentRunLogs.length}</span>
               </div>
             </div>
-          </div>
+          </aside>
 
-          {/* Inline Modern New Project Creator Panel */}
-          {creatingNew && (
-            <form
-              onSubmit={handleCreateSubmit}
-              className="mx-5 mt-4 p-4 rounded-xl bg-[#1C1C1C] border border-[#F87171]/50 shadow-2xl space-y-3 shrink-0"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-semibold text-white">
-                  <Sparkles className="w-4 h-4 text-[#F87171]" />
-                  <span>Create New Local Project</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setCreatingNew(false)}
-                  className="text-zinc-500 hover:text-white cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+          {/* Center Projects Stage */}
+          <main className="flex-1 min-w-0 flex flex-col bg-white/[0.015] overflow-hidden">
+            {/* Quick-Start Video Templates Strip */}
+            <div className="px-5 pt-4 pb-3 border-b border-white/[0.06] bg-black/20 shrink-0">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                  Quick-Start Video Templates
+                </span>
+                <span className="text-[11px] text-zinc-500">
+                  Click any format to configure a new timeline
+                </span>
               </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {ASPECT_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleStartFromTemplate(preset)}
+                    className="p-2.5 rounded-lg bg-white/[0.035] hover:bg-white/[0.08] border border-white/[0.08] hover:border-[#F04B5B]/45 text-left transition-all cursor-pointer group"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-zinc-100 group-hover:text-white truncate">
+                        {preset.label}
+                      </span>
+                      <Plus className="w-3.5 h-3.5 text-zinc-500 group-hover:text-[#F04B5B] shrink-0" />
+                    </div>
+                    <div className="text-[10px] text-zinc-400 mt-0.5 truncate">{preset.sub}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
-                <label className="md:col-span-5 space-y-1">
-                  <span className="text-[10px] text-zinc-400">Project Title</span>
+            {/* Inline New Project Creator */}
+            {creatingNew && (
+              <form
+                onSubmit={handleCreateSubmit}
+                className="mx-5 mt-3 p-4 rounded-xl bg-black/55 border border-[#F04B5B]/40 space-y-3 shrink-0"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-white flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#F04B5B]" />
+                    Create New Video Project
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCreatingNew(false)}
+                    className="text-zinc-400 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                   <input
                     autoFocus
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder={`Untitled Project ${projects.length + 1}`}
-                    className="w-full studio-input rounded-lg px-3 py-2 text-zinc-100"
+                    placeholder="Project title (e.g. Cyberpunk Trailer)"
+                    className="sm:col-span-5 studio-input rounded-lg px-3 py-2 text-xs text-zinc-100"
                   />
-                </label>
-                <label className="md:col-span-4 space-y-1">
-                  <span className="text-[10px] text-zinc-400">Genre / Creative Style</span>
-                  <input
+                  <select
                     value={newGenre}
                     onChange={(e) => setNewGenre(e.target.value)}
-                    placeholder="Sci-Fi Thriller, Ad Reel, Documentary..."
-                    className="w-full studio-input rounded-lg px-3 py-2 text-zinc-100"
-                  />
-                </label>
-                <label className="md:col-span-3 space-y-1">
-                  <span className="text-[10px] text-zinc-400">Frame Rate</span>
+                    className="sm:col-span-3 studio-input rounded-lg px-2.5 py-2 text-xs text-zinc-100"
+                  >
+                    <option value="">Genre (Blank / Optional)</option>
+                    {GENRE_OPTIONS.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={newAspect}
+                    onChange={(e) =>
+                      setNewAspect(e.target.value as StudioProject['aspectRatio'])
+                    }
+                    className="sm:col-span-2 studio-input rounded-lg px-2.5 py-2 text-xs text-zinc-100 font-mono"
+                  >
+                    <option value="16:9">16:9 HD</option>
+                    <option value="9:16">9:16 Reels</option>
+                    <option value="2.39:1">2.39:1 Scope</option>
+                    <option value="1:1">1:1 Square</option>
+                  </select>
                   <select
                     value={newFps}
                     onChange={(e) => setNewFps(Number(e.target.value) as 24 | 30 | 60)}
-                    className="w-full studio-input rounded-lg px-3 py-2 text-zinc-100"
+                    className="sm:col-span-2 studio-input rounded-lg px-2.5 py-2 text-xs text-zinc-100 font-mono"
                   >
-                    <option value={24}>24 fps (Cinema)</option>
-                    <option value={30}>30 fps (Web / Social)</option>
-                    <option value={60}>60 fps (High Motion)</option>
+                    <option value={24}>24 fps</option>
+                    <option value={30}>30 fps</option>
+                    <option value={60}>60 fps</option>
                   </select>
-                </label>
-              </div>
+                </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {ASPECT_PRESETS.map((ap) => (
+                <div className="flex items-center justify-end gap-2">
                   <button
-                    key={ap.id}
                     type="button"
-                    onClick={() => {
-                      setNewAspect(ap.id);
-                      setNewFps(ap.fps);
-                    }}
-                    className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${newAspect === ap.id
-                        ? 'bg-[#F87171]/15 border-[#F87171] text-white'
-                        : 'bg-[#171717] border-[#292929] text-zinc-400 hover:border-zinc-500'
-                      }`}
+                    onClick={() => setCreatingNew(false)}
+                    className="px-3.5 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 cursor-pointer"
                   >
-                    <div className="text-[11px] font-semibold">{ap.label}</div>
-                    <div className="text-[9px] text-zinc-500 mt-0.5">{ap.sub}</div>
+                    Cancel
                   </button>
-                ))}
-              </div>
+                  <button
+                    type="submit"
+                    className="px-4 py-1.5 rounded-lg bg-[#F04B5B] hover:bg-[#e13c4d] text-white font-semibold cursor-pointer"
+                  >
+                    Create &amp; Open
+                  </button>
+                </div>
+              </form>
+            )}
 
-              <div className="flex justify-end gap-2 pt-1">
+            {/* Package Notice */}
+            {packageNotice && (
+              <div className="mx-5 mt-3 px-3.5 py-2 rounded-lg bg-[#F04B5B]/12 border border-[#F04B5B]/35 text-xs text-zinc-100 flex items-center justify-between gap-2 shrink-0">
+                <span className="truncate">{packageNotice}</span>
                 <button
                   type="button"
-                  onClick={() => setCreatingNew(false)}
-                  className="btn-studio btn-secondary btn-pill px-4 py-1.5 text-xs"
+                  onClick={() => setPackageNotice(null)}
+                  className="text-zinc-400 hover:text-white cursor-pointer shrink-0"
                 >
-                  Cancel
+                  <X className="w-3.5 h-3.5" />
                 </button>
-                <button
-                  type="submit"
-                  className="btn-studio btn-primary btn-pill px-5 py-1.5 text-xs"
-                >
-                  Create & Open Studio
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* Projects Grid or List */}
-          <div className="flex-1 overflow-y-auto p-5">
-            {viewMode === 'grid' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                {/* Quick Create Project Tile */}
-                <button
-                  onClick={() => setCreatingNew(true)}
-                  className="group rounded-xl border-2 border-dashed border-[#323232] hover:border-[#F87171] bg-[#1C1C1C]/60 hover:bg-[#222222] transition-all p-5 flex flex-col items-center justify-center gap-2.5 min-h-[210px] cursor-pointer"
-                >
-                  <div className="w-11 h-11 rounded-full bg-[#222222] group-hover:bg-[#F87171] text-zinc-300 group-hover:text-white flex items-center justify-center transition-colors shadow-lg">
-                    <Plus className="w-5 h-5" />
-                  </div>
-                  <div className="text-xs font-semibold text-zinc-200 group-hover:text-white">
-                    New Project
-                  </div>
-                  <div className="text-[10px] text-zinc-500 text-center max-w-[180px]">
-                    Start a fresh 16:9 film, 9:16 reel, or 2.39:1 cinema project
-                  </div>
-                </button>
-
-                {filtered.map((proj) => {
-                  const isSelected = selectedProject?.id === proj.id;
-                  const isCurrentOpen = activeProject.id === proj.id;
-                  const thumbScene = proj.scenes.find(
-                    (s) => s.startFrame.upscaledUrl || s.startFrame.imageUrl
-                  );
-                  const thumb = thumbScene?.startFrame.upscaledUrl || thumbScene?.startFrame.imageUrl;
-                  const durSec = Math.round(proj.scenes.reduce((a, s) => a + s.durationSec, 0));
-
-                  return (
-                    <div
-                      key={proj.id}
-                      onClick={() => setSelectedId(proj.id)}
-                      onDoubleClick={() => handleOpenProject(proj.id)}
-                      className={`group rounded-xl overflow-hidden border transition-all cursor-pointer flex flex-col bg-[#1C1C1C] ${isSelected
-                          ? 'border-[#F87171] ring-1 ring-[#F87171]/50 shadow-[0_12px_32px_rgba(229,72,77,0.16)]'
-                          : 'border-[#292929] hover:border-zinc-500/80 hover:-translate-y-0.5'
-                        }`}
-                    >
-                      {/* 16:9 Cinema Poster */}
-                      <div className="w-full aspect-video relative overflow-hidden bg-gradient-to-br from-[#222222] via-[#1C1C1C] to-[#121212]">
-                        {thumb ? (
-                          <img
-                            src={thumb}
-                            alt={proj.title}
-                            className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex flex-col items-center justify-center gap-2 p-4">
-                            <Film className="w-8 h-8 text-zinc-600/80" />
-                            <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">
-                              {proj.genre}
-                            </span>
-                          </div>
-                        )}
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/25 pointer-events-none" />
-
-                        {/* Top-left Status Badge */}
-                        <div className="absolute top-2 left-2 flex items-center gap-1.5">
-                          {isCurrentOpen && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/90 text-zinc-950 font-bold text-[9px]">
-                              <Check className="w-2.5 h-2.5 stroke-[3]" /> ACTIVE
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Hover Quick Actions */}
-                        <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              duplicateProject(proj.id);
-                            }}
-                            className="p-1.5 rounded-md bg-black/75 border border-white/10 text-zinc-200 hover:text-cyan-300 cursor-pointer"
-                            title="Duplicate Project"
-                          >
-                            <Copy className="w-3 h-3" />
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              exportFullProjectJson(proj);
-                            }}
-                            className="p-1.5 rounded-md bg-black/75 border border-white/10 text-zinc-200 hover:text-emerald-300 cursor-pointer"
-                            title="Export Backup (.json)"
-                          >
-                            <Download className="w-3 h-3" />
-                          </button>
-                          {projects.length > 1 && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                deleteProject(proj.id);
-                              }}
-                              className="p-1.5 rounded-md bg-black/75 border border-white/10 text-zinc-200 hover:text-rose-400 cursor-pointer"
-                              title="Delete Project"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
-
-                        {/* Bottom Specs Badges */}
-                        <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[9px] font-mono text-zinc-200">
-                          <span className="px-1.5 py-0.5 rounded bg-black/70 border border-white/10">
-                            {proj.aspectRatio} • {proj.fps}p
-                          </span>
-                          <span className="px-1.5 py-0.5 rounded bg-black/70 border border-white/10">
-                            {proj.scenes.length} scenes • {durSec}s
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Card Footer */}
-                      <div className="p-3 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div
-                            className={`text-xs font-semibold truncate ${isSelected ? 'text-white' : 'text-zinc-200'
-                              }`}
-                          >
-                            {proj.title}
-                          </div>
-                          <div className="text-[10px] text-zinc-500 truncate mt-0.5">
-                            {proj.genre}
-                          </div>
-                        </div>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenProject(proj.id);
-                          }}
-                          className="shrink-0 px-2.5 py-1 rounded-full bg-[#292929] group-hover:bg-[#F87171] text-[10px] font-semibold text-zinc-200 group-hover:text-white transition-colors cursor-pointer"
-                        >
-                          Open
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {filtered.map((proj) => {
-                  const isSelected = selectedProject?.id === proj.id;
-                  const isCurrentOpen = activeProject.id === proj.id;
-                  const durSec = Math.round(proj.scenes.reduce((a, s) => a + s.durationSec, 0));
-                  return (
-                    <div
-                      key={proj.id}
-                      onClick={() => setSelectedId(proj.id)}
-                      onDoubleClick={() => handleOpenProject(proj.id)}
-                      className={`px-4 py-2.5 rounded-lg border flex items-center justify-between gap-4 text-xs cursor-pointer transition-colors ${isSelected
-                          ? 'bg-[#222222] border-[#F87171] text-white'
-                          : 'bg-[#1C1C1C] border-[#292929] text-zinc-300 hover:border-zinc-500'
-                        }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <Film className="w-4 h-4 text-zinc-500 shrink-0" />
-                        <div className="min-w-0">
-                          <div className="font-semibold truncate flex items-center gap-2">
-                            <span>{proj.title}</span>
-                            {isCurrentOpen && (
-                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-mono">
-                                ACTIVE
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[10px] text-zinc-500 truncate">{proj.genre}</div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-4 text-[11px] font-mono text-zinc-400 shrink-0">
-                        <span>{proj.scenes.length} scenes</span>
-                        <span>{durSec}s</span>
-                        <span>{proj.aspectRatio} • {proj.fps}p</span>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenProject(proj.id);
-                          }}
-                          className="btn-studio btn-primary btn-pill px-3 py-1 text-[10px]"
-                        >
-                          Open
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
               </div>
             )}
-          </div>
-        </main>
 
-        {/* RIGHT: SELECTED PROJECT INSPECTOR DRAWER */}
-        {selectedProject && (
-          <aside className="w-76 shrink-0 hidden lg:flex flex-col bg-[#171717] border-l border-[#292929] p-4 justify-between overflow-y-auto">
-            <div className="space-y-4">
-              <div className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500">
-                Selected Project
+            {/* Toolbar: Filter / Sort / View Mode */}
+            <div className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-zinc-200">
+                  {showArchived ? 'Archived Projects' : 'Your Projects'}
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-400 font-mono text-[11px]">
+                  {filtered.length}
+                </span>
               </div>
 
-              {/* Preview Poster */}
-              <div className="w-full aspect-video rounded-lg overflow-hidden border border-[#323232] bg-[#121212] relative flex items-center justify-center">
+              <div className="flex items-center gap-2">
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as 'recent' | 'name' | 'scenes')}
+                  className="studio-input rounded-lg px-2.5 py-1.5 text-xs text-zinc-200"
+                >
+                  <option value="recent">Sort: Recently Updated</option>
+                  <option value="name">Sort: Name (A–Z)</option>
+                  <option value="scenes">Sort: Most Scenes</option>
+                </select>
+
+                <div className="flex items-center rounded-lg bg-black/40 border border-white/[0.08] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('grid')}
+                    aria-label="Grid View"
+                    className={`p-1.5 rounded-md cursor-pointer transition-colors ${
+                      viewMode === 'grid'
+                        ? 'bg-white/[0.12] text-white'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    <LayoutGrid className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('list')}
+                    aria-label="List View"
+                    className={`p-1.5 rounded-md cursor-pointer transition-colors ${
+                      viewMode === 'list'
+                        ? 'bg-white/[0.12] text-white'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    <List className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Projects Grid / List */}
+            <div className="flex-1 overflow-y-auto px-5 pb-5">
+              {filtered.length === 0 ? (
+                <div className="h-56 rounded-xl border border-dashed border-white/[0.12] bg-black/25 flex flex-col items-center justify-center gap-3 text-center p-6">
+                  <FolderOpen className="w-8 h-8 text-zinc-500" />
+                  <div className="text-sm font-medium text-zinc-200">
+                    No matching projects found
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setAspectFilter('all');
+                      setShowArchived(false);
+                    }}
+                    className="px-3.5 py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-zinc-100 cursor-pointer"
+                  >
+                    Reset Filters
+                  </button>
+                </div>
+              ) : viewMode === 'grid' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                  {filtered.map((p) => {
+                    const isSelected = selectedProject?.id === p.id;
+                    const isActive = activeProject.id === p.id;
+                    const thumbScene = p.scenes.find(
+                      (s) => s.startFrame.upscaledUrl || s.startFrame.imageUrl
+                    );
+                    const thumbUrl =
+                      thumbScene?.startFrame.upscaledUrl || thumbScene?.startFrame.imageUrl;
+                    const totalSec = Math.round(
+                      p.scenes.reduce((acc, s) => acc + s.durationSec, 0)
+                    );
+                    const approvedStages = countApprovedStages(p);
+
+                    return (
+                      <div
+                        key={p.id}
+                        onClick={() => setSelectedId(p.id)}
+                        onDoubleClick={() => handleOpenProject(p.id)}
+                        className={`rounded-xl overflow-hidden border transition-all cursor-pointer flex flex-col bg-black/40 ${
+                          isSelected
+                            ? 'border-[#F04B5B] ring-1 ring-[#F04B5B]/40'
+                            : 'border-white/[0.08] hover:border-white/25'
+                        }`}
+                      >
+                        {/* Thumbnail */}
+                        <div className="relative aspect-video bg-zinc-950 overflow-hidden shrink-0">
+                          {thumbUrl ? (
+                            <img
+                              src={thumbUrl}
+                              alt={p.title}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-zinc-900 to-black text-zinc-600 gap-1.5">
+                              <Film className="w-7 h-7" />
+                              <span className="text-[11px] font-mono">{p.aspectRatio}</span>
+                            </div>
+                          )}
+                          <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/90 to-transparent" />
+                          <div className="absolute top-2 left-2 flex items-center gap-1.5">
+                            {isActive && (
+                              <span className="px-2 py-0.5 rounded-md bg-[#F04B5B] text-white text-[10px] font-semibold">
+                                OPEN
+                              </span>
+                            )}
+                            <span className="px-2 py-0.5 rounded-md bg-black/75 border border-white/10 text-zinc-200 text-[10px] font-mono">
+                              {p.aspectRatio} · {p.fps}fps
+                            </span>
+                          </div>
+                          <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/75 text-zinc-200 text-[10px] font-mono">
+                            {totalSec}s · {p.scenes.length} scenes
+                          </div>
+                        </div>
+
+                        {/* Card Info */}
+                        <div className="p-3 flex-1 flex flex-col gap-2">
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-white truncate">
+                              {p.title}
+                            </div>
+                            <div className="text-[11px] text-zinc-400 truncate mt-0.5">
+                              {p.genre} · Updated {formatUpdatedAt(p.updatedAt)}
+                            </div>
+                          </div>
+
+                          {/* Stage progress */}
+                          <div className="space-y-1">
+                            <div className="flex justify-between text-[10px] text-zinc-400">
+                              <span>Pipeline Progress</span>
+                              <span className="font-mono text-zinc-300">
+                                {approvedStages}/5 approved
+                              </span>
+                            </div>
+                            <div className="h-1.5 rounded-sm bg-white/[0.06] overflow-hidden">
+                              <div
+                                className="h-full bg-[#F04B5B] transition-all"
+                                style={{ width: `${(approvedStages / 5) * 100}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          {/* Card Footer Actions */}
+                          <div className="pt-1.5 mt-auto border-t border-white/[0.06] flex items-center justify-between gap-1.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenProject(p.id);
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-white/[0.07] hover:bg-[#F04B5B] text-zinc-100 hover:text-white font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
+                            >
+                              <Play className="w-3.5 h-3.5" />
+                              Open
+                            </button>
+
+                            <div className="flex items-center gap-1">
+                              {onOpenProjectSettings && (
+                                <button
+                                  type="button"
+                                  title="Project Settings"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleOpenSettingsForProject(p.id);
+                                  }}
+                                  className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.14] text-zinc-300 hover:text-white cursor-pointer transition-colors"
+                                >
+                                  <Sliders className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                title="Duplicate Project"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  duplicateProject(p.id);
+                                }}
+                                className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.14] text-zinc-300 hover:text-white cursor-pointer transition-colors"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                title={p.archived ? 'Restore Project' : 'Archive Project'}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleArchiveProject(p.id);
+                                }}
+                                className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.14] text-zinc-300 hover:text-white cursor-pointer transition-colors"
+                              >
+                                <Archive className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {filtered.map((p) => {
+                    const isSelected = selectedProject?.id === p.id;
+                    const isActive = activeProject.id === p.id;
+                    const totalSec = Math.round(
+                      p.scenes.reduce((acc, s) => acc + s.durationSec, 0)
+                    );
+                    return (
+                      <div
+                        key={p.id}
+                        onClick={() => setSelectedId(p.id)}
+                        onDoubleClick={() => handleOpenProject(p.id)}
+                        className={`px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-colors bg-black/35 ${
+                          isSelected
+                            ? 'border-[#F04B5B] bg-[#F04B5B]/10'
+                            : 'border-white/[0.08] hover:border-white/20'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <Film className="w-4 h-4 text-[#F04B5B] shrink-0" />
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-white truncate flex items-center gap-2">
+                              <span className="truncate">{p.title}</span>
+                              {isActive && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#F04B5B] text-white text-[9px]">
+                                  OPEN
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-zinc-400 truncate">
+                              {p.genre} · {p.aspectRatio} · {p.fps}fps · {p.scenes.length} scenes ·{' '}
+                              {totalSec}s
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {onOpenProjectSettings && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenSettingsForProject(p.id);
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Sliders className="w-3.5 h-3.5" />
+                              Settings
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenProject(p.id);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-[#F04B5B] hover:bg-[#e13c4d] text-white font-semibold cursor-pointer"
+                          >
+                            Open
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </main>
+
+          {/* Right Selected Project Inspector */}
+          {selectedProject && (
+            <aside className="w-80 shrink-0 bg-black/45 border-l border-white/[0.08] p-4 hidden md:flex flex-col gap-4 overflow-y-auto">
+              {/* Preview */}
+              <div className="relative aspect-video rounded-xl overflow-hidden bg-zinc-950 border border-white/[0.08] shrink-0">
                 {selectedThumbUrl ? (
                   <img
                     src={selectedThumbUrl}
@@ -616,136 +878,188 @@ export function ProjectManagerModal({
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <Film className="w-8 h-8 text-zinc-700" />
+                  <div className="w-full h-full flex flex-col items-center justify-center text-zinc-600 gap-1">
+                    <Film className="w-8 h-8" />
+                    <span className="text-[11px] font-mono">
+                      {selectedProject.timelineResolution || '1920 x 1080 HD'}
+                    </span>
+                  </div>
                 )}
               </div>
 
+              {/* Title + Rename */}
               <div className="space-y-1">
                 {editingTitle ? (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      renameProject(selectedProject.id, draftTitle);
-                      setEditingTitle(false);
-                    }}
-                    className="flex items-center gap-1.5"
-                  >
+                  <div className="flex items-center gap-1.5">
                     <input
                       autoFocus
                       value={draftTitle}
                       onChange={(e) => setDraftTitle(e.target.value)}
-                      className="flex-1 studio-input rounded px-2 py-1 text-xs text-white"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleCommitRename();
+                        if (e.key === 'Escape') setEditingTitle(false);
+                      }}
+                      className="flex-1 min-w-0 studio-input rounded-lg px-2.5 py-1.5 text-xs text-white"
                     />
-                    <button type="submit" className="px-2 py-1 rounded bg-emerald-500 text-black text-[10px] font-semibold">
-                      Save
+                    <button
+                      type="button"
+                      onClick={handleCommitRename}
+                      className="p-1.5 rounded-lg bg-[#F04B5B] text-white cursor-pointer"
+                    >
+                      <Check className="w-4 h-4" />
                     </button>
-                  </form>
+                  </div>
                 ) : (
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-white leading-snug truncate">
+                    <h3 className="text-sm font-semibold text-white truncate">
                       {selectedProject.title}
                     </h3>
                     <button
+                      type="button"
                       onClick={() => {
                         setDraftTitle(selectedProject.title);
                         setEditingTitle(true);
                       }}
+                      className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-white cursor-pointer shrink-0"
                       title="Rename Project"
-                      className="p-1 rounded text-zinc-400 hover:text-white cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 )}
-                <div className="text-[11px] text-cyan-300 font-medium">{selectedProject.genre}</div>
-                {packageNotice && (
-                  <div className="p-2 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] text-sky-200">
-                    {packageNotice}
-                  </div>
-                )}
-                {selectedProject.logline && (
-                  <p className="text-[11px] text-zinc-400 leading-relaxed pt-1 line-clamp-3">
-                    {selectedProject.logline}
-                  </p>
+                <p className="text-[11px] text-zinc-400 line-clamp-2">
+                  {selectedProject.logline || `${selectedProject.genre} video project`}
+                </p>
+              </div>
+
+              {/* Primary CTAs */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleOpenProject(selectedProject.id)}
+                  className="py-2 px-3 rounded-lg bg-[#F04B5B] hover:bg-[#e13c4d] text-white font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Play className="w-4 h-4" />
+                  Open
+                </button>
+                {onOpenProjectSettings && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenSettingsForProject(selectedProject.id)}
+                    className="py-2 px-3 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.12] text-white font-medium flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Sliders className="w-4 h-4 text-[#F04B5B]" />
+                    Settings
+                  </button>
                 )}
               </div>
 
-              {/* 2x2 Project Telemetry Cards */}
-              <div className="grid grid-cols-2 gap-2 text-[10px]">
-                <div className="p-2.5 rounded-lg bg-[#171717] border border-[#292929]">
-                  <div className="text-zinc-500 flex items-center gap-1"><Film className="w-3 h-3" /> Scenes</div>
-                  <div className="font-mono font-bold text-zinc-100 text-xs mt-0.5">{selectedProject.scenes.length}</div>
+              {/* Video Specs Grid */}
+              <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.07] space-y-2 text-[11px]">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Video Project Settings Summary
                 </div>
-                <div className="p-2.5 rounded-lg bg-[#171717] border border-[#292929]">
-                  <div className="text-zinc-500 flex items-center gap-1"><Clock className="w-3 h-3" /> Duration</div>
-                  <div className="font-mono font-bold text-zinc-100 text-xs mt-0.5">{selectedTotalSec}s</div>
-                </div>
-                <div className="p-2.5 rounded-lg bg-[#171717] border border-[#292929]">
-                  <div className="text-zinc-500 flex items-center gap-1"><FolderOpen className="w-3 h-3" /> Format</div>
-                  <div className="font-mono font-bold text-zinc-100 text-xs mt-0.5">
-                    {selectedProject.aspectRatio} • {selectedProject.fps}p
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="p-2 rounded-lg bg-black/40 border border-white/[0.06]">
+                    <div className="text-zinc-500 text-[10px]">Format</div>
+                    <div className="text-zinc-100 font-mono font-medium mt-0.5 truncate">
+                      {selectedProject.aspectRatio} · {selectedProject.fps}fps
+                    </div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-black/40 border border-white/[0.06]">
+                    <div className="text-zinc-500 text-[10px]">Resolution</div>
+                    <div className="text-zinc-100 font-mono font-medium mt-0.5 truncate">
+                      {selectedProject.timelineResolution?.split(' ').slice(0, 3).join('') ||
+                        '1920x1080'}
+                    </div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-black/40 border border-white/[0.06]">
+                    <div className="text-zinc-500 text-[10px] flex items-center gap-1">
+                      <Clock className="w-3 h-3" /> Duration
+                    </div>
+                    <div className="text-zinc-100 font-mono font-medium mt-0.5">
+                      {selectedTotalSec}s ({selectedProject.scenes.length} sc)
+                    </div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-black/40 border border-white/[0.06]">
+                    <div className="text-zinc-500 text-[10px] flex items-center gap-1">
+                      <Palette className="w-3 h-3" /> Color Look
+                    </div>
+                    <div className="text-zinc-100 font-medium mt-0.5 truncate">
+                      {selectedProject.colorGrade?.preset || 'Neutral'}
+                    </div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-black/40 border border-white/[0.06]">
+                    <div className="text-zinc-500 text-[10px] flex items-center gap-1">
+                      <Music className="w-3 h-3" /> Audio
+                    </div>
+                    <div className="text-zinc-100 font-mono font-medium mt-0.5">
+                      {selectedProject.audioClips.length} clips
+                    </div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-black/40 border border-white/[0.06]">
+                    <div className="text-zinc-500 text-[10px] flex items-center gap-1">
+                      <Subtitles className="w-3 h-3" /> Subtitles
+                    </div>
+                    <div className="text-zinc-100 font-mono font-medium mt-0.5">
+                      {selectedProject.subtitles?.length ?? 0} cues
+                    </div>
                   </div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-[#171717] border border-[#292929]">
-                  <div className="text-zinc-500 flex items-center gap-1"><Music className="w-3 h-3" /> Audio</div>
-                  <div className="font-mono font-bold text-zinc-100 text-xs mt-0.5">
-                    {selectedProject.audioClips.length} tracks
-                  </div>
+                <div className="pt-1 flex items-center justify-between text-zinc-400">
+                  <span>Approved Stages</span>
+                  <span className="font-mono text-zinc-200">{selectedApprovedCount}/5</span>
                 </div>
               </div>
-            </div>
 
-            {/* Action Buttons */}
-            <div className="space-y-2 pt-4 border-t border-[#292929]">
-              <button
-                onClick={() => handleOpenProject(selectedProject.id)}
-                className="w-full btn-studio btn-primary btn-pill py-2 text-xs shadow-lg shadow-rose-950/40"
-              >
-                <Play className="w-3.5 h-3.5 fill-current" /> Open Project
-              </button>
-              <div className="grid grid-cols-2 gap-2">
+              {/* Export & Maintenance */}
+              <div className="space-y-1.5 mt-auto">
                 <button
-                  onClick={() => duplicateProject(selectedProject.id)}
-                  className="btn-studio btn-secondary py-1.5 text-[11px]"
+                  type="button"
+                  onClick={() => handleExportPackage(selectedProject)}
+                  className="w-full py-2 px-3 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >
-                  <Copy className="w-3 h-3" /> Duplicate
+                  <Download className="w-4 h-4" />
+                  Export .cxstudio Package
                 </button>
-                <button
-                  onClick={() => toggleArchiveProject(selectedProject.id)}
-                  className="btn-studio btn-secondary py-1.5 text-[11px]"
-                >
-                  <Archive className="w-3 h-3" /> {selectedProject.archived ? 'Restore' : 'Archive'}
-                </button>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => exportFullProjectJson(selectedProject)}
+                    className="py-1.5 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-300 cursor-pointer text-[11px]"
+                  >
+                    Export JSON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => duplicateProject(selectedProject.id)}
+                    className="py-1.5 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-300 cursor-pointer text-[11px]"
+                  >
+                    Duplicate
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleArchiveProject(selectedProject.id)}
+                    className="py-1.5 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-300 cursor-pointer text-[11px]"
+                  >
+                    {selectedProject.archived ? 'Restore' : 'Archive'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={projects.length <= 1}
+                    onClick={() => deleteProject(selectedProject.id)}
+                    className="py-1.5 px-2.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 disabled:opacity-40 border border-rose-500/25 text-rose-300 flex items-center justify-center gap-1 cursor-pointer text-[11px]"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete
+                  </button>
+                </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={async () => {
-                    const res = await exportNativeCxStudioPackage(selectedProject, agentRunLogs);
-                    setPackageNotice(`Exported ${res.filename} (${res.mediaCount} binary files).`);
-                    setTimeout(() => setPackageNotice(null), 4000);
-                  }}
-                  className="btn-studio btn-secondary py-1.5 text-[11px] text-emerald-300"
-                >
-                  <Download className="w-3 h-3" /> .cxstudio
-                </button>
-                <button
-                  onClick={() => exportFullProjectJson(selectedProject)}
-                  className="btn-studio btn-secondary py-1.5 text-[11px]"
-                >
-                  <Download className="w-3 h-3" /> Export JSON
-                </button>
-              </div>
-              {projects.length > 1 && (
-                <button
-                  onClick={() => deleteProject(selectedProject.id)}
-                  className="w-full btn-studio btn-ghost py-1.5 text-[11px] hover:!text-rose-400"
-                >
-                  <Trash2 className="w-3 h-3" /> Delete Project
-                </button>
-              )}
-            </div>
-          </aside>
-        )}
+            </aside>
+          )}
+        </div>
       </div>
     </div>
   );

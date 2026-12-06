@@ -77,55 +77,46 @@ export const defaultSubtitleStyle: SubtitleStyle = {
   posY: 10,
 };
 
+function resolutionForAspect(aspectRatio: StudioProject['aspectRatio']): string {
+  switch (aspectRatio) {
+    case '9:16':
+      return '1080 x 1920 Vertical';
+    case '2.39:1':
+      return '2560 x 1080 Cinemascope';
+    case '1:1':
+      return '1080 x 1080 Square';
+    default:
+      return '1920 x 1080 HD';
+  }
+}
+
 function createBlankProject(
   title: string,
-  genre = 'Cinematic Film',
+  genre = '',
   aspectRatio: StudioProject['aspectRatio'] = '16:9',
   fps: StudioProject['fps'] = 24,
   idea = ''
 ): StudioProject {
+  const cleanIdea = idea.trim();
   return {
     id: uid('proj'),
+    pipelineSchemaVersion: CURRENT_PIPELINE_SCHEMA_VERSION,
     title,
-    logline: idea || `A brand new AI production titled "${title}".`,
+    logline: cleanIdea,
     genre,
     aspectRatio,
     fps,
-    ideaNotes: idea || '',
+    timelineResolution: resolutionForAspect(aspectRatio),
+    pixelAspectRatio: aspectRatio === '2.39:1' ? 'Cinemascope' : 'Square',
+    originalIdea: cleanIdea,
+    ideaNotes: cleanIdea,
+    projectNotes: '',
     storyScript: '',
-    chatHistory: [
-      {
-        id: uid('msg'),
-        role: 'assistant',
-        content: `Welcome to **${title}**! Share your idea on the left and click **Auto-Build Full Production Pipeline**, or chat with me from the bottom AI Bar on any page.`,
-        timestamp: nowIso(),
-      },
-    ],
+    chatHistory: [],
     characters: [],
-    scenes: [
-      {
-        id: uid('scene'),
-        order: 1,
-        title: 'Opening Shot',
-        description: 'Establishing opening frame of the story.',
-        visualPrompt: `Cinematic wide establishing shot for ${title}, dramatic atmospheric lighting, 24mm anamorphic`,
-        cameraMove: 'Slow dolly-in',
-        lighting: 'Cinematic natural contrast',
-        durationSec: 5,
-        characterIds: [],
-        dialogue: '',
-        voiceoverText: '',
-        sfxCues: 'Subtle room tone & atmosphere',
-        musicMood: 'Atmospheric intro',
-        startFrame: { prompt: `Start frame: Wide opening shot for ${title}`, status: 'idle' },
-        endFrame: { prompt: `End frame: Closing beat of opening shot for ${title}`, status: 'idle' },
-        videoStatus: 'idle',
-        transition: 'crossfade',
-        trimStartSec: 0,
-        trimEndSec: 5,
-        colorTag: 'cyan',
-      },
-    ],
+    scenes: [],
+    overlayClips: [],
+    subtitles: [],
     colorGrade: { ...defaultColorGrade },
     colorStills: [],
     markers: [],

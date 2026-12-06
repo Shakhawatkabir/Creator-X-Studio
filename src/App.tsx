@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { AlertTriangle, Download, Loader2, Lock, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, Download, Loader2, RefreshCw, X } from 'lucide-react';
 import { TopBar } from './components/layout/TopBar';
 import { BottomDock } from './components/layout/BottomDock';
 import { SettingsModal } from './components/layout/SettingsModal';
@@ -14,7 +14,7 @@ import { HandoffBanner } from './components/ui/HandoffBanner';
 import { StudioErrorBoundary } from './components/ui/ErrorBoundary';
 import { useStudioStore } from './store/useStudioStore';
 import { checkLocalBridge } from './services/aiEngine';
-import { isPreProdStage, isStageLocked, STAGE_LABELS } from './services/approvalEngine';
+import { getMissingImportantSteps, isPreProdStage } from './services/approvalEngine';
 import { exportDaVinciFcpxml, exportFullProjectJson } from './utils/exporters';
 import { exportOrganizedProjectBundle } from './utils/projectBundle';
 import { getMediaObjectUrl, persistImageSourceToVault } from './utils/mediaDb';
@@ -423,10 +423,9 @@ export function App() {
         if (target) {
           e.preventDefault();
           if (isPreProdStage(target)) {
-            const lock = isStageLocked(project, target);
-            if (lock.locked) {
-              notify(`Stage locked: ${lock.reason}`);
-              return;
+            const missing = getMissingImportantSteps(project, target);
+            if (missing.length > 0) {
+              notify(`Opened ${target.toUpperCase()} · Pending earlier step: ${missing[0].label}`);
             }
           }
           setActivePage(target);
@@ -437,39 +436,7 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [setActivePage, undo, redo, project, autoColorBalance]);
 
-  const currentLock = isPreProdStage(activePage)
-    ? isStageLocked(project, activePage)
-    : { locked: false };
-
   const renderPage = () => {
-    if (currentLock.locked) {
-      return (
-        <div className="h-full w-full flex items-center justify-center p-6">
-          <div className="cx-card cx-fade-up max-w-md w-full p-7 text-center space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#F87171]/12 border border-[#F87171]/30 text-[#FCA5A5] mx-auto flex items-center justify-center shadow-[0_0_26px_-6px_rgba(248,113,113,0.55)]">
-              <Lock className="w-6 h-6" />
-            </div>
-            <div className="space-y-1.5">
-              <h2 className="text-base font-semibold text-white">
-                {STAGE_LABELS[activePage as keyof typeof STAGE_LABELS]} is Locked
-              </h2>
-              <p className="text-xs text-white/65 leading-relaxed">
-                {currentLock.reason}
-              </p>
-            </div>
-            {currentLock.blockingStage && (
-              <button
-                onClick={() => setActivePage(currentLock.blockingStage!)}
-                className="cx-btn-primary h-9 px-5 text-xs"
-              >
-                Open {STAGE_LABELS[currentLock.blockingStage]} &amp; Approve
-              </button>
-            )}
-          </div>
-        </div>
-      );
-    }
-
     switch (activePage) {
       case 'brainstorm':
         return <BrainstormPage />;
@@ -639,7 +606,11 @@ export function App() {
             open={projectSettingsOpen}
             onClose={() => setProjectSettingsOpen(false)}
           />
-          <ProjectManagerModal open={projectsOpen} onClose={() => setProjectsOpen(false)} />
+          <ProjectManagerModal
+            open={projectsOpen}
+            onClose={() => setProjectsOpen(false)}
+            onOpenProjectSettings={() => setProjectSettingsOpen(true)}
+          />
           <CommandPaletteModal
             open={commandOpen}
             onClose={() => setCommandOpen(false)}

@@ -55,35 +55,64 @@ export function getPreviousPreProdStage(stage: PreProdStageId): PreProdStageId |
   return PRE_PROD_STAGE_ORDER[idx - 1];
 }
 
+export interface MissingImportantStep {
+  stageId: PreProdStageId;
+  label: string;
+  stale: boolean;
+  reason: string;
+}
+
 export interface StageLockStatus {
   locked: boolean;
   blockingStage?: PreProdStageId;
   reason?: string;
+  missingSteps?: MissingImportantStep[];
 }
 
 /**
- * Checks whether sequential approval gate locks a stage.
- * Stages 06-09 (edit, color, audio, deliver) are NEVER gated by this engine.
+ * Returns upstream important steps that have not yet been approved (or became stale).
+ * Used for non-blocking step indicators so the user never misses an important step
+ * while every panel remains unlocked and freely accessible.
  */
-export function isStageLocked(project: StudioProject, stage: PreProdStageId): StageLockStatus {
-  const idx = PRE_PROD_STAGE_ORDER.indexOf(stage);
-  if (idx <= 0) return { locked: false };
+export function getMissingImportantSteps(
+  project: StudioProject,
+  stage?: PreProdStageId
+): MissingImportantStep[] {
+  const limitIdx = stage ? PRE_PROD_STAGE_ORDER.indexOf(stage) : PRE_PROD_STAGE_ORDER.length;
+  if (limitIdx <= 0) return [];
 
-  for (let i = 0; i < idx; i += 1) {
+  const missing: MissingImportantStep[] = [];
+  for (let i = 0; i < limitIdx; i += 1) {
     const prevStage = PRE_PROD_STAGE_ORDER[i];
     const rec = project.stageApprovals?.[prevStage];
     if (!rec?.approved || rec.stale) {
-      return {
-        locked: true,
-        blockingStage: prevStage,
+      missing.push({
+        stageId: prevStage,
+        label: STAGE_LABELS[prevStage],
+        stale: Boolean(rec?.stale),
         reason: rec?.stale
-          ? `${STAGE_LABELS[prevStage]} was modified after approval (marked STALE). Re-approve ${STAGE_LABELS[prevStage]} to continue.`
-          : `Requires explicit user approval on ${STAGE_LABELS[prevStage]} ("APPROVE & CONTINUE") before unlocking ${STAGE_LABELS[stage]}.`,
-      };
+          ? `${STAGE_LABELS[prevStage]} was updated after approval — re-approve when ready.`
+          : `${STAGE_LABELS[prevStage]} is not completed/approved yet.`,
+      });
     }
   }
+  return missing;
+}
 
-  return { locked: false };
+/**
+ * All panels/stages are unlocked so the user can freely jump anywhere.
+ * Still reports any pending earlier important steps as advisory metadata (`missingSteps` / `blockingStage`).
+ */
+export function isStageLocked(project: StudioProject, stage: PreProdStageId): StageLockStatus {
+  const missingSteps = getMissingImportantSteps(project, stage);
+  if (missingSteps.length === 0) return { locked: false, missingSteps: [] };
+  const first = missingSteps[0];
+  return {
+    locked: false,
+    blockingStage: first.stageId,
+    reason: first.reason,
+    missingSteps,
+  };
 }
 
 export const CURRENT_PIPELINE_SCHEMA_VERSION = 42;
@@ -882,14 +911,27 @@ export function evaluateStageValidation(
     }
   }
 
+  // Surface upstream pending important steps as non-blocking advisory warnings (never hard-locked)
+  if (lock.missingSteps && lock.missingSteps.length > 0) {
+    const firstMissing = lock.missingSteps[0];
+    warnings.push(
+      makeWarning(project.id, stage, {
+        id: `${stage}_upstream_pending_${firstMissing.stageId}`,
+        severity: 'warning',
+        title: `Earlier step pending: ${firstMissing.label}`,
+        description: firstMissing.reason,
+        possibleCause: 'You jumped ahead before completing or approving an earlier production step.',
+        recommendedAction: `Visit ${firstMissing.label} when ready so no important production step is skipped.`,
+        targetPage: firstMissing.stageId,
+      })
+    );
+  }
+
   // Derive signal color & lifecycle state strictly from validation results
   let state: StageLifecycleState;
   let signal: SignalColor;
 
-  if (lock.locked) {
-    state = 'LOCKED';
-    signal = 'RED';
-  } else if (isGenerating) {
+  if (isGenerating) {
     state = 'GENERATING';
     signal = 'AMBER';
   } else if (isQueued) {
@@ -904,11 +946,7 @@ export function evaluateStageValidation(
   } else if (approvalRec?.status === 'rejected') {
     state = 'REJECTED';
     signal = 'AMBER';
-  } else if (approvalRec?.approved && !approvalRec.stale && warnings.length === 0) {
-    state = 'APPROVED';
-    signal = 'APPROVED';
-  } else if (approvalRec?.approved && !approvalRec.stale && warnings.length > 0) {
-    // Previously approved with minor non-blocking advisory warnings
+  } else if (approvalRec?.approved && !approvalRec.stale) {
     state = 'APPROVED';
     signal = 'APPROVED';
   } else if (warnings.length > 0) {

@@ -7,7 +7,6 @@ import {
   Cpu,
   Download,
   Loader2,
-  Lock,
   ShieldAlert,
   ShieldCheck,
   ThumbsDown,
@@ -16,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
-import { evaluateAllStages, isStageLocked } from '../../services/approvalEngine';
+import { evaluateAllStages, getMissingImportantSteps } from '../../services/approvalEngine';
 import { diagnoseAndSolveFailure } from '../../services/agentOrchestrator';
 import {
   exportNativeCxStudioPackage,
@@ -56,7 +55,6 @@ export function ProductionStageBar() {
   } = useStudioStore();
 
   const [bundleMsg, setBundleMsg] = useState<string | null>(null);
-  const [lockNotice, setLockNotice] = useState<{ label: string; reason: string; blockingStage?: PreProdStageId } | null>(null);
   const [diagOpen, setDiagOpen] = useState(false);
   const [solvingDiag, setSolvingDiag] = useState(false);
   const [solverNote, setSolverNote] = useState<string | null>(null);
@@ -75,7 +73,8 @@ export function ProductionStageBar() {
   const currentReport = reports[currentStage.id];
   const currentApproval = project.stageApprovals?.[currentStage.id];
   const isCurrentApproved = currentReport.signal === 'APPROVED';
-  const hasRedBlocker = currentReport.signal === 'RED' || currentReport.state === 'LOCKED' || currentReport.state === 'BLOCKED';
+  const hasRedBlocker = currentReport.signal === 'RED' || currentReport.state === 'BLOCKED';
+  const missingUpstreamSteps = getMissingImportantSteps(project, currentStage.id);
   const activeAgent = agentRunLogs.find((r) => r.status === 'running');
   const powerTier = engineSettings.agentPowerTier ?? 'balanced';
 
@@ -83,17 +82,6 @@ export function ProductionStageBar() {
   const warningCount = allWarnings.filter((w) => w.severity === 'warning').length;
 
   const handleStageSelect = (stId: PreProdStageId) => {
-    const lock = isStageLocked(project, stId);
-    if (lock.locked) {
-      setLockNotice({
-        label: STAGES.find((s) => s.id === stId)?.label || stId,
-        reason: lock.reason || 'Complete and approve previous stage first.',
-        blockingStage: lock.blockingStage,
-      });
-      setTimeout(() => setLockNotice(null), 5000);
-      return;
-    }
-    setLockNotice(null);
     setActivePage(stId);
   };
 
@@ -169,39 +157,36 @@ export function ProductionStageBar() {
 
   return (
     <div className="relative shrink-0 lg-glass-soft border-b border-white/[0.08] px-4 py-2 flex flex-wrap items-center justify-between gap-2 select-none z-30">
-      {/* Left: 5-Stage Sequential Pipeline with Lock + Signal State */}
+      {/* Left: 5-Stage Pipeline (All Unlocked — With Important-Step Signal Indicators) */}
       <div className="flex items-center gap-1 overflow-x-auto min-w-0">
         {STAGES.map((st, idx) => {
           const isActive = st.id === activePage;
           const report = reports[st.id];
-          const lock = isStageLocked(project, st.id);
+          const pendingEarlier = getMissingImportantSteps(project, st.id);
           const stale = Boolean(project.stageApprovals?.[st.id]?.stale);
 
           return (
             <div key={st.id} className="flex items-center gap-1 shrink-0">
               <button
                 onClick={() => handleStageSelect(st.id)}
-                title={
-                  lock.locked
-                    ? `LOCKED: ${lock.reason}`
-                    : `${st.num} ${st.label} [${report.state}] · Score ${report.score}%`
-                }
-                className={`h-8 px-3 rounded-lg border text-[12px] font-medium inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${lock.locked
-                    ? 'border-white/5 bg-white/[0.02] text-white/35 cursor-not-allowed'
-                    : isActive
-                      ? 'lg-glass-pill-active text-white cursor-pointer'
-                      : report.signal === 'APPROVED'
-                        ? 'border-[#34D399]/30 bg-[#34D399]/8 text-[#6EE7B7] hover:bg-[#34D399]/14 hover:border-[#34D399]/45 cursor-pointer'
-                        : report.signal === 'RED'
-                          ? 'border-[#F87171]/30 bg-[#F87171]/8 text-rose-100/90 hover:bg-[#F87171]/14 hover:border-[#F87171]/45 cursor-pointer'
-                          : report.signal === 'AMBER'
-                            ? 'border-amber-400/30 bg-amber-400/8 text-amber-200 hover:bg-amber-400/14 hover:border-amber-400/45 cursor-pointer'
-                            : 'border-white/12 bg-white/[0.05] text-[#6EE7B7] hover:bg-white/[0.09] cursor-pointer'
-                  }`}
+                title={`${st.num} ${st.label} [${report.state}] · Score ${report.score}%${
+                  pendingEarlier.length > 0
+                    ? ` · Important earlier step pending: ${pendingEarlier.map((m) => m.label).join(', ')}`
+                    : ''
+                }`}
+                className={`h-8 px-3 rounded-lg border text-[12px] font-medium inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                  isActive
+                    ? 'lg-glass-pill-active text-white'
+                    : report.signal === 'APPROVED'
+                      ? 'border-[#34D399]/30 bg-[#34D399]/8 text-[#6EE7B7] hover:bg-[#34D399]/14 hover:border-[#34D399]/45'
+                      : report.signal === 'RED'
+                        ? 'border-[#F87171]/30 bg-[#F87171]/8 text-rose-100/90 hover:bg-[#F87171]/14 hover:border-[#F87171]/45'
+                        : report.signal === 'AMBER'
+                          ? 'border-amber-400/30 bg-amber-400/8 text-amber-200 hover:bg-amber-400/14 hover:border-amber-400/45'
+                          : 'border-white/12 bg-white/[0.05] text-[#6EE7B7] hover:bg-white/[0.09]'
+                }`}
               >
-                {lock.locked ? (
-                  <Lock className="w-3.5 h-3.5 text-white/40 shrink-0" />
-                ) : report.signal === 'APPROVED' ? (
+                {report.signal === 'APPROVED' ? (
                   <span className="w-2 h-2 rounded-full bg-[#34D399] shadow-[0_0_8px_#34D399] shrink-0" />
                 ) : report.signal === 'GREEN' ? (
                   <span className="relative flex h-2 w-2 shrink-0">
@@ -382,30 +367,37 @@ export function ProductionStageBar() {
         )}
       </div>
 
-      {/* Stage Locked Popover Banner */}
-      {lockNotice && (
-        <div className="absolute top-14 left-4 z-50 max-w-md p-3.5 rounded-xl bg-[#171717]/95 backdrop-blur-2xl border border-[#F87171]/40 shadow-2xl text-xs space-y-2">
-          <div className="flex items-center justify-between gap-2 text-[#FCA5A5] font-semibold">
-            <span className="inline-flex items-center gap-1.5">
-              <Lock className="w-4 h-4" />
-              {lockNotice.label} is Locked
-            </span>
-            <button onClick={() => setLockNotice(null)} className="text-white/60 hover:text-white cursor-pointer">
-              <X className="w-4 h-4" />
-            </button>
+      {/* Non-Blocking Important Steps Pending Indicator Strip */}
+      {missingUpstreamSteps.length > 0 && (
+        <div className="w-full pt-1.5 mt-1 border-t border-white/[0.06] flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="inline-flex items-center gap-1.5 text-amber-300 font-medium shrink-0">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            Important steps not completed yet:
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {missingUpstreamSteps.map((step) => {
+              const stMeta = STAGES.find((s) => s.id === step.stageId);
+              return (
+                <button
+                  key={step.stageId}
+                  onClick={() => setActivePage(step.stageId)}
+                  title={step.reason}
+                  className="h-6 px-2.5 rounded-md bg-amber-500/12 hover:bg-amber-500/22 border border-amber-400/35 text-amber-200 hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <span className="font-mono text-[10px] opacity-80">{stMeta?.num}</span>
+                  <span>{stMeta?.label ?? step.label}</span>
+                  {step.stale && (
+                    <span className="text-[9px] uppercase text-amber-300 font-semibold">
+                      (Stale)
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
-          <p className="text-white/80 text-[11.5px]">{lockNotice.reason}</p>
-          {lockNotice.blockingStage && (
-            <button
-              onClick={() => {
-                setActivePage(lockNotice.blockingStage!);
-                setLockNotice(null);
-              }}
-              className="h-7 px-3 rounded-lg bg-white text-black font-medium text-[11px] cursor-pointer"
-            >
-              Open Blocking Stage
-            </button>
-          )}
+          <span className="text-zinc-400 text-[10.5px] ml-auto hidden sm:inline">
+            Unlocked for free editing — click any step above to complete it anytime.
+          </span>
         </div>
       )}
 
@@ -452,9 +444,7 @@ export function ProductionStageBar() {
             </div>
           ) : (
             <div className="space-y-2">
-              {allWarnings.map((w) => {
-                const locked = isStageLocked(project, w.stageId).locked;
-                return (
+              {allWarnings.map((w) => (
                   <div
                     key={w.id}
                     className={`p-2.5 rounded-lg border text-[11px] space-y-1 ${w.severity === 'critical'
@@ -466,7 +456,7 @@ export function ProductionStageBar() {
                       <span className="font-semibold">
                         [{w.stageId.toUpperCase()}] {w.title}
                       </span>
-                      {w.targetPage && !locked && (
+                      {w.targetPage && (
                         <button
                           onClick={() => {
                             if (w.sceneId) setSelectedSceneId(w.sceneId);
@@ -482,8 +472,7 @@ export function ProductionStageBar() {
                     <p className="text-white/80">{w.description}</p>
                     <p className="text-white/60 text-[10.5px]">Fix: {w.recommendedAction}</p>
                   </div>
-                );
-              })}
+              ))}
             </div>
           )}
         </div>

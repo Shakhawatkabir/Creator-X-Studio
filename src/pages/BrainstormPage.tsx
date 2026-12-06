@@ -444,8 +444,12 @@ export function BrainstormPage() {
     refinement?: IdeaRefinementResult;
   }) => {
     const idea =
-      (opts?.ideaOverride || project.ideaNotes.trim() || rawInputDraft.trim() || project.logline.trim() || project.title).trim();
-    if (!idea || buildingPipeline) return;
+      (opts?.ideaOverride || project.ideaNotes.trim() || rawInputDraft.trim() || project.logline.trim()).trim();
+    if (!idea) {
+      flashNotice('Enter your story idea or brief input first to activate AI Agents.');
+      return;
+    }
+    if (buildingPipeline) return;
     const originalIdea = (opts?.originalIdeaOverride || project.originalIdea || rawInputDraft || idea).trim();
     const ref = opts?.refinement;
     setBuildingPipeline(true);

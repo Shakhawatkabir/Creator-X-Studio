@@ -11,6 +11,7 @@ import {
   STAGE_LABELS,
   evaluateAllStages,
   evaluateStageValidation,
+  getMissingImportantSteps,
   isPreProdStage,
   isStageLocked,
   migrateProjectToV42Pipeline,
@@ -189,7 +190,7 @@ function makeValidProject(overrides: Partial<StudioProject> = {}): StudioProject
   };
 }
 
-test('1. Sequential approval gates lock Stage 02-05 and never gate Workspaces 06-09', () => {
+test('1. All stages are unlocked with non-blocking missing-step indicators across Stages 01-05', () => {
   const proj = makeValidProject();
   assert.deepEqual(PRE_PROD_STAGE_ORDER, ['brainstorm', 'characters', 'storyboard', 'images', 'video']);
   assert.equal(isPreProdStage('edit'), false);
@@ -197,11 +198,15 @@ test('1. Sequential approval gates lock Stage 02-05 and never gate Workspaces 06
   assert.equal(isPreProdStage('audio'), false);
   assert.equal(isPreProdStage('deliver'), false);
 
+  // Every panel is unlocked (locked === false) while missing important steps are tracked clearly
   assert.equal(isStageLocked(proj, 'brainstorm').locked, false);
-  assert.equal(isStageLocked(proj, 'characters').locked, true);
-  assert.equal(isStageLocked(proj, 'storyboard').locked, true);
-  assert.equal(isStageLocked(proj, 'images').locked, true);
-  assert.equal(isStageLocked(proj, 'video').locked, true);
+  assert.equal(isStageLocked(proj, 'characters').locked, false);
+  assert.equal(isStageLocked(proj, 'storyboard').locked, false);
+  assert.equal(isStageLocked(proj, 'images').locked, false);
+  assert.equal(isStageLocked(proj, 'video').locked, false);
+  assert.equal(getMissingImportantSteps(proj, 'characters').length, 1);
+  assert.equal(getMissingImportantSteps(proj, 'storyboard').length, 2);
+  assert.equal(getMissingImportantSteps(proj, 'video').length, 4);
 
   // Incomplete Stage 01 gets RED blocker
   const emptyIdeaProj = makeValidProject({ storyScript: '', scenes: [] });
@@ -210,22 +215,24 @@ test('1. Sequential approval gates lock Stage 02-05 and never gate Workspaces 06
   assert.equal(badReport.state, 'BLOCKED');
   assert.ok(badReport.blockers.length >= 2);
 
-  // Approving Stage 01 unlocks Stage 02 (Cast) only; Stage 03 (Board) stays locked
+  // Approving Stage 01 clears pending indicator for Stage 02 (Cast); Stage 03 (Board) still flags Cast as pending
   const stage1Approved = makeValidProject({
     stageApprovals: {
       brainstorm: { approved: true, status: 'approved', stale: false },
     },
   });
-  assert.equal(isStageLocked(stage1Approved, 'characters').locked, false);
-  assert.equal(isStageLocked(stage1Approved, 'storyboard').locked, true);
+  assert.equal(getMissingImportantSteps(stage1Approved, 'characters').length, 0);
+  assert.equal(getMissingImportantSteps(stage1Approved, 'storyboard').length, 1);
+  assert.equal(getMissingImportantSteps(stage1Approved, 'storyboard')[0].stageId, 'characters');
 
-  // Stale upstream Stage 01 re-locks downstream Stage 02 (Cast)
+  // Stale upstream Stage 01 surfaces in missing important steps for Stage 02 (Cast) without locking it
   const staleProj = makeValidProject({
     stageApprovals: {
       brainstorm: { approved: false, status: 'stale', stale: true, staleReason: 'Script edited' },
     },
   });
-  assert.equal(isStageLocked(staleProj, 'characters').locked, true);
+  assert.equal(isStageLocked(staleProj, 'characters').locked, false);
+  assert.equal(getMissingImportantSteps(staleProj, 'characters')[0].stale, true);
 });
 
 test('2. Stage 05 validates requested VO and honors explicit optional skips with reason', () => {
@@ -733,5 +740,90 @@ test('10. Edit Page core timeline actions: split, insert, V2 overlay, keyframes 
     assert.equal(useStudioStore.getState().project.scenes[0].transition, 'whip-pan');
   } finally {
     useStudioStore.getState().importProjectJson(beforeProject);
+  }
+});
+
+test('11. Video Project Settings persist format, editing defaults, color look, audio & subtitle style', () => {
+  const beforeProject = useStudioStore.getState().project;
+  const beforeUi = useStudioStore.getState().uiPreferences;
+  const beforeSys = useStudioStore.getState().systemPreferences;
+
+  try {
+    useStudioStore.getState().updateProjectMeta({
+      title: 'Vertical Reels Cut',
+      genre: 'Short Reel / Viral',
+      timelineResolution: '1080 x 1920 Vertical',
+      aspectRatio: '9:16',
+      fps: 30,
+      pixelAspectRatio: 'Square',
+      projectNotes: 'Deliver at -14 LUFS for Reels.',
+    });
+    useStudioStore.getState().updateColorGrade({ preset: 'Film Kodak 2383' });
+    useStudioStore.getState().updateSubtitleStyle({
+      preset: 'reels-pop',
+      fontSize: 28,
+      posY: 18,
+    });
+    useStudioStore.getState().updateUIPreferences({
+      defaultSceneDurationSec: 4,
+      defaultTransition: 'crossfade',
+      defaultLoudnessLufs: -14,
+      colorScience: 'ACEScct',
+      timelineColorSpace: 'DCI-P3',
+      showSafeAreaGuides: true,
+    });
+    useStudioStore.getState().updateSystemPreferences({
+      audioSampleRate: 48000,
+      proxyResolution: 'half',
+    });
+
+    const st = useStudioStore.getState();
+    assert.equal(st.project.title, 'Vertical Reels Cut');
+    assert.equal(st.project.aspectRatio, '9:16');
+    assert.equal(st.project.fps, 30);
+    assert.equal(st.project.colorGrade.preset, 'Film Kodak 2383');
+    assert.equal(st.project.subtitleStyle?.preset, 'reels-pop');
+    assert.equal(st.project.subtitleStyle?.fontSize, 28);
+    assert.equal(st.uiPreferences.defaultSceneDurationSec, 4);
+    assert.equal(st.uiPreferences.colorScience, 'ACEScct');
+    assert.equal(st.uiPreferences.showSafeAreaGuides, true);
+    assert.equal(st.systemPreferences.audioSampleRate, 48000);
+    assert.equal(st.systemPreferences.proxyResolution, 'half');
+  } finally {
+    useStudioStore.getState().importProjectJson(beforeProject);
+    useStudioStore.getState().updateUIPreferences(beforeUi);
+    useStudioStore.getState().updateSystemPreferences(beforeSys);
+  }
+});
+
+test('12. New project starts completely blank with zero auto-written text, scenes, or chat messages', () => {
+  const prevProjects = useStudioStore.getState().projects;
+  const prevActive = useStudioStore.getState().project;
+  let createdId: string | null = null;
+  try {
+    const created = useStudioStore.getState().createProject({
+      title: 'Fresh Blank Video',
+      genre: '',
+      aspectRatio: '16:9',
+      fps: 24,
+    });
+    createdId = created.id;
+    assert.equal(created.title, 'Fresh Blank Video');
+    assert.equal(created.logline, '');
+    assert.equal(created.ideaNotes, '');
+    assert.equal(created.storyScript, '');
+    assert.equal(created.projectNotes, '');
+    assert.equal(created.scenes.length, 0);
+    assert.equal(created.characters.length, 0);
+    assert.equal(created.chatHistory.length, 0);
+    assert.equal(created.audioClips.length, 0);
+    assert.equal(useStudioStore.getState().selectedSceneId, null);
+  } finally {
+    if (createdId) {
+      useStudioStore.getState().deleteProject(createdId);
+    }
+    if (prevProjects.some((p) => p.id === prevActive.id)) {
+      useStudioStore.getState().switchProject(prevActive.id);
+    }
   }
 });

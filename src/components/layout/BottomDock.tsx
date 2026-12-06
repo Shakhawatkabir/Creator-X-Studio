@@ -1,7 +1,6 @@
 import type { SVGProps } from 'react';
-import { Lock } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
-import { isPreProdStage, isStageLocked } from '../../services/approvalEngine';
+import { getMissingImportantSteps, isPreProdStage } from '../../services/approvalEngine';
 import type { StudioPageId } from '../../types/studio';
 
 type IconProps = SVGProps<SVGSVGElement>;
@@ -207,68 +206,65 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
             const Icon = page.icon;
             const isActive = activePage === page.id;
             const count = getCount(page.id);
-            const lock = isPreProdStage(page.id) ? isStageLocked(project, page.id) : { locked: false };
+            const missingSteps = isPreProdStage(page.id)
+              ? getMissingImportantSteps(project, page.id)
+              : [];
             const approvalRec = isPreProdStage(page.id) ? project.stageApprovals?.[page.id] : undefined;
             const isStageApproved = Boolean(approvalRec?.approved && !approvalRec?.stale);
             const isStale = Boolean(approvalRec?.stale);
+            const hasPendingStep = isPreProdStage(page.id) && !isStageApproved && (isStale || missingSteps.length > 0);
 
             return (
               <button
                 key={page.id}
                 role="tab"
                 aria-selected={isActive}
-                aria-disabled={lock.locked}
-                onClick={() => {
-                  if (lock.locked && lock.blockingStage) {
-                    setActivePage(lock.blockingStage);
-                    return;
-                  }
-                  setActivePage(page.id);
-                }}
+                onClick={() => setActivePage(page.id)}
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowRight') {
                     e.preventDefault();
                     const next = DOCK_PAGES[(idx + 1) % DOCK_PAGES.length];
-                    if (isPreProdStage(next.id) && isStageLocked(project, next.id).locked) return;
                     setActivePage(next.id);
                   } else if (e.key === 'ArrowLeft') {
                     e.preventDefault();
                     const prev = DOCK_PAGES[(idx - 1 + DOCK_PAGES.length) % DOCK_PAGES.length];
-                    if (isPreProdStage(prev.id) && isStageLocked(project, prev.id).locked) return;
                     setActivePage(prev.id);
                   }
                 }}
-                title={`${page.step}. ${page.fullTitle} (Alt+${page.step})${lock.locked
-                    ? ` · LOCKED (${lock.reason})`
-                    : isStageApproved
-                      ? ' · Approved ✓'
-                      : isStale
-                        ? ' · STALE (Re-approve)'
+                title={`${page.step}. ${page.fullTitle} (Alt+${page.step})${
+                  isStageApproved
+                    ? ' · Approved ✓'
+                    : isStale
+                      ? ' · STALE (Re-approve)'
+                      : missingSteps.length > 0
+                        ? ` · Pending earlier step: ${missingSteps.map((m) => m.label).join(', ')}`
                         : ''
-                  }${count ? ` — ${count.tooltip}` : ''}`}
-                className={`relative h-full min-w-[78px] sm:min-w-[88px] px-3 rounded-t-md flex flex-col items-center justify-center gap-1 transition-all focus:outline-none focus-visible:ring-1 focus-visible:ring-[#EF4444]/60 shrink-0 ${lock.locked
-                    ? 'opacity-40 text-zinc-500 cursor-not-allowed'
-                    : isActive
-                      ? 'bg-[#09090B]/95 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.10)] cursor-pointer'
-                      : 'text-zinc-400 hover:text-white hover:bg-white/[0.06] cursor-pointer'
-                  }`}
+                }${count ? ` — ${count.tooltip}` : ''}`}
+                className={`relative h-full min-w-[78px] sm:min-w-[88px] px-3 rounded-t-md flex flex-col items-center justify-center gap-1 transition-all focus:outline-none focus-visible:ring-1 focus-visible:ring-[#EF4444]/60 shrink-0 cursor-pointer ${
+                  isActive
+                    ? 'bg-[#09090B]/95 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.10)]'
+                    : 'text-zinc-400 hover:text-white hover:bg-white/[0.06]'
+                }`}
               >
                 <div className="relative flex items-center justify-center">
                   <Icon
-                    className={`w-[22px] h-[22px] transition-transform ${isActive ? 'text-[#F04B5B] scale-105' : 'text-zinc-300'
-                      }`}
+                    className={`w-[22px] h-[22px] transition-transform ${
+                      isActive ? 'text-[#F04B5B] scale-105' : 'text-zinc-300'
+                    }`}
                   />
-                  {lock.locked ? (
-                    <Lock className="w-3 h-3 text-zinc-400 ml-1 shrink-0" />
-                  ) : isStageApproved ? (
+                  {isStageApproved ? (
                     <span
                       title="Stage Approved"
                       className="w-2 h-2 rounded-full bg-[#22C55E] border border-black/80 ml-1.5 shrink-0 shadow-[0_0_7px_rgba(34,197,94,0.85)]"
                     />
-                  ) : isStale ? (
+                  ) : hasPendingStep ? (
                     <span
-                      title="Upstream Modified — Needs Re-Approval"
-                      className="w-2 h-2 rounded-full bg-[#F59E0B] border border-black/80 ml-1.5 shrink-0"
+                      title={
+                        isStale
+                          ? 'Upstream Modified — Needs Re-Approval'
+                          : `Important step pending: ${missingSteps[0]?.label}`
+                      }
+                      className="w-2 h-2 rounded-full bg-[#F59E0B] border border-black/80 ml-1.5 shrink-0 shadow-[0_0_6px_rgba(245,158,11,0.8)]"
                     />
                   ) : null}
                 </div>
