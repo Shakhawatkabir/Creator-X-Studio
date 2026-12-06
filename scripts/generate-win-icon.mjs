@@ -1,17 +1,92 @@
 /**
  * Pure Node.js generator for Creator X Studio's Windows app icon (`build/icon.png` + `build/icon.ico`).
- * Matches the unified Creator X Studio logo (dark graphite rounded tile + red geometric ribbon emblem).
- * Zero external dependencies — embeds a crisp 256x256 PNG directly inside the Windows ICO container.
+ * Decodes `public/brand-logo.png` (RGBA PNG) and composites it cleanly centered onto the dark
+ * graphite rounded studio tile, then packs a crisp 256x256 PNG + ICO with zero external dependencies.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
+function decodePngRgba(buf) {
+  const sig = [137, 80, 78, 71, 13, 10, 26, 10];
+  for (let i = 0; i < 8; i++) {
+    if (buf[i] !== sig[i]) throw new Error('Invalid PNG signature');
+  }
+
+  let width = 0;
+  let height = 0;
+  let bitDepth = 8;
+  let colorType = 6;
+  const idatParts = [];
+  let offset = 8;
+
+  while (offset + 8 <= buf.length) {
+    const length = buf.readUInt32BE(offset);
+    const type = buf.toString('ascii', offset + 4, offset + 8);
+    const data = buf.subarray(offset + 8, offset + 8 + length);
+    offset += 12 + length;
+
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8];
+      colorType = data[9];
+      const interlace = data[12];
+      if (bitDepth !== 8 || colorType !== 6 || interlace !== 0) {
+        throw new Error(`Unsupported PNG format: bitDepth=${bitDepth}, colorType=${colorType}, interlace=${interlace}`);
+      }
+    } else if (type === 'IDAT') {
+      idatParts.push(data);
+    } else if (type === 'IEND') {
+      break;
+    }
+  }
+
+  const inflated = zlib.inflateSync(Buffer.concat(idatParts));
+  const bpp = 4;
+  const stride = width * bpp;
+  const rgba = Buffer.alloc(width * height * bpp);
+
+  function paeth(a, b, c) {
+    const p = a + b - c;
+    const pa = Math.abs(p - a);
+    const pb = Math.abs(p - b);
+    const pc = Math.abs(p - c);
+    if (pa <= pb && pa <= pc) return a;
+    if (pb <= pc) return b;
+    return c;
+  }
+
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * (stride + 1);
+    const filter = inflated[rowStart];
+    const dstRow = y * stride;
+    const prevRow = (y - 1) * stride;
+
+    for (let i = 0; i < stride; i++) {
+      const raw = inflated[rowStart + 1 + i];
+      const left = i >= bpp ? rgba[dstRow + i - bpp] : 0;
+      const up = y > 0 ? rgba[prevRow + i] : 0;
+      const upLeft = y > 0 && i >= bpp ? rgba[prevRow + i - bpp] : 0;
+
+      let recon = raw;
+      if (filter === 1) recon = (raw + left) & 0xff;
+      else if (filter === 2) recon = (raw + up) & 0xff;
+      else if (filter === 3) recon = (raw + Math.floor((left + up) / 2)) & 0xff;
+      else if (filter === 4) recon = (raw + paeth(left, up, upLeft)) & 0xff;
+
+      rgba[dstRow + i] = recon;
+    }
+  }
+
+  return { width, height, rgba };
+}
+
 const SIZE = 256;
 const pixels = Buffer.alloc(SIZE * SIZE * 4);
 
 function setPixel(x, y, r, g, b, a) {
-  if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) return;
+  if (x < 0 || y < 0 || x >= SIZE || y >= SIZE || a <= 0) return;
   const i = (y * SIZE + x) * 4;
   const alpha = a / 255;
   const inv = 1 - alpha;
@@ -21,35 +96,9 @@ function setPixel(x, y, r, g, b, a) {
   pixels[i + 3] = Math.min(255, Math.round(a + pixels[i + 3] * inv));
 }
 
-// 10-vertex geometric ribbon emblem transformed to 256x256 matching AppLogo (`translate(8.3, 8.3) scale(0.74)` in 64x64)
-const POLY = [
-  [10.5, 51],
-  [32, 13],
-  [53.5, 13],
-  [42.7, 32],
-  [40.8, 28.8],
-  [47.7, 16.5],
-  [34.0, 16.5],
-  [16.3, 47.5],
-  [30.2, 47.5],
-  [32.0, 51.0],
-].map(([px, py]) => [(8.3 + px * 0.74) * 4, (8.3 + py * 0.74) * 4]);
-
-function pointInPoly(px, py) {
-  let inside = false;
-  for (let i = 0, j = POLY.length - 1; i < POLY.length; j = i++) {
-    const [xi, yi] = POLY[i];
-    const [xj, yj] = POLY[j];
-    const intersect = yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi;
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
-
+// 1. Render dark graphite rounded tile
 const margin = 8;
 const radius = 56;
-const SUB = 4; // 4x4 supersampling for crisp anti-aliased edges
-
 for (let y = 0; y < SIZE; y++) {
   for (let x = 0; x < SIZE; x++) {
     const qx = Math.abs(x - SIZE / 2) - (SIZE / 2 - margin - radius);
@@ -68,18 +117,48 @@ for (let y = 0; y < SIZE; y++) {
         setPixel(x, y, 255, 255, 255, Math.round(45 * aa));
       }
     }
+  }
+}
 
-    let hits = 0;
-    for (let sy = 0; sy < SUB; sy++) {
-      for (let sx = 0; sx < SUB; sx++) {
-        if (pointInPoly(x + (sx + 0.5) / SUB, y + (sy + 0.5) / SUB)) {
-          hits += 1;
-        }
+// 2. Decode public/brand-logo.png and box-downsample into inner 208x208 centered area
+const logoPath = path.resolve(process.cwd(), 'public', 'brand-logo.png');
+const logo = decodePngRgba(fs.readFileSync(logoPath));
+const targetBox = 208;
+const offsetXY = Math.round((SIZE - targetBox) / 2);
+
+for (let dy = 0; dy < targetBox; dy++) {
+  const sy0 = Math.floor((dy * logo.height) / targetBox);
+  const sy1 = Math.max(sy0 + 1, Math.floor(((dy + 1) * logo.height) / targetBox));
+  for (let dx = 0; dx < targetBox; dx++) {
+    const sx0 = Math.floor((dx * logo.width) / targetBox);
+    const sx1 = Math.max(sx0 + 1, Math.floor(((dx + 1) * logo.width) / targetBox));
+
+    let sumA = 0;
+    let sumR = 0;
+    let sumG = 0;
+    let sumB = 0;
+    let count = 0;
+    for (let sy = sy0; sy < sy1; sy++) {
+      for (let sx = sx0; sx < sx1; sx++) {
+        const si = (sy * logo.width + sx) * 4;
+        const a = logo.rgba[si + 3];
+        sumR += logo.rgba[si] * a;
+        sumG += logo.rgba[si + 1] * a;
+        sumB += logo.rgba[si + 2] * a;
+        sumA += a;
+        count += 1;
       }
     }
-    if (hits > 0) {
-      const cov = hits / (SUB * SUB);
-      setPixel(x, y, 255, 10, 10, Math.round(255 * cov));
+    if (sumA > 0 && count > 0) {
+      const avgA = sumA / count;
+      setPixel(
+        offsetXY + dx,
+        offsetXY + dy,
+        Math.round(sumR / sumA),
+        Math.round(sumG / sumA),
+        Math.round(sumB / sumA),
+        Math.round(avgA)
+      );
     }
   }
 }
