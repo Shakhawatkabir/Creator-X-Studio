@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { AppLogo } from '../ui/AppLogo';
 import { exportFullProjectJson } from '../../utils/exporters';
 import {
   exportNativeCxStudioPackage,
@@ -290,9 +291,7 @@ export function ProjectManagerModal({
         {/* Top Studio Home Header */}
         <header className="h-14 bg-black/55 border-b border-white/[0.08] px-5 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#F04B5B]/20 border border-[#F04B5B]/45 flex items-center justify-center shrink-0">
-              <Film className="w-4 h-4 text-[#F04B5B]" />
-            </div>
+            <AppLogo size={32} />
             <div className="min-w-0">
               <div className="text-sm font-semibold text-white tracking-tight truncate">
                 Creator X Studio — Home &amp; Project Manager

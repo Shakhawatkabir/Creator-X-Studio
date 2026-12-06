@@ -12,6 +12,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { AppLogo } from '../ui/AppLogo';
 import {
   exportAllPromptsTxt,
   exportCmx3600Edl,
@@ -689,11 +690,7 @@ export function TopBar({
                       : 'text-white/80 hover:bg-white/[0.08] hover:text-white'
                   } ${!isBrand && menuName !== 'File' && menuName !== 'Edit' && menuName !== 'Help' ? 'hidden md:inline-flex' : ''}`}
               >
-                {isBrand && (
-                  <span className="relative w-7 h-7 rounded-lg bg-gradient-to-b from-[#F04B5B] to-[#DC2626] border border-white/25 flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_14px_rgba(239,68,68,0.5)] shrink-0">
-                    <Sparkles className="w-4 h-4 text-white" />
-                  </span>
-                )}
+                {isBrand && <AppLogo size={26} />}
                 <span className={isBrand ? 'tracking-tight whitespace-nowrap' : 'whitespace-nowrap'}>{menuName}</span>
               </button>
             );

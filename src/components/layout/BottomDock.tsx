@@ -1,5 +1,6 @@
 import type { SVGProps } from 'react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { AppLogo } from '../ui/AppLogo';
 import { getMissingImportantSteps, isPreProdStage } from '../../services/approvalEngine';
 import type { StudioPageId } from '../../types/studio';
 
@@ -186,11 +187,7 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
           className="hidden sm:inline-flex items-center gap-2.5 px-3 py-1.5 rounded-lg hover:bg-white/[0.07] text-zinc-200 hover:text-white transition-all cursor-pointer shrink-0"
           title="Creator X Studio — Switch or Manage Projects"
         >
-          <span className="relative flex items-center justify-center w-5 h-5 shrink-0">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] absolute top-0 left-1.5 shadow-[0_0_6px_#EF4444]" />
-            <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E] absolute bottom-0.5 left-0 shadow-[0_0_6px_#22C55E]" />
-            <span className="w-1.5 h-1.5 rounded-full bg-white/90 absolute bottom-0.5 right-0 shadow-[0_0_6px_rgba(255,255,255,0.6)]" />
-          </span>
+          <AppLogo size={22} />
           <span className="text-[12px] font-semibold tracking-tight text-zinc-100 whitespace-nowrap">
             Creator X Studio
           </span>
