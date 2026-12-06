@@ -720,6 +720,7 @@ export interface OverlayClipItem {
   id: string;
   name: string;
   kind: 'title' | 'lower-third' | 'solid' | 'gradient';
+  trackIndex?: number; // 2 = V2, 3 = V3, etc.
   startTimeSec: number;
   durationSec: number;
   text?: string;
@@ -759,7 +760,7 @@ export interface OverlayClipItem {
   };
 }
 
-export type TrackId = 'ST1' | 'V2' | 'V1' | 'A1' | 'A2' | 'A3';
+export type TrackId = 'ST1' | `V${number}` | `A${number}`;
 
 export interface TrackStateItem {
   locked: boolean;
@@ -878,6 +879,7 @@ export interface AudioClipItem {
   id: string;
   name: string;
   type: 'voiceover' | 'music' | 'sfx';
+  trackIndex?: number; // 1 = A1, 2 = A2, 3 = A3, 4 = A4, ...
   sceneId?: string;
   promptOrText: string;
   audioUrl?: string;
@@ -1085,6 +1087,8 @@ export interface StudioProject {
   subtitles?: SubtitleCue[];
   subtitleStyle?: SubtitleStyle;
   trackStates?: Partial<TrackStateMap>;
+  videoTrackCount?: number;
+  audioTrackCount?: number;
   colorGrade: ColorGradeSettings;
   colorStills?: ColorStillItem[];
   customLuts?: CustomLutItem[];

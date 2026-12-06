@@ -14,6 +14,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { ResizeHandle } from '../ui/ResizeHandle';
 import {
   createEffectFromDefinition,
   RESOLVE_FX_CATALOG,
@@ -113,6 +114,7 @@ export function EditEffectsBrowser({
   } = useStudioStore();
 
   const [category, setCategory] = useState<TreeCategory>('filters');
+  const [treeWidth, setTreeWidth] = useState(132);
   const [search, setSearch] = useState('');
   const [favorites, setFavorites] = useState<string[]>(['gaussian-blur', 'glow', 'fusion-repeat', 'analog-damage']);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
@@ -227,7 +229,10 @@ export function EditEffectsBrowser({
       {/* Authentic DaVinci Resolve 21 2-Column Effects Library */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* LEFT TREE SIDEBAR */}
-        <div className="w-[104px] shrink-0 bg-[#1C1C1C] border-r border-[#292929] overflow-y-auto p-1.5 space-y-0.5">
+        <div
+          style={{ width: `${treeWidth}px` }}
+          className="shrink-0 bg-[#1C1C1C] overflow-y-auto p-1.5 space-y-0.5"
+        >
           <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-500 px-1.5 pt-0.5">
             Toolbox
           </div>
@@ -254,6 +259,11 @@ export function EditEffectsBrowser({
             {treeRow('favorites', `★ Favorites (${favorites.length})`, false)}
           </div>
         </div>
+        <ResizeHandle
+          direction="horizontal"
+          onDelta={(dx) => setTreeWidth((w) => Math.max(92, Math.min(240, w + dx)))}
+          onReset={() => setTreeWidth(132)}
+        />
 
         {/* RIGHT FX LIST / CARDS */}
         <div className="flex-1 overflow-y-auto p-2 space-y-2.5 min-w-0">

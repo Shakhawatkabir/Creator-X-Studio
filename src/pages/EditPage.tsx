@@ -124,8 +124,9 @@ export function EditPage() {
   } = useStudioStore();
 
   // Resizable layout dimensions & Timeline View Options
-  const [leftWidth, setLeftWidth] = useState(285);
+  const [leftWidth, setLeftWidth] = useState(310);
   const [rightWidth, setRightWidth] = useState(305);
+  const [mixerWidth, setMixerWidth] = useState(310);
   const [timelineHeight, setTimelineHeight] = useState(240);
   const [videoTrackHeight, setVideoTrackHeight] = useState(56);
   const [audioTrackHeight, setAudioTrackHeight] = useState(42);
@@ -1046,15 +1047,15 @@ export function EditPage() {
   const PRESET_ZOOMS = [25, 50, 75, 100, 150, 200, 300, 400];
 
   return (
-    <div className="h-full flex flex-col bg-[#121212] overflow-hidden select-none">
-      {/* RESOLVE 21 EDIT SUB-HEADER (Media Pool | Effects | Index | Sound Library ... Quick Export | Mixer | Inspector) */}
-      <div className="min-h-9 resolve-subbar px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
-        <div className="flex flex-wrap items-center gap-1">
+    <div className="h-full flex bg-[#121212] overflow-hidden select-none">
+      {/* LEFT VERTICAL STUDIO SIDEBAR RAIL (Media Pool | Effects | Index | Sound | Keyframes · Dual | Export | Mixer | Meta | Inspector) */}
+      <aside className="w-12 shrink-0 bg-[#141518] border-r border-white/[0.08] py-2 flex flex-col items-center justify-between gap-2 z-30 relative">
+        <div className="flex flex-col items-center gap-1.5 w-full px-1.5">
           {(
             [
               { id: 'media', label: 'Media Pool', icon: Layers },
               { id: 'effects', label: 'Effects', icon: Sparkles },
-              { id: 'index', label: 'Index', icon: List },
+              { id: 'index', label: 'Edit Index', icon: List },
               { id: 'sound', label: 'Sound Library', icon: Music },
             ] as const
           ).map(({ id, label, icon: Icon }) => {
@@ -1069,153 +1070,182 @@ export function EditPage() {
                     setShowLeft(true);
                   }
                 }}
-                className={`btn-studio px-3 py-1.5 text-[11.5px] rounded-lg ${active ? 'btn-ghost-active' : 'btn-ghost'}`}
+                title={label}
+                className={`relative w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+                  active
+                    ? 'bg-[#F04B5B]/18 text-white border border-[#F04B5B]/50'
+                    : 'text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-transparent'
+                }`}
               >
                 <Icon className="w-4 h-4" />
-                {label}
+                {active && (
+                  <span className="absolute left-0 top-2 bottom-2 w-[2.5px] rounded-r bg-[#F04B5B]" />
+                )}
               </button>
             );
           })}
           <button
             onClick={() => setShowKeyframes((v) => !v)}
-            className={`btn-studio px-3 py-1.5 text-[11.5px] rounded-lg ${showKeyframes ? 'btn-ghost-active' : 'btn-ghost'}`}
             title="Keyframes — Toggle Interactive Transform Keyframes Strip"
+            className={`relative w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+              showKeyframes
+                ? 'bg-amber-500/20 text-amber-300 border border-amber-400/45'
+                : 'text-amber-400/80 hover:text-amber-300 hover:bg-white/[0.08] border border-transparent'
+            }`}
           >
-            <Diamond className="w-4 h-4 text-amber-400" />
-            <span>Keyframes</span>
+            <Diamond className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 relative">
+        <div className="w-6 h-px bg-white/10" />
+
+        <div className="flex flex-col items-center gap-1.5 w-full px-1.5">
           <button
             onClick={() => setDualViewer((v) => !v)}
-            className={`btn-studio px-3 py-1.5 text-[11.5px] rounded-lg ${dualViewer ? 'btn-ghost-active' : 'btn-ghost'}`}
             title="Toggle Dual Viewer (Source + Timeline)"
+            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+              dualViewer
+                ? 'bg-white/[0.14] text-white border border-white/25'
+                : 'text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-transparent'
+            }`}
           >
             <Columns2 className="w-4 h-4" />
-            <span className="hidden md:inline">Dual</span>
           </button>
           <button
             onClick={() => setQuickExportOpen((v) => !v)}
-            className={`btn-studio px-3 py-1.5 text-[11.5px] rounded-lg ${quickExportOpen ? 'btn-primary' : 'btn-secondary'}`}
             title="Quick Export directly from Edit Page"
+            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+              quickExportOpen
+                ? 'bg-[#F04B5B] text-white shadow-lg shadow-[#F04B5B]/30'
+                : 'text-zinc-300 hover:text-white hover:bg-white/[0.08] border border-transparent'
+            }`}
           >
             <Download className="w-4 h-4" />
-            <span>Quick Export</span>
           </button>
-          {quickExportOpen && (
-            <div className="absolute top-10 right-0 z-[115] w-64 rounded-lg resolve-menu-dropdown p-3 space-y-2 text-[11px] shadow-2xl">
-              <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
-                <span className="font-semibold text-white">Quick Export</span>
-                <button onClick={() => setQuickExportOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              {quickExportProgress !== null && (
-                <div className="space-y-1">
-                  <div className="flex justify-between text-[10px] font-mono text-[#FCA5A5]">
-                    <span>Rendering Timeline...</span>
-                    <span>{quickExportProgress}%</span>
-                  </div>
-                  <div className="h-1.5 bg-[#121212] rounded overflow-hidden">
-                    <div style={{ width: `${quickExportProgress}%` }} className="h-full bg-[#F04B5B] transition-all" />
-                  </div>
-                </div>
-              )}
-              <button
-                disabled={quickExportProgress !== null}
-                onClick={async () => {
-                  setQuickExportProgress(5);
-                  try {
-                    const blob = await renderAnimaticPreviewFallback(project, project.scenes, {
-                      width: 1280,
-                      height: 720,
-                      fps: project.fps,
-                      includeSubtitles: true,
-                      includeAudio: true,
-                      onProgress: (p) => setQuickExportProgress(p),
-                    });
-                    triggerBlobDownload(blob, `${project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'edit'}-quick.webm`);
-                    setQuickExportOpen(false);
-                  } finally {
-                    setQuickExportProgress(null);
-                  }
-                }}
-                className="w-full btn-studio btn-primary py-1.5 text-xs disabled:opacity-50"
-              >
-                {quickExportProgress !== null ? <Loader2 className="w-4 h-4 animate-spin" /> : <Film className="w-4 h-4" />}
-                <span>Export 720p Timeline Video</span>
-              </button>
-              <button
-                onClick={async () => {
-                  const rate = systemPreferences.audioSampleRate || 48000;
-                  const wav = await renderMasterAudioToWavBlob(project, rate);
-                  triggerBlobDownload(wav, `${project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'edit'}-master.wav`);
-                  setQuickExportOpen(false);
-                }}
-                className="w-full btn-studio btn-secondary py-1.5 text-[11px]"
-              >
-                Export Audio Master (.wav)
-              </button>
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  onClick={() => {
-                    exportDaVinciFcpxml(project);
-                    setQuickExportOpen(false);
-                  }}
-                  className="btn-studio btn-secondary py-1.5 text-[10.5px]"
-                >
-                  Resolve .fcpxml
-                </button>
-                <button
-                  onClick={() => {
-                    exportCmx3600Edl(project);
-                    setQuickExportOpen(false);
-                  }}
-                  className="btn-studio btn-secondary py-1.5 text-[10.5px]"
-                >
-                  CMX 3600 .edl
-                </button>
-              </div>
-              <button
-                onClick={() => {
-                  setQuickExportOpen(false);
-                  setActivePage('deliver');
-                }}
-                className="w-full text-center text-[10.5px] text-[#FCA5A5] hover:underline pt-1 cursor-pointer"
-              >
-                Open Full Deliver Workspace →
-              </button>
-            </div>
-          )}
           <button
             onClick={() => setShowMixer((v) => !v)}
-            className={`btn-studio px-3 py-1.5 text-[11.5px] rounded-lg ${showMixer ? 'btn-ghost-active' : 'btn-ghost'}`}
             title="Toggle Edit Audio Mixer (Shift+5)"
+            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+              showMixer
+                ? 'bg-[#F04B5B]/18 text-white border border-[#F04B5B]/50'
+                : 'text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-transparent'
+            }`}
           >
             <SlidersVertical className="w-4 h-4" />
-            Mixer
           </button>
           <button
             onClick={() => {
               setShowInspector(true);
               setRequestedInspectorTab({ tab: 'file', nonce: Date.now() });
             }}
-            className="btn-studio btn-ghost px-3 py-1.5 text-[11.5px] rounded-lg"
             title="Inspect Clip Metadata & File Properties"
+            className="w-9 h-9 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-transparent cursor-pointer transition-all"
           >
             <Film className="w-4 h-4" />
-            <span className="hidden xl:inline">Metadata</span>
           </button>
           <button
             onClick={() => setShowInspector((v) => !v)}
-            className={`btn-studio px-3 py-1.5 text-[11.5px] rounded-lg ${showInspector ? 'btn-ghost-active' : 'btn-ghost'}`}
+            title="Toggle Inspector"
+            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+              showInspector
+                ? 'bg-[#F04B5B]/18 text-white border border-[#F04B5B]/50'
+                : 'text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-transparent'
+            }`}
           >
             <Sliders className="w-4 h-4" />
-            Inspector
           </button>
         </div>
-      </div>
+
+        {/* Quick Export Popover docked cleanly to the right of the left rail */}
+        {quickExportOpen && (
+          <div className="absolute bottom-14 left-13 z-[115] w-64 rounded-lg resolve-menu-dropdown p-3 space-y-2 text-[11px] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
+              <span className="font-semibold text-white">Quick Export</span>
+              <button onClick={() => setQuickExportOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {quickExportProgress !== null && (
+              <div className="space-y-1">
+                <div className="flex justify-between text-[10px] font-mono text-[#FCA5A5]">
+                  <span>Rendering Timeline...</span>
+                  <span>{quickExportProgress}%</span>
+                </div>
+                <div className="h-1.5 bg-[#121212] rounded overflow-hidden">
+                  <div style={{ width: `${quickExportProgress}%` }} className="h-full bg-[#F04B5B] transition-all" />
+                </div>
+              </div>
+            )}
+            <button
+              disabled={quickExportProgress !== null}
+              onClick={async () => {
+                setQuickExportProgress(5);
+                try {
+                  const blob = await renderAnimaticPreviewFallback(project, project.scenes, {
+                    width: 1280,
+                    height: 720,
+                    fps: project.fps,
+                    includeSubtitles: true,
+                    includeAudio: true,
+                    onProgress: (p) => setQuickExportProgress(p),
+                  });
+                  triggerBlobDownload(blob, `${project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'edit'}-quick.webm`);
+                  setQuickExportOpen(false);
+                } finally {
+                  setQuickExportProgress(null);
+                }
+              }}
+              className="w-full btn-studio btn-primary py-1.5 text-xs disabled:opacity-50"
+            >
+              {quickExportProgress !== null ? <Loader2 className="w-4 h-4 animate-spin" /> : <Film className="w-4 h-4" />}
+              <span>Export 720p Timeline Video</span>
+            </button>
+            <button
+              onClick={async () => {
+                const rate = systemPreferences.audioSampleRate || 48000;
+                const wav = await renderMasterAudioToWavBlob(project, rate);
+                triggerBlobDownload(wav, `${project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'edit'}-master.wav`);
+                setQuickExportOpen(false);
+              }}
+              className="w-full btn-studio btn-secondary py-1.5 text-[11px]"
+            >
+              Export Audio Master (.wav)
+            </button>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                onClick={() => {
+                  exportDaVinciFcpxml(project);
+                  setQuickExportOpen(false);
+                }}
+                className="btn-studio btn-secondary py-1.5 text-[10.5px]"
+              >
+                Resolve .fcpxml
+              </button>
+              <button
+                onClick={() => {
+                  exportCmx3600Edl(project);
+                  setQuickExportOpen(false);
+                }}
+                className="btn-studio btn-secondary py-1.5 text-[10.5px]"
+              >
+                CMX 3600 .edl
+              </button>
+            </div>
+            <button
+              onClick={() => {
+                setQuickExportOpen(false);
+                setActivePage('deliver');
+              }}
+              className="w-full text-center text-[10.5px] text-[#FCA5A5] hover:underline pt-1 cursor-pointer"
+            >
+              Open Full Deliver Workspace →
+            </button>
+          </div>
+        )}
+      </aside>
+
+      {/* MAIN EDIT COLUMN (Upper Workspace + Timeline + Resizable Mixer) */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
 
       {/* UPPER RESIZABLE WORKSPACE: Left Panel | Viewer(s) | Inspector | Mixer */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
@@ -2462,20 +2492,29 @@ export function EditPage() {
           />
         </div>
         {showMixer && (
-          <EditMixerPanel
-            height={timelineHeight}
-            monitorVol={monitorVol}
-            dimAudio={dimAudio}
-            isPlaying={isPlaying}
-            onChangeMonitorVol={setMonitorVol}
-            onToggleDim={() => setDimAudio((d) => !d)}
-            onInspectTrackAudio={(_trackType, tabName) => {
-              setShowInspector(true);
-              setRequestedInspectorTab({ tab: tabName, nonce: Date.now() });
-            }}
-            onClose={() => setShowMixer(false)}
-          />
+          <>
+            <ResizeHandle
+              direction="horizontal"
+              onDelta={(dx) => setMixerWidth((w) => Math.max(190, Math.min(680, w - dx)))}
+              onReset={() => setMixerWidth(Math.min(560, Math.max(230, ((project.audioTrackCount ?? 3) + 1) * 76)))}
+            />
+            <EditMixerPanel
+              width={mixerWidth}
+              height={timelineHeight}
+              monitorVol={monitorVol}
+              dimAudio={dimAudio}
+              isPlaying={isPlaying}
+              onChangeMonitorVol={setMonitorVol}
+              onToggleDim={() => setDimAudio((d) => !d)}
+              onInspectTrackAudio={(_trackType, tabName) => {
+                setShowInspector(true);
+                setRequestedInspectorTab({ tab: tabName, nonce: Date.now() });
+              }}
+              onClose={() => setShowMixer(false)}
+            />
+          </>
         )}
+      </div>
       </div>
 
       {/* RESOLVE 21 RIGHT-CLICK CONTEXT MENU */}

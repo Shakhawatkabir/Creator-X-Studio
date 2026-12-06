@@ -1,19 +1,26 @@
 import { useState } from 'react';
-import { MoreHorizontal, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
+import { MoreHorizontal, Plus, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
-import type { TrackId } from '../../types/studio';
+import type { AudioClipItem, TrackId } from '../../types/studio';
 
-const AUDIO_TRACKS: {
-  id: TrackId;
-  shortName: string;
-  trackTitle: string;
-  type: 'voiceover' | 'music' | 'sfx';
-  accentCls: string;
-}[] = [
-  { id: 'A1', shortName: 'A1', trackTitle: 'Audio 1', type: 'voiceover', accentCls: 'text-emerald-400' },
-  { id: 'A2', shortName: 'A2', trackTitle: 'Audio 2', type: 'music', accentCls: 'text-amber-400' },
-  { id: 'A3', shortName: 'A3', trackTitle: 'Audio 3', type: 'sfx', accentCls: 'text-cyan-400' },
+const TRACK_ACCENTS = [
+  'text-emerald-400',
+  'text-amber-400',
+  'text-cyan-400',
+  'text-violet-400',
+  'text-rose-400',
+  'text-sky-400',
 ];
+
+function getAudioTrackIdx(c: AudioClipItem): number {
+  return c.trackIndex ?? (c.type === 'voiceover' ? 1 : c.type === 'music' ? 2 : 3);
+}
+
+function getDefaultAudioType(idx: number): 'voiceover' | 'music' | 'sfx' {
+  if (idx === 1) return 'voiceover';
+  if (idx === 2) return 'music';
+  return 'sfx';
+}
 
 function volumeToDbLabel(vol: number, muted: boolean): string {
   if (muted || vol <= 0) return '-∞';
@@ -22,6 +29,7 @@ function volumeToDbLabel(vol: number, muted: boolean): string {
 }
 
 export function EditMixerPanel({
+  width,
   height,
   monitorVol,
   dimAudio,
@@ -31,6 +39,7 @@ export function EditMixerPanel({
   onInspectTrackAudio,
   onClose,
 }: {
+  width?: number;
   height: number;
   monitorVol: number;
   dimAudio: boolean;
@@ -40,27 +49,52 @@ export function EditMixerPanel({
   onInspectTrackAudio?: (trackType: 'voiceover' | 'music' | 'sfx', tab: 'audio' | 'effects') => void;
   onClose: () => void;
 }) {
-  const { project, updateAudioClip, updateTrackState } = useStudioStore();
+  const { project, updateAudioClip, updateTrackState, addAudioTrack } = useStudioStore();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [trackPan, setTrackPan] = useState<Record<string, number>>({ A1: 0, A2: 0, A3: 0 });
+  const [trackPan, setTrackPan] = useState<Record<string, number>>({});
+
+  const audioTrackCount = Math.max(3, project.audioTrackCount ?? 3);
+  const dynamicAudioTracks = Array.from({ length: audioTrackCount }, (_, i) => {
+    const idx = i + 1;
+    const id = `A${idx}` as TrackId;
+    return {
+      id,
+      idx,
+      shortName: id,
+      trackTitle: `Audio ${idx}`,
+      type: getDefaultAudioType(idx),
+      accentCls: TRACK_ACCENTS[i % TRACK_ACCENTS.length],
+    };
+  });
 
   const handleResetAllFaders = () => {
     project.audioClips.forEach((c) => updateAudioClip(c.id, { volume: 85, muted: false, solo: false }));
-    AUDIO_TRACKS.forEach((t) => updateTrackState(t.id, { muted: false, solo: false }));
-    setTrackPan({ A1: 0, A2: 0, A3: 0 });
+    dynamicAudioTracks.forEach((t) => updateTrackState(t.id, { muted: false, solo: false }));
+    setTrackPan({});
     onChangeMonitorVol(85);
     setMenuOpen(false);
   };
 
+  const resolvedWidth = width ?? Math.min(560, Math.max(240, (audioTrackCount + 1) * 76));
+
   return (
     <aside
-      style={{ height: `${height}px` }}
-      className="w-[300px] shrink-0 bg-[#1C1C1C] border-l border-[#292929] flex flex-col overflow-hidden text-[10px] select-none relative"
+      style={{ width: `${resolvedWidth}px`, height: `${height}px` }}
+      className="shrink-0 bg-[#1C1C1C] border-l border-[#292929] flex flex-col overflow-hidden text-[10px] select-none relative"
     >
       {/* Resolve 21 Mixer Header */}
       <div className="resolve-panel-header px-2.5 py-1 flex items-center justify-between text-[10px] border-b border-[#292929]">
-        <span className="font-semibold text-zinc-200 tracking-wide">Mixer</span>
+        <span className="font-semibold text-zinc-200 tracking-wide">
+          Mixer <span className="text-zinc-500 font-mono">({audioTrackCount} Trk)</span>
+        </span>
         <div className="flex items-center gap-1">
+          <button
+            onClick={addAudioTrack}
+            className="btn-studio btn-ghost p-0.5 text-emerald-400 hover:text-emerald-300"
+            title="Add Audio Track (syncs with Timeline & Mixer)"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
           <button
             onClick={() => setMenuOpen((v) => !v)}
             className="btn-studio btn-ghost p-0.5 text-zinc-400 hover:text-white"
@@ -84,7 +118,7 @@ export function EditMixerPanel({
           </button>
           <button
             onClick={() => {
-              AUDIO_TRACKS.forEach((t) => updateTrackState(t.id, { muted: false }));
+              dynamicAudioTracks.forEach((t) => updateTrackState(t.id, { muted: false }));
               setMenuOpen(false);
             }}
             className="w-full text-left px-2 py-1 rounded hover:bg-[#323232] text-zinc-200 cursor-pointer"
@@ -93,7 +127,7 @@ export function EditMixerPanel({
           </button>
           <button
             onClick={() => {
-              AUDIO_TRACKS.forEach((t) => updateTrackState(t.id, { solo: false }));
+              dynamicAudioTracks.forEach((t) => updateTrackState(t.id, { solo: false }));
               setMenuOpen(false);
             }}
             className="w-full text-left px-2 py-1 rounded hover:bg-[#323232] text-zinc-200 cursor-pointer"
@@ -105,8 +139,8 @@ export function EditMixerPanel({
 
       {/* Channel Strips + Bus 1 Master */}
       <div className="flex-1 p-1.5 flex gap-1 overflow-x-auto bg-[#171717]">
-        {AUDIO_TRACKS.map((tr) => {
-          const clips = project.audioClips.filter((c) => c.type === tr.type);
+        {dynamicAudioTracks.map((tr) => {
+          const clips = project.audioClips.filter((c) => getAudioTrackIdx(c) === tr.idx);
           const avgVol = clips.length
             ? Math.round(clips.reduce((a, c) => a + c.volume, 0) / clips.length)
             : 80;

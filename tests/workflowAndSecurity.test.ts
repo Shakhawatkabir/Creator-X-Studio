@@ -954,3 +954,70 @@ test('15. Idea Upload Extractor detects image/video/audio/story and extracts sel
   assert.ok(Array.isArray(pkg.sfxCues) && pkg.sfxCues.length >= 1);
   assert.ok(pkg.audioMixPlan && pkg.audioMixPlan.length > 10);
 });
+
+test('16. Dynamic Video/Audio tracks add/remove and clips move freely across layers', () => {
+  const beforeProject = useStudioStore.getState().project;
+  try {
+    useStudioStore.getState().addVideoTrack();
+    useStudioStore.getState().addVideoTrack();
+    assert.equal(useStudioStore.getState().project.videoTrackCount, 4);
+
+    useStudioStore.getState().addAudioTrack();
+    useStudioStore.getState().addAudioTrack();
+    assert.equal(useStudioStore.getState().project.audioTrackCount, 5);
+
+    const ov = useStudioStore.getState().addOverlayClip({
+      name: 'Layer 4 Title',
+      kind: 'title',
+      trackIndex: 4,
+      text: 'V4',
+      startTimeSec: 1,
+      durationSec: 3,
+      posX: 50,
+      posY: 50,
+      fontSize: 28,
+      color: '#FFFFFF',
+      bgColor: 'rgba(0,0,0,0.5)',
+      opacity: 100,
+      compositeMode: 'normal',
+    });
+    assert.equal(ov.trackIndex, 4);
+
+    // Move freely to V3
+    useStudioStore.getState().updateOverlayClip(ov.id, { trackIndex: 3 });
+    assert.equal(
+      useStudioStore.getState().project.overlayClips?.find((x) => x.id === ov.id)?.trackIndex,
+      3
+    );
+
+    useStudioStore.getState().addAudioClip({
+      name: 'Layer 5 Stem',
+      type: 'sfx',
+      trackIndex: 5,
+      promptOrText: 'Whoosh',
+      startTimeSec: 0,
+      durationSec: 2,
+      volume: 85,
+      muted: false,
+      solo: false,
+    });
+    const ac = useStudioStore.getState().project.audioClips.find((x) => x.name === 'Layer 5 Stem');
+    assert.ok(ac, 'Audio clip added');
+    assert.equal(ac.trackIndex, 5);
+
+    // Move freely to A2
+    useStudioStore.getState().updateAudioClip(ac.id, { trackIndex: 2 });
+    assert.equal(
+      useStudioStore.getState().project.audioClips.find((x) => x.id === ac.id)?.trackIndex,
+      2
+    );
+
+    // Removing top tracks safely clamps counts
+    useStudioStore.getState().removeVideoTrack();
+    useStudioStore.getState().removeAudioTrack();
+    assert.equal(useStudioStore.getState().project.videoTrackCount, 3);
+    assert.equal(useStudioStore.getState().project.audioTrackCount, 4);
+  } finally {
+    useStudioStore.getState().importProjectJson(beforeProject);
+  }
+});

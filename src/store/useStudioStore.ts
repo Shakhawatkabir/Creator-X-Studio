@@ -866,8 +866,12 @@ interface StudioState {
   autoGenerateSubtitlesFromScenes: () => void;
   updateSubtitleStyle: (patch: Partial<SubtitleStyle>) => void;
 
-  // Per-Track Resolve Header States (Lock / Visibility / Mute / Solo)
+  // Per-Track Resolve Header States (Lock / Visibility / Mute / Solo) + Dynamic Layer Counts
   updateTrackState: (trackId: TrackId, patch: Partial<TrackStateItem>) => void;
+  addVideoTrack: () => void;
+  removeVideoTrack: () => void;
+  addAudioTrack: () => void;
+  removeAudioTrack: () => void;
   applyGeneratedPipeline: (payload: {
     title: string;
     logline: string;
@@ -2413,6 +2417,80 @@ export const useStudioStore = create<StudioState>()(
               ...(state.project.trackStates ?? {}),
               [trackId]: { ...current, ...patch },
             },
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      addVideoTrack: () =>
+        set((state) => {
+          const cur = Math.max(2, state.project.videoTrackCount ?? 2);
+          const next = Math.min(12, cur + 1);
+          const updated = {
+            ...state.project,
+            videoTrackCount: next,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      removeVideoTrack: () =>
+        set((state) => {
+          const cur = Math.max(2, state.project.videoTrackCount ?? 2);
+          if (cur <= 2) return state;
+          const next = cur - 1;
+          // Reassign any overlay clips on the removed top track down to `next`
+          const nextOverlays = (state.project.overlayClips ?? []).map((ov) =>
+            (ov.trackIndex ?? 2) > next ? { ...ov, trackIndex: next } : ov
+          );
+          const updated = {
+            ...state.project,
+            videoTrackCount: next,
+            overlayClips: nextOverlays,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      addAudioTrack: () =>
+        set((state) => {
+          const cur = Math.max(3, state.project.audioTrackCount ?? 3);
+          const next = Math.min(16, cur + 1);
+          const updated = {
+            ...state.project,
+            audioTrackCount: next,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      removeAudioTrack: () =>
+        set((state) => {
+          const cur = Math.max(3, state.project.audioTrackCount ?? 3);
+          if (cur <= 1) return state;
+          const next = cur - 1;
+          const nextAudio = state.project.audioClips.map((clip) => {
+            const idx =
+              clip.trackIndex ??
+              (clip.type === 'voiceover' ? 1 : clip.type === 'music' ? 2 : 3);
+            return idx > next ? { ...clip, trackIndex: next } : clip;
+          });
+          const updated = {
+            ...state.project,
+            audioTrackCount: next,
+            audioClips: nextAudio,
             updatedAt: nowIso(),
           };
           return {
