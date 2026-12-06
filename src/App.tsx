@@ -12,7 +12,6 @@ import { AgentControlCenterModal } from './components/workforce/AgentControlCent
 import { AICopilotDrawer } from './components/layout/AICopilotDrawer';
 import { AIChatBar } from './components/layout/AIChatBar';
 import { ResizeHandle } from './components/ui/ResizeHandle';
-import { ProductionStageBar } from './components/ui/ProductionStageBar';
 import { HandoffBanner } from './components/ui/HandoffBanner';
 import { StudioErrorBoundary } from './components/ui/ErrorBoundary';
 import { useStudioStore } from './store/useStudioStore';
@@ -560,7 +559,6 @@ export function App() {
             </div>
           )}
 
-          <ProductionStageBar />
           <HandoffBanner />
 
           <div className="flex-1 min-h-0 flex overflow-hidden">

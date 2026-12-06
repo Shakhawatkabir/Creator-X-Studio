@@ -745,26 +745,8 @@ export function TopBar({
 
         {/* Row 2: Rebalanced Studio Toolbar (Uses Freed Space for Projects, Title, Format, Undo/Redo & AI Controls) */}
         <div className="h-10 px-3 flex items-center justify-between gap-2 text-xs border-b border-white/[0.08] lg-glass-soft">
-          {/* LEFT: Projects Home, Editable Title, Undo/Redo, Project Setup */}
+          {/* LEFT: Undo/Redo, Projects Home, Project Setup, Editable Title */}
           <div className="flex items-center gap-1.5 min-w-0">
-            <button
-              onClick={onOpenProjects}
-              className="h-7 px-2.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] font-medium text-zinc-200 hover:text-white inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-              title="Projects / Home Manager"
-            >
-              <FolderKanban className="w-3.5 h-3.5 text-[#F04B5B]" />
-              <span className="hidden sm:inline">Projects</span>
-            </button>
-
-            <input
-              value={project.title}
-              onChange={(e) => updateProjectMeta({ title: e.target.value })}
-              className="bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.08] text-[12px] font-semibold text-white/95 focus:outline-none px-2.5 h-7 rounded-md border border-white/[0.08] focus:border-[#F04B5B]/60 w-36 sm:w-44 lg:w-52 truncate transition-all"
-              title="Click to rename active project"
-            />
-
-            <span className="h-4 w-px bg-white/10 mx-0.5 shrink-0" />
-
             <button
               onClick={undo}
               disabled={past.length === 0}
@@ -782,6 +764,17 @@ export function TopBar({
               <Redo2 className="w-3.5 h-3.5" />
             </button>
 
+            <span className="h-4 w-px bg-white/10 mx-0.5 shrink-0" />
+
+            <button
+              onClick={onOpenProjects}
+              className="h-7 px-2.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] font-medium text-zinc-200 hover:text-white inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              title="Projects / Home Manager"
+            >
+              <FolderKanban className="w-3.5 h-3.5 text-[#F04B5B]" />
+              <span className="hidden sm:inline">Projects</span>
+            </button>
+
             <button
               onClick={onOpenProjectSettings}
               className="hidden md:inline-flex items-center gap-1 h-7 px-2 rounded-md bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[10.5px] text-zinc-300 hover:text-white cursor-pointer shrink-0"
@@ -790,6 +783,13 @@ export function TopBar({
               <SlidersHorizontal className="w-3 h-3 text-zinc-400" />
               <span>Project Setup</span>
             </button>
+
+            <input
+              value={project.title}
+              onChange={(e) => updateProjectMeta({ title: e.target.value })}
+              className="bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.08] text-[12px] font-semibold text-white/95 focus:outline-none px-2.5 h-7 rounded-md border border-white/[0.08] focus:border-[#F04B5B]/60 w-36 sm:w-44 lg:w-52 truncate transition-all"
+              title="Click to rename active project"
+            />
           </div>
 
           {/* CENTER: Live Synced Timecode + Format Badge + Engine Mode */}

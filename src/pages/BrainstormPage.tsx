@@ -963,8 +963,6 @@ export function BrainstormPage() {
               01
             </span>
             <h1 className="text-[15px] font-semibold cx-hero-title truncate">Idea Studio</h1>
-            <span className="text-white/25">/</span>
-            <span className="text-[12px] text-[#A1A1AA] truncate max-w-[180px]">{project.title}</span>
           </div>
           {/* Live Validation Pill */}
           <span
