@@ -185,20 +185,20 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
 
   return (
     <footer className="shrink-0 z-20 select-none border-t border-white/[0.08] lg-glass-soft">
-      <div className="w-full h-[60px] px-4 flex items-center justify-between gap-3">
-        {/* Far Left: Studio Emblem + Brand */}
+      <div className="w-full h-[42px] px-3 flex items-center justify-between gap-2">
+        {/* Far Left: Compact Studio Emblem + Brand */}
         <button
           onClick={onOpenProjects}
-          className="hidden sm:inline-flex items-center gap-2.5 px-3 py-1.5 rounded-lg hover:bg-white/[0.07] text-zinc-200 hover:text-white transition-all cursor-pointer shrink-0"
+          className="hidden sm:inline-flex items-center gap-2 px-2 py-1 rounded-md hover:bg-white/[0.07] text-zinc-200 hover:text-white transition-all cursor-pointer shrink-0"
           title="Creator X Studio — Switch or Manage Projects"
         >
-          <AppLogo size={22} />
-          <span className="text-[12px] font-semibold tracking-tight text-zinc-100 whitespace-nowrap">
+          <AppLogo size={17} />
+          <span className="text-[11px] font-semibold tracking-tight text-zinc-100 whitespace-nowrap">
             Creator X Studio
           </span>
         </button>
 
-        {/* Center: Carved Studio Workflow Page Tabs (Zero Badge Overlap, Larger Clear Icons) */}
+        {/* Center: Compact Studio Workflow Tabs + Proportionate 3-LED Traffic Lights */}
         <nav
           role="tablist"
           aria-label="Studio Workflow Dock"
@@ -234,35 +234,35 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
                 title={`${page.step}. ${page.fullTitle} (Alt+${page.step}) · [${traffic.statusLabel}] ${traffic.reason}${
                   count ? ` — ${count.tooltip}` : ''
                 }`}
-                className={`relative h-full min-w-[78px] sm:min-w-[88px] px-3 rounded-t-md flex flex-col items-center justify-center gap-1 transition-all focus:outline-none focus-visible:ring-1 focus-visible:ring-[#EF4444]/60 shrink-0 cursor-pointer ${
+                className={`relative h-full min-w-[60px] sm:min-w-[68px] px-2 rounded-t-md flex flex-col items-center justify-center gap-0.5 transition-all focus:outline-none focus-visible:ring-1 focus-visible:ring-[#EF4444]/60 shrink-0 cursor-pointer ${
                   isActive
                     ? 'bg-[#09090B]/95 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.10)]'
                     : 'text-zinc-400 hover:text-white hover:bg-white/[0.06]'
                 }`}
               >
-                {/* 3-Light Traffic Signal Capsule (Red / Yellow / Green) */}
+                {/* Compact 3-Light Traffic Signal Capsule */}
                 <span
                   aria-hidden="true"
-                  className="absolute top-1.5 right-2 flex flex-col items-center gap-[2px] px-[2.5px] py-[3px] rounded-full bg-[#09090B]/95 border border-white/[0.12] shadow-sm"
+                  className="absolute top-1 right-1.5 flex flex-col items-center gap-[1.5px] px-[2px] py-[2px] rounded-full bg-[#09090B]/95 border border-white/[0.12]"
                 >
                   <span
-                    className={`w-[4.5px] h-[4.5px] rounded-full transition-all ${
+                    className={`w-[3.5px] h-[3.5px] rounded-full transition-all ${
                       isRed
-                        ? 'bg-[#EF4444] shadow-[0_0_6px_rgba(239,68,68,0.95)]'
+                        ? 'bg-[#EF4444] shadow-[0_0_5px_rgba(239,68,68,0.95)]'
                         : 'bg-[#EF4444]/20'
                     }`}
                   />
                   <span
-                    className={`w-[4.5px] h-[4.5px] rounded-full transition-all ${
+                    className={`w-[3.5px] h-[3.5px] rounded-full transition-all ${
                       isYellow
-                        ? 'bg-[#F59E0B] shadow-[0_0_6px_rgba(245,158,11,0.95)]'
+                        ? 'bg-[#F59E0B] shadow-[0_0_5px_rgba(245,158,11,0.95)]'
                         : 'bg-[#F59E0B]/20'
                     }`}
                   />
                   <span
-                    className={`w-[4.5px] h-[4.5px] rounded-full transition-all ${
+                    className={`w-[3.5px] h-[3.5px] rounded-full transition-all ${
                       isGreen
-                        ? 'bg-[#22C55E] shadow-[0_0_6px_rgba(34,197,94,0.95)]'
+                        ? 'bg-[#22C55E] shadow-[0_0_5px_rgba(34,197,94,0.95)]'
                         : 'bg-[#22C55E]/20'
                     }`}
                   />
@@ -270,14 +270,14 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
 
                 <div className="relative flex items-center justify-center">
                   <Icon
-                    className={`w-[21px] h-[21px] transition-transform ${
+                    className={`w-[15px] h-[15px] transition-transform ${
                       isActive ? 'text-[#F04B5B] scale-105' : 'text-zinc-300'
                     }`}
                   />
                 </div>
                 <div className="flex items-center justify-center leading-none">
                   <span
-                    className={`text-[11px] font-medium tracking-wide whitespace-nowrap ${
+                    className={`text-[10px] font-medium tracking-wide whitespace-nowrap ${
                       isActive ? 'text-white font-semibold' : 'text-zinc-300'
                     }`}
                   >
@@ -285,28 +285,28 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
                   </span>
                 </div>
                 {isActive && (
-                  <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#EF4444] shadow-[0_0_10px_rgba(239,68,68,0.85)]" />
+                  <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#EF4444] shadow-[0_0_8px_rgba(239,68,68,0.85)]" />
                 )}
               </button>
             );
           })}
         </nav>
 
-        {/* Far Right: Home & Studio Settings Side-by-Side */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Far Right: Compact Home & Studio Settings */}
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={onOpenProjects}
-            className="lg-circle-btn w-9 h-9 text-zinc-200 hover:text-white cursor-pointer"
+            className="lg-circle-btn w-7 h-7 text-zinc-200 hover:text-white cursor-pointer"
             title="Home — Projects & Packages"
           >
-            <HomeProjectsIcon className="w-[20px] h-[20px]" />
+            <HomeProjectsIcon className="w-[15px] h-[15px]" />
           </button>
           <button
             onClick={() => setSettingsOpen(true)}
-            className="lg-circle-btn w-9 h-9 text-zinc-200 hover:text-white cursor-pointer"
+            className="lg-circle-btn w-7 h-7 text-zinc-200 hover:text-white cursor-pointer"
             title="Preferences & Studio Setup (Ctrl+,)"
           >
-            <StudioSetupIcon className="w-[20px] h-[20px]" />
+            <StudioSetupIcon className="w-[15px] h-[15px]" />
           </button>
         </div>
       </div>

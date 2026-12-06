@@ -159,6 +159,12 @@ function createWindow() {
     title: 'Creator X Studio',
     icon,
     autoHideMenuBar: true,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      color: '#111216',
+      symbolColor: '#e4e4e7',
+      height: 32,
+    },
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,

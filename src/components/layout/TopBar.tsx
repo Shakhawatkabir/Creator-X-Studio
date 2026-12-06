@@ -4,8 +4,10 @@ import {
   Check,
   Command,
   Download,
+  FolderKanban,
   Redo2,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Undo2,
   Upload,
@@ -73,6 +75,7 @@ export function TopBar({
     past,
     future,
     uiPreferences,
+    engineSettings,
     localBridgeOnline,
     undo,
     redo,
@@ -681,149 +684,199 @@ export function TopBar({
       .slice(0, 8)
     : [];
 
+  const isDesktopApp =
+    typeof window !== 'undefined' &&
+    Boolean((window as unknown as { creatorXDesktop?: { isDesktopApp?: boolean } }).creatorXDesktop?.isDesktopApp);
+
   return (
     <>
-      {/* SINGLE UNIFIED RESOLVE 21 HEADER BAR (Menu + Studio Tools + Timecode + Controls) */}
-      <header
-        ref={headerRef}
-        className="h-12 shrink-0 flex items-center justify-between gap-2 px-3.5 select-none text-xs z-40 border-b border-white/[0.08] lg-glass-soft"
-      >
-        {/* LEFT: Brand + Menus + Undo/Redo */}
-        <div className="flex items-center gap-0.5 min-w-0">
-          {Object.keys(menus).map((menuName) => {
-            const isOpen = openMenu === menuName;
-            const isBrand = menuName === 'Creator X';
-            return (
-              <button
-                key={menuName}
-                onClick={(e) => {
-                  if (isOpen) setOpenMenu(null);
-                  else openMenuFromButton(menuName, e.currentTarget);
-                }}
-                onMouseEnter={(e) => {
-                  if (openMenu && openMenu !== menuName) {
-                    openMenuFromButton(menuName, e.currentTarget);
-                  }
-                }}
-                className={`px-3 py-1.5 rounded-lg flex items-center gap-2 text-[12px] transition-all cursor-pointer shrink-0 ${isOpen
-                    ? 'bg-white/[0.15] text-white ring-1 ring-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]'
-                    : isBrand
-                      ? 'text-white font-bold hover:bg-white/[0.08]'
-                      : 'text-white/80 hover:bg-white/[0.08] hover:text-white'
+      {/* INTEGRATED TOP TITLE MENU BAR + REBALANCED STUDIO ACTION BAR */}
+      <header ref={headerRef} className="shrink-0 select-none z-40">
+        {/* Row 1: Integrated App Titlebar with All Top-Level Menus */}
+        <div
+          className={`h-8 bg-[#111216] border-b border-white/[0.07] px-2.5 flex items-center justify-between gap-2 app-drag-region ${
+            isDesktopApp ? 'pr-[140px]' : ''
+          }`}
+        >
+          <div className="flex items-center gap-0.5 min-w-0 app-no-drag">
+            {Object.keys(menus).map((menuName) => {
+              const isOpen = openMenu === menuName;
+              const isBrand = menuName === 'Creator X';
+              return (
+                <button
+                  key={menuName}
+                  onClick={(e) => {
+                    if (isOpen) setOpenMenu(null);
+                    else openMenuFromButton(menuName, e.currentTarget);
+                  }}
+                  onMouseEnter={(e) => {
+                    if (openMenu && openMenu !== menuName) {
+                      openMenuFromButton(menuName, e.currentTarget);
+                    }
+                  }}
+                  className={`px-2 py-0.5 rounded flex items-center gap-1.5 text-[11px] transition-all cursor-pointer shrink-0 ${
+                    isOpen
+                      ? 'bg-white/[0.15] text-white ring-1 ring-white/25'
+                      : isBrand
+                        ? 'text-white font-semibold hover:bg-white/[0.08]'
+                        : 'text-white/75 hover:bg-white/[0.08] hover:text-white'
                   } ${!isBrand && menuName !== 'File' && menuName !== 'Edit' && menuName !== 'Help' ? 'hidden md:inline-flex' : ''}`}
-              >
-                {isBrand && <AppLogo size={26} />}
-                <span className={isBrand ? 'tracking-tight whitespace-nowrap' : 'whitespace-nowrap'}>{menuName}</span>
-              </button>
-            );
-          })}
-
-          <span className="h-4 w-px bg-white/10 mx-1.5 shrink-0" />
-
-          <button
-            onClick={undo}
-            disabled={past.length === 0}
-            className="lg-circle-btn w-9 h-9 text-white/80 hover:text-white disabled:opacity-30 cursor-pointer shrink-0"
-            title={`Undo (Ctrl+Z) — ${past.length}`}
-          >
-            <Undo2 className="w-[18px] h-[18px]" />
-          </button>
-          <button
-            onClick={redo}
-            disabled={future.length === 0}
-            className="lg-circle-btn w-9 h-9 text-white/80 hover:text-white disabled:opacity-30 cursor-pointer shrink-0"
-            title={`Redo (Ctrl+Y) — ${future.length}`}
-          >
-            <Redo2 className="w-[18px] h-[18px]" />
-          </button>
-        </div>
-
-        {/* CENTER: Editable Project Name + Live Synced Timecode */}
-        <div className="hidden lg:flex items-center gap-2.5 min-w-0">
-          <input
-            value={project.title}
-            onChange={(e) => updateProjectMeta({ title: e.target.value })}
-            className="bg-transparent text-xs font-semibold text-white/95 focus:outline-none focus:bg-white/[0.07] px-3 py-1 rounded-lg border border-transparent focus:border-[#F04B5B]/60 w-40 2xl:w-52 truncate text-center transition-all"
-            title="Click to rename project"
-          />
-          <div className="flex items-center gap-2 bg-white/[0.05] border border-white/12 rounded-lg px-3.5 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] shrink-0">
-            <span className="resolve-timecode text-[11px] font-semibold text-white">
-              {formatTimecode(playheadSec, project.fps)}
-            </span>
-            <span className="h-2.5 w-px bg-white/15" />
-            <span className="text-[10.5px] text-white/65 whitespace-nowrap">
-              {project.aspectRatio} • {project.fps}p
-            </span>
+                >
+                  {isBrand && <AppLogo size={17} />}
+                  <span className="whitespace-nowrap">{menuName}</span>
+                </button>
+              );
+            })}
           </div>
+
+          <div className="hidden xl:block text-[11px] text-zinc-400 truncate pointer-events-none">
+            {project.title} — Creator X Studio
+          </div>
+
+          <div className="w-4 shrink-0" />
         </div>
 
-        {/* RIGHT: AI History + Ctrl+K + Bridge + Import/Export */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            onClick={onToggleAiChat}
-            className={`px-3.5 h-9 rounded-lg text-[12px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${aiChatOpen
-                ? 'bg-gradient-to-b from-[#F04B5B] to-[#DC2626] text-white border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_6px_18px_-6px_rgba(239,68,68,0.75)]'
-                : 'lg-glass-soft text-white/90 hover:text-white'
-              }`}
-            title="Toggle AI Director Panel (Ctrl+J)"
-          >
-            <Sparkles className="w-[18px] h-[18px] text-[#FCA5A5]" />
-            <span className="hidden sm:inline font-semibold">AI Panel</span>
-          </button>
+        {/* Row 2: Rebalanced Studio Toolbar (Uses Freed Space for Projects, Title, Format, Undo/Redo & AI Controls) */}
+        <div className="h-10 px-3 flex items-center justify-between gap-2 text-xs border-b border-white/[0.08] lg-glass-soft">
+          {/* LEFT: Projects Home, Editable Title, Undo/Redo, Project Setup */}
+          <div className="flex items-center gap-1.5 min-w-0">
+            <button
+              onClick={onOpenProjects}
+              className="h-7 px-2.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] font-medium text-zinc-200 hover:text-white inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              title="Projects / Home Manager"
+            >
+              <FolderKanban className="w-3.5 h-3.5 text-[#F04B5B]" />
+              <span className="hidden sm:inline">Projects</span>
+            </button>
 
-          <button
-            onClick={() => setWorkforceOpen(true)}
-            className="h-9 px-3 rounded-lg bg-[#F04B5B]/15 hover:bg-[#F04B5B]/25 border border-[#F04B5B]/45 text-white text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
-            title="Open Agent Control Center — AI Production Workforce OS"
-          >
-            <Bot className="w-4 h-4 text-[#F04B5B]" />
-            <span className="hidden sm:inline">Agents</span>
-            {(activeWfCount > 0 || pendingWfApprovals > 0) && (
-              <span className="px-1.5 py-0.5 rounded bg-[#F04B5B] text-white font-mono text-[10px] leading-none">
-                {pendingWfApprovals > 0 ? `${pendingWfApprovals}!` : activeWfCount}
+            <input
+              value={project.title}
+              onChange={(e) => updateProjectMeta({ title: e.target.value })}
+              className="bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.08] text-[12px] font-semibold text-white/95 focus:outline-none px-2.5 h-7 rounded-md border border-white/[0.08] focus:border-[#F04B5B]/60 w-36 sm:w-44 lg:w-52 truncate transition-all"
+              title="Click to rename active project"
+            />
+
+            <span className="h-4 w-px bg-white/10 mx-0.5 shrink-0" />
+
+            <button
+              onClick={undo}
+              disabled={past.length === 0}
+              className="lg-circle-btn w-7 h-7 text-white/80 hover:text-white disabled:opacity-30 cursor-pointer shrink-0"
+              title={`Undo (Ctrl+Z) — ${past.length}`}
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={redo}
+              disabled={future.length === 0}
+              className="lg-circle-btn w-7 h-7 text-white/80 hover:text-white disabled:opacity-30 cursor-pointer shrink-0"
+              title={`Redo (Ctrl+Y) — ${future.length}`}
+            >
+              <Redo2 className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              onClick={onOpenProjectSettings}
+              className="hidden md:inline-flex items-center gap-1 h-7 px-2 rounded-md bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[10.5px] text-zinc-300 hover:text-white cursor-pointer shrink-0"
+              title="Video Project Settings (Format, Frame Rate, Color & Audio)"
+            >
+              <SlidersHorizontal className="w-3 h-3 text-zinc-400" />
+              <span>Project Setup</span>
+            </button>
+          </div>
+
+          {/* CENTER: Live Synced Timecode + Format Badge + Engine Mode */}
+          <div className="hidden lg:flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 bg-white/[0.05] border border-white/12 rounded-md px-3 py-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] shrink-0">
+              <span className="resolve-timecode text-[11px] font-semibold text-white">
+                {formatTimecode(playheadSec, project.fps)}
               </span>
-            )}
-          </button>
+              <span className="h-2.5 w-px bg-white/15" />
+              <button
+                type="button"
+                onClick={onOpenProjectSettings}
+                className="text-[10.5px] text-white/75 hover:text-white whitespace-nowrap cursor-pointer"
+                title="Change Aspect Ratio or FPS"
+              >
+                {project.aspectRatio} • {project.fps}p
+              </button>
+              <span className="h-2.5 w-px bg-white/15" />
+              <span className="text-[9.5px] font-mono uppercase text-emerald-300/85">
+                {engineSettings.mode}
+              </span>
+            </div>
+          </div>
 
-          <button
-            onClick={onOpenCommand}
-            className="hidden md:inline-flex items-center gap-1.5 h-9 px-3 rounded-lg lg-glass-soft text-[11px] text-white/80 hover:text-white cursor-pointer"
-            title="Command Palette (Ctrl+K)"
-          >
-            <Command className="w-4 h-4 text-white/70" />
-            <span>⌘K</span>
-          </button>
-
-          <button
-            onClick={() => setSettingsOpen(true)}
-            className={`lg-circle-btn w-9 h-9 cursor-pointer ${localBridgeOnline
-                ? '!bg-[#22C55E]/15 !border-[#22C55E]/45 text-[#22C55E] shadow-[0_0_16px_-4px_rgba(34,197,94,0.65)]'
-                : 'text-white/75 hover:text-white'
+          {/* RIGHT: AI Panel, Agents, Command Palette, Bridge, Import/Export */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              onClick={onToggleAiChat}
+              className={`px-2.5 h-7 rounded-md text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                aiChatOpen
+                  ? 'bg-gradient-to-b from-[#F04B5B] to-[#DC2626] text-white border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]'
+                  : 'lg-glass-soft text-white/90 hover:text-white'
               }`}
-            title="Local AI Bridge & System Preferences (Ctrl+,)"
-          >
-            {localBridgeOnline ? (
-              <Wifi className="w-[18px] h-[18px] text-[#22C55E]" />
-            ) : (
-              <WifiOff className="w-[18px] h-[18px] text-white/55" />
-            )}
-          </button>
+              title="Toggle AI Director Panel (Ctrl+J)"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#FCA5A5]" />
+              <span className="hidden sm:inline font-semibold">AI Panel</span>
+            </button>
 
-          <input ref={fileRef} type="file" accept=".json" onChange={handleImportFile} className="hidden" />
-          <button
-            onClick={() => fileRef.current?.click()}
-            className="lg-circle-btn w-9 h-9 text-white/80 hover:text-white cursor-pointer"
-            title="Import Project JSON"
-          >
-            <Upload className="w-[18px] h-[18px]" />
-          </button>
-          <button
-            onClick={() => exportFullProjectJson(project)}
-            className="lg-circle-btn w-9 h-9 text-white/80 hover:text-white cursor-pointer"
-            title="Export Project JSON (Ctrl+E)"
-          >
-            <Download className="w-[18px] h-[18px]" />
-          </button>
+            <button
+              onClick={() => setWorkforceOpen(true)}
+              className="h-7 px-2.5 rounded-md bg-[#F04B5B]/15 hover:bg-[#F04B5B]/25 border border-[#F04B5B]/45 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
+              title="Open Agent Control Center — AI Production Workforce OS"
+            >
+              <Bot className="w-3.5 h-3.5 text-[#F04B5B]" />
+              <span className="hidden sm:inline">Agents</span>
+              {(activeWfCount > 0 || pendingWfApprovals > 0) && (
+                <span className="px-1 py-0.5 rounded bg-[#F04B5B] text-white font-mono text-[9.5px] leading-none">
+                  {pendingWfApprovals > 0 ? `${pendingWfApprovals}!` : activeWfCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={onOpenCommand}
+              className="hidden md:inline-flex items-center gap-1 h-7 px-2 rounded-md lg-glass-soft text-[10.5px] text-white/80 hover:text-white cursor-pointer"
+              title="Command Palette (Ctrl+K)"
+            >
+              <Command className="w-3.5 h-3.5 text-white/70" />
+              <span>⌘K</span>
+            </button>
+
+            <button
+              onClick={() => setSettingsOpen(true)}
+              className={`lg-circle-btn w-7 h-7 cursor-pointer ${
+                localBridgeOnline
+                  ? '!bg-[#22C55E]/15 !border-[#22C55E]/45 text-[#22C55E]'
+                  : 'text-white/75 hover:text-white'
+              }`}
+              title="Local AI Bridge & System Preferences (Ctrl+,)"
+            >
+              {localBridgeOnline ? (
+                <Wifi className="w-3.5 h-3.5 text-[#22C55E]" />
+              ) : (
+                <WifiOff className="w-3.5 h-3.5 text-white/55" />
+              )}
+            </button>
+
+            <input ref={fileRef} type="file" accept=".json" onChange={handleImportFile} className="hidden" />
+            <button
+              onClick={() => fileRef.current?.click()}
+              className="lg-circle-btn w-7 h-7 text-white/80 hover:text-white cursor-pointer"
+              title="Import Project JSON"
+            >
+              <Upload className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => exportFullProjectJson(project)}
+              className="lg-circle-btn w-7 h-7 text-white/80 hover:text-white cursor-pointer"
+              title="Export Project JSON (Ctrl+E)"
+            >
+              <Download className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </header>
 

@@ -341,3 +341,11 @@ select option {
     border-color: rgba(239, 68, 68, 0.58);
   }
 }
+
+.app-drag-region {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
