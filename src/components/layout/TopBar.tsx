@@ -625,6 +625,22 @@ export function TopBar({
           label: 'Local AI Engine Setup (Ollama / ComfyUI / Upscayl)',
           action: () => onOpenPreferences('system', 'hardware'),
         },
+        {
+          label: 'Check for Updates...',
+          action: () => {
+            const desk = (
+              window as unknown as {
+                creatorXDesktop?: { checkForUpdates?: () => Promise<unknown> };
+              }
+            ).creatorXDesktop;
+            if (desk?.checkForUpdates) {
+              void desk.checkForUpdates();
+              onNotify('Checking GitHub Releases for online updates...');
+            } else {
+              onNotify('Online auto-updates are active in the installed Windows desktop app (.exe).');
+            }
+          },
+        },
         { type: 'divider' },
         {
           label: 'About Creator X Studio',

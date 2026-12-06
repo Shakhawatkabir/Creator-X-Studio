@@ -6,6 +6,7 @@ import { SettingsModal } from './components/layout/SettingsModal';
 import { ProjectSettingsModal } from './components/layout/ProjectSettingsModal';
 import { ProjectManagerModal } from './components/layout/ProjectManagerModal';
 import { CommandPaletteModal } from './components/layout/CommandPaletteModal';
+import { DesktopUpdaterBanner } from './components/layout/DesktopUpdaterBanner';
 import { AgentControlCenterModal } from './components/workforce/AgentControlCenterModal';
 import { AICopilotDrawer } from './components/layout/AICopilotDrawer';
 import { AIChatBar } from './components/layout/AIChatBar';
@@ -618,6 +619,7 @@ export function App() {
             onOpenProjects={() => setProjectsOpen(true)}
           />
           <AgentControlCenterModal />
+          <DesktopUpdaterBanner />
         </div>
       </div>
     </StudioErrorBoundary>

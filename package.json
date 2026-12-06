@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "description": "AI-first DaVinci Resolve-style Creator Studio (Local + Web Hybrid)",
+  "author": "Shakhawat Kabir",
+  "homepage": "https://github.com/Shakhawatkabir/Creator-X-Studio",
+  "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,10 +14,64 @@
     "bridge": "node server/index.mjs",
     "test": "node scripts/run-tests.mjs",
     "desktop": "vite build --mode electron && electron electron/main.cjs",
-    "desktop:dev": "electron electron/main.cjs"
+    "desktop:dev": "electron electron/main.cjs",
+    "desktop:icon": "node scripts/generate-win-icon.mjs",
+    "desktop:build:win": "node scripts/generate-win-icon.mjs && vite build --mode electron && electron-builder --win nsis --publish never",
+    "desktop:publish:win": "node scripts/generate-win-icon.mjs && vite build --mode electron && electron-builder --win nsis --publish always"
+  },
+  "build": {
+    "appId": "com.creatorxstudio.desktop",
+    "productName": "Creator X Studio",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "build/icon.ico",
+      "build/icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "server",
+        "to": "server"
+      }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Shakhawatkabir",
+        "repo": "Creator-X-Studio",
+        "releaseType": "release"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "Creator-X-Studio-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Creator X Studio",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    }
   },
   "dependencies": {
     "@openrouter/sdk": "^1.5.184",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
@@ -25,6 +82,8 @@
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.4.1",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "tailwindcss": "^4.1.6",
     "typescript": "~5.8.3",
     "vite": "^6.3.5"
