@@ -175,15 +175,15 @@ export function ProductionBlueprintWorkspace({
   if (!bp) {
     return (
       <div className="p-8 rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] text-center space-y-3">
-        <Layers className="w-7 h-7 text-[#F04B5B] mx-auto" />
-        <h3 className="text-[14px] font-semibold text-[#F2F4F7]">No Production Blueprint Yet</h3>
-        <p className="text-[12px] text-[#A6ADB8] max-w-md mx-auto">
+        <Layers className="w-7 h-7 text-[#4F8CFF] mx-auto" />
+        <h3 className="text-[14px] font-semibold text-[#F8FAFC]">No Production Blueprint Yet</h3>
+        <p className="text-[12px] text-[#94A3B8] max-w-md mx-auto">
           Write your idea in any language first, optionally refine it, and generate your structured Scene, Shot, Camera &amp; Cast blueprint.
         </p>
         <button
           onClick={() => void onBuildBlueprint()}
           disabled={buildingPipeline}
-          className="h-9 px-4 rounded-full bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-2 cursor-pointer"
+          className="h-9 px-4 rounded-full bg-[#4F8CFF] hover:bg-[#3B76E8] text-[12px] font-medium text-white inline-flex items-center gap-2 cursor-pointer"
         >
           {buildingPipeline ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
           <span>Generate Complete Blueprint</span>
@@ -201,8 +201,8 @@ export function ProductionBlueprintWorkspace({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[224px_1fr] gap-4 min-h-0">
       {/* Left 12-Section Navigator */}
-      <div className="rounded-xl bg-[#14171D]/90 border border-white/[0.08] p-2 space-y-1 self-start">
-        <div className="px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
+      <div className="rounded-xl bg-[#0B1226]/90 border border-white/[0.08] p-2 space-y-1 self-start">
+        <div className="px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#94A3B8]">
           Blueprint v{bp.version} Sections
         </div>
         {BLUEPRINT_SECTIONS.map((sec) => {
@@ -217,8 +217,8 @@ export function ProductionBlueprintWorkspace({
               onClick={() => setSectionKey(sec.key)}
               className={`w-full text-left px-2.5 py-2 rounded-lg text-[11px] transition-colors flex items-center justify-between gap-2 cursor-pointer ${
                 active
-                  ? 'bg-[#F04B5B]/15 text-[#F2F4F7] border border-[#F04B5B]/45'
-                  : 'text-[#A6ADB8] hover:text-[#F2F4F7] hover:bg-white/[0.04] border border-transparent'
+                  ? 'bg-[#4F8CFF]/15 text-[#F8FAFC] border border-[#4F8CFF]/45'
+                  : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-white/[0.04] border border-transparent'
               }`}
             >
               <span className="truncate font-medium">{sec.label}</span>
@@ -235,14 +235,14 @@ export function ProductionBlueprintWorkspace({
       </div>
 
       {/* Main Editable Blueprint Section Canvas */}
-      <div className="rounded-2xl bg-[#14171D]/90 backdrop-blur-xl border border-white/[0.08] p-4 space-y-4">
+      <div className="rounded-2xl bg-[#0B1226]/90 backdrop-blur-xl border border-white/[0.08] p-4 space-y-4">
         {/* Section Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
           <div>
-            <h3 className="text-[14px] font-semibold text-[#F2F4F7]">
+            <h3 className="text-[14px] font-semibold text-[#F8FAFC]">
               {BLUEPRINT_SECTIONS.find((s) => s.key === sectionKey)?.label}
             </h3>
-            <p className="text-[11px] text-[#A6ADB8]">
+            <p className="text-[11px] text-[#94A3B8]">
               {BLUEPRINT_SECTIONS.find((s) => s.key === sectionKey)?.desc}
             </p>
           </div>
@@ -252,7 +252,7 @@ export function ProductionBlueprintWorkspace({
               <select
                 value={compareVersionId}
                 onChange={(e) => setCompareVersionId(e.target.value)}
-                className="h-7 px-2 rounded-lg bg-[#1D2129] border border-white/10 text-[11px] text-[#F2F4F7]"
+                className="h-7 px-2 rounded-lg bg-[#131C36] border border-white/10 text-[11px] text-[#F8FAFC]"
               >
                 <option value="">Compare Snapshot…</option>
                 {bpVersions.map((v) => (
@@ -265,7 +265,7 @@ export function ProductionBlueprintWorkspace({
             <button
               onClick={() => void handleAutoFixSection()}
               disabled={autoFixing}
-              className="h-7 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] text-[#64B5FF] inline-flex items-center gap-1 cursor-pointer"
+              className="h-7 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] text-[#93C5FD] inline-flex items-center gap-1 cursor-pointer"
             >
               {autoFixing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
               <span>Auto-Fix</span>
@@ -273,9 +273,9 @@ export function ProductionBlueprintWorkspace({
             <button
               onClick={() => void handleRegenerateSection()}
               disabled={regenBusy}
-              className="h-7 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] text-[#F2F4F7] inline-flex items-center gap-1 cursor-pointer"
+              className="h-7 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] text-[#F8FAFC] inline-flex items-center gap-1 cursor-pointer"
             >
-              {regenBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3 text-[#F04B5B]" />}
+              {regenBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3 text-[#4F8CFF]" />}
               <span>Regenerate Section</span>
             </button>
             <button
@@ -283,7 +283,7 @@ export function ProductionBlueprintWorkspace({
                 saveBlueprintVersion(`Saved (${sectionKey})`);
                 onNotify('Saved non-destructive Blueprint snapshot.');
               }}
-              className="h-7 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] text-[#35B779] inline-flex items-center gap-1 cursor-pointer"
+              className="h-7 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] text-[#34D399] inline-flex items-center gap-1 cursor-pointer"
             >
               <Save className="w-3 h-3" />
               <span>Save Snapshot</span>
@@ -338,7 +338,7 @@ export function ProductionBlueprintWorkspace({
         {sectionKey === 'overview' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[12px]">
             <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">Project Title</label>
+              <label className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Project Title</label>
               <input
                 value={bp.overview.title}
                 onChange={(e) =>
@@ -347,11 +347,11 @@ export function ProductionBlueprintWorkspace({
                     'Overview Title'
                   )
                 }
-                className="w-full h-9 px-3 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+                className="w-full h-9 px-3 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">Genre &amp; Subgenre</label>
+              <label className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Genre &amp; Subgenre</label>
               <div className="grid grid-cols-2 gap-2">
                 <input
                   value={bp.overview.genre}
@@ -361,7 +361,7 @@ export function ProductionBlueprintWorkspace({
                       'Overview Genre'
                     )
                   }
-                  className="h-9 px-2.5 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+                  className="h-9 px-2.5 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
                 />
                 <input
                   value={bp.overview.subgenre}
@@ -371,12 +371,12 @@ export function ProductionBlueprintWorkspace({
                       'Overview Subgenre'
                     )
                   }
-                  className="h-9 px-2.5 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+                  className="h-9 px-2.5 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
                 />
               </div>
             </div>
             <div className="md:col-span-2 space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">Logline</label>
+              <label className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Logline</label>
               <textarea
                 value={bp.overview.logline}
                 onChange={(e) =>
@@ -386,11 +386,11 @@ export function ProductionBlueprintWorkspace({
                   )
                 }
                 rows={2}
-                className="w-full p-2.5 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+                className="w-full p-2.5 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
               />
             </div>
             <div className="md:col-span-2 space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">Core Theme / Message</label>
+              <label className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Core Theme / Message</label>
               <input
                 value={bp.overview.coreMessage}
                 onChange={(e) =>
@@ -399,7 +399,7 @@ export function ProductionBlueprintWorkspace({
                     'Core Message'
                   )
                 }
-                className="w-full h-9 px-3 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+                className="w-full h-9 px-3 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
               />
             </div>
           </div>
@@ -409,17 +409,17 @@ export function ProductionBlueprintWorkspace({
           <div className="space-y-3 text-[12px]">
             <div className="p-3 rounded-xl bg-white/[0.02] border border-white/10 space-y-1">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">
+                <span className="text-[10px] uppercase tracking-wider text-[#94A3B8]">
                   Permanent Original Idea ({bp.languageDetected})
                 </span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-[#A6ADB8]">
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-[#94A3B8]">
                   Preserved Read-Only
                 </span>
               </div>
-              <p className="text-[#F2F4F7]/85 leading-relaxed select-text">{bp.originalIdea}</p>
+              <p className="text-[#F8FAFC]/85 leading-relaxed select-text">{bp.originalIdea}</p>
             </div>
             <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">
+              <label className="text-[10px] uppercase tracking-wider text-[#94A3B8]">
                 Active Refined Idea ({bp.refinedMode})
               </label>
               <textarea
@@ -431,21 +431,21 @@ export function ProductionBlueprintWorkspace({
                   )
                 }
                 rows={4}
-                className="w-full p-3 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7] leading-relaxed"
+                className="w-full p-3 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC] leading-relaxed"
               />
             </div>
             {(bp.corrections.detectedCorrections.length > 0 || bp.assumptions.length > 0) && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="p-2.5 rounded-lg bg-[#191C23] border border-white/10 space-y-1">
-                  <div className="text-[10px] font-semibold uppercase text-[#64B5FF]">Corrections &amp; Suggestions</div>
-                  <ul className="list-disc pl-4 text-[11px] text-[#A6ADB8] space-y-0.5">
+                <div className="p-2.5 rounded-lg bg-[#141A28] border border-white/10 space-y-1">
+                  <div className="text-[10px] font-semibold uppercase text-[#93C5FD]">Corrections &amp; Suggestions</div>
+                  <ul className="list-disc pl-4 text-[11px] text-[#94A3B8] space-y-0.5">
                     {bp.corrections.detectedCorrections.map((c, i) => <li key={i}>{c}</li>)}
                     {bp.corrections.suggestedImprovements.map((s, i) => <li key={`imp_${i}`}>{s}</li>)}
                   </ul>
                 </div>
-                <div className="p-2.5 rounded-lg bg-[#191C23] border border-white/10 space-y-1">
+                <div className="p-2.5 rounded-lg bg-[#141A28] border border-white/10 space-y-1">
                   <div className="text-[10px] font-semibold uppercase text-amber-300">Explicit Assumptions</div>
-                  <ul className="list-disc pl-4 text-[11px] text-[#A6ADB8] space-y-0.5">
+                  <ul className="list-disc pl-4 text-[11px] text-[#94A3B8] space-y-0.5">
                     {bp.assumptions.map((a, i) => <li key={i}>{a}</li>)}
                   </ul>
                 </div>
@@ -457,25 +457,25 @@ export function ProductionBlueprintWorkspace({
         {sectionKey === 'story' && (
           <div className="space-y-3 text-[12px]">
             <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">Complete Narrative Story</label>
+              <label className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Complete Narrative Story</label>
               <textarea
                 value={bp.story.completeStory}
                 onChange={(e) =>
                   updateProductionBlueprint({ story: { ...bp.story, completeStory: e.target.value } }, 'Story Treatment')
                 }
                 rows={5}
-                className="w-full p-3 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7] leading-relaxed"
+                className="w-full p-3 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC] leading-relaxed"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">Screenplay &amp; Dialogue</label>
+              <label className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Screenplay &amp; Dialogue</label>
               <textarea
                 value={bp.story.screenplay}
                 onChange={(e) =>
                   updateProductionBlueprint({ story: { ...bp.story, screenplay: e.target.value } }, 'Screenplay')
                 }
                 rows={7}
-                className="w-full p-3 rounded-lg bg-[#1D2129] border border-white/10 font-mono text-[11px] text-[#F2F4F7]"
+                className="w-full p-3 rounded-lg bg-[#131C36] border border-white/10 font-mono text-[11px] text-[#F8FAFC]"
               />
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -485,7 +485,7 @@ export function ProductionBlueprintWorkspace({
                   updateProductionBlueprint({ story: { ...bp.story, dialogueSummary: e.target.value } }, 'Dialogue Plan')
                 }
                 placeholder="Dialogue summary"
-                className="h-9 px-3 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+                className="h-9 px-3 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
               />
               <input
                 value={bp.story.narrationPlan}
@@ -493,7 +493,7 @@ export function ProductionBlueprintWorkspace({
                   updateProductionBlueprint({ story: { ...bp.story, narrationPlan: e.target.value } }, 'Narration Plan')
                 }
                 placeholder="Narration plan"
-                className="h-9 px-3 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+                className="h-9 px-3 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
               />
             </div>
           </div>
@@ -510,7 +510,7 @@ export function ProductionBlueprintWorkspace({
                 )
               }
               placeholder="Tone & Mood"
-              className="h-9 px-3 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+              className="h-9 px-3 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
             />
             <input
               value={bp.creativeDirection.colorMood}
@@ -521,7 +521,7 @@ export function ProductionBlueprintWorkspace({
                 )
               }
               placeholder="Color mood"
-              className="h-9 px-3 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+              className="h-9 px-3 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
             />
             <textarea
               value={bp.creativeDirection.visualStyle}
@@ -533,7 +533,7 @@ export function ProductionBlueprintWorkspace({
               }
               rows={2}
               placeholder="Visual & Lens style"
-              className="md:col-span-2 p-2.5 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+              className="md:col-span-2 p-2.5 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
             />
             <input
               value={bp.creativeDirection.cinematicRefs}
@@ -544,7 +544,7 @@ export function ProductionBlueprintWorkspace({
                 )
               }
               placeholder="Cinematic film / DP references"
-              className="md:col-span-2 h-9 px-3 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+              className="md:col-span-2 h-9 px-3 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
             />
           </div>
         )}
@@ -552,10 +552,10 @@ export function ProductionBlueprintWorkspace({
         {sectionKey === 'scenePlans' && (
           <div className="space-y-3">
             {bp.scenePlans.map((sp, idx) => (
-              <div key={sp.id} className="p-3.5 rounded-xl bg-[#191C23] border border-white/10 space-y-2 text-[12px]">
+              <div key={sp.id} className="p-3.5 rounded-xl bg-[#141A28] border border-white/10 space-y-2 text-[12px]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-[#F2F4F7]">
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-[#F8FAFC]">
                       SCENE {sp.order}
                     </span>
                     <input
@@ -566,14 +566,14 @@ export function ProductionBlueprintWorkspace({
                         );
                         updateProductionBlueprint({ scenePlans: next }, `Scene ${sp.order} Title`);
                       }}
-                      className="bg-transparent font-semibold text-[#F2F4F7] border-b border-transparent focus:border-[#F04B5B] focus:outline-none"
+                      className="bg-transparent font-semibold text-[#F8FAFC] border-b border-transparent focus:border-[#4F8CFF] focus:outline-none"
                     />
                   </div>
-                  <div className="text-[10px] font-mono text-[#64B5FF]">
+                  <div className="text-[10px] font-mono text-[#93C5FD]">
                     {sp.shotIds.length} Shots · {sp.durationSec}s · {sp.narrativeBeat}
                   </div>
                 </div>
-                <p className="text-[11px] text-[#A6ADB8]">
+                <p className="text-[11px] text-[#94A3B8]">
                   <strong>Purpose:</strong> {sp.narrativePurpose}
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
@@ -586,7 +586,7 @@ export function ProductionBlueprintWorkspace({
                       updateProductionBlueprint({ scenePlans: next }, `Scene ${sp.order} Location`);
                     }}
                     placeholder="Location"
-                    className="h-8 px-2.5 rounded bg-[#1D2129] border border-white/10 text-[11px] text-[#F2F4F7]"
+                    className="h-8 px-2.5 rounded bg-[#131C36] border border-white/10 text-[11px] text-[#F8FAFC]"
                   />
                   <input
                     value={sp.timeOfDay}
@@ -597,7 +597,7 @@ export function ProductionBlueprintWorkspace({
                       updateProductionBlueprint({ scenePlans: next }, `Scene ${sp.order} Time`) ;
                     }}
                     placeholder="Time of day"
-                    className="h-8 px-2.5 rounded bg-[#1D2129] border border-white/10 text-[11px] text-[#F2F4F7]"
+                    className="h-8 px-2.5 rounded bg-[#131C36] border border-white/10 text-[11px] text-[#F8FAFC]"
                   />
                   <input
                     value={sp.lighting}
@@ -608,10 +608,10 @@ export function ProductionBlueprintWorkspace({
                       updateProductionBlueprint({ scenePlans: next }, `Scene ${sp.order} Lighting`);
                     }}
                     placeholder="Lighting setup"
-                    className="h-8 px-2.5 rounded bg-[#1D2129] border border-white/10 text-[11px] text-[#F2F4F7]"
+                    className="h-8 px-2.5 rounded bg-[#131C36] border border-white/10 text-[11px] text-[#F8FAFC]"
                   />
                 </div>
-                <div className="text-[11px] text-[#A6ADB8]">
+                <div className="text-[11px] text-[#94A3B8]">
                   <strong>Props:</strong> {sp.props.join(', ') || 'None'} · <strong>Continuity:</strong> {sp.continuityRequirements}
                 </div>
               </div>
@@ -621,12 +621,12 @@ export function ProductionBlueprintWorkspace({
 
         {sectionKey === 'shotPlans' && (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-[#191C23] border border-white/10 text-[11px]">
-              <span className="flex items-center gap-1.5 text-[#F2F4F7]">
-                <Camera className="w-3.5 h-3.5 text-[#64B5FF]" />
+            <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-[#141A28] border border-white/10 text-[11px]">
+              <span className="flex items-center gap-1.5 text-[#F8FAFC]">
+                <Camera className="w-3.5 h-3.5 text-[#93C5FD]" />
                 <strong>{bp.scenePlans.length} Scenes</strong> split across <strong>{bp.shotPlans.length} Camera Setups / Editorial Cuts</strong>
               </span>
-              <span className={`font-mono ${runtimeDrift > 5 ? 'text-amber-300' : 'text-[#30D158]'}`}>
+              <span className={`font-mono ${runtimeDrift > 5 ? 'text-amber-300' : 'text-[#34D399]'}`}>
                 Runtime Sum: {shotDurationTotal}s / Target {bp.creativeDirection.targetDurationSec}s
               </span>
             </div>
@@ -635,14 +635,14 @@ export function ProductionBlueprintWorkspace({
               {bp.shotPlans.map((sh, idx) => {
                 const parentSp = bp.scenePlans.find((sp) => sp.id === sh.scenePlanId);
                 return (
-                  <div key={sh.id} className="p-3 rounded-xl bg-[#191C23] border border-white/10 space-y-2 text-[11px]">
+                  <div key={sh.id} className="p-3 rounded-xl bg-[#141A28] border border-white/10 space-y-2 text-[11px]">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-[#F2F4F7] flex items-center gap-1.5">
-                        <Film className="w-3.5 h-3.5 text-[#F04B5B]" />
+                      <span className="font-semibold text-[#F8FAFC] flex items-center gap-1.5">
+                        <Film className="w-3.5 h-3.5 text-[#4F8CFF]" />
                         Shot #{sh.shotOrder} · Scene {parentSp?.order ?? '?'} ({parentSp?.title})
                       </span>
                       <div className="flex items-center gap-2 font-mono text-[10px]">
-                        <span className="px-1.5 py-0.5 rounded bg-white/10 text-[#64B5FF]">{sh.plannedCutType}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-white/10 text-[#93C5FD]">{sh.plannedCutType}</span>
                         <span className="px-1.5 py-0.5 rounded bg-white/10 text-amber-300">{sh.durationSec}s</span>
                       </div>
                     </div>
@@ -658,7 +658,7 @@ export function ProductionBlueprintWorkspace({
                           if (matchingScene) updateScene(matchingScene.id, { shotType: e.target.value });
                         }}
                         placeholder="Shot Type"
-                        className="h-7 px-2 rounded bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+                        className="h-7 px-2 rounded bg-[#131C36] border border-white/10 text-[#F8FAFC]"
                       />
                       <input
                         value={sh.cameraAngle}
@@ -671,7 +671,7 @@ export function ProductionBlueprintWorkspace({
                           if (matchingScene) updateScene(matchingScene.id, { cameraAngle: e.target.value });
                         }}
                         placeholder="Camera Angle"
-                        className="h-7 px-2 rounded bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+                        className="h-7 px-2 rounded bg-[#131C36] border border-white/10 text-[#F8FAFC]"
                       />
                       <input
                         value={sh.lens}
@@ -682,7 +682,7 @@ export function ProductionBlueprintWorkspace({
                           updateProductionBlueprint({ shotPlans: next }, `Shot ${sh.shotOrder} Lens`);
                         }}
                         placeholder="Lens"
-                        className="h-7 px-2 rounded bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+                        className="h-7 px-2 rounded bg-[#131C36] border border-white/10 text-[#F8FAFC]"
                       />
                       <input
                         value={sh.cameraMovement}
@@ -695,10 +695,10 @@ export function ProductionBlueprintWorkspace({
                           if (matchingScene) updateScene(matchingScene.id, { cameraMove: e.target.value });
                         }}
                         placeholder="Camera Move"
-                        className="h-7 px-2 rounded bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+                        className="h-7 px-2 rounded bg-[#131C36] border border-white/10 text-[#F8FAFC]"
                       />
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[#A6ADB8]">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[#94A3B8]">
                       <div>
                         <strong>Action:</strong> {sh.subjectAction}
                       </div>
@@ -716,24 +716,24 @@ export function ProductionBlueprintWorkspace({
         {sectionKey === 'characterRequirements' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[12px]">
             {bp.characterRequirements.length === 0 ? (
-              <p className="text-[#A6ADB8] col-span-2">No characters required (scenic/product production).</p>
+              <p className="text-[#94A3B8] col-span-2">No characters required (scenic/product production).</p>
             ) : (
               bp.characterRequirements.map((cr) => (
-                <div key={cr.id} className="p-3 rounded-xl bg-[#191C23] border border-white/10 space-y-1.5">
+                <div key={cr.id} className="p-3 rounded-xl bg-[#141A28] border border-white/10 space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[#F2F4F7] flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-[#30D158]" />
+                    <span className="font-semibold text-[#F8FAFC] flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-[#34D399]" />
                       {cr.name}
                     </span>
-                    <span className="text-[10px] font-mono text-[#A6ADB8]">
+                    <span className="text-[10px] font-mono text-[#94A3B8]">
                       {cr.role} · Age {cr.age}
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#A6ADB8]">{cr.appearanceSummary}</p>
-                  <p className="text-[11px] text-[#F2F4F7]/80">
+                  <p className="text-[11px] text-[#94A3B8]">{cr.appearanceSummary}</p>
+                  <p className="text-[11px] text-[#F8FAFC]/80">
                     <strong>Wardrobe:</strong> {cr.wardrobeSummary}
                   </p>
-                  <p className="text-[10px] text-[#64B5FF]">
+                  <p className="text-[10px] text-[#93C5FD]">
                     <strong>Voice:</strong> {cr.voiceDirection} · {cr.sceneIds.length} scene(s)
                   </p>
                 </div>
@@ -745,13 +745,13 @@ export function ProductionBlueprintWorkspace({
         {sectionKey === 'environmentPlan' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[12px]">
             {bp.environmentPlan.map((env) => (
-              <div key={env.id} className="p-3 rounded-xl bg-[#191C23] border border-white/10 space-y-1.5">
-                <div className="font-semibold text-[#F2F4F7] flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#30D158]" />
+              <div key={env.id} className="p-3 rounded-xl bg-[#141A28] border border-white/10 space-y-1.5">
+                <div className="font-semibold text-[#F8FAFC] flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#34D399]" />
                   {env.name} ({env.timeOfDay})
                 </div>
-                <p className="text-[11px] text-[#A6ADB8]">{env.description}</p>
-                <p className="text-[11px] text-[#F2F4F7]/80">
+                <p className="text-[11px] text-[#94A3B8]">{env.description}</p>
+                <p className="text-[11px] text-[#F8FAFC]/80">
                   <strong>Depth:</strong> {env.foregroundMidBackground}
                 </p>
                 <p className="text-[10px] text-amber-200/90">
@@ -764,7 +764,7 @@ export function ProductionBlueprintWorkspace({
 
         {sectionKey === 'wardrobeDirection' && (
           <div className="space-y-3 text-[12px]">
-            <div className="flex items-center gap-2 text-[#64B5FF] font-medium">
+            <div className="flex items-center gap-2 text-[#93C5FD] font-medium">
               <Shirt className="w-4 h-4" />
               Costume Design &amp; Continuity Strategy
             </div>
@@ -777,7 +777,7 @@ export function ProductionBlueprintWorkspace({
                 )
               }
               rows={3}
-              className="w-full p-2.5 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+              className="w-full p-2.5 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
             />
             <textarea
               value={bp.wardrobeDirection.continuityRules}
@@ -788,7 +788,7 @@ export function ProductionBlueprintWorkspace({
                 )
               }
               rows={3}
-              className="w-full p-2.5 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+              className="w-full p-2.5 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
             />
           </div>
         )}
@@ -796,8 +796,8 @@ export function ProductionBlueprintWorkspace({
         {sectionKey === 'audioPlan' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[12px]">
             <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-[#A6ADB8] flex items-center gap-1">
-                <Music className="w-3 h-3 text-[#F04B5B]" />
+              <label className="text-[10px] uppercase tracking-wider text-[#94A3B8] flex items-center gap-1">
+                <Music className="w-3 h-3 text-[#4F8CFF]" />
                 Voice Direction
               </label>
               <textarea
@@ -809,11 +809,11 @@ export function ProductionBlueprintWorkspace({
                   )
                 }
                 rows={2}
-                className="w-full p-2.5 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+                className="w-full p-2.5 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">Music Direction</label>
+              <label className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Music Direction</label>
               <textarea
                 value={bp.audioPlan.musicDirection}
                 onChange={(e) =>
@@ -823,11 +823,11 @@ export function ProductionBlueprintWorkspace({
                   )
                 }
                 rows={2}
-                className="w-full p-2.5 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+                className="w-full p-2.5 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">Sound Effects Direction</label>
+              <label className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Sound Effects Direction</label>
               <textarea
                 value={bp.audioPlan.soundEffectDirection}
                 onChange={(e) =>
@@ -837,11 +837,11 @@ export function ProductionBlueprintWorkspace({
                   )
                 }
                 rows={2}
-                className="w-full p-2.5 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+                className="w-full p-2.5 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">Dialogue Pacing</label>
+              <label className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Dialogue Pacing</label>
               <textarea
                 value={bp.audioPlan.dialoguePacing}
                 onChange={(e) =>
@@ -851,7 +851,7 @@ export function ProductionBlueprintWorkspace({
                   )
                 }
                 rows={2}
-                className="w-full p-2.5 rounded-lg bg-[#1D2129] border border-white/10 text-[#F2F4F7]"
+                className="w-full p-2.5 rounded-lg bg-[#131C36] border border-white/10 text-[#F8FAFC]"
               />
             </div>
           </div>
@@ -859,28 +859,28 @@ export function ProductionBlueprintWorkspace({
 
         {sectionKey === 'technicalSettings' && (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-[12px]">
-            <div className="p-3 rounded-xl bg-[#191C23] border border-white/10">
-              <div className="text-[10px] uppercase text-[#A6ADB8]">Aspect Ratio &amp; Res</div>
-              <div className="font-mono font-semibold text-[#F2F4F7] mt-1">
+            <div className="p-3 rounded-xl bg-[#141A28] border border-white/10">
+              <div className="text-[10px] uppercase text-[#94A3B8]">Aspect Ratio &amp; Res</div>
+              <div className="font-mono font-semibold text-[#F8FAFC] mt-1">
                 {bp.technicalSettings.aspectRatio} · {bp.technicalSettings.resolution}
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-[#191C23] border border-white/10">
-              <div className="text-[10px] uppercase text-[#A6ADB8]">Frame Rate</div>
-              <div className="font-mono font-semibold text-[#F2F4F7] mt-1">{bp.technicalSettings.fps} fps</div>
+            <div className="p-3 rounded-xl bg-[#141A28] border border-white/10">
+              <div className="text-[10px] uppercase text-[#94A3B8]">Frame Rate</div>
+              <div className="font-mono font-semibold text-[#F8FAFC] mt-1">{bp.technicalSettings.fps} fps</div>
             </div>
-            <div className="p-3 rounded-xl bg-[#191C23] border border-white/10">
-              <div className="text-[10px] uppercase text-[#A6ADB8] flex items-center gap-1">
+            <div className="p-3 rounded-xl bg-[#141A28] border border-white/10">
+              <div className="text-[10px] uppercase text-[#94A3B8] flex items-center gap-1">
                 <Clock className="w-3 h-3" />
                 Runtime / Cuts
               </div>
-              <div className="font-mono font-semibold text-[#30D158] mt-1">
+              <div className="font-mono font-semibold text-[#34D399] mt-1">
                 {shotDurationTotal}s · {bp.shotPlans.length} cuts
               </div>
             </div>
-            <div className="col-span-full p-3 rounded-xl bg-[#191C23] border border-white/10">
-              <div className="text-[10px] uppercase text-[#A6ADB8]">Pacing Notes</div>
-              <div className="text-[#F2F4F7] mt-1">{bp.technicalSettings.pacingNotes}</div>
+            <div className="col-span-full p-3 rounded-xl bg-[#141A28] border border-white/10">
+              <div className="text-[10px] uppercase text-[#94A3B8]">Pacing Notes</div>
+              <div className="text-[#F8FAFC] mt-1">{bp.technicalSettings.pacingNotes}</div>
             </div>
           </div>
         )}
@@ -888,30 +888,30 @@ export function ProductionBlueprintWorkspace({
         {sectionKey === 'productionNotes' && (
           <div className="space-y-4 text-[12px]">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div className="p-3 rounded-xl bg-[#191C23] border border-white/10 space-y-1.5">
+              <div className="p-3 rounded-xl bg-[#141A28] border border-white/10 space-y-1.5">
                 <div className="text-[10px] font-semibold uppercase text-amber-300 flex items-center gap-1">
                   <ShieldAlert className="w-3.5 h-3.5" />
                   Production Complexity: {bp.productionNotes.complexity}
                 </div>
-                <ul className="list-disc pl-4 text-[11px] text-[#A6ADB8] space-y-1">
+                <ul className="list-disc pl-4 text-[11px] text-[#94A3B8] space-y-1">
                   {bp.productionNotes.productionRisks.map((r, i) => <li key={i}>{r}</li>)}
                 </ul>
               </div>
-              <div className="p-3 rounded-xl bg-[#191C23] border border-white/10 space-y-1.5">
-                <div className="text-[10px] font-semibold uppercase text-[#64B5FF]">Continuity Checkpoints</div>
-                <ul className="list-disc pl-4 text-[11px] text-[#A6ADB8] space-y-1">
+              <div className="p-3 rounded-xl bg-[#141A28] border border-white/10 space-y-1.5">
+                <div className="text-[10px] font-semibold uppercase text-[#93C5FD]">Continuity Checkpoints</div>
+                <ul className="list-disc pl-4 text-[11px] text-[#94A3B8] space-y-1">
                   {bp.productionNotes.continuityNotes.map((n, i) => <li key={i}>{n}</li>)}
                 </ul>
               </div>
             </div>
 
             {/* Cast / Board Change Requests */}
-            <div className="p-3 rounded-xl bg-[#191C23] border border-white/10 space-y-2">
-              <div className="text-[11px] font-semibold text-[#F2F4F7]">
+            <div className="p-3 rounded-xl bg-[#141A28] border border-white/10 space-y-2">
+              <div className="text-[11px] font-semibold text-[#F8FAFC]">
                 Blueprint Change Requests from Downstream Stages ({pendingReqs.length} pending)
               </div>
               {(project.blueprintChangeRequests ?? []).length === 0 ? (
-                <p className="text-[11px] text-[#A6ADB8]">
+                <p className="text-[11px] text-[#94A3B8]">
                   No pending requests from CAST or BOARD. Downstream workspaces honor this camera plan directly.
                 </p>
               ) : (
@@ -919,14 +919,14 @@ export function ProductionBlueprintWorkspace({
                   {(project.blueprintChangeRequests ?? []).map((req) => (
                     <div
                       key={req.id}
-                      className="p-2.5 rounded-lg bg-[#14171D] border border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                      className="p-2.5 rounded-lg bg-[#0B1226] border border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]"
                     >
                       <div>
-                        <span className="font-semibold text-[#F2F4F7] uppercase text-[10px] mr-1.5">
+                        <span className="font-semibold text-[#F8FAFC] uppercase text-[10px] mr-1.5">
                           [{req.fromStage} → {req.targetField}]
                         </span>
-                        <span className="text-[#64B5FF]">{req.requestedValue}</span>
-                        <p className="text-[#A6ADB8] text-[10px] mt-0.5">{req.reason}</p>
+                        <span className="text-[#93C5FD]">{req.requestedValue}</span>
+                        <p className="text-[#94A3B8] text-[10px] mt-0.5">{req.reason}</p>
                       </div>
                       {req.status === 'pending' ? (
                         <div className="flex items-center gap-1.5">
@@ -935,19 +935,19 @@ export function ProductionBlueprintWorkspace({
                               resolveBlueprintChangeRequest(req.id, 'accepted');
                               onNotify(`Accepted change to ${req.targetField}: ${req.requestedValue}`);
                             }}
-                            className="h-6 px-2.5 rounded bg-[#30D158] text-black font-semibold text-[10px] cursor-pointer"
+                            className="h-6 px-2.5 rounded bg-[#34D399] text-black font-semibold text-[10px] cursor-pointer"
                           >
                             Accept &amp; Sync
                           </button>
                           <button
                             onClick={() => resolveBlueprintChangeRequest(req.id, 'dismissed')}
-                            className="h-6 px-2 rounded bg-white/10 text-[#A6ADB8] hover:text-white text-[10px] cursor-pointer"
+                            className="h-6 px-2 rounded bg-white/10 text-[#94A3B8] hover:text-white text-[10px] cursor-pointer"
                           >
                             Dismiss
                           </button>
                         </div>
                       ) : (
-                        <span className="text-[10px] uppercase font-mono text-[#30D158] inline-flex items-center gap-1">
+                        <span className="text-[10px] uppercase font-mono text-[#34D399] inline-flex items-center gap-1">
                           <CheckCircle2 className="w-3 h-3" />
                           {req.status}
                         </span>

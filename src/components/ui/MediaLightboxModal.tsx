@@ -216,15 +216,15 @@ export function MediaLightboxModal({
       {/* Top Apple Frosted Glass Bar */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="min-h-12 px-4 py-2 rounded-2xl bg-[#181A20]/88 backdrop-blur-xl border border-white/10 flex flex-wrap items-center justify-between gap-2.5 shrink-0 shadow-2xl"
+        className="min-h-12 px-4 py-2 rounded-3xl lg-glass flex flex-wrap items-center justify-between gap-2.5 shrink-0 shadow-2xl"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <span
             className={`w-2.5 h-2.5 rounded-full shrink-0 ${
               approved
-                ? 'bg-[#30D158] shadow-[0_0_8px_#30D158]'
+                ? 'bg-[#34D399] shadow-[0_0_8px_#34D399]'
                 : rejectedState
-                ? 'bg-[#FF453A] shadow-[0_0_8px_#FF453A]'
+                ? 'bg-[#F87171] shadow-[0_0_8px_#F87171]'
                 : 'bg-amber-400'
             }`}
           />
@@ -326,8 +326,8 @@ export function MediaLightboxModal({
               }}
               className={`h-8 px-3.5 rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                 approved
-                  ? 'bg-[#30D158] text-black'
-                  : 'bg-[#30D158]/20 hover:bg-[#30D158]/30 border border-[#30D158]/40 text-[#30D158]'
+                  ? 'bg-[#34D399] text-black'
+                  : 'bg-[#34D399]/20 hover:bg-[#34D399]/30 border border-[#34D399]/40 text-[#34D399]'
               }`}
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -341,7 +341,7 @@ export function MediaLightboxModal({
                 setShowPromptFix(true);
                 onReject(rejectNote || undefined);
               }}
-              className="h-8 px-3 rounded-full bg-[#FF453A]/15 hover:bg-[#FF453A]/25 border border-[#FF453A]/40 text-[#FF453A] text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-8 px-3 rounded-full bg-[#F87171]/15 hover:bg-[#F87171]/25 border border-[#F87171]/40 text-[#F87171] text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <ThumbsDown className="w-3.5 h-3.5" />
               <span>Reject</span>
@@ -391,12 +391,12 @@ export function MediaLightboxModal({
         }}
         onPointerUp={() => setDragging(false)}
         onPointerLeave={() => setDragging(false)}
-        className={`flex-1 min-h-0 my-3 rounded-2xl bg-[#0D0F14]/92 border border-white/10 overflow-hidden flex items-center justify-center relative ${
+        className={`flex-1 min-h-0 my-3 rounded-2xl bg-[#0B0E16]/92 border border-white/10 overflow-hidden flex items-center justify-center relative ${
           zoom > 1 && mediaType !== 'audio' ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
         }`}
       >
         {mediaType === 'audio' ? (
-          <div className="w-full max-w-2xl p-6 rounded-2xl bg-[#161922]/90 border border-white/10 space-y-5">
+          <div className="w-full max-w-2xl p-6 rounded-2xl bg-[#121826]/90 border border-white/10 space-y-5">
             <div className="flex items-center justify-between text-xs text-white/70">
               <span className="font-semibold text-white">{title}</span>
               {typeof durationSec === 'number' && (
@@ -412,7 +412,7 @@ export function MediaLightboxModal({
                 <div
                   key={idx}
                   style={{ height: `${Math.max(10, Math.min(100, pk * 100))}%` }}
-                  className="flex-1 rounded-full bg-gradient-to-t from-[#0A84FF] to-[#64B5FF] opacity-85"
+                  className="flex-1 rounded-full bg-gradient-to-t from-[#3B82F6] to-[#93C5FD] opacity-85"
                 />
               ))}
             </div>
@@ -436,7 +436,7 @@ export function MediaLightboxModal({
                 <select
                   value={compareVersion.id}
                   onChange={(e) => setCompareVerId(e.target.value)}
-                  className="h-6 px-2 rounded bg-[#22262F] border border-white/15 text-[11px] text-white"
+                  className="h-6 px-2 rounded bg-[#1B2336] border border-white/15 text-[11px] text-white"
                 >
                   {versions.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -500,7 +500,7 @@ export function MediaLightboxModal({
       {/* Bottom Frosted Glass Bar: Version History + Non-destructive Restore + Prompt Doctor */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="rounded-2xl bg-[#181A20]/88 backdrop-blur-xl border border-white/10 p-3 space-y-2.5 shrink-0 shadow-2xl"
+        className="rounded-2xl bg-[#121826]/88 backdrop-blur-xl border border-white/10 p-3 space-y-2.5 shrink-0 shadow-2xl"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 overflow-x-auto">
@@ -522,7 +522,7 @@ export function MediaLightboxModal({
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>{ver.label}</span>
-                      {ver.approved && <span className="w-1.5 h-1.5 rounded-full bg-[#30D158]" />}
+                      {ver.approved && <span className="w-1.5 h-1.5 rounded-full bg-[#34D399]" />}
                     </button>
                     {!isSelected && onRestoreVersion && (
                       <button
@@ -549,7 +549,7 @@ export function MediaLightboxModal({
             <button
               onClick={handleAutoFixPrompt}
               disabled={autoFixing || repairAttempt >= MAX_PROMPT_REPAIR_ATTEMPTS}
-              className="h-7 px-3 rounded-full bg-[#0A84FF]/20 hover:bg-[#0A84FF]/30 border border-[#0A84FF]/40 text-[#64B5FF] text-[11px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              className="h-7 px-3 rounded-full bg-[#0A84FF]/20 hover:bg-[#0A84FF]/30 border border-[#0A84FF]/40 text-[#93C5FD] text-[11px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               {autoFixing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -566,16 +566,16 @@ export function MediaLightboxModal({
         </div>
 
         {repairError && (
-          <div className="px-3 py-1.5 rounded-xl bg-[#FF453A]/15 border border-[#FF453A]/35 text-[11px] text-[#FF6961]">
+          <div className="px-3 py-1.5 rounded-xl bg-[#F87171]/15 border border-[#F87171]/35 text-[11px] text-[#FCA5A5]">
             {repairError}
           </div>
         )}
 
         {/* Prompt Doctor Before/After Diff Preview (Never overwrites silently) */}
         {repairPreview && (
-          <div className="p-3 rounded-xl bg-[#10141C] border border-[#0A84FF]/40 space-y-2 text-[11px] select-text">
+          <div className="p-3.5 rounded-2xl lg-glass-soft border border-[#0A84FF]/40 space-y-2 text-[11px] select-text">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold text-[#64B5FF]">
+              <span className="font-semibold text-[#93C5FD]">
                 Prompt Doctor Diagnosis: {repairPreview.diagnosis}
               </span>
               <div className="flex items-center gap-2">
@@ -587,7 +587,7 @@ export function MediaLightboxModal({
                 </button>
                 <button
                   onClick={applyRepairSuggestion}
-                  className="h-6 px-3 rounded-full bg-[#30D158] text-black font-semibold hover:bg-[#28BD4D] cursor-pointer"
+                  className="h-6 px-3 rounded-full bg-[#30D158] text-black font-semibold hover:brightness-110 cursor-pointer"
                 >
                   Apply Fix
                 </button>
@@ -617,21 +617,21 @@ export function MediaLightboxModal({
               }}
               rows={2}
               placeholder="Manually edit prompt or run Prompt Doctor Auto-Fix..."
-              className="flex-1 p-2.5 rounded-xl bg-black/40 border border-white/15 text-[12px] text-white placeholder:text-white/40 focus:outline-none focus:border-[#0A84FF] select-text"
+              className="flex-1 p-2.5 rounded-xl bg-black/40 border border-white/15 text-[12px] text-white placeholder:text-white/40 focus:outline-none focus:border-[#3B82F6] select-text"
             />
             {onReject && rejectedState && (
               <input
                 value={rejectNote}
                 onChange={(e) => setRejectNote(e.target.value)}
                 placeholder="Rejection reason (optional)..."
-                className="sm:w-48 p-2.5 rounded-xl bg-black/40 border border-[#FF453A]/40 text-[12px] text-white placeholder:text-white/40 focus:outline-none select-text"
+                className="sm:w-48 p-2.5 rounded-xl bg-black/40 border border-[#F87171]/40 text-[12px] text-white placeholder:text-white/40 focus:outline-none select-text"
               />
             )}
             {onRegenerate && (
               <button
                 onClick={handleRegenerateClick}
                 disabled={regenerating}
-                className="h-10 px-4 rounded-xl bg-[#0A84FF] hover:bg-[#0070E0] text-white text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                className="h-10 px-4 rounded-full bg-[#0A84FF] hover:brightness-110 text-white text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${regenerating ? 'animate-spin' : ''}`} />
                 <span>Apply &amp; Regenerate</span>

@@ -756,40 +756,40 @@ export function BrainstormPage() {
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-[#0B0D11] text-[#F2F4F7] overflow-hidden select-none">
+    <div className="flex flex-col h-full w-full bg-transparent text-[#F8FAFC] overflow-hidden select-none">
       {/* SUB-HEADER — Apple Frosted Glass Shell */}
-      <header className="h-12 shrink-0 border-b border-white/[0.08] bg-[#14171D]/85 backdrop-blur-xl px-4 flex items-center justify-between gap-3">
+      <header className="h-12 shrink-0 border-b border-white/[0.06] bg-[#070B18]/40 backdrop-blur-2xl px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={() => setLeftOpen((v) => !v)}
             title="Toggle Left Navigator"
             className={`p-1.5 rounded-lg border transition-colors ${
               leftOpen
-                ? 'border-white/15 bg-white/[0.08] text-[#F2F4F7]'
-                : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
+                ? 'border-white/15 bg-white/[0.08] text-[#F8FAFC]'
+                : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
             }`}
           >
             <PanelLeft className="w-4 h-4" />
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/[0.08] border border-white/10 text-[#F2F4F7]">
+            <span className="text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#4F8CFF]/15 border border-[#4F8CFF]/35 text-[#93C5FD]">
               01
             </span>
-            <h1 className="text-[14px] font-semibold text-[#F2F4F7] truncate">Idea Studio</h1>
+            <h1 className="text-[15px] font-semibold cx-hero-title truncate">Idea Studio</h1>
             <span className="text-white/20">/</span>
-            <span className="text-[12px] text-[#A6ADB8] truncate max-w-[200px]">{project.title}</span>
+            <span className="text-[12px] text-[#94A3B8] truncate max-w-[200px]">{project.title}</span>
           </div>
           {/* Live Validation Pill */}
           <span
             title={stageValidation.blockers[0]?.title || stageValidation.warnings[0]?.title || 'Ready for Approval'}
             className={`hidden md:inline-flex items-center gap-1.5 text-[10px] font-mono px-2.5 py-0.5 rounded-full border ${
               stageValidation.signal === 'APPROVED'
-                ? 'border-[#30D158]/40 bg-[#30D158]/10 text-[#30D158]'
+                ? 'border-[#34D399]/40 bg-[#34D399]/10 text-[#34D399]'
                 : stageValidation.signal === 'GREEN'
-                ? 'border-[#30D158]/40 bg-[#30D158]/10 text-[#30D158]'
+                ? 'border-[#34D399]/40 bg-[#34D399]/10 text-[#34D399]'
                 : stageValidation.signal === 'AMBER'
                 ? 'border-amber-400/40 bg-amber-400/10 text-amber-300'
-                : 'border-[#FF453A]/40 bg-[#FF453A]/10 text-[#FF6961]'
+                : 'border-[#F87171]/40 bg-[#F87171]/10 text-[#FCA5A5]'
             }`}
           >
             <ShieldCheck className="w-3 h-3" />
@@ -797,7 +797,7 @@ export function BrainstormPage() {
           </span>
           <span
             className={`hidden sm:inline-flex items-center gap-1 text-[11px] ${
-              saveState === 'error' ? 'text-[#FF6961]' : 'text-[#30D158]'
+              saveState === 'error' ? 'text-[#FCA5A5]' : 'text-[#34D399]'
             }`}
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -807,30 +807,30 @@ export function BrainstormPage() {
 
         <div className="flex items-center gap-2">
           {statusNotice && (
-            <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded bg-[#22262D] border border-[#30353E] text-[#69A9E8]">
+            <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded bg-[#1A2440] border border-[#263252] text-[#7FB2FF]">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
               {statusNotice}
             </span>
           )}
           <button
             onClick={() => exportIdeaAndStoryMarkdown(project)}
-            className="h-8 px-2.5 rounded border border-[#30353E] bg-[#22262D] hover:bg-[#2A2F38] text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
+            className="h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F8FAFC] inline-flex items-center gap-1.5"
             title="Export Idea & Story Markdown"
           >
-            <Download className="w-3.5 h-3.5 text-[#A6ADB8]" />
+            <Download className="w-3.5 h-3.5 text-[#94A3B8]" />
             <span>MD</span>
           </button>
           <button
             onClick={() => exportAllPromptsTxt(project)}
-            className="h-8 px-2.5 rounded border border-[#30353E] bg-[#22262D] hover:bg-[#2A2F38] text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
+            className="h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F8FAFC] inline-flex items-center gap-1.5"
             title="Export Prompts TXT"
           >
-            <FileText className="w-3.5 h-3.5 text-[#A6ADB8]" />
+            <FileText className="w-3.5 h-3.5 text-[#94A3B8]" />
             <span>TXT</span>
           </button>
           <button
             onClick={handleApproveAndOpenCast}
-            className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5 transition-colors"
+            className="cx-btn-primary h-8 px-3.5 text-[12px]"
           >
             <span>Approve Idea &amp; Open Cast</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -840,8 +840,8 @@ export function BrainstormPage() {
             title="Toggle Brief Inspector"
             className={`p-1.5 rounded border transition-colors ${
               rightOpen
-                ? 'border-[#30353E] bg-[#22262D] text-[#F2F4F7]'
-                : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
+                ? 'border-[#263252] bg-[#1A2440] text-[#F8FAFC]'
+                : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
             }`}
           >
             <PanelRight className="w-4 h-4" />
@@ -856,16 +856,16 @@ export function BrainstormPage() {
           <>
             <aside
               style={{ width: leftWidth }}
-              className="shrink-0 bg-[#191C21] border-r border-[#30353E] flex flex-col min-h-0 overflow-hidden"
+              className="shrink-0 bg-[#0A1124]/55 border-r border-white/[0.06] backdrop-blur-xl flex flex-col min-h-0 overflow-hidden"
             >
-              <div className="p-3 border-b border-[#30353E]">
+              <div className="p-3 border-b border-[#263252]">
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[#A6ADB8] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
                     value={navSearch}
                     onChange={(e) => setNavSearch(e.target.value)}
                     placeholder="Search templates & versions..."
-                    className="w-full h-8 pl-8 pr-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] placeholder:text-[#A6ADB8]/60 focus:outline-none focus:border-[#F04B5B]"
+                    className="w-full h-8 pl-8 pr-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] placeholder:text-[#94A3B8]/60 focus:outline-none focus:border-[#4F8CFF]"
                   />
                 </div>
               </div>
@@ -874,26 +874,26 @@ export function BrainstormPage() {
                 {/* Template Library */}
                 <section>
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8] flex items-center gap-1.5">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
                       <Layers className="w-3.5 h-3.5" />
                       Template Library
                     </span>
-                    <span className="text-[11px] text-[#A6ADB8]">{filteredTemplates.length}</span>
+                    <span className="text-[11px] text-[#94A3B8]">{filteredTemplates.length}</span>
                   </div>
                   <div className="space-y-1.5">
                     {filteredTemplates.map((tpl) => (
                       <button
                         key={tpl.id}
                         onClick={() => handleApplyTemplate(tpl)}
-                        className="w-full text-left p-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] transition-colors"
+                        className="w-full text-left p-2.5 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] transition-colors"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[12px] font-medium text-[#F2F4F7]">{tpl.name}</span>
-                          <span className="text-[10px] font-mono text-[#A6ADB8]">
+                          <span className="text-[12px] font-medium text-[#F8FAFC]">{tpl.name}</span>
+                          <span className="text-[10px] font-mono text-[#94A3B8]">
                             {tpl.durationSec}s · {tpl.aspect}
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#A6ADB8] mt-1 line-clamp-2">{tpl.goal}</p>
+                        <p className="text-[11px] text-[#94A3B8] mt-1 line-clamp-2">{tpl.goal}</p>
                       </button>
                     ))}
                   </div>
@@ -902,7 +902,7 @@ export function BrainstormPage() {
                 {/* Non-Destructive Version History */}
                 <section>
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8] flex items-center gap-1.5">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
                       <History className="w-3.5 h-3.5" />
                       Version History
                     </span>
@@ -911,7 +911,7 @@ export function BrainstormPage() {
                         saveStoryVersion();
                         flashNotice('Saved new version snapshot.');
                       }}
-                      className="text-[11px] text-[#69A9E8] hover:underline inline-flex items-center gap-1"
+                      className="text-[11px] text-[#7FB2FF] hover:underline inline-flex items-center gap-1"
                     >
                       <Save className="w-3 h-3" />
                       Snapshot
@@ -919,7 +919,7 @@ export function BrainstormPage() {
                   </div>
 
                   {filteredVersions.length === 0 ? (
-                    <div className="p-3 rounded bg-[#22262D]/60 border border-dashed border-[#30353E] text-[11px] text-[#A6ADB8]">
+                    <div className="p-3 rounded bg-[#1A2440]/60 border border-dashed border-[#263252] text-[11px] text-[#94A3B8]">
                       No saved versions yet. Click <strong>Save Version</strong> or generate a script to create a non-destructive snapshot.
                     </div>
                   ) : (
@@ -927,10 +927,10 @@ export function BrainstormPage() {
                       {filteredVersions.map((ver) => (
                         <div
                           key={ver.id}
-                          className="p-2.5 rounded bg-[#22262D] border border-[#30353E] space-y-1.5"
+                          className="p-2.5 rounded bg-[#1A2440] border border-[#263252] space-y-1.5"
                         >
                           <div className="flex items-center justify-between gap-1.5">
-                            <span className="text-[12px] font-medium text-[#F2F4F7] truncate">
+                            <span className="text-[12px] font-medium text-[#F8FAFC] truncate">
                               v{ver.versionNo} · {ver.label}
                             </span>
                             <button
@@ -942,8 +942,8 @@ export function BrainstormPage() {
                               }
                               className={`text-[10px] px-1.5 py-0.5 rounded inline-flex items-center gap-1 border ${
                                 ver.status === 'approved'
-                                  ? 'border-[#35B779]/40 bg-[#35B779]/10 text-[#35B779]'
-                                  : 'border-[#30353E] bg-[#191C21] text-[#A6ADB8]'
+                                  ? 'border-[#34D399]/40 bg-[#34D399]/10 text-[#34D399]'
+                                  : 'border-[#263252] bg-[#121A30] text-[#94A3B8]'
                               }`}
                             >
                               {ver.status === 'approved' ? (
@@ -954,11 +954,11 @@ export function BrainstormPage() {
                               {ver.status === 'approved' ? 'Approved' : 'Draft'}
                             </button>
                           </div>
-                          <p className="text-[11px] text-[#A6ADB8] line-clamp-2">
+                          <p className="text-[11px] text-[#94A3B8] line-clamp-2">
                             {ver.ideaNotes || ver.logline || 'Empty snapshot'}
                           </p>
                           <div className="flex items-center justify-between pt-1">
-                            <span className="text-[10px] text-[#A6ADB8]">
+                            <span className="text-[10px] text-[#94A3B8]">
                               {new Date(ver.createdAt).toLocaleTimeString([], {
                                 hour: '2-digit',
                                 minute: '2-digit',
@@ -969,7 +969,7 @@ export function BrainstormPage() {
                                 restoreStoryVersion(ver.id);
                                 flashNotice(`Restored v${ver.versionNo} (${ver.label}).`);
                               }}
-                              className="text-[11px] text-[#F2F4F7] hover:text-[#F04B5B] inline-flex items-center gap-1"
+                              className="text-[11px] text-[#F8FAFC] hover:text-[#4F8CFF] inline-flex items-center gap-1"
                             >
                               <RotateCcw className="w-3 h-3" />
                               Restore
@@ -990,9 +990,9 @@ export function BrainstormPage() {
         )}
 
         {/* MAIN CANVAS: 6 Spec Tabs (Idea Input | Production Blueprint | Brief | Story | Script | Cuts) */}
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0B0D11] overflow-hidden">
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#070B18] overflow-hidden">
           {/* Tab Bar */}
-          <div className="h-10 shrink-0 border-b border-white/[0.08] bg-[#14171D]/85 backdrop-blur-xl px-4 flex items-center justify-between">
+          <div className="h-11 shrink-0 border-b border-white/[0.06] bg-[#070B18]/35 backdrop-blur-xl px-3 flex items-center justify-between">
             <div className="flex items-center gap-1 h-full overflow-x-auto">
               {(
                 [
@@ -1009,10 +1009,10 @@ export function BrainstormPage() {
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`h-full px-3 text-[12px] font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`h-7 px-3.5 rounded-full text-[12px] font-medium border transition-all whitespace-nowrap cursor-pointer ${
                       active
-                        ? 'border-[#F04B5B] text-[#F2F4F7]'
-                        : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
+                        ? 'border-[#4F8CFF]/50 bg-gradient-to-r from-[#4F8CFF]/26 to-[#7C5CFF]/20 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
+                        : 'border-transparent text-[#94A3B8] hover:text-white hover:bg-white/[0.06]'
                     }`}
                   >
                     {tab.label}
@@ -1020,7 +1020,7 @@ export function BrainstormPage() {
                 );
               })}
             </div>
-            <div className="text-[11px] text-[#A6ADB8] font-mono hidden sm:block">
+            <div className="text-[11px] text-[#94A3B8] font-mono hidden sm:block">
               {wordCount} words · {totalSceneDuration}s runtime
             </div>
           </div>
@@ -1028,25 +1028,25 @@ export function BrainstormPage() {
           {/* Template Replace / Merge Confirmation Strip (Guide Section 4.3) */}
           {pendingTemplate && (
             <div className="shrink-0 px-4 py-2 bg-[#E7A33E]/10 border-b border-[#E7A33E]/35 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-              <span className="text-[#F2F4F7]">
+              <span className="text-[#F8FAFC]">
                 Apply <strong>{pendingTemplate.name}</strong> template? You already have an active draft.
               </span>
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => applyTemplateNow(pendingTemplate, 'merge')}
-                  className="h-6 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[#F2F4F7]"
+                  className="h-6 px-2.5 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[#F8FAFC]"
                 >
                   Merge with Draft
                 </button>
                 <button
                   onClick={() => applyTemplateNow(pendingTemplate, 'replace')}
-                  className="h-6 px-2.5 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-white font-medium"
+                  className="h-6 px-2.5 rounded bg-[#4F8CFF] hover:bg-[#3B76E8] text-white font-medium"
                 >
                   Replace (Backup Saved)
                 </button>
                 <button
                   onClick={() => setPendingTemplate(null)}
-                  className="h-6 px-2 text-[#A6ADB8] hover:text-[#F2F4F7]"
+                  className="h-6 px-2 text-[#94A3B8] hover:text-[#F8FAFC]"
                 >
                   Cancel
                 </button>
@@ -1087,34 +1087,34 @@ export function BrainstormPage() {
                       key={s.step}
                       className={`p-2.5 rounded-lg border flex items-center gap-2.5 ${
                         s.active
-                          ? 'border-[#F04B5B]/60 bg-[#F04B5B]/10'
+                          ? 'border-[#4F8CFF]/60 bg-[#4F8CFF]/10'
                           : s.done
-                          ? 'border-[#35B779]/35 bg-[#35B779]/[0.06]'
-                          : 'border-[#30353E] bg-[#191C21]'
+                          ? 'border-[#34D399]/35 bg-[#34D399]/[0.06]'
+                          : 'border-[#263252] bg-[#121A30]'
                       }`}
                     >
                       <span
                         className={`w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-[11px] font-mono font-bold ${
                           s.done
-                            ? 'bg-[#35B779]/20 text-[#35B779]'
+                            ? 'bg-[#34D399]/20 text-[#34D399]'
                             : s.active
-                            ? 'bg-[#F04B5B] text-white'
-                            : 'bg-[#22262D] text-[#A6ADB8]'
+                            ? 'bg-[#4F8CFF] text-white'
+                            : 'bg-[#1A2440] text-[#94A3B8]'
                         }`}
                       >
                         {s.done ? '✓' : s.step}
                       </span>
                       <div className="min-w-0">
-                        <div className="text-[12px] font-semibold text-[#F2F4F7] truncate">{s.title}</div>
-                        <div className="text-[10px] text-[#A6ADB8] truncate">{s.desc}</div>
+                        <div className="text-[12px] font-semibold text-[#F8FAFC] truncate">{s.title}</div>
+                        <div className="text-[10px] text-[#94A3B8] truncate">{s.desc}</div>
                       </div>
                     </div>
                   ))}
                 </div>
 
                 {!project.ideaNotes.trim() && (
-                  <div className="p-4 rounded bg-[#191C21] border border-dashed border-[#30353E] space-y-2.5">
-                    <p className="text-[13px] font-medium text-[#F2F4F7]">
+                  <div className="p-4 rounded bg-[#121A30] border border-dashed border-[#263252] space-y-2.5">
+                    <p className="text-[13px] font-medium text-[#F8FAFC]">
                       আপনার ভিডিওর আইডিয়া লিখুন। চাইলে একটি starter template দিয়ে শুরু করুন।
                     </p>
                     <div className="flex flex-wrap gap-2">
@@ -1122,7 +1122,7 @@ export function BrainstormPage() {
                         <button
                           key={tpl.id}
                           onClick={() => applyTemplateNow(tpl, 'replace')}
-                          className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                          className="h-7 px-2.5 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[11px] text-[#F8FAFC]"
                         >
                           {tpl.name} ({tpl.durationSec}s)
                         </button>
@@ -1132,46 +1132,46 @@ export function BrainstormPage() {
                 )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                    <label className="text-[11px] font-medium text-[#94A3B8] uppercase tracking-wider">
                       Project Title
                     </label>
                     <input
                       value={project.title}
                       onChange={(e) => updateProjectMeta({ title: e.target.value })}
-                      className="w-full h-9 px-3 rounded bg-[#191C21] border border-[#30353E] text-[13px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                      className="w-full h-9 px-3 rounded bg-[#121A30] border border-[#263252] text-[13px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
                       placeholder="Enter project title..."
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                    <label className="text-[11px] font-medium text-[#94A3B8] uppercase tracking-wider">
                       One-Line Logline
                     </label>
                     <input
                       value={project.logline}
                       onChange={(e) => updateProjectMeta({ logline: e.target.value })}
-                      className="w-full h-9 px-3 rounded bg-[#191C21] border border-[#30353E] text-[13px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                      className="w-full h-9 px-3 rounded bg-[#121A30] border border-[#263252] text-[13px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
                       placeholder="A single-sentence hook..."
                     />
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-[#14171D]/90 backdrop-blur-xl border border-white/[0.08] space-y-3">
+                <div className="p-4 rounded-2xl bg-[#0B1226]/90 backdrop-blur-xl border border-white/[0.08] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <label className="text-[11px] font-semibold text-[#F2F4F7] uppercase tracking-wider">
+                      <label className="text-[11px] font-semibold text-[#F8FAFC] uppercase tracking-wider">
                         Step 1 · Original Idea Canvas (Bangla, English, Mixed, Casual Notes, Typos Accepted)
                       </label>
-                      <p className="text-[11px] text-[#A6ADB8]">
+                      <p className="text-[11px] text-[#94A3B8]">
                         Your original text is preserved permanently. AI corrects spelling/grammar in-language without translating unless you ask.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <label className="text-[11px] text-[#A6ADB8] inline-flex items-center gap-1.5 cursor-pointer select-none">
+                      <label className="text-[11px] text-[#94A3B8] inline-flex items-center gap-1.5 cursor-pointer select-none">
                         <input
                           type="checkbox"
                           checked={translateOnRefine}
                           onChange={(e) => setTranslateOnRefine(e.target.checked)}
-                          className="accent-[#0A84FF]"
+                          className="accent-[#3B82F6]"
                         />
                         <span>Translate to English</span>
                       </label>
@@ -1188,16 +1188,16 @@ export function BrainstormPage() {
                       />
                       <button
                         onClick={() => attachRef.current?.click()}
-                        className="h-8 px-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[#F2F4F7] text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+                        className="h-8 px-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[#F8FAFC] text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
                         title="Attach reference moodboard or document"
                       >
-                        <ImagePlus className="w-3.5 h-3.5 text-[#A6ADB8]" />
+                        <ImagePlus className="w-3.5 h-3.5 text-[#94A3B8]" />
                         <span>Attach Ref ({(project.ideaReferenceAttachments ?? []).length})</span>
                       </button>
                       <button
                         onClick={() => void handleRefineRawIdea(false)}
                         disabled={stageGenerating !== null || buildingPipeline}
-                        className="h-8 px-3.5 rounded-full bg-[#0A84FF]/20 hover:bg-[#0A84FF]/30 border border-[#0A84FF]/45 text-[#64B5FF] text-[11px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        className="h-8 px-3.5 rounded-full bg-[#3B82F6]/20 hover:bg-[#3B82F6]/30 border border-[#3B82F6]/45 text-[#93C5FD] text-[11px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                       >
                         {stageGenerating === 'refine' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
                         <span>{stageGenerating === 'refine' ? 'Analyzing & Refining...' : 'AI Fix & Refine Idea'}</span>
@@ -1216,7 +1216,7 @@ export function BrainstormPage() {
                     }}
                     rows={5}
                     placeholder="যেকোনো ভাষায় আপনার আইডিয়া লিখুন (e.g. 'ekta bristy veja rate ekjon courier neon sohor par hoye ekta drive pouchabe...') — AI ভুল ঠিক করে পুরো Production Blueprint সেট করবে..."
-                    className="w-full p-3.5 rounded-xl bg-[#0B0D11] border border-white/10 text-[13px] leading-relaxed text-[#F2F4F7] placeholder:text-[#A6ADB8]/50 focus:outline-none focus:border-[#0A84FF] resize-y"
+                    className="w-full p-3.5 rounded-xl bg-[#070B18] border border-white/10 text-[13px] leading-relaxed text-[#F8FAFC] placeholder:text-[#94A3B8]/50 focus:outline-none focus:border-[#3B82F6] resize-y"
                   />
 
                   {/* Reference Attachments Chips */}
@@ -1227,16 +1227,16 @@ export function BrainstormPage() {
                           {att.url && att.kind === 'image' && (
                             <img src={att.url} alt={att.name} className="w-5 h-5 rounded object-cover" />
                           )}
-                          <span className="truncate max-w-[160px] text-[#F2F4F7]">{att.name}</span>
+                          <span className="truncate max-w-[160px] text-[#F8FAFC]">{att.name}</span>
                         </div>
                       ))}
                     </div>
                   )}
 
                   {refineSuggestion && (
-                    <div className="p-4 rounded-xl bg-[#111724]/95 border border-[#0A84FF]/45 space-y-3 text-[12px]">
+                    <div className="p-4 rounded-xl bg-[#111724]/95 border border-[#3B82F6]/45 space-y-3 text-[12px]">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-[#64B5FF]">
+                        <span className="font-semibold text-[#93C5FD]">
                           Step 2 · Original vs Refined ({refineSuggestion.languageDetected}) · {refineSuggestion.suggestedSceneCount} Scenes / {refineSuggestion.suggestedShotCount} Shots · {refineSuggestion.suggestedCharacterCount} Cast · {refineSuggestion.suggestedDurationSec}s
                         </span>
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -1248,7 +1248,7 @@ export function BrainstormPage() {
                           </button>
                           <button
                             onClick={handleApplyRefinedOnly}
-                            className="h-7 px-2.5 rounded-full bg-[#0A84FF]/25 hover:bg-[#0A84FF]/35 border border-[#0A84FF]/45 text-[#64B5FF] text-[11px] font-medium cursor-pointer"
+                            className="h-7 px-2.5 rounded-full bg-[#3B82F6]/25 hover:bg-[#3B82F6]/35 border border-[#3B82F6]/45 text-[#93C5FD] text-[11px] font-medium cursor-pointer"
                           >
                             Use Refined Version
                           </button>
@@ -1282,7 +1282,7 @@ export function BrainstormPage() {
                           <button
                             onClick={() => void handleApplyRefinedAndBuild()}
                             disabled={buildingPipeline}
-                            className="h-7 px-3 rounded-full bg-[#30D158] hover:bg-[#28BD4D] text-black font-semibold text-[11px] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                            className="h-7 px-3 rounded-full bg-[#34D399] hover:bg-[#28BD4D] text-black font-semibold text-[11px] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                           >
                             {buildingPipeline ? (
                               <Loader2 className="w-3 h-3 animate-spin" />
@@ -1296,17 +1296,17 @@ export function BrainstormPage() {
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div className="p-2.5 rounded-lg bg-black/35 border border-white/10 space-y-1">
-                          <div className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">Original Idea (Preserved)</div>
-                          <p className="text-[#F2F4F7]/80 leading-relaxed select-text">{refineSuggestion.originalIdea}</p>
+                          <div className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Original Idea (Preserved)</div>
+                          <p className="text-[#F8FAFC]/80 leading-relaxed select-text">{refineSuggestion.originalIdea}</p>
                         </div>
-                        <div className="p-2.5 rounded-lg bg-black/35 border border-[#30D158]/35 space-y-1">
-                          <div className="text-[10px] uppercase tracking-wider text-[#30D158]">AI Refined Proposal</div>
+                        <div className="p-2.5 rounded-lg bg-black/35 border border-[#34D399]/35 space-y-1">
+                          <div className="text-[10px] uppercase tracking-wider text-[#34D399]">AI Refined Proposal</div>
                           {editingRefinedManually ? (
                             <textarea
                               value={manualRefinedDraft}
                               onChange={(e) => setManualRefinedDraft(e.target.value)}
                               rows={3}
-                              className="w-full p-2 rounded bg-[#0B0D11] border border-white/20 text-[#F2F4F7] text-[12px]"
+                              className="w-full p-2 rounded bg-[#070B18] border border-white/20 text-[#F8FAFC] text-[12px]"
                             />
                           ) : (
                             <p className="text-emerald-200 leading-relaxed select-text">{refineSuggestion.refinedIdea}</p>
@@ -1322,13 +1322,13 @@ export function BrainstormPage() {
                           </div>
                         )}
                         {refineSuggestion.suggestedImprovements.length > 0 && (
-                          <div className="p-2 rounded bg-white/[0.04] border border-white/10 text-[#64B5FF]">
+                          <div className="p-2 rounded bg-white/[0.04] border border-white/10 text-[#93C5FD]">
                             <strong className="block text-[10px] uppercase">Suggested Improvements</strong>
                             {refineSuggestion.suggestedImprovements.join(' · ')}
                           </div>
                         )}
                         {refineSuggestion.assumptions.length > 0 && (
-                          <div className="p-2 rounded bg-white/[0.04] border border-white/10 text-[#A6ADB8]">
+                          <div className="p-2 rounded bg-white/[0.04] border border-white/10 text-[#94A3B8]">
                             <strong className="block text-[10px] uppercase">Clear Assumptions</strong>
                             {refineSuggestion.assumptions.join(' · ')}
                           </div>
@@ -1345,7 +1345,7 @@ export function BrainstormPage() {
                 </div>
 
                 {/* Live Production Blueprint Dashboard: Cuts / Scenes / Camera Angles / Cast / Locations */}
-                <div className="p-4 rounded-xl bg-[#191C21] border border-[#30353E] space-y-3">
+                <div className="p-4 rounded-xl bg-[#121A30] border border-[#263252] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-[12px] font-semibold text-white">
                       Step 3 · Auto-Configured Production Blueprint (Everything Planned Before Cast)
@@ -1358,7 +1358,7 @@ export function BrainstormPage() {
                             e.target.value === 'auto' ? 'auto' : Number(e.target.value)
                           )
                         }
-                        className="h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-zinc-200"
+                        className="h-7 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-zinc-200"
                         title="Scene Count Selection"
                       >
                         <option value="auto">Auto Cuts/Scenes</option>
@@ -1375,7 +1375,7 @@ export function BrainstormPage() {
                             e.target.value === 'auto' ? 'auto' : Number(e.target.value)
                           )
                         }
-                        className="h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-zinc-200"
+                        className="h-7 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-zinc-200"
                         title="Cast Count Selection"
                       >
                         <option value="auto">Auto Cast</option>
@@ -1387,7 +1387,7 @@ export function BrainstormPage() {
                       <button
                         onClick={() => void handleGenerateScriptAndScenes()}
                         disabled={buildingPipeline || stageGenerating !== null}
-                        className="h-7 px-3 rounded-full bg-[#F04B5B] hover:bg-[#DC3D4D] text-[11px] font-medium text-white inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        className="h-7 px-3 rounded-full bg-[#4F8CFF] hover:bg-[#3B76E8] text-[11px] font-medium text-white inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                       >
                         {buildingPipeline ? (
                           <Loader2 className="w-3 h-3 animate-spin" />
@@ -1398,7 +1398,7 @@ export function BrainstormPage() {
                       </button>
                       <button
                         onClick={() => setActiveTab('blueprint')}
-                        className="h-7 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-[#F2F4F7] inline-flex items-center gap-1 cursor-pointer"
+                        className="h-7 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-[#F8FAFC] inline-flex items-center gap-1 cursor-pointer"
                       >
                         <span>Edit 12-Section Blueprint</span>
                         <ArrowRight className="w-3 h-3" />
@@ -1407,26 +1407,26 @@ export function BrainstormPage() {
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-                    <div className="p-2.5 rounded-lg bg-[#12141A] border border-[#2C313C]">
-                      <div className="text-[#A6ADB8]">Scenes / Shots</div>
+                    <div className="p-2.5 rounded-lg bg-[#0F131D] border border-[#222D46]">
+                      <div className="text-[#94A3B8]">Scenes / Shots</div>
                       <div className="text-base font-bold text-white font-mono mt-0.5">
                         {project.productionBlueprint?.scenePlans.length ?? project.scenes.length} Scenes · {project.scenes.length} Shots
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-[#12141A] border border-[#2C313C]">
-                      <div className="text-[#A6ADB8]">Planned Characters</div>
+                    <div className="p-2.5 rounded-lg bg-[#0F131D] border border-[#222D46]">
+                      <div className="text-[#94A3B8]">Planned Characters</div>
                       <div className="text-base font-bold text-emerald-300 font-mono mt-0.5">
                         {project.characters.length} Cast
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-[#12141A] border border-[#2C313C]">
-                      <div className="text-[#A6ADB8]">Camera Angles Ready</div>
+                    <div className="p-2.5 rounded-lg bg-[#0F131D] border border-[#222D46]">
+                      <div className="text-[#94A3B8]">Camera Angles Ready</div>
                       <div className="text-base font-bold text-sky-300 font-mono mt-0.5">
                         {new Set(project.scenes.map((s) => s.cameraAngle || 'Eye-Level')).size} Types
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-[#12141A] border border-[#2C313C]">
-                      <div className="text-[#A6ADB8]">Total Runtime</div>
+                    <div className="p-2.5 rounded-lg bg-[#0F131D] border border-[#222D46]">
+                      <div className="text-[#94A3B8]">Total Runtime</div>
                       <div className="text-base font-bold text-amber-300 font-mono mt-0.5">
                         {totalSceneDuration}s
                       </div>
@@ -1436,7 +1436,7 @@ export function BrainstormPage() {
                   {project.scenes.length > 0 && (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
                       {project.scenes.map((sc) => (
-                        <div key={sc.id} className="p-2.5 rounded-lg bg-[#12141A] border border-[#2A2E39] text-[11px] space-y-1">
+                        <div key={sc.id} className="p-2.5 rounded-lg bg-[#0F131D] border border-[#212B42] text-[11px] space-y-1">
                           <div className="flex items-center justify-between gap-2 font-semibold text-white">
                             <span>S{String(sc.order).padStart(2, '0')} · {sc.title}</span>
                             <span className="font-mono text-[10px] text-amber-300">{sc.durationSec}s</span>
@@ -1453,18 +1453,18 @@ export function BrainstormPage() {
                   )}
 
                   {project.characters.length > 0 && (
-                    <div className="pt-1 border-t border-[#2C313C] space-y-1.5">
-                      <div className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">
+                    <div className="pt-1 border-t border-[#222D46] space-y-1.5">
+                      <div className="text-[10px] uppercase tracking-wider text-[#94A3B8]">
                         Cast locked from story ({project.characters.length})
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {project.characters.map((c) => (
                           <span
                             key={c.id}
-                            className="text-[10px] px-2 py-0.5 rounded-full bg-[#12141A] border border-[#2C313C] text-zinc-300"
+                            className="text-[10px] px-2 py-0.5 rounded-full bg-[#0F131D] border border-[#222D46] text-zinc-300"
                           >
                             <strong className="text-white">{c.name}</strong>
-                            <span className="text-[#A6ADB8]"> · {c.role}</span>
+                            <span className="text-[#94A3B8]"> · {c.role}</span>
                           </span>
                         ))}
                       </div>
@@ -1472,12 +1472,12 @@ export function BrainstormPage() {
                   )}
                 </div>
 
-                <div className="p-3.5 rounded bg-[#191C21] border border-[#30353E] flex flex-wrap items-center justify-between gap-2">
+                <div className="p-3.5 rounded bg-[#121A30] border border-[#263252] flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       onClick={() => void handleGenerateVariations()}
                       disabled={stageGenerating !== null || buildingPipeline}
-                      className="h-8 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] disabled:opacity-50 text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
+                      className="h-8 px-3 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] disabled:opacity-50 text-[12px] text-[#F8FAFC] inline-flex items-center gap-1.5"
                     >
                       {stageGenerating === 'variations' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       <span>3 Variations</span>
@@ -1485,7 +1485,7 @@ export function BrainstormPage() {
                     <button
                       onClick={() => handleDistinctStageGenerate('brief')}
                       disabled={stageGenerating !== null || buildingPipeline}
-                      className="h-8 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] disabled:opacity-50 text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
+                      className="h-8 px-3 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] disabled:opacity-50 text-[12px] text-[#F8FAFC] inline-flex items-center gap-1.5"
                     >
                       {stageGenerating === 'brief' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       <span>1. Generate Brief</span>
@@ -1493,7 +1493,7 @@ export function BrainstormPage() {
                     <button
                       onClick={() => handleDistinctStageGenerate('story')}
                       disabled={stageGenerating !== null || buildingPipeline}
-                      className="h-8 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] disabled:opacity-50 text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
+                      className="h-8 px-3 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] disabled:opacity-50 text-[12px] text-[#F8FAFC] inline-flex items-center gap-1.5"
                     >
                       {stageGenerating === 'story' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       <span>2. Generate Story</span>
@@ -1501,7 +1501,7 @@ export function BrainstormPage() {
                     <button
                       onClick={() => handleDistinctStageGenerate('script')}
                       disabled={stageGenerating !== null || buildingPipeline}
-                      className="h-8 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] disabled:opacity-50 text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
+                      className="h-8 px-3 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] disabled:opacity-50 text-[12px] text-[#F8FAFC] inline-flex items-center gap-1.5"
                     >
                       {stageGenerating === 'script' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       <span>3. Generate Script</span>
@@ -1509,7 +1509,7 @@ export function BrainstormPage() {
                     <button
                       onClick={() => void handleStoryConsistencyReview()}
                       disabled={stageGenerating !== null}
-                      className="h-8 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-emerald-500/35 disabled:opacity-50 text-[12px] text-emerald-300 inline-flex items-center gap-1.5"
+                      className="h-8 px-3 rounded bg-[#1A2440] hover:bg-[#223052] border border-emerald-500/35 disabled:opacity-50 text-[12px] text-emerald-300 inline-flex items-center gap-1.5"
                     >
                       {stageGenerating === 'consistency' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       <span>QA Review</span>
@@ -1518,7 +1518,7 @@ export function BrainstormPage() {
                   <button
                     onClick={() => void handleGenerateScriptAndScenes()}
                     disabled={buildingPipeline || stageGenerating !== null}
-                    className="h-8 px-3.5 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] disabled:opacity-50 text-[12px] font-medium text-white inline-flex items-center gap-1.5"
+                    className="h-8 px-3.5 rounded bg-[#4F8CFF] hover:bg-[#3B76E8] disabled:opacity-50 text-[12px] font-medium text-white inline-flex items-center gap-1.5"
                   >
                     {buildingPipeline ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1532,17 +1532,17 @@ export function BrainstormPage() {
                 {project.conceptVariations && project.conceptVariations.length > 0 && (
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                     {project.conceptVariations.map((cv) => (
-                      <div key={cv.id} className="p-3 rounded bg-[#191C21] border border-[#30353E] space-y-1.5">
+                      <div key={cv.id} className="p-3 rounded bg-[#121A30] border border-[#263252] space-y-1.5">
                         <div className="text-[12px] font-semibold text-white">{cv.title}</div>
-                        <div className="text-[11px] text-[#69A9E8] italic">{cv.logline}</div>
-                        <p className="text-[11px] text-[#A6ADB8]">{cv.pitch}</p>
+                        <div className="text-[11px] text-[#7FB2FF] italic">{cv.logline}</div>
+                        <p className="text-[11px] text-[#94A3B8]">{cv.pitch}</p>
                         <button
                           onClick={() => {
                             saveStoryVersion('Before Concept Variation', 'draft');
                             updateProjectMeta({ logline: cv.logline, ideaNotes: `${cv.title}\n\n${cv.pitch}` });
                             flashNotice(`Applied concept variation "${cv.title}" (prior draft backed up).`);
                           }}
-                          className="h-6 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[10px] text-white cursor-pointer"
+                          className="h-6 px-2.5 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[10px] text-white cursor-pointer"
                         >
                           Use This Pitch
                         </button>
@@ -1572,77 +1572,77 @@ export function BrainstormPage() {
 
             {activeTab === 'brief' && (
               <div className="max-w-4xl mx-auto space-y-4">
-                <div className="p-4 rounded bg-[#191C21] border border-[#30353E] space-y-4">
-                  <div className="flex items-center justify-between border-b border-[#30353E] pb-2.5">
-                    <h2 className="text-[13px] font-semibold text-[#F2F4F7] flex items-center gap-2">
-                      <BookOpen className="w-4 h-4 text-[#F04B5B]" />
+                <div className="p-4 rounded bg-[#121A30] border border-[#263252] space-y-4">
+                  <div className="flex items-center justify-between border-b border-[#263252] pb-2.5">
+                    <h2 className="text-[13px] font-semibold text-[#F8FAFC] flex items-center gap-2">
+                      <BookOpen className="w-4 h-4 text-[#4F8CFF]" />
                       Structured Creative Brief
                     </h2>
-                    <span className="text-[11px] text-[#A6ADB8]">
+                    <span className="text-[11px] text-[#94A3B8]">
                       Guides AI Script, Storyboard & Image Prompts
                     </span>
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                    <label className="text-[11px] font-medium text-[#94A3B8] uppercase tracking-wider">
                       Production Goal
                     </label>
                     <textarea
                       value={brief.goal}
                       onChange={(e) => updateBrief({ goal: e.target.value })}
                       rows={3}
-                      className="w-full p-2.5 rounded bg-[#22262D] border border-[#30353E] text-[13px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                      className="w-full p-2.5 rounded bg-[#1A2440] border border-[#263252] text-[13px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
                     />
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                      <label className="text-[11px] font-medium text-[#94A3B8] uppercase tracking-wider">
                         Target Audience
                       </label>
                       <input
                         value={brief.audience}
                         onChange={(e) => updateBrief({ audience: e.target.value })}
-                        className="w-full h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                        className="w-full h-9 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                      <label className="text-[11px] font-medium text-[#94A3B8] uppercase tracking-wider">
                         Delivery Platform
                       </label>
                       <input
                         value={brief.platform}
                         onChange={(e) => updateBrief({ platform: e.target.value })}
-                        className="w-full h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                        className="w-full h-9 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                      <label className="text-[11px] font-medium text-[#94A3B8] uppercase tracking-wider">
                         Language
                       </label>
                       <input
                         value={brief.language}
                         onChange={(e) => updateBrief({ language: e.target.value })}
-                        className="w-full h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                        className="w-full h-9 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
                       />
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                    <label className="text-[11px] font-medium text-[#94A3B8] uppercase tracking-wider">
                       Visual Style Reference &amp; Lens Direction
                     </label>
                     <textarea
                       value={brief.styleRef}
                       onChange={(e) => updateBrief({ styleRef: e.target.value })}
                       rows={2}
-                      className="w-full p-2.5 rounded bg-[#22262D] border border-[#30353E] text-[13px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                      className="w-full p-2.5 rounded bg-[#1A2440] border border-[#263252] text-[13px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
                     />
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                      <label className="text-[11px] font-medium text-[#94A3B8] uppercase tracking-wider">
                         Subgenre &amp; Narrative Structure
                       </label>
                       <div className="grid grid-cols-2 gap-2">
@@ -1650,7 +1650,7 @@ export function BrainstormPage() {
                           value={brief.subgenre ?? ''}
                           onChange={(e) => updateBrief({ subgenre: e.target.value })}
                           placeholder="Subgenre (e.g. Cyberpunk Noir)"
-                          className="h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                          className="h-9 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC]"
                         />
                         <select
                           value={brief.narrativeStructure ?? 'three-act'}
@@ -1659,7 +1659,7 @@ export function BrainstormPage() {
                               narrativeStructure: e.target.value as CreativeBrief['narrativeStructure'],
                             })
                           }
-                          className="h-9 px-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                          className="h-9 px-2 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC]"
                         >
                           <option value="three-act">3-Act Feature Arc</option>
                           <option value="heros-journey">Hero&apos;s Journey</option>
@@ -1669,50 +1669,50 @@ export function BrainstormPage() {
                       </div>
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                      <label className="text-[11px] font-medium text-[#94A3B8] uppercase tracking-wider">
                         Cinematic References (Films / DP Style)
                       </label>
                       <input
                         value={brief.cinematicRefs ?? ''}
                         onChange={(e) => updateBrief({ cinematicRefs: e.target.value })}
                         placeholder="e.g. Blade Runner 2049, Roger Deakins neon silhouette lighting"
-                        className="w-full h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                        className="w-full h-9 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC]"
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                      <label className="text-[11px] font-medium text-[#94A3B8] uppercase tracking-wider">
                         Voiceover / Narration Plan
                       </label>
                       <input
                         value={brief.narrationDirection ?? ''}
                         onChange={(e) => updateBrief({ narrationDirection: e.target.value })}
                         placeholder="Intimate first-person baritone..."
-                        className="w-full h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                        className="w-full h-9 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC]"
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                      <label className="text-[11px] font-medium text-[#94A3B8] uppercase tracking-wider">
                         Initial Music Direction
                       </label>
                       <input
                         value={brief.musicDirection ?? ''}
                         onChange={(e) => updateBrief({ musicDirection: e.target.value })}
                         placeholder="95 BPM dark analog synth pad..."
-                        className="w-full h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                        className="w-full h-9 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC]"
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                      <label className="text-[11px] font-medium text-[#94A3B8] uppercase tracking-wider">
                         Sound Design Requirements
                       </label>
                       <input
                         value={brief.soundDesignDirection ?? ''}
                         onChange={(e) => updateBrief({ soundDesignDirection: e.target.value })}
                         placeholder="Heavy rain, wet footsteps, sub boom..."
-                        className="w-full h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                        className="w-full h-9 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC]"
                       />
                     </div>
                   </div>
@@ -1722,23 +1722,23 @@ export function BrainstormPage() {
 
             {activeTab === 'story' && (
               <div className="max-w-4xl mx-auto space-y-4">
-                <div className="p-4 rounded bg-[#191C21] border border-[#30353E] space-y-3">
-                  <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider block">
+                <div className="p-4 rounded bg-[#121A30] border border-[#263252] space-y-3">
+                  <label className="text-[11px] font-medium text-[#94A3B8] uppercase tracking-wider block">
                     Story Premise / Logline
                   </label>
                   <textarea
                     value={project.logline}
                     onChange={(e) => updateProjectMeta({ logline: e.target.value })}
                     rows={3}
-                    className="w-full p-3 rounded bg-[#22262D] border border-[#30353E] text-[13px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                    className="w-full p-3 rounded bg-[#1A2440] border border-[#263252] text-[13px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
                   />
                 </div>
-                <div className="p-4 rounded bg-[#191C21] border border-[#30353E] space-y-3">
+                <div className="p-4 rounded bg-[#121A30] border border-[#263252] space-y-3">
                   <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                    <label className="text-[11px] font-medium text-[#94A3B8] uppercase tracking-wider">
                       Narrative Treatment
                     </label>
-                    <span className="text-[11px] text-[#A6ADB8]">
+                    <span className="text-[11px] text-[#94A3B8]">
                       Est. read time: {Math.max(1, Math.round(wordCount / 150))} min
                     </span>
                   </div>
@@ -1746,7 +1746,7 @@ export function BrainstormPage() {
                     value={project.ideaNotes}
                     onChange={(e) => updateProjectMeta({ ideaNotes: e.target.value })}
                     rows={12}
-                    className="w-full p-3 rounded bg-[#22262D] border border-[#30353E] text-[13px] leading-relaxed text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                    className="w-full p-3 rounded bg-[#1A2440] border border-[#263252] text-[13px] leading-relaxed text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
                   />
                 </div>
               </div>
@@ -1755,21 +1755,21 @@ export function BrainstormPage() {
             {activeTab === 'script' && (
               <div className="max-w-4xl mx-auto space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-[12px] font-medium text-[#A6ADB8]">
+                  <span className="text-[12px] font-medium text-[#94A3B8]">
                     Screenplay / Voiceover Script (Non-destructive — save snapshots anytime)
                   </span>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => handleRewriteText('expand')}
                       disabled={rewriting !== null}
-                      className="h-7 px-2.5 rounded bg-[#22262D] border border-[#30353E] hover:bg-[#2A2F38] text-[11px] text-[#F2F4F7] disabled:opacity-50"
+                      className="h-7 px-2.5 rounded bg-[#1A2440] border border-[#263252] hover:bg-[#223052] text-[11px] text-[#F8FAFC] disabled:opacity-50"
                     >
                       {rewriting === 'expand' ? 'Expanding...' : 'Expand Script'}
                     </button>
                     <button
                       onClick={() => handleRewriteText('shorten')}
                       disabled={rewriting !== null}
-                      className="h-7 px-2.5 rounded bg-[#22262D] border border-[#30353E] hover:bg-[#2A2F38] text-[11px] text-[#F2F4F7] disabled:opacity-50"
+                      className="h-7 px-2.5 rounded bg-[#1A2440] border border-[#263252] hover:bg-[#223052] text-[11px] text-[#F8FAFC] disabled:opacity-50"
                     >
                       {rewriting === 'shorten' ? 'Tightening...' : 'Shorten Script'}
                     </button>
@@ -1780,7 +1780,7 @@ export function BrainstormPage() {
                   onChange={(e) => updateProjectMeta({ storyScript: e.target.value })}
                   rows={18}
                   placeholder="INT. STUDIO - NIGHT&#10;&#10;Write or generate your full scene-by-scene script here..."
-                  className="w-full p-4 rounded bg-[#191C21] border border-[#30353E] font-mono text-[13px] leading-relaxed text-[#F2F4F7] placeholder:text-[#A6ADB8]/50 focus:outline-none focus:border-[#F04B5B]"
+                  className="w-full p-4 rounded bg-[#121A30] border border-[#263252] font-mono text-[13px] leading-relaxed text-[#F8FAFC] placeholder:text-[#94A3B8]/50 focus:outline-none focus:border-[#4F8CFF]"
                 />
               </div>
             )}
@@ -1788,13 +1788,13 @@ export function BrainstormPage() {
             {activeTab === 'outline' && (
               <div className="max-w-5xl mx-auto space-y-3">
                 <div className="flex items-center justify-between">
-                  <div className="text-[12px] text-[#A6ADB8]">
+                  <div className="text-[12px] text-[#94A3B8]">
                     {project.scenes.length} Scenes · {totalSceneDuration}s Total ·{' '}
-                    <span className="text-[#35B779]">{approvedScenesCount} Approved</span>
+                    <span className="text-[#34D399]">{approvedScenesCount} Approved</span>
                   </div>
                   <button
                     onClick={() => addScene()}
-                    className="h-8 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[12px] font-medium text-[#F2F4F7] inline-flex items-center gap-1.5"
+                    className="h-8 px-3 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[12px] font-medium text-[#F8FAFC] inline-flex items-center gap-1.5"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Add Scene</span>
@@ -1802,10 +1802,10 @@ export function BrainstormPage() {
                 </div>
 
                 {project.scenes.length === 0 ? (
-                  <div className="p-8 rounded bg-[#191C21] border border-dashed border-[#30353E] text-center space-y-2">
-                    <Film className="w-6 h-6 text-[#A6ADB8] mx-auto" />
-                    <p className="text-[13px] text-[#F2F4F7]">No scenes in outline yet</p>
-                    <p className="text-[12px] text-[#A6ADB8]">
+                  <div className="p-8 rounded bg-[#121A30] border border-dashed border-[#263252] text-center space-y-2">
+                    <Film className="w-6 h-6 text-[#94A3B8] mx-auto" />
+                    <p className="text-[13px] text-[#F8FAFC]">No scenes in outline yet</p>
+                    <p className="text-[12px] text-[#94A3B8]">
                       Click "Generate Script & Scenes" or add a scene manually.
                     </p>
                   </div>
@@ -1816,22 +1816,22 @@ export function BrainstormPage() {
                       return (
                         <div
                           key={scene.id}
-                          className="p-3.5 rounded bg-[#191C21] border border-[#30353E] space-y-2.5"
+                          className="p-3.5 rounded bg-[#121A30] border border-[#263252] space-y-2.5"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 flex-1 min-w-0">
-                              <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
+                              <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#1A2440] border border-[#263252] text-[#94A3B8]">
                                 S{String(idx + 1).padStart(2, '0')}
                               </span>
                               <input
                                 value={scene.title}
                                 onChange={(e) => updateScene(scene.id, { title: e.target.value })}
-                                className="flex-1 min-w-0 bg-transparent text-[13px] font-medium text-[#F2F4F7] focus:outline-none border-b border-transparent focus:border-[#F04B5B]"
+                                className="flex-1 min-w-0 bg-transparent text-[13px] font-medium text-[#F8FAFC] focus:outline-none border-b border-transparent focus:border-[#4F8CFF]"
                               />
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <div className="flex items-center gap-1 bg-[#22262D] border border-[#30353E] rounded px-2 h-7">
-                                <Clock className="w-3 h-3 text-[#A6ADB8]" />
+                              <div className="flex items-center gap-1 bg-[#1A2440] border border-[#263252] rounded px-2 h-7">
+                                <Clock className="w-3 h-3 text-[#94A3B8]" />
                                 <input
                                   type="number"
                                   min={1}
@@ -1842,9 +1842,9 @@ export function BrainstormPage() {
                                       durationSec: Math.max(1, Number(e.target.value) || 4),
                                     })
                                   }
-                                  className="w-9 bg-transparent text-[11px] font-mono text-[#F2F4F7] focus:outline-none text-right"
+                                  className="w-9 bg-transparent text-[11px] font-mono text-[#F8FAFC] focus:outline-none text-right"
                                 />
-                                <span className="text-[10px] text-[#A6ADB8]">s</span>
+                                <span className="text-[10px] text-[#94A3B8]">s</span>
                               </div>
                               <button
                                 onClick={() =>
@@ -1859,10 +1859,10 @@ export function BrainstormPage() {
                                 }
                                 className={`h-7 px-2 rounded text-[11px] border inline-flex items-center gap-1 ${
                                   status === 'approved'
-                                    ? 'border-[#35B779]/40 bg-[#35B779]/10 text-[#35B779]'
+                                    ? 'border-[#34D399]/40 bg-[#34D399]/10 text-[#34D399]'
                                     : status === 'in_review'
                                     ? 'border-[#E7A33E]/40 bg-[#E7A33E]/10 text-[#E7A33E]'
-                                    : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                                    : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
                                 }`}
                               >
                                 <CheckCircle2 className="w-3 h-3" />
@@ -1876,7 +1876,7 @@ export function BrainstormPage() {
                                 disabled={idx === 0}
                                 onClick={() => reorderScenes(idx, idx - 1)}
                                 title="Move Up"
-                                className="p-1.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8] hover:text-[#F2F4F7] disabled:opacity-30"
+                                className="p-1.5 rounded bg-[#1A2440] border border-[#263252] text-[#94A3B8] hover:text-[#F8FAFC] disabled:opacity-30"
                               >
                                 <ArrowUp className="w-3 h-3" />
                               </button>
@@ -1884,14 +1884,14 @@ export function BrainstormPage() {
                                 disabled={idx === project.scenes.length - 1}
                                 onClick={() => reorderScenes(idx, idx + 1)}
                                 title="Move Down"
-                                className="p-1.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8] hover:text-[#F2F4F7] disabled:opacity-30"
+                                className="p-1.5 rounded bg-[#1A2440] border border-[#263252] text-[#94A3B8] hover:text-[#F8FAFC] disabled:opacity-30"
                               >
                                 <ArrowDown className="w-3 h-3" />
                               </button>
                               <button
                                 onClick={() => duplicateScene(scene.id)}
                                 title="Duplicate Scene"
-                                className="p-1.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8] hover:text-[#F2F4F7]"
+                                className="p-1.5 rounded bg-[#1A2440] border border-[#263252] text-[#94A3B8] hover:text-[#F8FAFC]"
                               >
                                 <Copy className="w-3 h-3" />
                               </button>
@@ -1901,7 +1901,7 @@ export function BrainstormPage() {
                                     deleteScene(scene.id);
                                     setConfirmDeleteSceneId(null);
                                   }}
-                                  className="h-7 px-2 rounded bg-[#E65A62] text-white text-[11px] font-medium"
+                                  className="h-7 px-2 rounded bg-[#F87171] text-white text-[11px] font-medium"
                                 >
                                   Confirm
                                 </button>
@@ -1909,7 +1909,7 @@ export function BrainstormPage() {
                                 <button
                                   onClick={() => setConfirmDeleteSceneId(scene.id)}
                                   title="Delete Scene"
-                                  className="p-1.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8] hover:text-[#E65A62]"
+                                  className="p-1.5 rounded bg-[#1A2440] border border-[#263252] text-[#94A3B8] hover:text-[#F87171]"
                                 >
                                   <Trash2 className="w-3 h-3" />
                                 </button>
@@ -1925,7 +1925,7 @@ export function BrainstormPage() {
                               }
                               rows={2}
                               placeholder="Visual action description..."
-                              className="w-full p-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] placeholder:text-[#A6ADB8]/50 focus:outline-none focus:border-[#F04B5B]"
+                              className="w-full p-2 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] placeholder:text-[#94A3B8]/50 focus:outline-none focus:border-[#4F8CFF]"
                             />
                             <textarea
                               value={scene.voiceoverText || scene.dialogue}
@@ -1934,7 +1934,7 @@ export function BrainstormPage() {
                               }
                               rows={2}
                               placeholder="Dialogue or voiceover beat..."
-                              className="w-full p-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] placeholder:text-[#A6ADB8]/50 focus:outline-none focus:border-[#F04B5B]"
+                              className="w-full p-2 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] placeholder:text-[#94A3B8]/50 focus:outline-none focus:border-[#4F8CFF]"
                             />
                           </div>
                         </div>
@@ -1956,13 +1956,13 @@ export function BrainstormPage() {
             />
             <aside
               style={{ width: rightWidth }}
-              className="shrink-0 bg-[#191C21] border-l border-[#30353E] flex flex-col min-h-0 overflow-hidden"
+              className="shrink-0 bg-[#0A1124]/55 border-l border-white/[0.06] backdrop-blur-xl flex flex-col min-h-0 overflow-hidden"
             >
-              <div className="h-10 shrink-0 px-3 border-b border-[#30353E] flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
+              <div className="h-10 shrink-0 px-3 border-b border-white/[0.06] flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                   Brief Inspector
                 </span>
-                <span className="text-[10px] font-mono text-[#A6ADB8]">
+                <span className="text-[10px] font-mono text-[#94A3B8]">
                   {brief.creativity.toUpperCase()}
                 </span>
               </div>
@@ -1970,11 +1970,11 @@ export function BrainstormPage() {
               <div className="flex-1 overflow-y-auto p-3 space-y-4">
                 {/* Genre */}
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-medium text-[#A6ADB8]">Genre / Style</label>
+                  <label className="text-[11px] font-medium text-[#94A3B8]">Genre / Style</label>
                   <select
                     value={project.genre}
                     onChange={(e) => updateProjectMeta({ genre: e.target.value })}
-                    className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                    className="w-full h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
                   >
                     {GENRE_OPTIONS.map((g) => (
                       <option key={g} value={g}>
@@ -1986,7 +1986,7 @@ export function BrainstormPage() {
 
                 {/* Aspect Ratio */}
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-medium text-[#A6ADB8]">Aspect Ratio</label>
+                  <label className="text-[11px] font-medium text-[#94A3B8]">Aspect Ratio</label>
                   <div className="grid grid-cols-4 gap-1">
                     {(['16:9', '9:16', '1:1', '2.39:1'] as StudioProject['aspectRatio'][]).map(
                       (ratio) => (
@@ -1995,8 +1995,8 @@ export function BrainstormPage() {
                           onClick={() => updateProjectMeta({ aspectRatio: ratio })}
                           className={`h-7 rounded text-[11px] font-mono border transition-colors ${
                             project.aspectRatio === ratio
-                              ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
-                              : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8] hover:text-[#F2F4F7]'
+                              ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
+                              : 'border-[#263252] bg-[#1A2440] text-[#94A3B8] hover:text-[#F8FAFC]'
                           }`}
                         >
                           {ratio}
@@ -2009,8 +2009,8 @@ export function BrainstormPage() {
                 {/* Target Duration */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-medium text-[#A6ADB8]">Target Duration</label>
-                    <span className="text-[11px] font-mono text-[#F2F4F7]">
+                    <label className="text-[11px] font-medium text-[#94A3B8]">Target Duration</label>
+                    <span className="text-[11px] font-mono text-[#F8FAFC]">
                       {brief.targetDurationSec}s
                     </span>
                   </div>
@@ -2021,8 +2021,8 @@ export function BrainstormPage() {
                         onClick={() => updateBrief({ targetDurationSec: sec })}
                         className={`h-7 rounded text-[11px] font-mono border transition-colors ${
                           brief.targetDurationSec === sec
-                            ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
-                            : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8] hover:text-[#F2F4F7]'
+                            ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
+                            : 'border-[#263252] bg-[#1A2440] text-[#94A3B8] hover:text-[#F8FAFC]'
                         }`}
                       >
                         {sec >= 60 ? `${sec / 60}m` : `${sec}s`}
@@ -2033,7 +2033,7 @@ export function BrainstormPage() {
 
                 {/* Tone / Mood Multi-select */}
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-medium text-[#A6ADB8]">
+                  <label className="text-[11px] font-medium text-[#94A3B8]">
                     Tone / Mood ({brief.toneTags.length}/5)
                   </label>
                   <div className="flex flex-wrap gap-1.5">
@@ -2045,8 +2045,8 @@ export function BrainstormPage() {
                           onClick={() => toggleToneTag(tag)}
                           className={`px-2 py-1 rounded text-[11px] border transition-colors ${
                             selected
-                              ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
-                              : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8] hover:text-[#F2F4F7]'
+                              ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
+                              : 'border-[#263252] bg-[#1A2440] text-[#94A3B8] hover:text-[#F8FAFC]'
                           }`}
                         >
                           {tag}
@@ -2058,7 +2058,7 @@ export function BrainstormPage() {
 
                 {/* Creativity Mode */}
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-medium text-[#A6ADB8]">Creativity</label>
+                  <label className="text-[11px] font-medium text-[#94A3B8]">Creativity</label>
                   <div className="grid grid-cols-3 gap-1">
                     {(['low', 'balanced', 'experimental'] as const).map((lvl) => (
                       <button
@@ -2066,8 +2066,8 @@ export function BrainstormPage() {
                         onClick={() => updateBrief({ creativity: lvl })}
                         className={`h-7 rounded text-[11px] capitalize border transition-colors ${
                           brief.creativity === lvl
-                            ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
-                            : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8] hover:text-[#F2F4F7]'
+                            ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
+                            : 'border-[#263252] bg-[#1A2440] text-[#94A3B8] hover:text-[#F8FAFC]'
                         }`}
                       >
                         {lvl}
@@ -2079,27 +2079,27 @@ export function BrainstormPage() {
                 {/* Audience & Platform */}
                 <div className="space-y-2">
                   <div className="space-y-1">
-                    <label className="text-[11px] font-medium text-[#A6ADB8]">Audience</label>
+                    <label className="text-[11px] font-medium text-[#94A3B8]">Audience</label>
                     <input
                       value={brief.audience}
                       onChange={(e) => updateBrief({ audience: e.target.value })}
-                      className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                      className="w-full h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] font-medium text-[#A6ADB8]">Platform</label>
+                    <label className="text-[11px] font-medium text-[#94A3B8]">Platform</label>
                     <input
                       value={brief.platform}
                       onChange={(e) => updateBrief({ platform: e.target.value })}
-                      className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                      className="w-full h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
                     />
                   </div>
                 </div>
 
                 {/* Compact AI Director Assistant */}
-                <div className="pt-2 border-t border-[#30353E] space-y-2">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
-                    <Bot className="w-3.5 h-3.5 text-[#F04B5B]" />
+                <div className="pt-2 border-t border-[#263252] space-y-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                    <Bot className="w-3.5 h-3.5 text-[#4F8CFF]" />
                     AI Story Assistant
                   </div>
                   <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
@@ -2108,8 +2108,8 @@ export function BrainstormPage() {
                         key={m.id}
                         className={`p-2 rounded text-[11px] leading-relaxed select-text ${
                           m.role === 'user'
-                            ? 'bg-[#22262D] border border-[#30353E] text-[#F2F4F7]'
-                            : 'bg-[#101216] border border-[#30353E]/70 text-[#A6ADB8]'
+                            ? 'bg-[#1A2440] border border-[#263252] text-[#F8FAFC]'
+                            : 'bg-[#080D1C] border border-[#263252]/70 text-[#94A3B8]'
                         }`}
                       >
                         {m.content}
@@ -2124,12 +2124,12 @@ export function BrainstormPage() {
                         if (e.key === 'Enter') handleDirectorChat();
                       }}
                       placeholder="Ask AI to refine plot or hook..."
-                      className="flex-1 h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] placeholder:text-[#A6ADB8]/50 focus:outline-none focus:border-[#F04B5B]"
+                      className="flex-1 h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] placeholder:text-[#94A3B8]/50 focus:outline-none focus:border-[#4F8CFF]"
                     />
                     <button
                       onClick={handleDirectorChat}
                       disabled={chatLoading}
-                      className="h-8 w-8 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] flex items-center justify-center text-[#F2F4F7] disabled:opacity-50"
+                      className="h-8 w-8 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] flex items-center justify-center text-[#F8FAFC] disabled:opacity-50"
                     >
                       {chatLoading ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2146,8 +2146,8 @@ export function BrainstormPage() {
       </div>
 
       {/* CONTEXTUAL FOOTER (Section 2.4 & 5.4) */}
-      <footer className="h-11 shrink-0 border-t border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 text-[11px] text-[#A6ADB8]">
+      <footer className="h-11 shrink-0 border-t border-[#263252] bg-[#121A30] px-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 text-[11px] text-[#94A3B8]">
           <span>{project.scenes.length} Scenes</span>
           <span>·</span>
           <span>{project.characters.length} Characters</span>
@@ -2159,15 +2159,15 @@ export function BrainstormPage() {
           <button
             onClick={() => handleRewriteText('expand')}
             disabled={rewriting !== null}
-            className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="h-7 px-2.5 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[12px] text-[#F8FAFC] inline-flex items-center gap-1.5 disabled:opacity-50"
           >
-            <Wand2 className="w-3.5 h-3.5 text-[#A6ADB8]" />
+            <Wand2 className="w-3.5 h-3.5 text-[#94A3B8]" />
             <span>{rewriting === 'expand' ? 'Expanding...' : 'Expand Idea'}</span>
           </button>
           <button
             onClick={() => handleRewriteText('shorten')}
             disabled={rewriting !== null}
-            className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[12px] text-[#F2F4F7] disabled:opacity-50"
+            className="h-7 px-2.5 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[12px] text-[#F8FAFC] disabled:opacity-50"
           >
             {rewriting === 'shorten' ? 'Shortening...' : 'Shorten'}
           </button>
@@ -2176,15 +2176,15 @@ export function BrainstormPage() {
               saveStoryVersion();
               flashNotice('Version snapshot saved.');
             }}
-            className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
+            className="h-7 px-2.5 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[12px] text-[#F8FAFC] inline-flex items-center gap-1.5"
           >
-            <Save className="w-3.5 h-3.5 text-[#A6ADB8]" />
+            <Save className="w-3.5 h-3.5 text-[#94A3B8]" />
             <span>Save Version</span>
           </button>
           <button
             onClick={() => void handleGenerateScriptAndScenes()}
             disabled={buildingPipeline}
-            className="h-7 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] disabled:opacity-50 text-[12px] font-medium text-white inline-flex items-center gap-1.5"
+            className="h-7 px-3 rounded bg-[#4F8CFF] hover:bg-[#3B76E8] disabled:opacity-50 text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
             {buildingPipeline ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />

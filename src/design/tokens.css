@@ -1,0 +1,86 @@
+/* ============================================================================
+ * Creator X Studio — Liquid Glass Dark Design Tokens
+ * Inspired by Apple iOS 26 / macOS Tahoe Smoked Liquid Glass over OLED Black
+ * ============================================================================ */
+
+:root {
+  /* Core OLED / Obsidian Black Canvas */
+  --lg-bg-void: #030305;
+  --lg-bg-canvas: #06070a;
+  --lg-bg-elevated: #0c0d11;
+
+  /* Smoked Translucent Glass Surfaces */
+  --lg-glass-1: rgba(20, 21, 26, 0.56);
+  --lg-glass-2: rgba(30, 32, 39, 0.54);
+  --lg-glass-3: rgba(46, 49, 58, 0.52);
+  --lg-glass-capsule: rgba(24, 25, 30, 0.64);
+  --lg-glass-active: rgba(255, 255, 255, 0.14);
+  --lg-glass-hover: rgba(255, 255, 255, 0.085);
+
+  /* Specular Rim & Optical Borders */
+  --lg-border-subtle: rgba(255, 255, 255, 0.09);
+  --lg-border-glass: rgba(255, 255, 255, 0.15);
+  --lg-border-specular: rgba(255, 255, 255, 0.28);
+  --lg-inset-top: rgba(255, 255, 255, 0.24);
+  --lg-inset-bottom: rgba(255, 255, 255, 0.05);
+
+  /* Typography & Ink */
+  --lg-text-primary: #f5f7fa;
+  --lg-text-secondary: #a1a7b3;
+  --lg-text-muted: #6c727e;
+
+  /* Apple Semantic Accents */
+  --lg-accent-crimson: #f04b5b;
+  --lg-accent-red: #ff453a;
+  --lg-accent-blue: #0a84ff;
+  --lg-accent-green: #30d158;
+  --lg-accent-amber: #ff9f0a;
+
+  /* Radii & Shapes (Carved Squircles & Full Capsules) */
+  --lg-radius-pill: 9999px;
+  --lg-radius-xl: 22px;
+  --lg-radius-lg: 16px;
+  --lg-radius-md: 12px;
+  --lg-radius-sm: 9px;
+
+  /* Blur & Optical Shadows */
+  --lg-blur-heavy: blur(32px) saturate(185%);
+  --lg-blur-medium: blur(22px) saturate(160%);
+  --lg-blur-light: blur(14px) saturate(140%);
+  --lg-shadow-float: 0 24px 60px -16px rgba(0, 0, 0, 0.92), 0 8px 24px -8px rgba(0, 0, 0, 0.65);
+  --lg-shadow-bubble: inset 0 1px 1px rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(255, 255, 255, 0.08), 0 8px 20px -6px rgba(0, 0, 0, 0.68);
+
+  /* Pop-Pop Tactile Spring Curves */
+  --lg-spring-pop: cubic-bezier(0.22, 1.38, 0.36, 1);
+  --lg-ease-smooth: cubic-bezier(0.2, 0.75, 0.25, 1);
+
+  /* Compatibility mappings for existing Resolve & Studio tokens */
+  --cx-bg: #030305;
+  --cx-bg-2: #08090c;
+  --cx-surface: rgba(20, 21, 26, 0.68);
+  --cx-surface-2: rgba(32, 34, 41, 0.62);
+  --cx-border: rgba(255, 255, 255, 0.11);
+  --cx-border-strong: rgba(255, 255, 255, 0.22);
+  --cx-text: #f5f7fa;
+  --cx-muted: #a1a7b3;
+  --cx-primary: #f04b5b;
+  --cx-primary-2: #ff6961;
+  --cx-cyan: #64b5ff;
+  --cx-success: #30d158;
+  --cx-danger: #ff453a;
+  --cx-amber: #ff9f0a;
+
+  --resolve-bg: #050608;
+  --resolve-panel: #0e0f13;
+  --resolve-panel-alt: #13151a;
+  --resolve-header: #0b0c10;
+  --resolve-surface: #1b1d24;
+  --resolve-menu: #12141a;
+  --resolve-input: #08090c;
+  --resolve-border: rgba(255, 255, 255, 0.11);
+  --resolve-border-strong: rgba(255, 255, 255, 0.22);
+  --resolve-red: #f04b5b;
+  --resolve-red-hi: #ff6b78;
+  --resolve-amber: #ff9f0a;
+  --resolve-cyan: #64b5ff;
+}

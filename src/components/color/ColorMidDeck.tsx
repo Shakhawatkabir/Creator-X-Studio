@@ -71,7 +71,7 @@ export function ColorMidDeck({
   };
 
   return (
-    <div className="lg:col-span-4 border-r border-[#292c36] flex flex-col overflow-hidden">
+    <div className="lg:col-span-4 border-r border-[#1F2940] flex flex-col overflow-hidden">
       <div className="resolve-panel-header px-2 py-1 flex items-center justify-between gap-1 text-[10px] text-zinc-300">
         <div className="flex items-center gap-1">
           {(
@@ -85,7 +85,7 @@ export function ColorMidDeck({
               key={id}
               onClick={() => onChangeTab(id)}
               className={`px-2 py-0.5 rounded cursor-pointer ${
-                activeTab === id ? 'bg-[#e5484d] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
+                activeTab === id ? 'bg-[#F87171] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               {lbl}
@@ -98,7 +98,7 @@ export function ColorMidDeck({
             <button
               onClick={onToggleHighlight}
               className={`px-1.5 py-0.5 rounded text-[9px] flex items-center gap-1 cursor-pointer ${
-                highlightMask ? 'bg-amber-400 text-zinc-950 font-bold' : 'bg-[#232530] text-zinc-400 hover:text-white'
+                highlightMask ? 'bg-amber-400 text-zinc-950 font-bold' : 'bg-[#1B2438] text-zinc-400 hover:text-white'
               }`}
               title="Toggle Qualifier Highlight Mask (Shift+H)"
             >
@@ -122,7 +122,7 @@ export function ColorMidDeck({
               </div>
               <div
                 className="h-3 rounded-xs border border-black/70 shadow-inner"
-                style={{ background: 'linear-gradient(to right, #ec4899, #ef4444, #f59e0b, #eab308, #22c55e, #06b6d4, #3b82f6, #8b5cf6)' }}
+                style={{ background: 'linear-gradient(to right, #EC4899, #EF4444, #F59E0B, #EAB308, #22C55E, #06B6D4, #3B82F6, #8B5CF6)' }}
               />
               <input type="range" min={-180} max={180} value={hslHue} onChange={(e) => onPatchGrade({ hslHue: Number(e.target.value) })} className="w-full" />
             </div>
@@ -133,7 +133,7 @@ export function ColorMidDeck({
               </div>
               <div
                 className="h-3 rounded-xs border border-black/70 shadow-inner"
-                style={{ background: 'linear-gradient(to right, #52525b, #7e22ce)' }}
+                style={{ background: 'linear-gradient(to right, #52525B, #7E22CE)' }}
               />
               <input type="range" min={0} max={100} value={hslSat} onChange={(e) => onPatchGrade({ hslSat: Number(e.target.value) })} className="w-full" />
             </div>
@@ -144,14 +144,14 @@ export function ColorMidDeck({
               </div>
               <div
                 className="h-3 rounded-xs border border-black/70 shadow-inner"
-                style={{ background: 'linear-gradient(to right, #09090b, #a1a1aa, #f4f4f5)' }}
+                style={{ background: 'linear-gradient(to right, #07090D, #A1A1AA, #F4F4F5)' }}
               />
               <input type="range" min={0} max={100} value={hslLum} onChange={(e) => onPatchGrade({ hslLum: Number(e.target.value) })} className="w-full" />
             </div>
           </div>
 
-          <div className="col-span-5 border-l border-[#262933] pl-2.5 space-y-1 flex flex-col justify-center text-[9px] text-zinc-400">
-            <div className="flex items-center justify-between text-zinc-200 font-semibold border-b border-[#252831] pb-0.5">
+          <div className="col-span-5 border-l border-[#1B2544] pl-2.5 space-y-1 flex flex-col justify-center text-[9px] text-zinc-400">
+            <div className="flex items-center justify-between text-zinc-200 font-semibold border-b border-[#1C253A] pb-0.5">
               <span>Matte Finesse</span>
               <span className="text-[8px] font-mono text-zinc-500">1 | 2</span>
             </div>
@@ -186,13 +186,13 @@ export function ColorMidDeck({
             <div className="flex gap-1">
               <button
                 onClick={() => setCurveSubTab('rgb')}
-                className={`px-2 py-0.5 rounded text-[9px] cursor-pointer ${curveSubTab === 'rgb' ? 'bg-[#2a2e3d] text-white font-semibold' : 'text-zinc-500'}`}
+                className={`px-2 py-0.5 rounded text-[9px] cursor-pointer ${curveSubTab === 'rgb' ? 'bg-[#222C45] text-white font-semibold' : 'text-zinc-500'}`}
               >
                 Custom RGB
               </button>
               <button
                 onClick={() => setCurveSubTab('huevs')}
-                className={`px-2 py-0.5 rounded text-[9px] cursor-pointer ${curveSubTab === 'huevs' ? 'bg-[#2a2e3d] text-white font-semibold' : 'text-zinc-500'}`}
+                className={`px-2 py-0.5 rounded text-[9px] cursor-pointer ${curveSubTab === 'huevs' ? 'bg-[#222C45] text-white font-semibold' : 'text-zinc-500'}`}
               >
                 Hue vs Curves
               </button>
@@ -210,24 +210,24 @@ export function ColorMidDeck({
 
           {curveSubTab === 'rgb' ? (
             <div className="flex-1 grid grid-cols-12 gap-2 overflow-hidden">
-              <div className="col-span-6 bg-[#0b0c10] border border-[#282b36] rounded p-1 flex items-center justify-center">
+              <div className="col-span-6 bg-[#090C12] border border-[#1F293F] rounded p-1 flex items-center justify-center">
                 <svg viewBox="0 0 100 100" className="w-full h-full max-h-32">
                   {[25, 50, 75].map((p) => (
                     <g key={p}>
-                      <line x1={p} y1={0} x2={p} y2={100} stroke="#232632" strokeWidth="0.7" />
-                      <line x1={0} y1={p} x2={100} y2={p} stroke="#232632" strokeWidth="0.7" />
+                      <line x1={p} y1={0} x2={p} y2={100} stroke="#1C2539" strokeWidth="0.7" />
+                      <line x1={0} y1={p} x2={100} y2={p} stroke="#1C2539" strokeWidth="0.7" />
                     </g>
                   ))}
-                  <line x1={0} y1={100} x2={100} y2={0} stroke="#3f4354" strokeDasharray="2 2" strokeWidth="0.8" />
+                  <line x1={0} y1={100} x2={100} y2={0} stroke="#314062" strokeDasharray="2 2" strokeWidth="0.8" />
                   <path
                     d={`M 0 ${Math.max(4, Math.min(98, 100 - curves.shadow * 0.5))} C 28 ${Math.max(4, Math.min(96, 75 - curves.shadow * 0.9))}, 50 ${Math.max(4, Math.min(96, 50 - curves.midtone * 0.9))}, 100 ${Math.max(2, Math.min(94, 4 - curves.highlight * 0.4))}`}
                     fill="none"
-                    stroke="#22d3ee"
+                    stroke="#22D3EE"
                     strokeWidth="2.2"
                   />
-                  <circle cx={25} cy={Math.max(5, Math.min(95, 75 - curves.shadow * 0.85))} r="2.8" fill="#f25f64" />
-                  <circle cx={50} cy={Math.max(5, Math.min(95, 50 - curves.midtone * 0.85))} r="2.8" fill="#facc15" />
-                  <circle cx={75} cy={Math.max(5, Math.min(95, 25 - curves.highlight * 0.85))} r="2.8" fill="#22d3ee" />
+                  <circle cx={25} cy={Math.max(5, Math.min(95, 75 - curves.shadow * 0.85))} r="2.8" fill="#FCA5A5" />
+                  <circle cx={50} cy={Math.max(5, Math.min(95, 50 - curves.midtone * 0.85))} r="2.8" fill="#FACC15" />
+                  <circle cx={75} cy={Math.max(5, Math.min(95, 25 - curves.highlight * 0.85))} r="2.8" fill="#22D3EE" />
                 </svg>
               </div>
               <div className="col-span-6 space-y-1.5 flex flex-col justify-center text-[9px]">
@@ -335,7 +335,7 @@ export function ColorMidDeck({
             </label>
           </div>
 
-          <div className="col-span-5 border-l border-[#262933] pl-2 space-y-1.5 flex flex-col justify-between">
+          <div className="col-span-5 border-l border-[#1B2544] pl-2 space-y-1.5 flex flex-col justify-between">
             <div>
               <div className="font-semibold text-zinc-200 mb-1">Tracker Axes</div>
               <div className="grid grid-cols-2 gap-1">
@@ -365,7 +365,7 @@ export function ColorMidDeck({
                         })
                       }
                       className={`py-0.5 rounded border text-[8px] font-mono cursor-pointer ${
-                        active ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200' : 'bg-[#121318] border-[#282b36] text-zinc-500'
+                        active ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200' : 'bg-[#0E121C] border-[#1F293F] text-zinc-500'
                       }`}
                     >
                       {lbl}

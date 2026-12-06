@@ -28,7 +28,7 @@ export function ColorScopesCanvas({
     const w = canvas.width;
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#090a0e';
+    ctx.fillStyle = '#080A0F';
     ctx.fillRect(0, 0, w, h);
 
     const bypass = Boolean(grade.bypass);
@@ -153,12 +153,12 @@ export function ColorScopesCanvas({
 
       // Target Color Boxes (R, Mg, B, Cy, G, Yl)
       const targets = [
-        { lbl: 'R', deg: -103, col: '#f43f5e' },
-        { lbl: 'Mg', deg: -61, col: '#e879f9' },
-        { lbl: 'B', deg: 15, col: '#38bdf8' },
-        { lbl: 'Cy', deg: 77, col: '#22d3ee' },
-        { lbl: 'G', deg: 119, col: '#34d399' },
-        { lbl: 'Yl', deg: -165, col: '#facc15' },
+        { lbl: 'R', deg: -103, col: '#F43F5E' },
+        { lbl: 'Mg', deg: -61, col: '#E879F9' },
+        { lbl: 'B', deg: 15, col: '#38BDF8' },
+        { lbl: 'Cy', deg: 77, col: '#22D3EE' },
+        { lbl: 'G', deg: 119, col: '#34D399' },
+        { lbl: 'Yl', deg: -165, col: '#FACC15' },
       ];
       ctx.font = '8px monospace';
       targets.forEach((t) => {
@@ -196,7 +196,7 @@ export function ColorScopesCanvas({
       ref={canvasRef}
       width={270}
       height={152}
-      className="w-full h-full object-contain bg-[#090a0e]"
+      className="w-full h-full object-contain bg-[#080A0F]"
     />
   );
 }

@@ -413,9 +413,9 @@ export function App() {
   const renderPage = () => {
     if (currentLock.locked) {
       return (
-        <div className="h-full w-full flex items-center justify-center p-6 bg-[#111318]">
-          <div className="max-w-md w-full p-6 rounded-2xl bg-[#181A20]/90 backdrop-blur-xl border border-white/10 shadow-2xl text-center space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#FF453A]/15 border border-[#FF453A]/35 text-[#FF6961] mx-auto flex items-center justify-center">
+        <div className="h-full w-full flex items-center justify-center p-6">
+          <div className="cx-card cx-fade-up max-w-md w-full p-7 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-[#F87171]/12 border border-[#F87171]/30 text-[#FCA5A5] mx-auto flex items-center justify-center shadow-[0_0_26px_-6px_rgba(248,113,113,0.55)]">
               <Lock className="w-6 h-6" />
             </div>
             <div className="space-y-1.5">
@@ -429,7 +429,7 @@ export function App() {
             {currentLock.blockingStage && (
               <button
                 onClick={() => setActivePage(currentLock.blockingStage!)}
-                className="h-9 px-5 rounded-full bg-[#30D158] hover:bg-[#28BD4D] text-black text-xs font-semibold cursor-pointer"
+                className="cx-btn-primary h-9 px-5 text-xs"
               >
                 Open {STAGE_LABELS[currentLock.blockingStage]} &amp; Approve
               </button>
@@ -464,6 +464,40 @@ export function App() {
   return (
     <StudioErrorBoundary>
       <div className="h-screen w-screen flex flex-col studio-canvas text-zinc-100 overflow-hidden relative">
+        <div className="app-aurora" aria-hidden="true">
+          <span
+            className="orb"
+            style={{
+              width: 620,
+              height: 620,
+              left: '-8%',
+              top: '-18%',
+              background: 'radial-gradient(circle, rgba(255,255,255,0.11), transparent 68%)',
+            }}
+          />
+          <span
+            className="orb"
+            style={{
+              width: 520,
+              height: 520,
+              right: '-6%',
+              top: '-6%',
+              background: 'radial-gradient(circle, rgba(161,161,170,0.09), transparent 68%)',
+            }}
+          />
+          <span
+            className="orb"
+            style={{
+              width: 700,
+              height: 700,
+              left: '32%',
+              bottom: '-42%',
+              background: 'radial-gradient(circle, rgba(48,209,88,0.11), transparent 68%)',
+            }}
+          />
+        </div>
+
+        <div className="relative z-10 flex flex-col flex-1 min-h-0">
         <TopBar
           aiChatOpen={aiChatOpen}
           onToggleAiChat={() => setAiChatOpen((v) => !v)}
@@ -478,25 +512,25 @@ export function App() {
         {saveState === 'error' && saveError && (
           <div
             role="alert"
-            className="shrink-0 px-4 py-2 bg-[#E65A62]/15 border-b border-[#E65A62]/50 flex flex-wrap items-center justify-between gap-2 text-xs text-[#F2F4F7]"
+            className="shrink-0 px-4 py-2 bg-[#F87171]/15 border-b border-[#F87171]/50 flex flex-wrap items-center justify-between gap-2 text-xs text-[#F8FAFC]"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <AlertTriangle className="w-4 h-4 text-[#E65A62] shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-[#F87171] shrink-0" />
               <span className="truncate">
-                <strong className="text-[#E65A62]">Storage Save Error:</strong> {saveError}
+                <strong className="text-[#F87171]">Storage Save Error:</strong> {saveError}
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={retrySaveProject}
-                className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                className="h-7 px-2.5 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[11px] inline-flex items-center gap-1 cursor-pointer"
               >
                 <RefreshCw className="w-3 h-3" />
                 Retry Save
               </button>
               <button
                 onClick={() => exportOrganizedProjectBundle(project)}
-                className="h-7 px-2.5 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[11px] font-medium text-white inline-flex items-center gap-1 cursor-pointer"
+                className="h-7 px-2.5 rounded bg-[#4F8CFF] hover:bg-[#3B76E8] text-[11px] font-medium text-white inline-flex items-center gap-1 cursor-pointer"
               >
                 <Download className="w-3 h-3" />
                 Export Backup
@@ -504,7 +538,7 @@ export function App() {
               <button
                 onClick={dismissSaveError}
                 aria-label="Dismiss storage error"
-                className="p-1 text-[#A6ADB8] hover:text-white cursor-pointer"
+                className="p-1 text-[#94A3B8] hover:text-white cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -521,7 +555,7 @@ export function App() {
               <Suspense
                 fallback={
                   <div className="h-full w-full flex items-center justify-center gap-2 text-xs text-zinc-400">
-                    <Loader2 className="w-4 h-4 animate-spin text-[#e5484d]" />
+                    <Loader2 className="w-4 h-4 animate-spin text-white/80" />
                     <span>Loading workspace...</span>
                   </div>
                 }
@@ -552,7 +586,7 @@ export function App() {
         <BottomDock onOpenProjects={() => setProjectsOpen(true)} />
 
         {toastMsg && (
-          <div className="fixed top-12 right-4 z-[110] px-3.5 py-2 rounded-md resolve-menu-dropdown text-xs text-zinc-100 border-l-2 border-l-[#e5484d] shadow-2xl">
+          <div className="fixed top-14 right-4 z-[110] px-4 py-2.5 rounded-2xl lg-glass text-xs text-zinc-100 border-l-2 border-l-[#30D158] shadow-2xl cx-fade-up">
             {toastMsg}
           </div>
         )}
@@ -568,6 +602,7 @@ export function App() {
           onClose={() => setCommandOpen(false)}
           onOpenProjects={() => setProjectsOpen(true)}
         />
+        </div>
       </div>
     </StudioErrorBoundary>
   );

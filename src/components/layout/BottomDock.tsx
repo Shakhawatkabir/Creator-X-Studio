@@ -179,131 +179,130 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
   };
 
   return (
-    <footer className="h-[58px] bg-[#14161B]/88 backdrop-blur-xl border-t border-white/[0.08] px-3 flex items-center justify-between gap-2 shrink-0 select-none">
-      {/* Far Left: Project Manager Home */}
-      <button
-        onClick={onOpenProjects}
-        className="h-11 px-3 rounded-md hover:bg-[#22262D] text-[#A6ADB8] hover:text-[#F2F4F7] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer shrink-0"
-        title="Projects (Switch or Create Projects)"
-      >
-        <HomeProjectsIcon className="w-[22px] h-[22px]" />
-        <span className="text-[10px] font-medium leading-none tracking-wide">Home</span>
-      </button>
+    <footer className="shrink-0 px-3 pb-2.5 pt-1 z-20 select-none">
+      <div className="mx-auto w-full max-w-[1240px] h-[60px] rounded-2xl cx-glass shadow-[0_20px_50px_-28px_rgba(2,6,23,0.95)] px-2 flex items-center justify-between gap-2">
+        {/* Far Left: Project Manager Home */}
+        <button
+          onClick={onOpenProjects}
+          className="h-12 px-3 rounded-xl hover:bg-white/[0.06] text-[#94A3B8] hover:text-white flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer shrink-0"
+          title="Projects (Switch or Create Projects)"
+        >
+          <HomeProjectsIcon className="w-[21px] h-[21px]" />
+          <span className="text-[10px] font-medium leading-none tracking-wide">Home</span>
+        </button>
 
-      {/* Center: Studio Workflow Page Dock */}
-      <nav
-        role="tablist"
-        aria-label="Studio Workflow Dock"
-        className="flex items-center justify-center gap-1 overflow-x-auto h-full"
-      >
-        {DOCK_PAGES.map((page, idx) => {
-          const Icon = page.icon;
-          const isActive = activePage === page.id;
-          const count = getCount(page.id);
-          const lock = isPreProdStage(page.id) ? isStageLocked(project, page.id) : { locked: false };
-          const approvalRec = isPreProdStage(page.id) ? project.stageApprovals?.[page.id] : undefined;
-          const isStageApproved = Boolean(approvalRec?.approved && !approvalRec?.stale);
-          const isStale = Boolean(approvalRec?.stale);
+        {/* Center: Studio Workflow Page Dock */}
+        <nav
+          role="tablist"
+          aria-label="Studio Workflow Dock"
+          className="flex items-center justify-center gap-1 overflow-x-auto h-full py-1.5"
+        >
+          {DOCK_PAGES.map((page, idx) => {
+            const Icon = page.icon;
+            const isActive = activePage === page.id;
+            const count = getCount(page.id);
+            const lock = isPreProdStage(page.id) ? isStageLocked(project, page.id) : { locked: false };
+            const approvalRec = isPreProdStage(page.id) ? project.stageApprovals?.[page.id] : undefined;
+            const isStageApproved = Boolean(approvalRec?.approved && !approvalRec?.stale);
+            const isStale = Boolean(approvalRec?.stale);
 
-          return (
-            <button
-              key={page.id}
-              role="tab"
-              aria-selected={isActive}
-              aria-disabled={lock.locked}
-              onClick={() => {
-                if (lock.locked && lock.blockingStage) {
-                  setActivePage(lock.blockingStage);
-                  return;
-                }
-                setActivePage(page.id);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowRight') {
-                  e.preventDefault();
-                  const next = DOCK_PAGES[(idx + 1) % DOCK_PAGES.length];
-                  if (isPreProdStage(next.id) && isStageLocked(project, next.id).locked) return;
-                  setActivePage(next.id);
-                } else if (e.key === 'ArrowLeft') {
-                  e.preventDefault();
-                  const prev = DOCK_PAGES[(idx - 1 + DOCK_PAGES.length) % DOCK_PAGES.length];
-                  if (isPreProdStage(prev.id) && isStageLocked(project, prev.id).locked) return;
-                  setActivePage(prev.id);
-                }
-              }}
-              title={`${page.step}. ${page.fullTitle} (Alt+${page.step})${
-                lock.locked
-                  ? ` · LOCKED (${lock.reason})`
-                  : isStageApproved
-                  ? ' · Approved ✓'
-                  : isStale
-                  ? ' · STALE (Re-approve)'
-                  : ''
-              }${count ? ` — ${count.tooltip}` : ''}`}
-              className={`relative h-full min-w-[68px] px-2.5 flex flex-col items-center justify-center gap-1 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F04B5B] ${
-                lock.locked
-                  ? 'opacity-40 text-[#A6ADB8] cursor-not-allowed'
-                  : isActive
-                  ? 'bg-[#22262D] text-[#F2F4F7] cursor-pointer'
-                  : 'text-[#A6ADB8] hover:text-[#F2F4F7] hover:bg-[#191C21] cursor-pointer'
-              }`}
-            >
-              <div className="relative flex items-center justify-center">
-                <Icon
-                  className={`w-[22px] h-[22px] transition-transform ${
-                    isActive ? 'text-[#F04B5B] scale-105' : 'text-[#A6ADB8]'
-                  }`}
-                />
-                {lock.locked ? (
-                  <Lock className="w-2.5 h-2.5 text-zinc-400 absolute -top-1 -left-2" />
-                ) : isStageApproved ? (
-                  <span
-                    title="Stage Approved"
-                    className="w-2 h-2 rounded-full bg-[#35B779] border border-[#14161B] absolute -top-0.5 -left-1.5"
-                  />
-                ) : isStale ? (
-                  <span
-                    title="Upstream Modified — Needs Re-Approval"
-                    className="w-2 h-2 rounded-full bg-amber-400 border border-[#14161B] absolute -top-0.5 -left-1.5"
-                  />
-                ) : null}
-                {count && (
-                  <span
-                    title={count.tooltip}
-                    className={`hidden xl:inline-flex items-center justify-center absolute -top-1.5 -right-3.5 text-[9px] font-mono px-1 min-w-[16px] h-[14px] rounded-full border ${
-                      isActive
-                        ? 'bg-[#F04B5B] border-[#F04B5B] text-white'
-                        : 'bg-[#191C21] border-[#30353E] text-[#A6ADB8]'
-                    }`}
-                  >
-                    {count.value}
-                  </span>
-                )}
-              </div>
-              <span
-                className={`text-[10px] font-medium leading-none tracking-wide ${
-                  isActive ? 'text-[#F2F4F7]' : 'text-[#A6ADB8]'
+            return (
+              <button
+                key={page.id}
+                role="tab"
+                aria-selected={isActive}
+                aria-disabled={lock.locked}
+                onClick={() => {
+                  if (lock.locked && lock.blockingStage) {
+                    setActivePage(lock.blockingStage);
+                    return;
+                  }
+                  setActivePage(page.id);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    const next = DOCK_PAGES[(idx + 1) % DOCK_PAGES.length];
+                    if (isPreProdStage(next.id) && isStageLocked(project, next.id).locked) return;
+                    setActivePage(next.id);
+                  } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    const prev = DOCK_PAGES[(idx - 1 + DOCK_PAGES.length) % DOCK_PAGES.length];
+                    if (isPreProdStage(prev.id) && isStageLocked(project, prev.id).locked) return;
+                    setActivePage(prev.id);
+                  }
+                }}
+                title={`${page.step}. ${page.fullTitle} (Alt+${page.step})${
+                  lock.locked
+                    ? ` · LOCKED (${lock.reason})`
+                    : isStageApproved
+                    ? ' · Approved ✓'
+                    : isStale
+                    ? ' · STALE (Re-approve)'
+                    : ''
+                }${count ? ` — ${count.tooltip}` : ''}`}
+                className={`relative h-[48px] min-w-[68px] px-3 rounded-full flex flex-col items-center justify-center gap-0.5 transition-all focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40 ${
+                  lock.locked
+                    ? 'opacity-35 text-white/40 cursor-not-allowed'
+                    : isActive
+                    ? 'lg-glass-pill-active text-white cursor-pointer'
+                    : 'text-white/60 hover:text-white hover:bg-white/[0.07] cursor-pointer'
                 }`}
               >
-                {page.label}
-              </span>
-              {isActive && (
-                <span className="absolute bottom-0 left-1.5 right-1.5 h-[2.5px] rounded-t-full bg-[#F04B5B]" />
-              )}
-            </button>
-          );
-        })}
-      </nav>
+                <div className="relative flex items-center justify-center">
+                  <Icon
+                    className={`w-[20px] h-[20px] transition-transform ${
+                      isActive ? 'text-white scale-110 drop-shadow-[0_2px_10px_rgba(255,255,255,0.45)]' : 'text-white/65'
+                    }`}
+                  />
+                  {lock.locked ? (
+                    <Lock className="w-2.5 h-2.5 text-white/45 absolute -top-1 -left-2" />
+                  ) : isStageApproved ? (
+                    <span
+                      title="Stage Approved"
+                      className="w-2 h-2 rounded-full bg-[#30D158] border border-black/80 absolute -top-0.5 -left-1.5 shadow-[0_0_8px_rgba(48,209,88,0.85)]"
+                    />
+                  ) : isStale ? (
+                    <span
+                      title="Upstream Modified — Needs Re-Approval"
+                      className="w-2 h-2 rounded-full bg-[#FF9F0A] border border-black/80 absolute -top-0.5 -left-1.5"
+                    />
+                  ) : null}
+                  {count && (
+                    <span
+                      title={count.tooltip}
+                      className={`hidden xl:inline-flex items-center justify-center absolute -top-1.5 -right-3.5 text-[9px] font-mono px-1 min-w-[16px] h-[14px] rounded-full border ${
+                        isActive
+                          ? 'bg-white/25 border-white/50 text-white'
+                          : 'bg-white/[0.08] border-white/15 text-white/65'
+                      }`}
+                    >
+                      {count.value}
+                    </span>
+                  )}
+                </div>
+                <span
+                  className={`text-[10px] font-medium leading-none tracking-wide ${
+                    isActive ? 'text-white' : 'text-white/60'
+                  }`}
+                >
+                  {page.label}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
 
-      {/* Far Right: Studio Settings & Engines */}
-      <button
-        onClick={() => setSettingsOpen(true)}
-        className="h-11 px-3 rounded-md hover:bg-[#22262D] text-[#A6ADB8] hover:text-[#F2F4F7] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer shrink-0"
-        title="Studio Setup & AI Engines (Ctrl+,)"
-      >
-        <StudioSetupIcon className="w-[22px] h-[22px]" />
-        <span className="text-[10px] font-medium leading-none tracking-wide">Setup</span>
-      </button>
+        {/* Far Right: Studio Settings & Engines */}
+        <button
+          onClick={() => setSettingsOpen(true)}
+          className="h-12 px-3.5 rounded-full hover:bg-white/[0.08] border border-transparent hover:border-white/15 text-white/70 hover:text-white flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer shrink-0"
+          title="Studio Setup & AI Engines (Ctrl+,)"
+        >
+          <StudioSetupIcon className="w-[20px] h-[20px]" />
+          <span className="text-[10px] font-medium leading-none tracking-wide">Setup</span>
+        </button>
+      </div>
     </footer>
   );
 }

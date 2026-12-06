@@ -307,7 +307,7 @@ export function TopBar({
               durationSec: 4,
               text: project.title.toUpperCase(),
               subtext: 'CREATOR X STUDIO',
-              color: '#ffffff',
+              color: '#FFFFFF',
               bgColor: 'transparent',
               fontSize: 34,
               posX: 0,
@@ -328,7 +328,7 @@ export function TopBar({
               startTimeSec: Math.round(playheadSec * 10) / 10,
               durationSec: 5,
               text: '',
-              color: '#ffffff',
+              color: '#FFFFFF',
               bgColor: '#000000',
               fontSize: 24,
               posX: 0,
@@ -663,9 +663,9 @@ export function TopBar({
       {/* SINGLE UNIFIED RESOLVE 21 HEADER BAR (Menu + Studio Tools + Timecode + Controls) */}
       <header
         ref={headerRef}
-        className="h-10 resolve-panel-header px-2.5 flex items-center justify-between gap-2 shrink-0 select-none text-xs z-40"
+        className="h-12 shrink-0 flex items-center justify-between gap-2 px-3.5 select-none text-xs z-40 border-b border-white/[0.08] lg-glass-soft"
       >
-        {/* LEFT: Resolve Emblem + Interactive Menus + Undo/Redo */}
+        {/* LEFT: Brand + Menus + Undo/Redo */}
         <div className="flex items-center gap-0.5 min-w-0">
           {Object.keys(menus).map((menuName) => {
             const isOpen = openMenu === menuName;
@@ -682,43 +682,41 @@ export function TopBar({
                     openMenuFromButton(menuName, e.currentTarget);
                   }
                 }}
-                className={`px-2 py-1 rounded-xs flex items-center gap-1.5 text-[11px] transition-colors cursor-pointer shrink-0 ${
+                className={`px-3 py-1.5 rounded-full flex items-center gap-2 text-[11.5px] transition-all cursor-pointer shrink-0 ${
                   isOpen
-                    ? 'bg-[#363a48] text-white'
+                    ? 'bg-white/[0.15] text-white ring-1 ring-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]'
                     : isBrand
-                      ? 'text-zinc-100 font-bold hover:bg-white/[0.06]'
-                      : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'
+                      ? 'text-white font-bold hover:bg-white/[0.08]'
+                      : 'text-white/75 hover:bg-white/[0.08] hover:text-white'
                 } ${!isBrand && menuName !== 'File' && menuName !== 'Edit' && menuName !== 'Help' ? 'hidden md:inline-flex' : ''}`}
               >
                 {isBrand && (
-                  <span className="relative flex items-center justify-center w-3.5 h-3.5 shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 absolute top-0 left-1" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 absolute bottom-0 left-0" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 absolute bottom-0 right-0" />
+                  <span className="relative w-6 h-6 rounded-full bg-gradient-to-b from-white/25 to-white/[0.06] border border-white/25 flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_14px_rgba(0,0,0,0.65)] shrink-0">
+                    <Sparkles className="w-3 h-3 text-white" />
                   </span>
                 )}
-                <span>{menuName}</span>
+                <span className={isBrand ? 'tracking-tight' : ''}>{menuName}</span>
               </button>
             );
           })}
 
-          <span className="h-4 w-px bg-[#333745] mx-1.5 shrink-0" />
+          <span className="h-4 w-px bg-white/10 mx-1.5 shrink-0" />
 
           <button
             onClick={undo}
             disabled={past.length === 0}
-            className="btn-studio btn-ghost p-1.5 shrink-0"
+            className="lg-circle-btn w-8 h-8 text-white/75 hover:text-white disabled:opacity-30 cursor-pointer shrink-0"
             title={`Undo (Ctrl+Z) — ${past.length}`}
           >
-            <Undo2 className="w-4 h-4" />
+            <Undo2 className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={redo}
             disabled={future.length === 0}
-            className="btn-studio btn-ghost p-1.5 shrink-0"
+            className="lg-circle-btn w-8 h-8 text-white/75 hover:text-white disabled:opacity-30 cursor-pointer shrink-0"
             title={`Redo (Ctrl+Y) — ${future.length}`}
           >
-            <Redo2 className="w-4 h-4" />
+            <Redo2 className="w-3.5 h-3.5" />
           </button>
         </div>
 
@@ -727,15 +725,15 @@ export function TopBar({
           <input
             value={project.title}
             onChange={(e) => updateProjectMeta({ title: e.target.value })}
-            className="bg-transparent text-xs font-semibold text-zinc-100 focus:outline-none focus:bg-[#111216] px-2 py-0.5 rounded border border-transparent focus:border-[#e5484d]/60 w-40 2xl:w-52 truncate text-center"
+            className="bg-transparent text-xs font-semibold text-white/95 focus:outline-none focus:bg-white/[0.07] px-3 py-1 rounded-full border border-transparent focus:border-white/25 w-40 2xl:w-52 truncate text-center transition-all"
             title="Click to rename project"
           />
-          <div className="flex items-center gap-2 bg-[#111217] border border-[#2f3340] rounded-full px-3 py-0.5 shadow-inner shrink-0">
-            <span className="resolve-timecode text-[11px] font-semibold text-[#f25f64]">
+          <div className="flex items-center gap-2 bg-white/[0.05] border border-white/12 rounded-full px-3.5 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] shrink-0">
+            <span className="resolve-timecode text-[11px] font-semibold text-white/95">
               {formatTimecode(playheadSec, project.fps)}
             </span>
-            <span className="h-2.5 w-px bg-[#2f3340]" />
-            <span className="text-[10px] text-zinc-400">
+            <span className="h-2.5 w-px bg-white/15" />
+            <span className="text-[10px] text-white/55">
               {project.aspectRatio} • {project.fps}p
             </span>
           </div>
@@ -745,54 +743,56 @@ export function TopBar({
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={onToggleAiChat}
-            className={`btn-studio btn-pill px-2.5 py-1 text-[11px] ${
-              aiChatOpen ? 'btn-primary' : 'btn-ai'
+            className={`px-3.5 h-8 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              aiChatOpen
+                ? 'bg-[#0A84FF] text-white border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_6px_18px_-6px_rgba(10,132,255,0.75)]'
+                : 'lg-glass-soft text-white/85 hover:text-white'
             }`}
             title="Toggle AI Director Panel (Ctrl+J)"
           >
-            <Sparkles className="w-4 h-4" />
-            <span className="hidden sm:inline">AI</span>
+            <Sparkles className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline font-semibold">AI</span>
           </button>
 
           <button
             onClick={onOpenCommand}
-            className="hidden md:inline-flex btn-studio btn-secondary btn-pill px-2 py-1 text-[10px]"
+            className="hidden md:inline-flex items-center gap-1 h-8 px-3 rounded-full lg-glass-soft text-[10.5px] text-white/75 hover:text-white cursor-pointer"
             title="Command Palette (Ctrl+K)"
           >
-            <Command className="w-3.5 h-3.5 text-zinc-400" />
+            <Command className="w-3.5 h-3.5 text-white/60" />
             <span>⌘K</span>
           </button>
 
           <button
             onClick={() => setSettingsOpen(true)}
-            className={`btn-studio btn-pill p-1.5 ${
+            className={`lg-circle-btn w-8 h-8 cursor-pointer ${
               localBridgeOnline
-                ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
-                : 'btn-secondary !text-zinc-400'
+                ? '!bg-[#30D158]/15 !border-[#30D158]/45 text-[#30D158] shadow-[0_0_16px_-4px_rgba(48,209,88,0.65)]'
+                : 'text-white/65 hover:text-white'
             }`}
             title="Local AI Bridge & System Preferences (Ctrl+,)"
           >
             {localBridgeOnline ? (
               <Wifi className="w-4 h-4 text-emerald-400" />
             ) : (
-              <WifiOff className="w-4 h-4 text-zinc-500" />
+              <WifiOff className="w-4 h-4 text-slate-500" />
             )}
           </button>
 
           <input ref={fileRef} type="file" accept=".json" onChange={handleImportFile} className="hidden" />
           <button
             onClick={() => fileRef.current?.click()}
-            className="btn-studio btn-ghost p-1.5"
+            className="lg-circle-btn w-8 h-8 text-white/70 hover:text-white cursor-pointer"
             title="Import Project JSON"
           >
-            <Upload className="w-4 h-4" />
+            <Upload className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => exportFullProjectJson(project)}
-            className="btn-studio btn-ghost p-1.5"
+            className="lg-circle-btn w-8 h-8 text-white/70 hover:text-white cursor-pointer"
             title="Export Project JSON (Ctrl+E)"
           >
-            <Download className="w-4 h-4" />
+            <Download className="w-3.5 h-3.5" />
           </button>
         </div>
       </header>
@@ -802,10 +802,10 @@ export function TopBar({
         <div
           ref={dropdownRef}
           style={{ left: `${menuPos.left}px`, top: `${menuPos.top}px` }}
-          className="fixed min-w-[248px] max-h-[82vh] overflow-y-auto resolve-menu-dropdown rounded-sm py-1 z-[100] select-none"
+          className="fixed min-w-[248px] max-h-[82vh] overflow-y-auto resolve-menu-dropdown rounded-xl py-1.5 z-[100] select-none"
         >
           {openMenu === 'Help' && (
-            <div className="px-2 pb-1.5 mb-1 border-b border-[#363946]">
+            <div className="px-2.5 pb-2 mb-1.5 border-b border-white/10">
               <div className="relative">
                 <Search className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
                 <input
@@ -813,7 +813,7 @@ export function TopBar({
                   value={helpQuery}
                   onChange={(e) => setHelpQuery(e.target.value)}
                   placeholder="Search any command..."
-                  className="w-full bg-[#15161b] border border-[#e5484d] rounded-xs pl-6 pr-2 py-1 text-[11px] text-zinc-100 focus:outline-none"
+                  className="w-full bg-white/[0.06] border border-white/15 rounded-full pl-6 pr-2.5 py-1.5 text-[11px] text-white placeholder:text-white/40 focus:outline-none focus:border-white/35"
                 />
               </div>
               {helpMatches.length > 0 && (
@@ -825,14 +825,14 @@ export function TopBar({
                         m.action();
                         setOpenMenu(null);
                       }}
-                      className="w-full px-2 py-1 text-left text-[11px] hover:bg-[#373b4a] text-zinc-100 flex items-center justify-between rounded-xs cursor-pointer"
+                      className="w-full px-2 py-1 text-left text-[11px] hover:bg-[#4F8CFF]/12 text-zinc-100 flex items-center justify-between rounded-xs cursor-pointer"
                     >
                       <span className="truncate">
-                        <span className="text-zinc-500 mr-1">{m.menu} ›</span>
+                        <span className="text-slate-500 mr-1">{m.menu} ›</span>
                         {m.label}
                       </span>
                       {m.shortcut && (
-                        <span className="text-[10px] text-zinc-400 font-mono ml-2">
+                        <span className="text-[10px] text-slate-400 font-mono ml-2">
                           {m.shortcut}
                         </span>
                       )}
@@ -845,7 +845,7 @@ export function TopBar({
 
           {menus[openMenu].map((entry, i) => {
             if (entry.type === 'divider') {
-              return <div key={i} className="my-1 border-t border-[#363946]" />;
+              return <div key={i} className="my-1 border-t border-white/10" />;
             }
             return (
               <button
@@ -855,7 +855,7 @@ export function TopBar({
                   entry.action?.();
                   setOpenMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-left text-[11px] flex items-center justify-between gap-4 hover:bg-[#373b4a] disabled:opacity-35 disabled:hover:bg-transparent text-zinc-200 hover:text-white cursor-pointer"
+                className="w-full px-3 py-1.5 text-left text-[11px] flex items-center justify-between gap-4 hover:bg-[#4F8CFF]/12 disabled:opacity-35 disabled:hover:bg-transparent text-slate-200 hover:text-white cursor-pointer"
               >
                 <span className="flex items-center gap-2 truncate">
                   <span className="w-3 flex items-center justify-center shrink-0">
@@ -864,7 +864,7 @@ export function TopBar({
                   <span className="truncate">{entry.label}</span>
                 </span>
                 {entry.shortcut && (
-                  <span className="text-[10px] text-zinc-500 font-mono shrink-0">
+                  <span className="text-[10px] text-slate-500 font-mono shrink-0">
                     {entry.shortcut}
                   </span>
                 )}

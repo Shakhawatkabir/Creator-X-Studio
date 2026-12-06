@@ -1,0 +1,383 @@
+/* ============================================================================
+ * Creator X Studio — Liquid Glass Primitives, Pop-Pop Springs, Scroll & Drag
+ * ============================================================================ */
+
+/* Ambient OLED Liquid Refraction Canvas */
+.app-aurora,
+.lg-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(60rem 44rem at 14% -12%, rgba(255, 255, 255, 0.055), transparent 64%),
+    radial-gradient(50rem 36rem at 88% -8%, rgba(255, 255, 255, 0.04), transparent 62%),
+    radial-gradient(46rem 32rem at 50% 108%, rgba(48, 209, 88, 0.055), transparent 60%),
+    linear-gradient(180deg, #030305 0%, #050608 55%, #07080b 100%);
+}
+
+.app-aurora::after,
+.lg-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.045) 0%, transparent 65%);
+  opacity: 0.7;
+}
+
+.app-aurora > .orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(110px);
+  opacity: 0.35;
+}
+
+/* Smoked Liquid Glass Surfaces */
+.lg-glass {
+  background: linear-gradient(180deg, rgba(32, 34, 41, 0.56) 0%, rgba(16, 17, 21, 0.62) 100%);
+  border: 1px solid var(--lg-border-glass);
+  box-shadow:
+    inset 0 1px 0 var(--lg-inset-top),
+    inset 0 -1px 0 var(--lg-inset-bottom),
+    0 16px 40px -18px rgba(0, 0, 0, 0.85);
+  backdrop-filter: var(--lg-blur-medium);
+  -webkit-backdrop-filter: var(--lg-blur-medium);
+}
+
+.lg-glass-soft {
+  background: linear-gradient(180deg, rgba(24, 26, 32, 0.52) 0%, rgba(12, 13, 17, 0.58) 100%);
+  border: 1px solid var(--lg-border-subtle);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: var(--lg-blur-light);
+  -webkit-backdrop-filter: var(--lg-blur-light);
+}
+
+/* Floating Capsule Shell (matching Apple Liquid Glass Tab Dock & Command Pill) */
+.lg-dock-capsule {
+  background: linear-gradient(180deg, rgba(36, 38, 45, 0.68) 0%, rgba(18, 19, 24, 0.72) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--lg-radius-pill);
+  box-shadow:
+    inset 0 1.25px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    var(--lg-shadow-float);
+  backdrop-filter: var(--lg-blur-heavy);
+  -webkit-backdrop-filter: var(--lg-blur-heavy);
+}
+
+/* Active Translucent Lens Bubble inside Dock / Segmented Bar */
+.lg-glass-pill-active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.09) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: var(--lg-radius-pill);
+  box-shadow: var(--lg-shadow-bubble);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+/* Circular Glass Icon Button */
+.lg-circle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(44, 47, 56, 0.62) 0%, rgba(22, 24, 29, 0.66) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 10px 24px -10px rgba(0, 0, 0, 0.78);
+  backdrop-filter: var(--lg-blur-medium);
+  -webkit-backdrop-filter: var(--lg-blur-medium);
+  color: var(--lg-text-primary);
+  cursor: pointer;
+}
+
+.lg-circle-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(64, 68, 80, 0.72) 0%, rgba(30, 32, 40, 0.74) 100%);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Carved Glass Card */
+.lg-card {
+  background: linear-gradient(180deg, rgba(26, 28, 34, 0.62) 0%, rgba(14, 15, 19, 0.68) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: var(--lg-radius-xl);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+    0 20px 44px -22px rgba(0, 0, 0, 0.88);
+  backdrop-filter: var(--lg-blur-medium);
+  -webkit-backdrop-filter: var(--lg-blur-medium);
+}
+
+/* Pop-Pop Tactile Button Physics (applied globally to interactive buttons & pills) */
+.lg-pop,
+button:not([data-no-pop]),
+[role="tab"]:not([data-no-pop]) {
+  transition:
+    transform 240ms var(--lg-spring-pop),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    box-shadow 220ms ease,
+    filter 180ms ease;
+}
+
+.lg-pop:hover:not(:disabled):not([aria-disabled="true"]),
+button:not(:disabled):not([aria-disabled="true"]):not([data-no-pop]):hover,
+[role="tab"]:not([aria-disabled="true"]):not([data-no-pop]):hover {
+  transform: translateY(-0.5px);
+}
+
+.lg-pop:active:not(:disabled):not([aria-disabled="true"]),
+button:not(:disabled):not([aria-disabled="true"]):not([data-no-pop]):active,
+[role="tab"]:not([aria-disabled="true"]):not([data-no-pop]):active {
+  transform: scale(0.935) translateY(0.5px);
+  transition-duration: 90ms;
+}
+
+/* Smooth Scrolling & Glass Scrollbars */
+html,
+body,
+main,
+aside,
+.overflow-auto,
+.overflow-y-auto,
+.overflow-x-auto {
+  scroll-behavior: smooth;
+  overscroll-behavior: contain;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 9999px;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+  transition: background 180ms ease;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.34);
+}
+
+/* Seamless Drag Affordance for Draggable Clips/Cards */
+[draggable="true"] {
+  cursor: grab;
+  transition: transform 200ms var(--lg-spring-pop), box-shadow 200ms ease, border-color 180ms ease;
+}
+
+[draggable="true"]:hover {
+  box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+[draggable="true"]:active {
+  cursor: grabbing;
+  transform: scale(0.985);
+}
+
+/* Tactile Glass Range Sliders (matching Liquid Glass Reference Image 3) */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.14));
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(220, 224, 232, 0.92) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.18),
+    inset 0 1px 0 #ffffff;
+  margin-top: -5.5px;
+  transition: transform 180ms var(--lg-spring-pop), box-shadow 180ms ease;
+}
+
+input[type="range"]:hover::-webkit-slider-thumb {
+  transform: scale(1.16);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.75), 0 0 0 4px rgba(255, 255, 255, 0.12);
+}
+
+input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.24);
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(8px);
+}
+
+/* Studio / Resolve Shared Classes Remapped cleanly to Liquid Glass Dark */
+.studio-canvas {
+  background: transparent;
+}
+
+.studio-panel,
+.studio-surface,
+.cx-card {
+  background: linear-gradient(180deg, rgba(24, 26, 32, 0.58) 0%, rgba(12, 13, 17, 0.66) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+    0 18px 42px -22px rgba(0, 0, 0, 0.88);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+}
+
+.cx-glass,
+.resolve-panel-header,
+.resolve-subbar {
+  background: linear-gradient(180deg, rgba(24, 26, 32, 0.72) 0%, rgba(13, 14, 18, 0.74) 100%);
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(24px) saturate(170%);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+}
+
+.resolve-menu-dropdown {
+  background: linear-gradient(180deg, rgba(28, 30, 37, 0.84) 0%, rgba(14, 15, 19, 0.9) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 18px;
+  box-shadow:
+    0 28px 64px -14px rgba(0, 0, 0, 0.94),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(32px) saturate(185%);
+  -webkit-backdrop-filter: blur(32px) saturate(185%);
+}
+
+.studio-input,
+.cx-input {
+  background-color: rgba(10, 11, 15, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 12px;
+  color: #f5f7fa;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  transition: border-color 160ms ease, box-shadow 180ms ease, background-color 160ms ease;
+}
+
+.studio-input:hover,
+.cx-input:hover {
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.studio-input:focus,
+.cx-input:focus {
+  outline: none;
+  border-color: rgba(255, 255, 255, 0.48);
+  background-color: rgba(14, 16, 22, 0.84);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45), 0 0 0 3px rgba(255, 255, 255, 0.1);
+}
+
+/* Glass Action Buttons */
+.btn-studio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  font-weight: 500;
+  border-radius: 9999px;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.btn-secondary,
+.cx-btn-ghost {
+  background: linear-gradient(180deg, rgba(44, 47, 56, 0.56) 0%, rgba(22, 24, 29, 0.62) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #e6e9ef;
+  border-radius: 9999px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 4px 14px -6px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(16px) saturate(150%);
+}
+
+.btn-secondary:hover:not(:disabled),
+.cx-btn-ghost:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(58, 62, 74, 0.68) 0%, rgba(30, 32, 40, 0.72) 100%);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.btn-primary,
+.btn-resolve-save,
+.cx-btn-primary {
+  background: linear-gradient(180deg, #ff5b69 0%, #e13d4d 100%);
+  border: 1px solid rgba(255, 195, 200, 0.42);
+  color: #ffffff;
+  font-weight: 600;
+  border-radius: 9999px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 10px 24px -8px rgba(240, 75, 91, 0.75);
+}
+
+.btn-primary:hover:not(:disabled),
+.btn-resolve-save:hover:not(:disabled),
+.cx-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 14px 30px -8px rgba(240, 75, 91, 0.9);
+}
+
+.btn-ai {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  font-weight: 600;
+  border-radius: 9999px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 18px -6px rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+
+.btn-ai:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.1) 100%);
+  border-color: rgba(255, 255, 255, 0.38);
+}
+
+.btn-ghost {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #a1a7b3;
+  border-radius: 9999px;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.btn-ghost-active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.19) 0%, rgba(255, 255, 255, 0.08) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+  border-radius: 9999px;
+  box-shadow: var(--lg-shadow-bubble);
+}

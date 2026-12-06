@@ -1,116 +1,60 @@
 @import "tailwindcss";
+@import "./design/tokens.css";
+@import "./design/liquidGlass.css";
 
 @layer base {
-  :root {
-    /* Exact DaVinci Resolve Studio 21 Neutral Graphite-Charcoal Palette */
-    --resolve-bg: #15161a;
-    --resolve-panel: #1d1e24;
-    --resolve-panel-alt: #23252c;
-    --resolve-header: #25272f;
-    --resolve-surface: #282a33;
-    --resolve-menu: #24262e;
-    --resolve-input: #14151a;
-    --resolve-border: #323540;
-    --resolve-border-strong: #454958;
-    --resolve-red: #e5484d;
-    --resolve-red-hi: #f25f64;
-    --resolve-amber: #f59e0b;
-    --resolve-cyan: #22d3ee;
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: var(--lg-bg-void);
+    color: var(--lg-text-primary);
   }
 
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: #3a3e4d #14151a;
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter",
+      "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
-  *::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.015em;
   }
 
-  *::-webkit-scrollbar-track {
-    background: #14151a;
+  ::selection {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
   }
 
-  *::-webkit-scrollbar-thumb {
-    background-color: #3a3e4d;
-    border-radius: 9999px;
-  }
-
-  *::-webkit-scrollbar-thumb:hover {
-    background-color: #52586c;
-  }
-
-  /* Custom DaVinci Resolve 21 Precision Range Sliders */
-  input[type="range"] {
-    -webkit-appearance: none;
-    appearance: none;
-    background: transparent;
-    cursor: pointer;
-  }
-
-  input[type="range"]::-webkit-slider-runnable-track {
-    height: 3px;
-    border-radius: 9999px;
-    background: linear-gradient(90deg, #373b49, #454a5c);
-  }
-
-  input[type="range"]::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 11px;
-    height: 11px;
-    border-radius: 9999px;
-    background: linear-gradient(180deg, #f1f3f8 0%, #bcc1cf 100%);
-    border: 1px solid #101115;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
-    margin-top: -4px;
-    transition: transform 120ms ease, background 120ms ease;
-  }
-
-  input[type="range"]:hover::-webkit-slider-thumb {
-    transform: scale(1.15);
-    background: #ffffff;
-  }
-
-  input[type="range"]::-moz-range-track {
-    height: 3px;
-    border-radius: 9999px;
-    background: #3c4050;
-  }
-
-  input[type="range"]::-moz-range-thumb {
-    width: 11px;
-    height: 11px;
-    border-radius: 9999px;
-    background: linear-gradient(180deg, #f1f3f8 0%, #bcc1cf 100%);
-    border: 1px solid #101115;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
-  }
-
-  /* Custom Resolve 21 Dark Checkboxes */
+  /* Apple Liquid Glass Checkboxes */
   input[type="checkbox"].resolve-check {
     -webkit-appearance: none;
     appearance: none;
-    width: 14px;
-    height: 14px;
-    border-radius: 3px;
-    background-color: #16171c;
-    border: 1px solid #484c5c;
+    width: 16px;
+    height: 16px;
+    border-radius: 6px;
+    background-color: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.22);
     display: inline-grid;
     place-content: center;
     cursor: pointer;
     flex-shrink: 0;
-    transition: border-color 120ms ease, background-color 120ms ease;
+    transition: all 160ms var(--lg-spring-pop);
   }
 
   input[type="checkbox"].resolve-check:hover {
-    border-color: #70768c;
+    border-color: rgba(255, 255, 255, 0.42);
+    background-color: rgba(255, 255, 255, 0.12);
   }
 
   input[type="checkbox"].resolve-check:checked {
-    background-color: #202229;
-    border-color: #7b8198;
+    background: linear-gradient(180deg, #34d399 0%, #30d158 100%);
+    border-color: rgba(255, 255, 255, 0.48);
+    box-shadow: 0 0 12px rgba(48, 209, 88, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.4);
   }
 
   input[type="checkbox"].resolve-check:checked::before {
@@ -118,155 +62,8 @@
     width: 8px;
     height: 8px;
     clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
-    background-color: #f4f5f8;
+    background-color: #031507;
   }
-}
-
-.studio-canvas {
-  background-color: var(--resolve-bg);
-}
-
-.studio-panel {
-  background-color: var(--resolve-panel);
-  border: 1px solid var(--resolve-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
-}
-
-.resolve-panel-header {
-  background: linear-gradient(180deg, #272932 0%, #20222a 100%);
-  border-bottom: 1px solid var(--resolve-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
-}
-
-.resolve-subbar {
-  background: linear-gradient(180deg, #24262e 0%, #1d1f26 100%);
-  border-bottom: 1px solid var(--resolve-border);
-}
-
-.studio-surface {
-  background: linear-gradient(180deg, #272933 0%, #21232b 100%);
-  border: 1px solid var(--resolve-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
-}
-
-.resolve-menu-dropdown {
-  background-color: #24262e;
-  border: 1px solid #3c3f4d;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-}
-
-.studio-input {
-  background-color: var(--resolve-input);
-  border: 1px solid #333744;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
-  transition: border-color 140ms ease, box-shadow 140ms ease;
-}
-
-.studio-input:hover {
-  border-color: #484d5f;
-}
-
-.studio-input:focus {
-  outline: none;
-  border-color: rgba(229, 72, 77, 0.85);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5), 0 0 0 2px rgba(229, 72, 77, 0.16);
-}
-
-/* DaVinci Resolve 21 Machined Buttons */
-.btn-studio {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  font-weight: 500;
-  border-radius: 0.45rem;
-  transition: all 140ms cubic-bezier(0.2, 0, 0, 1);
-  cursor: pointer;
-  white-space: nowrap;
-  user-select: none;
-}
-
-.btn-studio:active:not(:disabled) {
-  transform: translateY(0.5px) scale(0.985);
-}
-
-.btn-studio:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.btn-secondary {
-  background: linear-gradient(180deg, #2e313c 0%, #242730 100%);
-  border: 1px solid #414554;
-  color: #e2e4ec;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.3);
-}
-
-.btn-secondary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #373b48 0%, #2c303b 100%);
-  border-color: #585e72;
-  color: #ffffff;
-}
-
-/* Iconic Resolve 21 Dialog Save Button (Dark pill + crisp coral-red border) */
-.btn-resolve-save {
-  background: linear-gradient(180deg, #282428 0%, #201d21 100%);
-  border: 1.5px solid #e5484d;
-  color: #f8f9fc;
-  font-weight: 600;
-  border-radius: 9999px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 10px rgba(229, 72, 77, 0.18);
-}
-
-.btn-resolve-save:hover:not(:disabled) {
-  background: linear-gradient(180deg, #e5484d 0%, #cf363c 100%);
-  border-color: #f47276;
-  color: #ffffff;
-}
-
-.btn-primary {
-  background: linear-gradient(180deg, #ed555a 0%, #d1383e 100%);
-  border: 1px solid #f47579;
-  color: #ffffff;
-  font-weight: 600;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 10px rgba(229, 72, 77, 0.25);
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #f4666b 0%, #dc4349 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 3px 14px rgba(229, 72, 77, 0.36);
-}
-
-.btn-ai {
-  background: linear-gradient(135deg, rgba(34, 211, 238, 0.2) 0%, rgba(139, 92, 246, 0.24) 100%);
-  border: 1px solid rgba(56, 189, 248, 0.45);
-  color: #dcf7ff;
-  font-weight: 600;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 12px rgba(34, 211, 238, 0.14);
-}
-
-.btn-ai:hover:not(:disabled) {
-  background: linear-gradient(135deg, rgba(34, 211, 238, 0.3) 0%, rgba(139, 92, 246, 0.35) 100%);
-  border-color: rgba(103, 232, 249, 0.72);
-  color: #ffffff;
-}
-
-.btn-ghost {
-  background: transparent;
-  border: 1px solid transparent;
-  color: #a8aebf;
-}
-
-.btn-ghost:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.06);
-  color: #f4f5f8;
-}
-
-.btn-ghost-active {
-  background: linear-gradient(180deg, #323542 0%, #282b36 100%);
-  border: 1px solid #454a5c;
-  color: #ffffff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 .btn-pill {
@@ -277,4 +74,199 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   letter-spacing: 0.08em;
   font-variant-numeric: tabular-nums;
+}
+
+.cx-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 30px;
+  padding: 0 0.85rem;
+  border-radius: 9999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #a1a7b3;
+  border: 1px solid transparent;
+  transition: all 200ms var(--lg-spring-pop);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cx-tab:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.cx-tab-active {
+  color: #ffffff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.08) 100%);
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: var(--lg-shadow-bubble);
+}
+
+.cx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #e2e6ee;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px);
+}
+
+.cx-kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  padding: 0.1rem 0.4rem;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #d4d8e0;
+}
+
+.cx-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #8f96a3;
+}
+
+.cx-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+}
+
+.cx-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.cx-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.1) 45%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(255, 255, 255, 0.1) 55%,
+    transparent 80%
+  );
+  transform: translateX(-100%);
+  animation: cx-shimmer 1.8s infinite;
+}
+
+@keyframes cx-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes cx-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cx-fade-up {
+  animation: cx-fade-up 0.35s var(--lg-spring-pop) both;
+}
+
+/* ============================================================================
+ * Seamless Unified Obsidian Liquid Glass Utility Remap across ALL Pages
+ * Transforms all legacy indigo/slate/flat surfaces into pure Dark Liquid Glass
+ * ============================================================================ */
+@layer utilities {
+  /* Void & Deep Canvas */
+  .bg-\[\#05070F\],
+  .bg-\[\#070B18\],
+  .bg-\[\#080D1C\],
+  .bg-\[\#0B0D11\],
+  .bg-\[\#101216\],
+  .bg-\[\#111318\],
+  .bg-\[\#12141A\] {
+    background-color: rgba(8, 9, 12, 0.72);
+    backdrop-filter: blur(16px) saturate(145%);
+  }
+
+  /* Primary Smoked Frosted Glass Panels */
+  .bg-\[\#0A1124\],
+  .bg-\[\#0B1226\],
+  .bg-\[\#111623\],
+  .bg-\[\#14171C\],
+  .bg-\[\#14171D\],
+  .bg-\[\#191C21\],
+  .bg-\[\#191C23\],
+  .bg-\[\#191D26\],
+  .bg-\[\#1A1B1F\] {
+    background-color: rgba(20, 22, 27, 0.62);
+    backdrop-filter: blur(24px) saturate(165%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  /* Elevated Interactive Glass Surfaces */
+  .bg-\[\#121A30\],
+  .bg-\[\#131C36\],
+  .bg-\[\#171E2F\],
+  .bg-\[\#1A2440\],
+  .bg-\[\#1B2544\],
+  .bg-\[\#1D2128\],
+  .bg-\[\#1D2129\],
+  .bg-\[\#1F283E\],
+  .bg-\[\#22262D\],
+  .bg-\[\#223052\],
+  .bg-\[\#262934\],
+  .bg-\[\#2A2F38\],
+  .bg-\[\#2B3A60\] {
+    background-color: rgba(34, 37, 45, 0.56);
+    backdrop-filter: blur(18px) saturate(155%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.11);
+  }
+
+  /* Crisp Specular Hairline Glass Borders */
+  .border-\[\#1F2940\],
+  .border-\[\#232E48\],
+  .border-\[\#263252\],
+  .border-\[\#2A2E39\],
+  .border-\[\#2B2E38\],
+  .border-\[\#2B3A60\],
+  .border-\[\#2C313C\],
+  .border-\[\#30353E\],
+  .border-\[\#343846\] {
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  /* Remap legacy electric indigo primary accents cleanly to Liquid Glass Silver/Red */
+  .bg-\[\#4F8CFF\] {
+    background-image: linear-gradient(180deg, #ff5b69 0%, #e13d4d 100%);
+    background-color: #f04b5b;
+    border-color: rgba(255, 200, 205, 0.38);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 8px 20px -8px rgba(240, 75, 91, 0.72);
+  }
+
+  .bg-\[\#3B76E8\] {
+    background-image: linear-gradient(180deg, #ff6c78 0%, #e13d4d 100%);
+    background-color: #ff5b69;
+  }
+
+  .text-\[\#4F8CFF\],
+  .text-\[\#7FB2FF\],
+  .text-\[\#93C5FD\] {
+    color: #e2e6ee;
+  }
+
+  .border-\[\#4F8CFF\] {
+    border-color: rgba(255, 255, 255, 0.32);
+  }
 }

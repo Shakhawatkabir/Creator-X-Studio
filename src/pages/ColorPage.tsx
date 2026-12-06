@@ -104,10 +104,10 @@ function ResolveColorWheel({
         className="w-20 h-20 rounded-full p-[3px] relative cursor-crosshair select-none shadow-lg"
         style={{
           background:
-            'conic-gradient(from 0deg, #ef4444, #f59e0b, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444)',
+            'conic-gradient(from 0deg, #EF4444, #F59E0B, #22C55E, #06B6D4, #3B82F6, #A855F7, #EF4444)',
         }}
       >
-        <div className="w-full h-full rounded-full bg-[#131419] relative border border-black/60">
+        <div className="w-full h-full rounded-full bg-[#0F131D] relative border border-black/60">
           <div className="absolute left-1/2 top-2 bottom-2 w-px bg-white/10 pointer-events-none" />
           <div className="absolute top-1/2 left-2 right-2 h-px bg-white/10 pointer-events-none" />
           <div
@@ -118,10 +118,10 @@ function ResolveColorWheel({
       </div>
 
       <div className="grid grid-cols-4 gap-0.5 w-full text-[8px] font-mono text-center">
-        <div className="bg-[#101116] border-b border-rose-500/80 py-0.5 text-zinc-200">{(value.r / 100).toFixed(2)}</div>
-        <div className="bg-[#101116] border-b border-emerald-500/80 py-0.5 text-zinc-200">{(value.g / 100).toFixed(2)}</div>
-        <div className="bg-[#101116] border-b border-sky-500/80 py-0.5 text-zinc-200">{(value.b / 100).toFixed(2)}</div>
-        <div className="bg-[#101116] border-b border-zinc-400/70 py-0.5 text-zinc-200">{(masterY / 100).toFixed(2)}</div>
+        <div className="bg-[#0D1019] border-b border-rose-500/80 py-0.5 text-zinc-200">{(value.r / 100).toFixed(2)}</div>
+        <div className="bg-[#0D1019] border-b border-emerald-500/80 py-0.5 text-zinc-200">{(value.g / 100).toFixed(2)}</div>
+        <div className="bg-[#0D1019] border-b border-sky-500/80 py-0.5 text-zinc-200">{(value.b / 100).toFixed(2)}</div>
+        <div className="bg-[#0D1019] border-b border-zinc-400/70 py-0.5 text-zinc-200">{(masterY / 100).toFixed(2)}</div>
       </div>
 
       {/* Master Luminance Wheel Slider (Adjusts Y luminance without changing hue!) */}
@@ -451,7 +451,7 @@ export function ColorPage() {
   };
 
   return (
-    <div className="h-full flex flex-col bg-[#0f1014] overflow-hidden select-none">
+    <div className="h-full flex flex-col bg-[#05070F] overflow-hidden select-none">
       {/* RESOLVE 21 COLOR SUB-HEADER */}
       <div className="min-h-9 resolve-subbar px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
         <div className="flex flex-wrap items-center gap-1">
@@ -483,11 +483,11 @@ export function ColorPage() {
 
         <div className="flex flex-wrap items-center gap-1.5">
           {/* Resolve Clip vs Timeline Grade Switcher */}
-          <div className="flex items-center bg-[#101116] border border-[#2d303c] rounded-full p-0.5 text-[10px]">
+          <div className="flex items-center bg-[#0D1019] border border-[#223052] rounded-full p-0.5 text-[10px]">
             <button
               onClick={() => setGradeScope('timeline')}
               className={`px-2.5 py-0.5 rounded-full cursor-pointer transition-colors ${
-                gradeScope === 'timeline' ? 'bg-[#e5484d] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
+                gradeScope === 'timeline' ? 'bg-[#F87171] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
               }`}
               title="Grade entire Timeline across all scenes"
             >
@@ -582,8 +582,8 @@ export function ColorPage() {
 
       {/* LIGHTBOX FULL-WORKSPACE MULTI-CLIP COLOR COMPARISON WALL */}
       {lightboxOpen ? (
-        <div className="flex-1 bg-[#0b0c10] overflow-y-auto p-5 space-y-4">
-          <div className="flex items-center justify-between border-b border-[#252834] pb-2">
+        <div className="flex-1 bg-[#090C12] overflow-y-auto p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-[#1D263C] pb-2">
             <div>
               <h2 className="text-sm font-bold text-white">Color Lightbox — All Timeline Clips ({project.scenes.length})</h2>
               <p className="text-[11px] text-zinc-400">Compare live color consistency across every shot. Click any clip to jump straight into grading.</p>
@@ -604,8 +604,8 @@ export function ColorPage() {
                     setSelectedSceneId(sc.id);
                     setLightboxOpen(false);
                   }}
-                  className={`rounded-lg overflow-hidden border text-left transition-all cursor-pointer bg-[#14161e] ${
-                    activeScene?.id === sc.id ? 'border-[#e5484d] ring-1 ring-[#e5484d]' : 'border-[#272a36] hover:border-cyan-400'
+                  className={`rounded-lg overflow-hidden border text-left transition-all cursor-pointer bg-[#101622] ${
+                    activeScene?.id === sc.id ? 'border-[#F87171] ring-1 ring-[#F87171]' : 'border-[#1F283E] hover:border-cyan-400'
                   }`}
                 >
                   <div className="aspect-video bg-black relative overflow-hidden">
@@ -639,7 +639,7 @@ export function ColorPage() {
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {showLeft && (
           <>
-            <aside style={{ width: `${leftWidth}px` }} className="shrink-0 bg-[#16171c] flex flex-col overflow-hidden min-w-[175px]">
+            <aside style={{ width: `${leftWidth}px` }} className="shrink-0 bg-[#101622] flex flex-col overflow-hidden min-w-[175px]">
               <div className="resolve-panel-header px-3 py-1.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
                 {leftTab === 'gallery'
                   ? `Gallery Stills (${stills.length})`
@@ -664,7 +664,7 @@ export function ColorPage() {
                         setLutNotice(`Applied Color FX "${fx.name}"`);
                         setTimeout(() => setLutNotice(null), 2600);
                       }}
-                      className="w-full p-2 rounded-md border border-[#2a2d38] bg-[#121318] hover:border-cyan-400/70 text-left text-[10px] text-zinc-200 hover:text-white cursor-pointer flex items-center justify-between"
+                      className="w-full p-2 rounded-md border border-[#202A42] bg-[#0E121C] hover:border-cyan-400/70 text-left text-[10px] text-zinc-200 hover:text-white cursor-pointer flex items-center justify-between"
                     >
                       <span className="flex items-center gap-1.5">
                         <Sparkles className="w-3 h-3 text-cyan-400" />
@@ -686,7 +686,7 @@ export function ColorPage() {
                       </button>
                     ))}
                     {customLuts.length > 0 && (
-                      <div className="pt-2 mt-2 border-t border-[#292c36] space-y-1">
+                      <div className="pt-2 mt-2 border-t border-[#1F2940] space-y-1">
                         <div className="text-[9px] uppercase tracking-wider text-amber-400 font-semibold px-1">
                           Imported .cube LUTs ({customLuts.length})
                         </div>
@@ -743,7 +743,7 @@ export function ColorPage() {
           className={
             canvasFullScreen
               ? 'fixed inset-0 z-[120] bg-[#050608] flex flex-col overflow-hidden'
-              : 'flex-1 bg-[#121317] flex flex-col min-w-[260px] overflow-hidden'
+              : 'flex-1 bg-[#0E121B] flex flex-col min-w-[260px] overflow-hidden'
           }
         >
           <div className="h-8 resolve-panel-header px-3 flex items-center justify-between gap-2 text-[10px]">
@@ -878,7 +878,7 @@ export function ColorPage() {
           </CanvasViewport>
 
           {/* Live Transport */}
-          <div className="h-9 bg-[#17181e] border-t border-[#262933] flex items-center justify-center gap-1.5">
+          <div className="h-9 bg-[#111724] border-t border-[#1B2544] flex items-center justify-center gap-1.5">
             <button onClick={() => project.scenes[0] && setSelectedSceneId(project.scenes[0].id)} className="btn-studio btn-ghost p-1.5" title="First Clip">
               <SkipBack className="w-3.5 h-3.5" />
             </button>
@@ -923,14 +923,14 @@ export function ColorPage() {
               onDelta={(dx) => setRightWidth((w) => Math.max(190, Math.min(420, w - dx)))}
               onReset={() => setRightWidth(260)}
             />
-            <aside style={{ width: `${rightWidth}px` }} className="shrink-0 bg-[#15161b] flex flex-col overflow-hidden min-w-[190px]">
+            <aside style={{ width: `${rightWidth}px` }} className="shrink-0 bg-[#101520] flex flex-col overflow-hidden min-w-[190px]">
               <div className="resolve-panel-header px-2.5 py-1.5 flex items-center justify-between text-[10px]">
                 <span className="font-semibold text-zinc-200">Node Graph</span>
                 <div className="flex items-center gap-1">
-                  <button onClick={() => addDynamicNode('serial')} className="px-1.5 py-0.5 rounded bg-[#232632] hover:bg-[#e5484d] text-[8px] text-zinc-200 cursor-pointer" title="Add Serial Node (Alt+S)">+S</button>
-                  <button onClick={() => addDynamicNode('parallel')} className="px-1.5 py-0.5 rounded bg-[#232632] hover:bg-cyan-600 text-[8px] text-zinc-200 cursor-pointer" title="Add Parallel Node (Alt+P)">+P</button>
-                  <button onClick={() => addDynamicNode('layer')} className="px-1.5 py-0.5 rounded bg-[#232632] hover:bg-violet-600 text-[8px] text-zinc-200 cursor-pointer" title="Add Layer Node (Alt+L)">+L</button>
-                  <button onClick={() => addDynamicNode('outside')} className="px-1.5 py-0.5 rounded bg-[#232632] hover:bg-amber-600 text-[8px] text-zinc-200 cursor-pointer" title="Add Outside Node (Alt+O)">+O</button>
+                  <button onClick={() => addDynamicNode('serial')} className="px-1.5 py-0.5 rounded bg-[#1C2539] hover:bg-[#F87171] text-[8px] text-zinc-200 cursor-pointer" title="Add Serial Node (Alt+S)">+S</button>
+                  <button onClick={() => addDynamicNode('parallel')} className="px-1.5 py-0.5 rounded bg-[#1C2539] hover:bg-cyan-600 text-[8px] text-zinc-200 cursor-pointer" title="Add Parallel Node (Alt+P)">+P</button>
+                  <button onClick={() => addDynamicNode('layer')} className="px-1.5 py-0.5 rounded bg-[#1C2539] hover:bg-violet-600 text-[8px] text-zinc-200 cursor-pointer" title="Add Layer Node (Alt+L)">+L</button>
+                  <button onClick={() => addDynamicNode('outside')} className="px-1.5 py-0.5 rounded bg-[#1C2539] hover:bg-amber-600 text-[8px] text-zinc-200 cursor-pointer" title="Add Outside Node (Alt+O)">+O</button>
                 </div>
               </div>
               <div
@@ -957,11 +957,11 @@ export function ColorPage() {
                         }
                         className={`w-16 rounded-md border p-1.5 text-left transition-all cursor-pointer ${
                           enabled
-                            ? 'bg-[#222530] border-[#e5484d] text-zinc-100 shadow'
-                            : 'bg-[#131419] border-[#2c2f3a] opacity-40 text-zinc-500'
+                            ? 'bg-[#1B2337] border-[#F87171] text-zinc-100 shadow'
+                            : 'bg-[#0F131D] border-[#222C44] opacity-40 text-zinc-500'
                         }`}
                       >
-                        <div className="text-[9px] font-mono text-[#f25f64] font-bold">{num}</div>
+                        <div className="text-[9px] font-mono text-[#FCA5A5] font-bold">{num}</div>
                         <div className="text-[9px] truncate mt-0.5">{label}</div>
                       </button>
                       {(idx < 2 || extraNodes.length > 0) && <div className="w-2.5 h-0.5 bg-emerald-400/80" />}
@@ -983,11 +983,11 @@ export function ColorPage() {
                           ? nd.kind === 'parallel'
                             ? 'bg-[#172834] border-cyan-400 text-cyan-50'
                             : nd.kind === 'layer'
-                              ? 'bg-[#241a34] border-violet-400 text-violet-50'
+                              ? 'bg-[#241A34] border-violet-400 text-violet-50'
                               : nd.kind === 'outside'
                                 ? 'bg-[#332614] border-amber-400 text-amber-50'
-                                : 'bg-[#222530] border-[#e5484d] text-zinc-100'
-                          : 'bg-[#131419] border-[#2c2f3a] opacity-40 text-zinc-500'
+                                : 'bg-[#1B2337] border-[#F87171] text-zinc-100'
+                          : 'bg-[#0F131D] border-[#222C44] opacity-40 text-zinc-500'
                       }`}
                     >
                       <div className="flex items-center justify-between">
@@ -1016,7 +1016,7 @@ export function ColorPage() {
 
       {/* Clips Filmstrip */}
       {showClips && (
-        <div className="h-11 bg-[#15161b] border-t border-[#282b35] px-2 flex items-center gap-1.5 overflow-x-auto shrink-0">
+        <div className="h-11 bg-[#101520] border-t border-[#1F283E] px-2 flex items-center gap-1.5 overflow-x-auto shrink-0">
           {project.scenes.map((s) => {
             const thumb = s.startFrame.upscaledUrl || s.startFrame.imageUrl;
             const tagCls = getClipColorClasses(s.colorTag);
@@ -1026,12 +1026,12 @@ export function ColorPage() {
                 onClick={() => setSelectedSceneId(s.id)}
                 className={`h-8 px-2 rounded-md border flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
                   activeScene?.id === s.id
-                    ? 'bg-[#262934] border-[#e5484d] text-white'
-                    : 'bg-[#121317] border-[#282b35] text-zinc-400 hover:text-zinc-200'
+                    ? 'bg-[#1E273C] border-[#F87171] text-white'
+                    : 'bg-[#0E121B] border-[#1F283E] text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 <span className={`w-1 h-5 rounded-full ${tagCls.bar}`} />
-                <div className="w-9 h-5 bg-[#0b0c10] rounded-xs overflow-hidden flex items-center justify-center">
+                <div className="w-9 h-5 bg-[#090C12] rounded-xs overflow-hidden flex items-center justify-center">
                   {thumb ? <img src={thumb} alt="" className="w-full h-full object-cover" /> : <Film className="w-3 h-3 text-zinc-600" />}
                 </div>
                 <span className="text-[10px] font-mono">0{s.order} {s.title.slice(0, 12)}</span>
@@ -1054,20 +1054,20 @@ export function ColorPage() {
       {/* RESIZABLE BOTTOM 3-PANE GRADING DECK (Exact Resolve 21 Primaries | Qualifier/Curves | Scopes) */}
       <div
         style={{ height: `${Math.max(236, deckHeight)}px` }}
-        className="grid grid-cols-1 lg:grid-cols-12 bg-[#17181e] shrink-0 overflow-hidden"
+        className="grid grid-cols-1 lg:grid-cols-12 bg-[#111724] shrink-0 overflow-hidden"
       >
-        <div className="lg:col-span-5 border-r border-[#292c36] flex flex-col overflow-hidden">
+        <div className="lg:col-span-5 border-r border-[#1F2940] flex flex-col overflow-hidden">
           <div className="resolve-panel-header px-2 py-1 flex items-center justify-between text-[10px] text-zinc-300">
             <div className="flex items-center gap-1">
               <button
                 onClick={() => applyGradePatch({ wheelMode: 'primary' })}
-                className={`px-2 py-0.5 rounded cursor-pointer ${wheelMode === 'primary' ? 'bg-[#e5484d] text-white font-semibold' : 'text-zinc-400 hover:text-white'}`}
+                className={`px-2 py-0.5 rounded cursor-pointer ${wheelMode === 'primary' ? 'bg-[#F87171] text-white font-semibold' : 'text-zinc-400 hover:text-white'}`}
               >
                 Primaries - Color Wheels
               </button>
               <button
                 onClick={() => applyGradePatch({ wheelMode: 'log' })}
-                className={`px-2 py-0.5 rounded cursor-pointer ${wheelMode === 'log' ? 'bg-[#e5484d] text-white font-semibold' : 'text-zinc-400 hover:text-white'}`}
+                className={`px-2 py-0.5 rounded cursor-pointer ${wheelMode === 'log' ? 'bg-[#F87171] text-white font-semibold' : 'text-zinc-400 hover:text-white'}`}
                 title="Switch to Log Wheels (Alt+Z)"
               >
                 Log Wheels
@@ -1080,14 +1080,14 @@ export function ColorPage() {
 
           {/* Resolve 21 Primaries Top Numeric Bar: Temp | Tint | Contrast | Pivot | Mid/Detail */}
           {wheelMode === 'primary' && (
-            <div className="px-2 py-1 border-b border-[#252831] bg-[#131419] flex flex-wrap items-center justify-between gap-1.5 text-[9px] text-zinc-400">
+            <div className="px-2 py-1 border-b border-[#1C253A] bg-[#0F131D] flex flex-wrap items-center justify-between gap-1.5 text-[9px] text-zinc-400">
               <label className="flex items-center gap-1">
                 <span>Temp</span>
                 <input
                   type="number"
                   value={g.temperature}
                   onChange={(e) => applyGradePatch({ temperature: Math.max(-100, Math.min(100, Number(e.target.value) || 0)) })}
-                  className="w-11 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                  className="w-11 bg-[#0B0E15] border border-[#212C44] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#F87171]"
                 />
               </label>
               <label className="flex items-center gap-1">
@@ -1096,7 +1096,7 @@ export function ColorPage() {
                   type="number"
                   value={g.tint}
                   onChange={(e) => applyGradePatch({ tint: Math.max(-100, Math.min(100, Number(e.target.value) || 0)) })}
-                  className="w-11 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                  className="w-11 bg-[#0B0E15] border border-[#212C44] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#F87171]"
                 />
               </label>
               <label className="flex items-center gap-1">
@@ -1106,7 +1106,7 @@ export function ColorPage() {
                   step={0.05}
                   value={Number((1 + g.contrast / 100).toFixed(2))}
                   onChange={(e) => applyGradePatch({ contrast: Math.max(-60, Math.min(60, Math.round((Number(e.target.value) - 1) * 100))) })}
-                  className="w-12 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                  className="w-12 bg-[#0B0E15] border border-[#212C44] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#F87171]"
                 />
               </label>
               <label className="flex items-center gap-1">
@@ -1124,7 +1124,7 @@ export function ColorPage() {
                       },
                     })
                   }
-                  className="w-12 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                  className="w-12 bg-[#0B0E15] border border-[#212C44] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#F87171]"
                 />
               </label>
               <label className="flex items-center gap-1">
@@ -1133,7 +1133,7 @@ export function ColorPage() {
                   type="number"
                   value={g.exposure}
                   onChange={(e) => applyGradePatch({ exposure: Math.max(-60, Math.min(60, Number(e.target.value) || 0)) })}
-                  className="w-11 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                  className="w-11 bg-[#0B0E15] border border-[#212C44] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#F87171]"
                 />
               </label>
             </div>
@@ -1175,12 +1175,12 @@ export function ColorPage() {
           </div>
 
           {wheelMode === 'log' ? (
-            <div className="px-2.5 py-1.5 border-t border-[#252831] bg-[#131419] grid grid-cols-2 gap-3 text-[9px] text-zinc-400">
+            <div className="px-2.5 py-1.5 border-t border-[#1C253A] bg-[#0F131D] grid grid-cols-2 gap-3 text-[9px] text-zinc-400">
               <label className="flex items-center gap-1.5"><span>Low Range</span><input type="range" min={0.05} max={0.5} step={0.02} value={logRange.low} onChange={(e) => applyGradePatch({ logRange: { ...logRange, low: Number(e.target.value) } })} className="w-full" /></label>
               <label className="flex items-center gap-1.5"><span>High Range</span><input type="range" min={0.5} max={0.95} step={0.02} value={logRange.high} onChange={(e) => applyGradePatch({ logRange: { ...logRange, high: Number(e.target.value) } })} className="w-full" /></label>
             </div>
           ) : (
-            <div className="px-2 py-1 border-t border-[#252831] bg-[#131419] flex flex-wrap items-center justify-between gap-1.5 text-[9px] text-zinc-400">
+            <div className="px-2 py-1 border-t border-[#1C253A] bg-[#0F131D] flex flex-wrap items-center justify-between gap-1.5 text-[9px] text-zinc-400">
               <label className="flex items-center gap-1">
                 <span>Col Boost</span>
                 <input
@@ -1197,7 +1197,7 @@ export function ColorPage() {
                       },
                     })
                   }
-                  className="w-10 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                  className="w-10 bg-[#0B0E15] border border-[#212C44] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#F87171]"
                 />
               </label>
               <label className="flex items-center gap-1">
@@ -1214,7 +1214,7 @@ export function ColorPage() {
                       },
                     })
                   }
-                  className="w-10 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                  className="w-10 bg-[#0B0E15] border border-[#212C44] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#F87171]"
                 />
               </label>
               <label className="flex items-center gap-1">
@@ -1231,7 +1231,7 @@ export function ColorPage() {
                       },
                     })
                   }
-                  className="w-10 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                  className="w-10 bg-[#0B0E15] border border-[#212C44] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#F87171]"
                 />
               </label>
               <label className="flex items-center gap-1">
@@ -1242,7 +1242,7 @@ export function ColorPage() {
                   onChange={(e) =>
                     applyGradePatch({ saturation: Math.max(-100, Math.min(100, (Number(e.target.value) - 50) * 2)) })
                   }
-                  className="w-11 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                  className="w-11 bg-[#0B0E15] border border-[#212C44] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#F87171]"
                 />
               </label>
               <label className="flex items-center gap-1">
@@ -1253,7 +1253,7 @@ export function ColorPage() {
                   onChange={(e) =>
                     applyGradePatch({ hslHue: Math.max(-180, Math.min(180, (Number(e.target.value) - 50) * 4)) })
                   }
-                  className="w-11 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                  className="w-11 bg-[#0B0E15] border border-[#212C44] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#F87171]"
                 />
               </label>
               <label className="flex items-center gap-1">
@@ -1262,7 +1262,7 @@ export function ColorPage() {
                   type="number"
                   value={g.vignette}
                   onChange={(e) => applyGradePatch({ vignette: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
-                  className="w-10 bg-[#0d0e13] border border-[#2a2e3b] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#e5484d]"
+                  className="w-10 bg-[#0B0E15] border border-[#212C44] rounded px-1 py-0.5 font-mono text-zinc-100 text-right focus:outline-none focus:border-[#F87171]"
                 />
               </label>
             </div>
@@ -1287,7 +1287,7 @@ export function ColorPage() {
             <select
               value={scopeMode}
               onChange={(e) => setScopeMode(e.target.value as ScopeMode)}
-              className="bg-[#101116] border border-[#2c303c] rounded px-1.5 py-0.5 text-zinc-200 focus:outline-none cursor-pointer"
+              className="bg-[#0D1019] border border-[#222D46] rounded px-1.5 py-0.5 text-zinc-200 focus:outline-none cursor-pointer"
             >
               <option value="Vectorscope">Vectorscope (Skin Line)</option>
               <option value="Parade">RGB Parade</option>
@@ -1295,7 +1295,7 @@ export function ColorPage() {
               <option value="Histogram">Histogram</option>
             </select>
           </div>
-          <div className="flex-1 bg-[#090a0e] p-1 flex items-center justify-center overflow-hidden">
+          <div className="flex-1 bg-[#080A0F] p-1 flex items-center justify-center overflow-hidden">
             <ColorScopesCanvas mode={scopeMode} grade={g} />
           </div>
         </div>

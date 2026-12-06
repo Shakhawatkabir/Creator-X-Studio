@@ -24,7 +24,7 @@ export function FairlightChannelProcessor({
     return (
       <aside
         style={{ width: `${width}px` }}
-        className="shrink-0 bg-[#16171c] border-l border-[#292c36] flex items-center justify-center text-xs text-zinc-500 p-4"
+        className="shrink-0 bg-[#101622] border-l border-[#1F2940] flex items-center justify-center text-xs text-zinc-500 p-4"
       >
         Select an audio strip in the Fairlight Console to tune EQ, Dynamics & FX.
       </aside>
@@ -87,7 +87,7 @@ export function FairlightChannelProcessor({
   return (
     <aside
       style={{ width: `${width}px` }}
-      className="shrink-0 bg-[#16171c] flex flex-col overflow-hidden text-[10px] min-w-[260px]"
+      className="shrink-0 bg-[#101622] flex flex-col overflow-hidden text-[10px] min-w-[260px]"
     >
       <div className="resolve-panel-header px-3 py-1.5 flex items-center justify-between gap-2">
         <span className="font-semibold text-zinc-200 truncate">Channel DSP — {clip.name}</span>
@@ -102,7 +102,7 @@ export function FairlightChannelProcessor({
 
       <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5">
         {/* Track Format, Bus Assign & Crossfades */}
-        <div className="rounded border border-[#2d303c] bg-[#14151a] p-2.5 space-y-2">
+        <div className="rounded border border-[#223052] bg-[#0F141F] p-2.5 space-y-2">
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-0.5">
               <span className="text-zinc-400">Track Format</span>
@@ -131,7 +131,7 @@ export function FairlightChannelProcessor({
             </label>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#262934]">
+          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#1E273C]">
             <label className="space-y-0.5">
               <div className="flex justify-between text-zinc-400">
                 <span>Fade In</span><span className="font-mono text-zinc-200">{(clip.fadeInSec ?? 0).toFixed(1)}s</span>
@@ -148,8 +148,8 @@ export function FairlightChannelProcessor({
         </div>
 
         {/* 1. FAIRLIGHT PARAMETRIC EQ (HPF 70–100Hz, Low-Mid 250–400Hz, Presence 2–5kHz, High Shelf) */}
-        <div className="rounded border border-[#2d303c] bg-[#14151a] overflow-hidden">
-          <div className="px-2.5 py-1.5 bg-[#1e2028] flex items-center justify-between">
+        <div className="rounded border border-[#223052] bg-[#0F141F] overflow-hidden">
+          <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between">
             <div className="flex items-center gap-2">
               <ResolveToggle checked={eq.enabled} onChange={(enabled) => patchEq({ enabled })} />
               <span className="font-semibold text-zinc-200">Fairlight EQ</span>
@@ -163,10 +163,10 @@ export function FairlightChannelProcessor({
             </button>
           </div>
           <div className="p-2.5 space-y-2">
-            <div className="h-16 bg-[#0b0c10] border border-[#262933] rounded p-1 flex flex-col">
+            <div className="h-16 bg-[#090C12] border border-[#1B2544] rounded p-1 flex flex-col">
               <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full flex-1">
-                <line x1={0} y1={50} x2={100} y2={50} stroke="#2a2d3a" strokeWidth="0.8" />
-                <path d={eqCurve} fill="none" stroke={eq.enabled ? '#22d3ee' : '#52525b'} strokeWidth="2.4" />
+                <line x1={0} y1={50} x2={100} y2={50} stroke="#212B43" strokeWidth="0.8" />
+                <path d={eqCurve} fill="none" stroke={eq.enabled ? '#22D3EE' : '#52525B'} strokeWidth="2.4" />
               </svg>
               <div className="flex justify-between text-[7px] font-mono text-zinc-500">
                 <span>HPF</span><span>300Hz</span><span>3.2kHz</span><span>High Shelf</span>
@@ -206,8 +206,8 @@ export function FairlightChannelProcessor({
         </div>
 
         {/* 2. DYNAMICS (Compressor, Gate/Expander, -1.0 dBTP Limiter) */}
-        <div className="rounded border border-[#2d303c] bg-[#14151a] overflow-hidden">
-          <div className="px-2.5 py-1.5 bg-[#1e2028] flex items-center justify-between">
+        <div className="rounded border border-[#223052] bg-[#0F141F] overflow-hidden">
+          <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between">
             <div className="flex items-center gap-2">
               <ResolveToggle checked={dyn.compEnabled} onChange={(compEnabled) => patchDyn({ compEnabled })} />
               <span className="font-semibold text-zinc-200">Dynamics (Comp / Gate / Limit)</span>
@@ -233,7 +233,7 @@ export function FairlightChannelProcessor({
               </label>
             </div>
 
-            <div className="pt-1.5 border-t border-[#262934] flex items-center justify-between">
+            <div className="pt-1.5 border-t border-[#1E273C] flex items-center justify-between">
               <label className="flex items-center gap-1.5 text-zinc-300 cursor-pointer">
                 <input type="checkbox" checked={dyn.gateEnabled} onChange={(e) => patchDyn({ gateEnabled: e.target.checked })} />
                 Expander / Noise Gate
@@ -252,7 +252,7 @@ export function FairlightChannelProcessor({
         </div>
 
         {/* 3. FAIRLIGHT FX (Dialogue Leveler, Voice Isolation, Noise Reduction, Reverb) */}
-        <div className="rounded border border-[#2d303c] bg-[#14151a] p-2.5 space-y-2">
+        <div className="rounded border border-[#223052] bg-[#0F141F] p-2.5 space-y-2">
           <div className="font-semibold text-zinc-200">Fairlight FX</div>
           <div className="flex items-center justify-between">
             <span className="text-zinc-300">Dialogue Leveler</span>

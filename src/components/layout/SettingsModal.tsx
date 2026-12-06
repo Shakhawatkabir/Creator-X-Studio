@@ -180,15 +180,15 @@ export function SettingsModal({
   return (
     <div
       onClick={() => setSettingsOpen(false)}
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 select-none"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xl flex items-center justify-center p-4 select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl h-[580px] max-h-[88vh] bg-[#212228] border border-[#3a3d4a] rounded-md shadow-2xl flex flex-col overflow-hidden text-xs"
+        className="w-full max-w-4xl h-[580px] max-h-[88vh] lg-glass rounded-3xl shadow-2xl flex flex-col overflow-hidden text-xs"
       >
         {/* Title Bar */}
-        <div className="h-9 bg-[#1b1c21] border-b border-[#323540] px-4 flex items-center justify-between shrink-0">
-          <span className="font-semibold text-zinc-200">
+        <div className="h-11 bg-black/45 border-b border-white/[0.08] px-5 flex items-center justify-between shrink-0">
+          <span className="font-semibold text-white">
             {topTab === 'system'
               ? sysSection === 'hardware'
                 ? 'Memory and GPU'
@@ -201,30 +201,33 @@ export function SettingsModal({
                 ? 'UI Settings'
                 : 'Keyboard Shortcuts'}
           </span>
-          <button onClick={() => setSettingsOpen(false)} className="btn-studio btn-ghost p-1">
-            <X className="w-4 h-4" />
+          <button
+            onClick={() => setSettingsOpen(false)}
+            className="lg-circle-btn w-7 h-7 text-white/65 hover:text-white cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Centered System | User Tabs (exact Resolve 21 Screenshots 12 & 13) */}
-        <div className="py-2.5 bg-[#212228] flex justify-center border-b border-[#2e313c] shrink-0">
-          <div className="inline-flex rounded-xs overflow-hidden border border-[#3a3d4b] bg-[#1a1b20]">
+        {/* Centered System | User Liquid Glass Capsule Segmented Control */}
+        <div className="py-2.5 bg-white/[0.02] flex justify-center border-b border-white/[0.08] shrink-0">
+          <div className="inline-flex rounded-full p-1 border border-white/15 bg-white/[0.05] shadow-inner">
             <button
               onClick={() => setTopTab('system')}
-              className={`px-9 py-1 text-xs transition-colors cursor-pointer ${
+              className={`px-9 py-1.5 rounded-full text-xs transition-all cursor-pointer ${
                 topTab === 'system'
-                  ? 'bg-[#121317] text-white font-semibold'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'lg-glass-pill-active text-white font-semibold'
+                  : 'text-white/55 hover:text-white'
               }`}
             >
               System
             </button>
             <button
               onClick={() => setTopTab('user')}
-              className={`px-9 py-1 text-xs border-l border-[#3a3d4b] transition-colors cursor-pointer ${
+              className={`px-9 py-1.5 rounded-full text-xs transition-all cursor-pointer ${
                 topTab === 'user'
-                  ? 'bg-[#121317] text-white font-semibold'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'lg-glass-pill-active text-white font-semibold'
+                  : 'text-white/55 hover:text-white'
               }`}
             >
               User
@@ -235,7 +238,7 @@ export function SettingsModal({
         {/* Body */}
         <div className="flex-1 flex min-h-0 overflow-hidden">
           {/* Left Category Sidebar */}
-          <aside className="w-52 shrink-0 bg-[#1c1d22] border-r border-[#30333e] p-3 space-y-2.5">
+          <aside className="w-52 shrink-0 bg-[#141B2A] border-r border-[#24304A] p-3 space-y-2.5">
             <div className="relative">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
               <input
@@ -261,7 +264,7 @@ export function SettingsModal({
                     onClick={() => setSysSection(id)}
                     className={`w-full text-right px-3 py-1.5 rounded-xs cursor-pointer ${
                       sysSection === id
-                        ? 'bg-[#141519] text-white font-semibold'
+                        ? 'bg-[#0F131E] text-white font-semibold'
                         : 'text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
@@ -282,7 +285,7 @@ export function SettingsModal({
                     onClick={() => setUserSection(id)}
                     className={`w-full text-right px-3 py-1.5 rounded-xs cursor-pointer ${
                       userSection === id
-                        ? 'bg-[#141519] text-white font-semibold'
+                        ? 'bg-[#0F131E] text-white font-semibold'
                         : 'text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
@@ -294,12 +297,12 @@ export function SettingsModal({
           </aside>
 
           {/* Right Panel Content */}
-          <section className="flex-1 overflow-y-auto p-5 bg-[#23242b] space-y-4">
+          <section className="flex-1 overflow-y-auto p-5 bg-[#1A2234] space-y-4">
             {topTab === 'system' && sysSection === 'hardware' && (
               <>
                 <div className="space-y-2">
                   <div className="font-semibold text-zinc-200">Memory Configuration</div>
-                  <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-3">
+                  <div className="p-4 rounded border border-[#2B3A60] bg-[#161D2E] space-y-3">
                     <div className="grid grid-cols-12 items-center gap-3">
                       <span className="col-span-5 text-right text-zinc-400">Detected System Info</span>
                       <span className="col-span-7 text-zinc-200 font-mono">
@@ -327,7 +330,7 @@ export function SettingsModal({
 
                 <div className="space-y-2">
                   <div className="font-semibold text-zinc-200">GPU Configuration (Vulkan / WebGL)</div>
-                  <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-3">
+                  <div className="p-4 rounded border border-[#2B3A60] bg-[#161D2E] space-y-3">
                     <div className="grid grid-cols-12 items-center gap-3">
                       <span className="col-span-5 text-right text-zinc-400">GPU processing mode</span>
                       <label className="col-span-7 flex items-center gap-2 text-zinc-200 cursor-pointer">
@@ -341,9 +344,9 @@ export function SettingsModal({
                       </label>
                     </div>
 
-                    <div className="rounded border border-[#323542] overflow-hidden">
+                    <div className="rounded border border-[#26324E] overflow-hidden">
                       <table className="w-full text-left text-[11px]">
-                        <thead className="bg-[#18191e] text-zinc-400 border-b border-[#303340]">
+                        <thead className="bg-[#121724] text-zinc-400 border-b border-[#25304B]">
                           <tr>
                             <th className="p-2 w-8">✓</th>
                             <th className="p-2">Detected GPU Adapter</th>
@@ -351,7 +354,7 @@ export function SettingsModal({
                             <th className="p-2 w-32">Details</th>
                           </tr>
                         </thead>
-                        <tbody className="bg-[#15161b] text-zinc-200">
+                        <tbody className="bg-[#101520] text-zinc-200">
                           <tr>
                             <td className="p-2">
                               <input type="checkbox" checked readOnly className="resolve-check" />
@@ -370,14 +373,14 @@ export function SettingsModal({
 
             {topTab === 'system' && sysSection === 'engines' && (
               <div className="space-y-3">
-                <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-3">
+                <div className="p-4 rounded border border-[#2B3A60] bg-[#161D2E] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="font-semibold text-zinc-100">
                         Local Bridge Server (Free Open-Source Hardware Engines)
                       </div>
                       <p className="text-zinc-400 mt-0.5 text-[11px]">
-                        Run <code className="text-cyan-300 bg-[#121318] px-1.5 py-0.5 rounded">npm.cmd run bridge</code> to connect Ollama, ComfyUI, Upscayl-NCNN Vulkan, Local Audio & FFmpeg.
+                        Run <code className="text-cyan-300 bg-[#0E121C] px-1.5 py-0.5 rounded">npm.cmd run bridge</code> to connect Ollama, ComfyUI, Upscayl-NCNN Vulkan, Local Audio & FFmpeg.
                       </p>
                     </div>
                     <button
@@ -401,7 +404,7 @@ export function SettingsModal({
                           <span
                             key={name}
                             className={`px-2 py-0.5 rounded-full uppercase text-[10px] ${
-                              ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-[#14151a] text-zinc-500'
+                              ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-[#0F141F] text-zinc-500'
                             }`}
                           >
                             {name}: {ok ? 'OK' : 'OFF'}
@@ -443,7 +446,7 @@ export function SettingsModal({
             {topTab === 'system' && sysSection === 'agents' && (
               <div className="space-y-4">
                 {/* Global Agent Power Tier */}
-                <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-3">
+                <div className="p-4 rounded border border-[#2B3A60] bg-[#161D2E] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="font-semibold text-zinc-100">
@@ -481,8 +484,8 @@ export function SettingsModal({
                           onClick={() => updateEngineSettings({ agentPowerTier: lvl.id })}
                           className={`p-2.5 rounded border text-left transition-colors cursor-pointer ${
                             active
-                              ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-white'
-                              : 'border-[#343744] bg-[#16181f] text-zinc-300 hover:border-zinc-500'
+                              ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-white'
+                              : 'border-[#2B3A60] bg-[#111724] text-zinc-300 hover:border-zinc-500'
                           }`}
                         >
                           <div className="font-semibold text-[12px]">{lvl.title}</div>
@@ -495,14 +498,14 @@ export function SettingsModal({
                   </div>
 
                   {agentTestResult && (
-                    <div className="p-2.5 rounded bg-[#14161c] border border-[#30353E] text-[11px] text-sky-300 select-text">
+                    <div className="p-2.5 rounded bg-[#101520] border border-[#263252] text-[11px] text-sky-300 select-text">
                       {agentTestResult}
                     </div>
                   )}
                 </div>
 
                 {/* Specialized Studio Agents & Skills */}
-                <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-2.5">
+                <div className="p-4 rounded border border-[#2B3A60] bg-[#161D2E] space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-zinc-100">
@@ -526,9 +529,9 @@ export function SettingsModal({
                   </div>
 
                   {showSkillRegistry && (
-                    <div className="p-2.5 rounded bg-[#14161c] border border-[#2b2e3a] max-h-44 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <div className="p-2.5 rounded bg-[#101520] border border-[#212C44] max-h-44 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                       {STUDIO_SKILLS.map((sk) => (
-                        <div key={sk.id} className="px-2 py-1.5 rounded bg-[#1b1e28] border border-[#2d3140]">
+                        <div key={sk.id} className="px-2 py-1.5 rounded bg-[#161D2D] border border-[#242F49]">
                           <div className="flex items-center justify-between text-[10px] font-mono">
                             <span className="text-sky-300">{sk.id}</span>
                             <span className="text-zinc-500 uppercase">{sk.outputFormat}</span>
@@ -548,7 +551,7 @@ export function SettingsModal({
                       return (
                         <div
                           key={ag.id}
-                          className={`p-3 rounded bg-[#16181f] border border-[#2f3340] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                          className={`p-3 rounded bg-[#111724] border border-[#25304A] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
                             isDisabled ? 'opacity-50' : ''
                           }`}
                         >
@@ -575,7 +578,7 @@ export function SettingsModal({
                               {ag.skills.map((sk) => (
                                 <span
                                   key={sk}
-                                  className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#21242e] border border-[#303543] text-zinc-300"
+                                  className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#1A2235] border border-[#26324D] text-zinc-300"
                                 >
                                   {sk}
                                 </span>
@@ -588,7 +591,7 @@ export function SettingsModal({
                               onClick={() => toggleAgentEnabled(ag.id, isDisabled)}
                               className={`h-7 px-2 rounded border text-[10px] font-mono cursor-pointer ${
                                 isDisabled
-                                  ? 'bg-[#20222b] border-[#343744] text-zinc-400'
+                                  ? 'bg-[#192032] border-[#2B3A60] text-zinc-400'
                                   : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
                               }`}
                             >
@@ -597,7 +600,7 @@ export function SettingsModal({
                             <select
                               value={overrideVal}
                               onChange={(e) => setAgentOverride(ag.id, e.target.value)}
-                              className="h-7 px-2 rounded bg-[#21242e] border border-[#343744] text-[11px] text-zinc-100"
+                              className="h-7 px-2 rounded bg-[#1A2235] border border-[#2B3A60] text-[11px] text-zinc-100"
                             >
                               <option value="auto">Auto ({engineSettings.agentPowerTier ?? 'balanced'})</option>
                               <option value="eco">Small (Fast)</option>
@@ -607,7 +610,7 @@ export function SettingsModal({
                             <button
                               onClick={() => handleTestAgent(ag.id)}
                               disabled={testingAgentId !== null || isDisabled}
-                              className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#343744] text-[11px] text-zinc-100 disabled:opacity-40 cursor-pointer"
+                              className="h-7 px-2.5 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#2B3A60] text-[11px] text-zinc-100 disabled:opacity-40 cursor-pointer"
                             >
                               {testingAgentId === ag.id ? 'Testing...' : 'Test'}
                             </button>
@@ -620,12 +623,12 @@ export function SettingsModal({
 
                 {/* Custom Specialist Agents (Master Problem Solver Safe Templates) */}
                 {(project.customAgents?.length || project.problemSolverLogs?.length) ? (
-                  <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-2.5">
+                  <div className="p-4 rounded border border-[#2B3A60] bg-[#161D2E] space-y-2.5">
                     <span className="font-semibold text-zinc-100 block">
                       Master Problem Solver · Custom Specialists ({project.customAgents?.length ?? 0}) &amp; Recovery Logs ({project.problemSolverLogs?.length ?? 0})
                     </span>
                     {project.customAgents?.map((ca) => (
-                      <div key={ca.id} className="p-2.5 rounded bg-[#16181f] border border-[#2f3340] flex items-center justify-between gap-2 text-[11px]">
+                      <div key={ca.id} className="p-2.5 rounded bg-[#111724] border border-[#25304A] flex items-center justify-between gap-2 text-[11px]">
                         <div className="min-w-0">
                           <div className="font-medium text-amber-200 truncate">{ca.name}</div>
                           <div className="text-[10px] text-zinc-400 truncate">{ca.description}</div>
@@ -639,7 +642,7 @@ export function SettingsModal({
                       </div>
                     ))}
                     {project.problemSolverLogs?.slice(0, 4).map((ps) => (
-                      <div key={ps.id} className="p-2 rounded bg-[#14161c] border border-[#2b2e3a] text-[10px] space-y-0.5">
+                      <div key={ps.id} className="p-2 rounded bg-[#101520] border border-[#212C44] text-[10px] space-y-0.5">
                         <div className="text-amber-300 font-medium">{ps.issueSummary}</div>
                         <div className="text-zinc-400">Cause: {ps.rootCause}</div>
                         <div className="text-emerald-300">Fix: {ps.resolution}</div>
@@ -649,7 +652,7 @@ export function SettingsModal({
                 ) : null}
 
                 {/* Live Agent Activity Log */}
-                <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-2">
+                <div className="p-4 rounded border border-[#2B3A60] bg-[#161D2E] space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-zinc-100">
                       Recent Agent Executions ({agentRunLogs.length})
@@ -672,7 +675,7 @@ export function SettingsModal({
                       {agentRunLogs.slice(0, 10).map((log) => (
                         <div
                           key={log.id}
-                          className="px-2.5 py-1.5 rounded bg-[#16181f] border border-[#2b2e3a] flex items-center justify-between gap-2 text-[10px] font-mono"
+                          className="px-2.5 py-1.5 rounded bg-[#111724] border border-[#212C44] flex items-center justify-between gap-2 text-[10px] font-mono"
                         >
                           <span className="text-zinc-200 truncate">
                             {log.agentName} · <span className="text-zinc-400">{log.skill}</span>
@@ -705,7 +708,7 @@ export function SettingsModal({
             {topTab === 'system' && sysSection === 'cloud' && (
               <div className="space-y-4">
                 {/* OpenRouter Free Models & Smart Task Routing */}
-                <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-3">
+                <div className="p-4 rounded border border-[#2B3A60] bg-[#161D2E] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="font-semibold text-zinc-100 flex items-center gap-2">
@@ -759,7 +762,7 @@ export function SettingsModal({
                           : orStatus.error}
                       </span>
                       {orStatus.ok && typeof orStatus.remainingDaily === 'number' && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#14151a] text-zinc-300 font-mono text-[10px]">
+                        <span className="px-2 py-0.5 rounded-full bg-[#0F141F] text-zinc-300 font-mono text-[10px]">
                           Free Quota: {orStatus.remainingDaily}/{orStatus.dailyLimit} left today
                         </span>
                       )}
@@ -787,7 +790,7 @@ export function SettingsModal({
                   </label>
 
                   {/* Task-to-Model Smart Routing */}
-                  <div className="pt-2 border-t border-[#2f323e] space-y-2">
+                  <div className="pt-2 border-t border-[#242F49] space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-semibold text-zinc-200">
                         Best Free Model per Studio Task
@@ -831,7 +834,7 @@ export function SettingsModal({
                 </div>
 
                 {/* Other Optional Cloud Keys */}
-                <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-3">
+                <div className="p-4 rounded border border-[#2B3A60] bg-[#161D2E] space-y-3">
                   <div className="font-semibold text-zinc-100">Additional Optional Free-Tier Keys</div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <label className="space-y-1">
@@ -854,7 +857,7 @@ export function SettingsModal({
             {topTab === 'user' && userSection === 'ui' && (
               <div className="space-y-2">
                 <div className="font-semibold text-zinc-200">Workspace Options</div>
-                <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-3">
+                <div className="p-4 rounded border border-[#2B3A60] bg-[#161D2E] space-y-3">
                   {(
                     [
                       ['reloadLastProjectOnStartup', 'Reload last working project on startup (skip Project Manager)'],
@@ -876,7 +879,7 @@ export function SettingsModal({
                     </label>
                   ))}
 
-                  <div className="grid grid-cols-12 items-center gap-3 pt-2 border-t border-[#2f323e]">
+                  <div className="grid grid-cols-12 items-center gap-3 pt-2 border-t border-[#242F49]">
                     <span className="col-span-4 text-right text-zinc-400">UI Display Scale</span>
                     <select
                       value={uiPreferences.uiScale}
@@ -915,16 +918,16 @@ export function SettingsModal({
                   </span>
                 </div>
 
-                <div className="rounded border border-[#343744] overflow-hidden">
+                <div className="rounded border border-[#2B3A60] overflow-hidden">
                   <table className="w-full text-left text-[11px]">
-                    <thead className="bg-[#18191e] text-zinc-400 border-b border-[#303340]">
+                    <thead className="bg-[#121724] text-zinc-400 border-b border-[#25304B]">
                       <tr>
                         <th className="p-2 w-20">Page</th>
                         <th className="p-2 w-52">Shortcut</th>
                         <th className="p-2">DaVinci Resolve / Creator X Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#2a2d38] bg-[#1b1c22]">
+                    <tbody className="divide-y divide-[#202A42] bg-[#141A29]">
                       {RESOLVE_SHORTCUTS.filter(
                         (s) =>
                           (shortcutPage === 'All' || s.page === shortcutPage) &&
@@ -934,11 +937,11 @@ export function SettingsModal({
                       ).map((s) => (
                         <tr key={`${s.page}_${s.key}`} className="hover:bg-white/[0.02]">
                           <td className="p-2">
-                            <span className="px-1.5 py-0.5 rounded bg-[#252834] text-[9px] font-mono text-cyan-300">
+                            <span className="px-1.5 py-0.5 rounded bg-[#1D263C] text-[9px] font-mono text-cyan-300">
                               {s.page}
                             </span>
                           </td>
-                          <td className="p-2 font-mono text-[#f25f64] font-semibold">{s.key}</td>
+                          <td className="p-2 font-mono text-[#FCA5A5] font-semibold">{s.key}</td>
                           <td className="p-2 text-zinc-200">{s.action}</td>
                         </tr>
                       ))}
@@ -951,7 +954,7 @@ export function SettingsModal({
         </div>
 
         {/* Bottom Footer (Cancel + Iconic Resolve 21 Coral-Outlined Save) */}
-        <footer className="h-12 bg-[#1c1d22] border-t border-[#323540] px-4 flex items-center justify-end gap-2.5 shrink-0">
+        <footer className="h-12 bg-[#141B2A] border-t border-[#26314C] px-4 flex items-center justify-end gap-2.5 shrink-0">
           <button
             onClick={() => setSettingsOpen(false)}
             className="btn-studio btn-secondary btn-pill px-6 py-1.5 text-xs"

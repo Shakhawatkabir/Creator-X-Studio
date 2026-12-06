@@ -168,7 +168,7 @@ export function ProductionStageBar() {
   };
 
   return (
-    <div className="relative shrink-0 bg-[#14171E]/88 backdrop-blur-xl border-b border-white/[0.08] px-3.5 py-1.5 flex flex-wrap items-center justify-between gap-2 select-none z-30">
+    <div className="relative shrink-0 lg-glass-soft border-b border-white/[0.08] px-4 py-2 flex flex-wrap items-center justify-between gap-2 select-none z-30">
       {/* Left: 5-Stage Sequential Pipeline with Lock + Signal State */}
       <div className="flex items-center gap-1 overflow-x-auto min-w-0">
         {STAGES.map((st, idx) => {
@@ -186,33 +186,33 @@ export function ProductionStageBar() {
                     ? `LOCKED: ${lock.reason}`
                     : `${st.num} ${st.label} [${report.state}] · Score ${report.score}%`
                 }
-                className={`h-7 px-2.5 rounded-full border text-[11px] font-medium inline-flex items-center gap-1.5 transition-all ${
+                className={`h-7 px-3 rounded-full border text-[11px] font-medium inline-flex items-center gap-1.5 transition-all ${
                   lock.locked
-                    ? 'border-white/5 bg-white/[0.02] text-white/35 cursor-not-allowed'
+                    ? 'border-white/5 bg-white/[0.02] text-white/30 cursor-not-allowed'
                     : isActive
-                    ? 'border-white/30 bg-white/14 text-white shadow-sm cursor-pointer'
+                    ? 'lg-glass-pill-active text-white cursor-pointer'
                     : report.signal === 'APPROVED'
-                    ? 'border-[#30D158]/35 bg-[#30D158]/10 text-[#30D158] hover:bg-[#30D158]/15 cursor-pointer'
+                    ? 'border-[#34D399]/30 bg-[#34D399]/8 text-[#6EE7B7] hover:bg-[#34D399]/14 hover:border-[#34D399]/45 cursor-pointer'
                     : report.signal === 'RED'
-                    ? 'border-[#FF453A]/35 bg-[#FF453A]/10 text-white/85 hover:bg-[#FF453A]/15 cursor-pointer'
+                    ? 'border-[#F87171]/30 bg-[#F87171]/8 text-rose-100/90 hover:bg-[#F87171]/14 hover:border-[#F87171]/45 cursor-pointer'
                     : report.signal === 'AMBER'
-                    ? 'border-amber-400/35 bg-amber-400/10 text-amber-200 hover:bg-amber-400/15 cursor-pointer'
-                    : 'border-[#30D158]/40 bg-[#30D158]/15 text-[#30D158] cursor-pointer'
+                    ? 'border-amber-400/30 bg-amber-400/8 text-amber-200 hover:bg-amber-400/14 hover:border-amber-400/45 cursor-pointer'
+                    : 'border-white/12 bg-white/[0.05] text-[#6EE7B7] hover:bg-white/[0.09] cursor-pointer'
                 }`}
               >
                 {lock.locked ? (
                   <Lock className="w-3 h-3 text-white/35" />
                 ) : report.signal === 'APPROVED' ? (
-                  <span className="w-2 h-2 rounded-full bg-[#30D158] shadow-[0_0_8px_#30D158]" />
+                  <span className="w-2 h-2 rounded-full bg-[#34D399] shadow-[0_0_8px_#34D399]" />
                 ) : report.signal === 'GREEN' ? (
                   <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#30D158] opacity-70" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[#30D158]" />
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#34D399] opacity-70" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[#34D399]" />
                   </span>
                 ) : report.signal === 'AMBER' ? (
                   <span className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.75)]" />
                 ) : (
-                  <span className="w-2 h-2 rounded-full bg-[#FF453A] shadow-[0_0_8px_#FF453A]" />
+                  <span className="w-2 h-2 rounded-full bg-[#F87171] shadow-[0_0_8px_#F87171]" />
                 )}
                 <span className="font-mono text-[10px] opacity-60">{st.num}</span>
                 <span>{st.label}</span>
@@ -233,7 +233,7 @@ export function ProductionStageBar() {
         {currentReport.blockers.length > 0 ? (
           <button
             onClick={() => setDiagOpen((v) => !v)}
-            className="hidden lg:inline-flex items-center gap-1.5 ml-1.5 px-2.5 py-1 rounded-full bg-[#FF453A]/15 hover:bg-[#FF453A]/25 border border-[#FF453A]/40 text-[11px] text-[#FF6961] shrink-0 cursor-pointer"
+            className="hidden lg:inline-flex items-center gap-1.5 ml-1.5 px-2.5 py-1 rounded-full bg-[#F87171]/15 hover:bg-[#F87171]/25 border border-[#F87171]/40 text-[11px] text-[#FCA5A5] shrink-0 cursor-pointer"
           >
             <AlertCircle className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate max-w-[230px]">{currentReport.blockers[0].title}</span>
@@ -252,7 +252,7 @@ export function ProductionStageBar() {
       {/* Right: Diagnostics + Agent Power + .cxstudio Export/Import + Explicit Approval Gate */}
       <div className="flex items-center gap-1.5 shrink-0">
         {bundleMsg && (
-          <span className="hidden xl:inline text-[11px] text-[#64B5FF] px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10">
+          <span className="hidden xl:inline text-[11px] text-[#93C5FD] px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10">
             {bundleMsg}
           </span>
         )}
@@ -262,7 +262,7 @@ export function ProductionStageBar() {
           title="Centralized Production Diagnostics & Warnings"
           className={`h-7 px-2.5 rounded-full border text-[11px] inline-flex items-center gap-1.5 cursor-pointer ${
             criticalCount > 0
-              ? 'bg-[#FF453A]/15 border-[#FF453A]/40 text-[#FF6961]'
+              ? 'bg-[#F87171]/15 border-[#F87171]/40 text-[#FCA5A5]'
               : warningCount > 0
               ? 'bg-amber-500/15 border-amber-400/35 text-amber-300'
               : 'bg-white/[0.06] border-white/10 text-emerald-300'
@@ -281,16 +281,16 @@ export function ProductionStageBar() {
         <button
           onClick={() => setSettingsOpen(true)}
           title="18 Agents · 30 Skills · Power Tier Settings"
-          className="hidden md:inline-flex h-7 px-2.5 rounded-full bg-white/[0.06] hover:bg-white/10 border border-white/10 text-[11px] text-white/80 items-center gap-1.5 cursor-pointer"
+          className="hidden md:inline-flex h-7 px-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] text-slate-200 items-center gap-1.5 cursor-pointer"
         >
           {activeAgent ? (
             <>
-              <Loader2 className="w-3 h-3 animate-spin text-[#0A84FF]" />
+              <Loader2 className="w-3 h-3 animate-spin text-[#3B82F6]" />
               <span className="truncate max-w-[120px]">{activeAgent.agentName}</span>
             </>
           ) : (
             <>
-              <Cpu className="w-3.5 h-3.5 text-[#64B5FF]" />
+              <Cpu className="w-3.5 h-3.5 text-[#93C5FD]" />
               <span className="capitalize">{powerTier}</span>
             </>
           )}
@@ -309,7 +309,7 @@ export function ProductionStageBar() {
         <button
           onClick={() => fileRef.current?.click()}
           title="Import .cxstudio ZIP Package or .cxproj.json"
-          className="h-7 px-2.5 rounded-full bg-white/[0.06] hover:bg-white/10 border border-white/10 text-white/80 inline-flex items-center gap-1 text-[11px] cursor-pointer"
+          className="h-7 px-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 inline-flex items-center gap-1 text-[11px] cursor-pointer"
         >
           <Upload className="w-3.5 h-3.5" />
           <span className="hidden xl:inline">Import</span>
@@ -317,7 +317,7 @@ export function ProductionStageBar() {
         <button
           onClick={() => void handleExportPackage()}
           title="Export Portable Native .cxstudio Package (with binary PNG/WebM/WAV media)"
-          className="h-7 px-2.5 rounded-full bg-white/[0.06] hover:bg-white/10 border border-white/10 text-white/80 inline-flex items-center gap-1 text-[11px] cursor-pointer"
+          className="h-7 px-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 inline-flex items-center gap-1 text-[11px] cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" />
           <span className="hidden xl:inline">.cxstudio</span>
@@ -329,7 +329,7 @@ export function ProductionStageBar() {
             <button
               onClick={handleRejectStage}
               title="Revoke approval / request changes (marks downstream stages stale)"
-              className="h-7 px-2.5 rounded-full bg-[#30D158]/15 border border-[#30D158]/40 text-[#30D158] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+              className="h-7 px-2.5 rounded-full bg-[#34D399]/15 border border-[#34D399]/40 text-[#34D399] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Approved</span>
@@ -341,7 +341,7 @@ export function ProductionStageBar() {
                   `Stage ${currentStage.num} (${currentStage.label}) approved`
                 )
               }
-              className="h-7 px-3 rounded-full bg-white text-black hover:bg-white/90 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="h-7 px-3.5 rounded-full bg-[#0A84FF] hover:brightness-110 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_20px_-8px_rgba(10,132,255,0.75)] transition-all"
             >
               <span>Next: {currentStage.nextLabel}</span>
               <ArrowRight className="w-3 h-3" />
@@ -353,7 +353,7 @@ export function ProductionStageBar() {
               <button
                 onClick={handleRejectStage}
                 title="Reject / Request Changes on this stage"
-                className="h-7 px-2.5 rounded-full bg-[#FF453A]/10 hover:bg-[#FF453A]/20 border border-[#FF453A]/30 text-[#FF6961] text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                className="h-7 px-2.5 rounded-full bg-[#F87171]/10 hover:bg-[#F87171]/20 border border-[#F87171]/30 text-[#FCA5A5] text-[11px] inline-flex items-center gap-1 cursor-pointer"
               >
                 <ThumbsDown className="w-3 h-3" />
                 <span className="hidden lg:inline">Reject</span>
@@ -368,9 +368,9 @@ export function ProductionStageBar() {
               }
               className={`h-7 px-3 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                 hasRedBlocker
-                  ? 'bg-[#FF453A]/20 border border-[#FF453A]/45 text-[#FF6961] hover:bg-[#FF453A]/30'
+                  ? 'bg-[#F87171]/20 border border-[#F87171]/45 text-[#FCA5A5] hover:bg-[#F87171]/30'
                   : currentReport.signal === 'GREEN'
-                  ? 'bg-[#30D158] hover:bg-[#28BD4D] text-black shadow-[0_0_16px_rgba(48,209,88,0.28)]'
+                  ? 'bg-[#30D158] hover:brightness-110 text-black font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_8px_22px_-8px_rgba(48,209,88,0.75)]'
                   : 'bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/45 text-amber-200'
               }`}
             >
@@ -387,8 +387,8 @@ export function ProductionStageBar() {
 
       {/* Stage Locked Popover Banner */}
       {lockNotice && (
-        <div className="absolute top-12 left-4 z-50 max-w-md p-3 rounded-2xl bg-[#181A20]/95 backdrop-blur-xl border border-[#FF453A]/45 shadow-2xl text-xs space-y-2">
-          <div className="flex items-center justify-between gap-2 text-[#FF6961] font-semibold">
+        <div className="absolute top-12 left-4 z-50 max-w-md p-3 rounded-2xl bg-[#0B1226]/95 backdrop-blur-2xl border border-[#F87171]/40 shadow-2xl text-xs space-y-2">
+          <div className="flex items-center justify-between gap-2 text-[#FCA5A5] font-semibold">
             <span className="inline-flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5" />
               {lockNotice.label} is Locked
@@ -414,7 +414,7 @@ export function ProductionStageBar() {
 
       {/* Centralized Production Diagnostics & Warnings Drawer */}
       {diagOpen && (
-        <div className="absolute top-12 right-4 z-50 w-[min(92vw,500px)] max-h-[70vh] overflow-y-auto p-4 rounded-2xl bg-[#16181F]/95 backdrop-blur-2xl border border-white/15 shadow-2xl space-y-3">
+        <div className="absolute top-12 right-4 z-50 w-[min(92vw,500px)] max-h-[70vh] overflow-y-auto p-4 rounded-2xl bg-[#0B1226]/96 backdrop-blur-2xl border border-white/12 shadow-2xl space-y-3">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-xs font-semibold text-white">
@@ -436,7 +436,7 @@ export function ProductionStageBar() {
             <button
               onClick={() => void handleRunProblemSolver()}
               disabled={solvingDiag}
-              className="w-full h-8 px-3 rounded-xl bg-[#0A84FF]/20 hover:bg-[#0A84FF]/30 border border-[#0A84FF]/40 text-[#64B5FF] text-[11px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="w-full h-8 px-3 rounded-xl bg-[#3B82F6]/20 hover:bg-[#3B82F6]/30 border border-[#3B82F6]/40 text-[#93C5FD] text-[11px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {solvingDiag ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wrench className="w-3.5 h-3.5" />}
               <span>{solvingDiag ? 'Master Problem Solver Diagnosing...' : 'Diagnose Root Cause (Master Problem Solver)'}</span>
@@ -450,7 +450,7 @@ export function ProductionStageBar() {
           )}
 
           {allWarnings.length === 0 ? (
-            <div className="p-3 rounded-xl bg-[#30D158]/10 border border-[#30D158]/30 text-xs text-[#30D158]">
+            <div className="p-3 rounded-xl bg-[#34D399]/10 border border-[#34D399]/30 text-xs text-[#34D399]">
               All validation checks passed across Stages 01–05! Zero open warnings.
             </div>
           ) : (
@@ -462,7 +462,7 @@ export function ProductionStageBar() {
                     key={w.id}
                     className={`p-2.5 rounded-xl border text-[11px] space-y-1 ${
                       w.severity === 'critical'
-                        ? 'bg-[#FF453A]/10 border-[#FF453A]/35 text-rose-100'
+                        ? 'bg-[#F87171]/10 border-[#F87171]/35 text-rose-100'
                         : 'bg-amber-500/10 border-amber-400/30 text-amber-100'
                     }`}
                   >

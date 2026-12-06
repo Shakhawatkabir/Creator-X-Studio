@@ -110,7 +110,7 @@ export function CanvasViewport({
         setPanning(false);
       }}
       className={`flex-1 relative flex items-center justify-center overflow-hidden transition-colors ${
-        grayBg ? 'bg-[#282a30]' : 'bg-[#07080a]'
+        grayBg ? 'bg-[#1D263B]' : 'bg-[#06070B]'
       } ${panning ? 'cursor-grabbing' : zoom > 1 ? 'cursor-grab' : ''}`}
     >
       {/* Strictly Clipped Main Canvas */}

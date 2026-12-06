@@ -90,7 +90,7 @@ export function EditInspector({
     return (
       <aside
         style={{ width: `${width}px` }}
-        className="shrink-0 bg-[#191a20] flex flex-col overflow-hidden text-xs min-w-[240px]"
+        className="shrink-0 bg-[#131926] flex flex-col overflow-hidden text-xs min-w-[240px]"
       >
         <div className="resolve-panel-header px-3 py-1.5 flex items-center justify-between text-[11px]">
           <span className="font-semibold text-amber-300 truncate">ST1 Subtitle Caption</span>
@@ -146,7 +146,7 @@ export function EditInspector({
             </label>
           </div>
 
-          <div className="pt-2 border-t border-[#2b2e3a] space-y-2.5">
+          <div className="pt-2 border-t border-[#212C44] space-y-2.5">
             <div className="text-[10px] uppercase tracking-wider font-semibold text-zinc-400">
               Track Caption Style (Reels / Cinema)
             </div>
@@ -328,7 +328,7 @@ export function EditInspector({
   return (
     <aside
       style={{ width: `${width}px` }}
-      className="shrink-0 bg-[#191a20] flex flex-col overflow-hidden text-xs min-w-[245px]"
+      className="shrink-0 bg-[#131926] flex flex-col overflow-hidden text-xs min-w-[245px]"
     >
       {/* 6 Resolve Inspector Tabs: Video | Audio | Effects | Trans | Meta | File */}
       <div className="grid grid-cols-6 resolve-panel-header text-[10px]">
@@ -347,7 +347,7 @@ export function EditInspector({
             onClick={() => setTab(id)}
             className={`py-2 text-center border-b-2 transition-colors cursor-pointer ${
               tab === id
-                ? 'border-[#e5484d] text-white font-semibold bg-white/[0.04]'
+                ? 'border-[#F87171] text-white font-semibold bg-white/[0.04]'
                 : 'border-transparent text-zinc-500 hover:text-zinc-200'
             }`}
           >
@@ -362,8 +362,8 @@ export function EditInspector({
             {tab === 'video' && (
               <div className="space-y-2 text-[10px]">
                 {/* 1. TRANSFORM (Screenshots 3 & 5: Zoom, Pos, Rotation, Anchor Point, Pitch, Yaw, Flip, AI Smart Reframe) */}
-                <div className="rounded border border-[#2d303c] bg-[#15161c] overflow-hidden">
-                  <div className="px-2.5 py-1.5 bg-[#1e2028] flex items-center justify-between text-[11px]">
+                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                  <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
                         checked={rawTr?.enabled ?? true}
@@ -403,14 +403,14 @@ export function EditInspector({
                   {secOpen.transform && (
                     <div className="p-2.5 space-y-2">
                       {/* Quick Keyframe Motion Presets */}
-                      <div className="flex flex-wrap items-center justify-between gap-1 pb-1.5 border-b border-[#252834]">
+                      <div className="flex flex-wrap items-center justify-between gap-1 pb-1.5 border-b border-[#1D263C]">
                         <span className="text-[9px] text-amber-300 font-mono flex items-center gap-1">
                           <Sparkles className="w-2.5 h-2.5" /> KFs ({kfs.length}) @{localPlayheadSec.toFixed(1)}s
                         </span>
                         <div className="flex gap-1">
-                          <button onClick={() => applyMotionPreset('push-in')} className="px-1.5 py-0.5 rounded bg-[#232632] hover:bg-[#313545] text-[9px] text-zinc-200 cursor-pointer">Push</button>
-                          <button onClick={() => applyMotionPreset('slide-in')} className="px-1.5 py-0.5 rounded bg-[#232632] hover:bg-[#313545] text-[9px] text-zinc-200 cursor-pointer">Slide</button>
-                          <button onClick={() => applyMotionPreset('fade-in-out')} className="px-1.5 py-0.5 rounded bg-[#232632] hover:bg-[#313545] text-[9px] text-zinc-200 cursor-pointer">Fade</button>
+                          <button onClick={() => applyMotionPreset('push-in')} className="px-1.5 py-0.5 rounded bg-[#1C2539] hover:bg-[#27334F] text-[9px] text-zinc-200 cursor-pointer">Push</button>
+                          <button onClick={() => applyMotionPreset('slide-in')} className="px-1.5 py-0.5 rounded bg-[#1C2539] hover:bg-[#27334F] text-[9px] text-zinc-200 cursor-pointer">Slide</button>
+                          <button onClick={() => applyMotionPreset('fade-in-out')} className="px-1.5 py-0.5 rounded bg-[#1C2539] hover:bg-[#27334F] text-[9px] text-zinc-200 cursor-pointer">Fade</button>
                           {kfs.length > 0 && (
                             <button onClick={() => applyMotionPreset('clear')} className="px-1.5 py-0.5 rounded bg-rose-500/20 text-[9px] text-rose-300 cursor-pointer">Clear</button>
                           )}
@@ -434,7 +434,7 @@ export function EditInspector({
                             <span className="font-mono text-zinc-200">
                               {tr.zoom.toFixed(2)} / {tr.zoomY.toFixed(2)}
                             </span>
-                            <button onClick={() => toggleKf('zoom')} className={`cursor-pointer ${hasKeyframeNear(kfs, localPlayheadSec, 'zoom') ? 'text-[#e5484d]' : 'text-zinc-600 hover:text-amber-300'}`} title="Keyframe Zoom">
+                            <button onClick={() => toggleKf('zoom')} className={`cursor-pointer ${hasKeyframeNear(kfs, localPlayheadSec, 'zoom') ? 'text-[#F87171]' : 'text-zinc-600 hover:text-amber-300'}`} title="Keyframe Zoom">
                               <Diamond className="w-3 h-3 fill-current" />
                             </button>
                           </span>
@@ -463,7 +463,7 @@ export function EditInspector({
                             <span>Pos X</span>
                             <span className="flex items-center gap-1">
                               <span className="font-mono text-zinc-200">{Math.round(tr.posX)}</span>
-                              <button type="button" onClick={() => toggleKf('posX')} className={`cursor-pointer ${hasKeyframeNear(kfs, localPlayheadSec, 'posX') ? 'text-[#e5484d]' : 'text-zinc-600 hover:text-amber-300'}`}>
+                              <button type="button" onClick={() => toggleKf('posX')} className={`cursor-pointer ${hasKeyframeNear(kfs, localPlayheadSec, 'posX') ? 'text-[#F87171]' : 'text-zinc-600 hover:text-amber-300'}`}>
                                 <Diamond className="w-2.5 h-2.5 fill-current" />
                               </button>
                             </span>
@@ -475,7 +475,7 @@ export function EditInspector({
                             <span>Pos Y</span>
                             <span className="flex items-center gap-1">
                               <span className="font-mono text-zinc-200">{Math.round(tr.posY)}</span>
-                              <button type="button" onClick={() => toggleKf('posY')} className={`cursor-pointer ${hasKeyframeNear(kfs, localPlayheadSec, 'posY') ? 'text-[#e5484d]' : 'text-zinc-600 hover:text-amber-300'}`}>
+                              <button type="button" onClick={() => toggleKf('posY')} className={`cursor-pointer ${hasKeyframeNear(kfs, localPlayheadSec, 'posY') ? 'text-[#F87171]' : 'text-zinc-600 hover:text-amber-300'}`}>
                                 <Diamond className="w-2.5 h-2.5 fill-current" />
                               </button>
                             </span>
@@ -490,7 +490,7 @@ export function EditInspector({
                           <span>Rotation Angle</span>
                           <span className="flex items-center gap-1.5">
                             <span className="font-mono text-zinc-200">{Math.round(tr.rotation)}°</span>
-                            <button type="button" onClick={() => toggleKf('rotation')} className={`cursor-pointer ${hasKeyframeNear(kfs, localPlayheadSec, 'rotation') ? 'text-[#e5484d]' : 'text-zinc-600 hover:text-amber-300'}`}>
+                            <button type="button" onClick={() => toggleKf('rotation')} className={`cursor-pointer ${hasKeyframeNear(kfs, localPlayheadSec, 'rotation') ? 'text-[#F87171]' : 'text-zinc-600 hover:text-amber-300'}`}>
                               <Diamond className="w-3 h-3 fill-current" />
                             </button>
                           </span>
@@ -544,7 +544,7 @@ export function EditInspector({
                       </div>
 
                       {/* AI Smart Reframe (Screenshot 3!) */}
-                      <div className="pt-1.5 border-t border-[#252834]">
+                      <div className="pt-1.5 border-t border-[#1D263C]">
                         <button
                           onClick={() => toggleSec('smartReframe')}
                           className="flex items-center gap-1 text-zinc-400 hover:text-zinc-200 font-medium cursor-pointer"
@@ -579,8 +579,8 @@ export function EditInspector({
                 </div>
 
                 {/* 2. CROPPING (Screenshot 3: Left/Right/Top/Bottom + Softness + Retain Image Position) */}
-                <div className="rounded border border-[#2d303c] bg-[#15161c] overflow-hidden">
-                  <div className="px-2.5 py-1.5 bg-[#1e2028] flex items-center justify-between text-[11px]">
+                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                  <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle checked={crop.enabled ?? true} onChange={(enabled) => patchCrop({ enabled })} />
                       <button onClick={() => toggleSec('crop')} className="flex items-center gap-1 font-semibold text-zinc-200 cursor-pointer">
@@ -619,8 +619,8 @@ export function EditInspector({
                 </div>
 
                 {/* 3. DYNAMIC ZOOM (Screenshots 3 & 4: Ease Dropdown + Swap Button!) */}
-                <div className="rounded border border-[#2d303c] bg-[#15161c] overflow-hidden">
-                  <div className="px-2.5 py-1.5 bg-[#1e2028] flex items-center justify-between text-[11px]">
+                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                  <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
                         checked={dynZoom.enabled}
@@ -669,8 +669,8 @@ export function EditInspector({
                 </div>
 
                 {/* 4. COMPOSITE (Screenshot 4) */}
-                <div className="rounded border border-[#2d303c] bg-[#15161c] overflow-hidden">
-                  <div className="px-2.5 py-1.5 bg-[#1e2028] flex items-center justify-between text-[11px]">
+                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                  <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
                         checked={activeScene.compositeEnabled ?? true}
@@ -711,7 +711,7 @@ export function EditInspector({
                           <span>Opacity</span>
                           <span className="flex items-center gap-1.5">
                             <span className="font-mono text-zinc-200">{tr.opacity.toFixed(2)}</span>
-                            <button type="button" onClick={() => toggleKf('opacity')} className={`cursor-pointer ${hasKeyframeNear(kfs, localPlayheadSec, 'opacity') ? 'text-[#e5484d]' : 'text-zinc-600 hover:text-amber-300'}`}>
+                            <button type="button" onClick={() => toggleKf('opacity')} className={`cursor-pointer ${hasKeyframeNear(kfs, localPlayheadSec, 'opacity') ? 'text-[#F87171]' : 'text-zinc-600 hover:text-amber-300'}`}>
                               <Diamond className="w-3 h-3 fill-current" />
                             </button>
                           </span>
@@ -723,8 +723,8 @@ export function EditInspector({
                 </div>
 
                 {/* 5. SPEED CHANGE (Screenshot 4 & 5) */}
-                <div className="rounded border border-[#2d303c] bg-[#15161c] overflow-hidden">
-                  <div className="px-2.5 py-1.5 bg-[#1e2028] flex items-center justify-between text-[11px]">
+                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                  <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
                         checked={activeScene.speedEnabled ?? true}
@@ -770,8 +770,8 @@ export function EditInspector({
                 </div>
 
                 {/* 6. STABILIZATION (Screenshot 5) */}
-                <div className="rounded border border-[#2d303c] bg-[#15161c] overflow-hidden">
-                  <div className="px-2.5 py-1.5 bg-[#1e2028] flex items-center justify-between text-[11px]">
+                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                  <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
                         checked={stab.enabled}
@@ -818,8 +818,8 @@ export function EditInspector({
                 </div>
 
                 {/* 7. LENS CORRECTION (Screenshot 5) */}
-                <div className="rounded border border-[#2d303c] bg-[#15161c] overflow-hidden">
-                  <div className="px-2.5 py-1.5 bg-[#1e2028] flex items-center justify-between text-[11px]">
+                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                  <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
                         checked={lens.enabled}
@@ -845,8 +845,8 @@ export function EditInspector({
                 </div>
 
                 {/* 8. RETIME AND SCALING (Screenshot 5) */}
-                <div className="rounded border border-[#2d303c] bg-[#15161c] overflow-hidden">
-                  <div className="px-2.5 py-1.5 bg-[#1e2028] flex items-center justify-between text-[11px]">
+                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                  <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
                         checked={retime.enabled}
@@ -884,8 +884,8 @@ export function EditInspector({
                 </div>
 
                 {/* 9. AI SUPER SCALE (Screenshot 5 — Wired to Upscayl 4x!) */}
-                <div className="rounded border border-[#2d303c] bg-[#15161c] overflow-hidden">
-                  <div className="px-2.5 py-1.5 bg-[#1e2028] flex items-center justify-between text-[11px]">
+                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                  <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
                         checked={superScale.enabled}
@@ -926,7 +926,7 @@ export function EditInspector({
                 </div>
 
                 {/* CLIP COLOR & FLAG */}
-                <div className="p-2.5 rounded border border-[#2d303c] bg-[#15161c] space-y-2">
+                <div className="p-2.5 rounded border border-[#223052] bg-[#0A1124] space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] text-zinc-400 font-semibold">Clip Color & Flag</span>
                     <button

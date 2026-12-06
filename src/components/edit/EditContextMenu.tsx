@@ -96,7 +96,7 @@ export function EditContextMenu({
               onSplitScene(target.sceneId);
               onClose();
             }}
-            className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#e5484d] hover:text-white cursor-pointer"
+            className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#F87171] hover:text-white cursor-pointer"
           >
             <span className="flex items-center gap-2"><Scissors className="w-3.5 h-3.5" /> Split Clip</span>
             <span className="text-[9px] opacity-65 font-mono">Ctrl+\</span>
@@ -106,19 +106,19 @@ export function EditContextMenu({
               onDuplicateScene(target.sceneId);
               onClose();
             }}
-            className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-[#e5484d] hover:text-white cursor-pointer"
+            className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-[#F87171] hover:text-white cursor-pointer"
           >
             <Copy className="w-3.5 h-3.5" /> Duplicate Clip
           </button>
 
-          <div className="my-1 border-t border-[#2d303c]" />
+          <div className="my-1 border-t border-[#223052]" />
 
           <button
             onClick={() => {
               onCopyAttrs(target.sceneId);
               onClose();
             }}
-            className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#e5484d] hover:text-white cursor-pointer"
+            className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#F87171] hover:text-white cursor-pointer"
           >
             <span className="flex items-center gap-2"><ClipboardCopy className="w-3.5 h-3.5" /> Copy Attributes</span>
             <span className="text-[9px] opacity-65 font-mono">Alt+C</span>
@@ -131,7 +131,7 @@ export function EditContextMenu({
             }}
             className={`w-full px-3 py-1.5 flex items-center justify-between ${
               hasCopiedAttrs
-                ? 'hover:bg-[#e5484d] hover:text-white cursor-pointer'
+                ? 'hover:bg-[#F87171] hover:text-white cursor-pointer'
                 : 'opacity-40 cursor-not-allowed'
             }`}
           >
@@ -143,12 +143,12 @@ export function EditContextMenu({
               onAddKeyframe(target.sceneId);
               onClose();
             }}
-            className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-[#e5484d] hover:text-white cursor-pointer"
+            className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-[#F87171] hover:text-white cursor-pointer"
           >
             <Diamond className="w-3.5 h-3.5 text-amber-400" /> Add Keyframe at Playhead
           </button>
 
-          <div className="my-1 border-t border-[#2d303c]" />
+          <div className="my-1 border-t border-[#223052]" />
 
           <div className="px-3 py-1 flex items-center justify-between gap-1 text-[10px] text-zinc-400">
             <span className="flex items-center gap-1.5"><Gauge className="w-3 h-3" /> Speed</span>
@@ -160,7 +160,7 @@ export function EditContextMenu({
                     onSetSpeed(target.sceneId, sp);
                     onClose();
                   }}
-                  className="px-1.5 py-0.5 rounded bg-[#232530] hover:bg-[#e5484d] text-zinc-200 font-mono text-[9px] cursor-pointer"
+                  className="px-1.5 py-0.5 rounded bg-[#1B2438] hover:bg-[#F87171] text-zinc-200 font-mono text-[9px] cursor-pointer"
                 >
                   {sp}x
                 </button>
@@ -190,7 +190,7 @@ export function EditContextMenu({
               onToggleFlag(target.sceneId);
               onClose();
             }}
-            className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-[#e5484d] hover:text-white cursor-pointer"
+            className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-[#F87171] hover:text-white cursor-pointer"
           >
             <Flag className="w-3.5 h-3.5 text-amber-400" /> {isSceneFlagged ? 'Remove Flag' : 'Flag Clip'}
           </button>
@@ -199,12 +199,12 @@ export function EditContextMenu({
               onOpenColor(target.sceneId);
               onClose();
             }}
-            className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-[#e5484d] hover:text-white cursor-pointer"
+            className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-[#F87171] hover:text-white cursor-pointer"
           >
             <Palette className="w-3.5 h-3.5 text-cyan-400" /> Grade in Color Page
           </button>
 
-          <div className="my-1 border-t border-[#2d303c]" />
+          <div className="my-1 border-t border-[#223052]" />
 
           <button
             onClick={() => {
@@ -250,7 +250,7 @@ export function EditContextMenu({
               onToggleAudioMute(target.audioId);
               onClose();
             }}
-            className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-[#e5484d] hover:text-white cursor-pointer"
+            className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-[#F87171] hover:text-white cursor-pointer"
           >
             {isAudioMuted ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
             {isAudioMuted ? 'Unmute Audio Clip' : 'Mute Audio Clip'}
@@ -260,11 +260,11 @@ export function EditContextMenu({
               onAutoDuckMusic();
               onClose();
             }}
-            className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-[#e5484d] hover:text-white cursor-pointer"
+            className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-[#F87171] hover:text-white cursor-pointer"
           >
             <Diamond className="w-3.5 h-3.5 text-amber-400" /> Auto-Duck Music Under VO
           </button>
-          <div className="my-1 border-t border-[#2d303c]" />
+          <div className="my-1 border-t border-[#223052]" />
           <button
             onClick={() => {
               onDeleteAudio(target.audioId);

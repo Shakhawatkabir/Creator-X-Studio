@@ -24,9 +24,9 @@ export class StudioErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="h-full w-full bg-[#15161a] flex items-center justify-center p-6">
+        <div className="h-full w-full bg-[#10141F] flex items-center justify-center p-6">
           <div className="max-w-md studio-panel rounded-lg p-6 text-center space-y-4">
-            <AlertTriangle className="w-8 h-8 text-[#e5484d] mx-auto" />
+            <AlertTriangle className="w-8 h-8 text-[#F87171] mx-auto" />
             <div className="space-y-1">
               <h2 className="text-sm font-bold text-zinc-100">Workspace Recovery</h2>
               <p className="text-xs text-zinc-400">{this.state.message}</p>

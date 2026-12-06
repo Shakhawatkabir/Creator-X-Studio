@@ -557,34 +557,34 @@ export function ImageStudioPage() {
   const activeUrl = activeAsset?.upscaledUrl || activeAsset?.imageUrl;
 
   return (
-    <div className="flex flex-col h-full w-full bg-[#101216] text-[#F2F4F7] overflow-hidden select-none">
+    <div className="flex flex-col h-full w-full bg-transparent text-[#F8FAFC] overflow-hidden select-none">
       {/* SUB-HEADER */}
-      <header className="h-12 shrink-0 border-b border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between gap-3">
+      <header className="h-12 shrink-0 border-b border-[#263252] bg-[#121A30] px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={() => setLeftOpen((v) => !v)}
             title="Toggle Asset Library"
             className={`p-1.5 rounded border transition-colors ${
               leftOpen
-                ? 'border-[#30353E] bg-[#22262D] text-[#F2F4F7]'
-                : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
+                ? 'border-[#263252] bg-[#1A2440] text-[#F8FAFC]'
+                : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
             }`}
           >
             <PanelLeft className="w-4 h-4" />
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
+            <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#1A2440] border border-[#263252] text-[#94A3B8]">
               04
             </span>
-            <h1 className="text-[14px] font-semibold text-[#F2F4F7] truncate">Image</h1>
-            <span className="text-[#30353E]">/</span>
-            <span className="text-[12px] text-[#A6ADB8] truncate max-w-[200px]">
+            <h1 className="text-[14px] font-semibold text-[#F8FAFC] truncate">Image</h1>
+            <span className="text-[#263252]">/</span>
+            <span className="text-[12px] text-[#94A3B8] truncate max-w-[200px]">
               {project.title}
             </span>
           </div>
           <span
             className={`hidden sm:inline-flex items-center gap-1 text-[11px] ${
-              saveState === 'error' ? 'text-[#E65A62]' : 'text-[#35B779]'
+              saveState === 'error' ? 'text-[#F87171]' : 'text-[#34D399]'
             }`}
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -594,16 +594,16 @@ export function ImageStudioPage() {
 
         <div className="flex items-center gap-2">
           {notice && (
-            <span className="hidden lg:inline-flex text-[11px] px-2.5 py-1 rounded bg-[#22262D] border border-[#30353E] text-[#69A9E8]">
+            <span className="hidden lg:inline-flex text-[11px] px-2.5 py-1 rounded bg-[#1A2440] border border-[#263252] text-[#7FB2FF]">
               {notice}
             </span>
           )}
           <button
             onClick={() => void handleBatchRenderMissing()}
             disabled={batchBusy || generating}
-            className="h-8 px-2.5 rounded border border-[#30353E] bg-[#22262D] hover:bg-[#2A2F38] text-[11px] text-[#F2F4F7] inline-flex items-center gap-1.5 disabled:opacity-45"
+            className="h-8 px-2.5 rounded border border-[#263252] bg-[#1A2440] hover:bg-[#223052] text-[11px] text-[#F8FAFC] inline-flex items-center gap-1.5 disabled:opacity-45"
           >
-            {batchBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />}
+            {batchBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-[#4F8CFF]" />}
             <span>{batchBusy ? 'Batching...' : 'Batch Missing'}</span>
           </button>
           <button
@@ -621,7 +621,7 @@ export function ImageStudioPage() {
                   : 'Approved keyframes unlocked in Video & Sound'
               );
             }}
-            className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
+            className="h-8 px-3 rounded bg-[#4F8CFF] hover:bg-[#3B76E8] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
             <span>Approve &amp; Open Video</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -631,8 +631,8 @@ export function ImageStudioPage() {
             title="Toggle Generation Panel"
             className={`p-1.5 rounded border transition-colors ${
               rightOpen
-                ? 'border-[#30353E] bg-[#22262D] text-[#F2F4F7]'
-                : 'border-transparent text-[#A6ADB8] hover:text-[#F2F4F7]'
+                ? 'border-[#263252] bg-[#1A2440] text-[#F8FAFC]'
+                : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
             }`}
           >
             <PanelRight className="w-4 h-4" />
@@ -659,16 +659,16 @@ export function ImageStudioPage() {
           <>
             <aside
               style={{ width: leftWidth }}
-              className="shrink-0 bg-[#191C21] border-r border-[#30353E] flex flex-col min-h-0 overflow-hidden"
+              className="shrink-0 bg-[#121A30] border-r border-[#263252] flex flex-col min-h-0 overflow-hidden"
             >
-              <div className="p-3 border-b border-[#30353E] space-y-2">
+              <div className="p-3 border-b border-[#263252] space-y-2">
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[#A6ADB8] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Search shots & prompts..."
-                    className="w-full h-8 pl-8 pr-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] placeholder:text-[#A6ADB8]/60 focus:outline-none focus:border-[#F04B5B]"
+                    className="w-full h-8 pl-8 pr-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] placeholder:text-[#94A3B8]/60 focus:outline-none focus:border-[#4F8CFF]"
                   />
                 </div>
                 <div className="flex flex-wrap gap-1">
@@ -679,8 +679,8 @@ export function ImageStudioPage() {
                         onClick={() => setAssetFilter(f)}
                         className={`px-2 h-6 rounded text-[10px] capitalize border ${
                           assetFilter === f
-                            ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
-                            : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                            ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
+                            : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
                         }`}
                       >
                         {f}
@@ -692,7 +692,7 @@ export function ImageStudioPage() {
                   <select
                     value={charFilterId}
                     onChange={(e) => setCharFilterId(e.target.value)}
-                    className="w-full h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#A6ADB8]"
+                    className="w-full h-7 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#94A3B8]"
                   >
                     <option value="all">All Characters</option>
                     {project.characters.map((c) => (
@@ -715,27 +715,27 @@ export function ImageStudioPage() {
                       onClick={() => setSelectedSceneId(scene.id)}
                       className={`p-2 rounded border cursor-pointer transition-colors space-y-1.5 ${
                         active
-                          ? 'border-[#F04B5B] bg-[#22262D]'
-                          : 'border-[#30353E] bg-[#191C21] hover:bg-[#22262D]/70'
+                          ? 'border-[#4F8CFF] bg-[#1A2440]'
+                          : 'border-[#263252] bg-[#121A30] hover:bg-[#1A2440]/70'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-[11px] font-mono text-[#A6ADB8]">
+                        <span className="text-[11px] font-mono text-[#94A3B8]">
                           S{String(scene.order).padStart(2, '0')}
                         </span>
                         <span
                           className={`text-[10px] font-mono ${
-                            readyCount === 2 ? 'text-[#35B779]' : 'text-[#A6ADB8]'
+                            readyCount === 2 ? 'text-[#34D399]' : 'text-[#94A3B8]'
                           }`}
                         >
                           {readyCount}/2 frames
                         </span>
                       </div>
-                      <p className="text-[12px] font-medium text-[#F2F4F7] truncate">
+                      <p className="text-[12px] font-medium text-[#F8FAFC] truncate">
                         {scene.title}
                       </p>
                       <div className="grid grid-cols-2 gap-1">
-                        <div className="aspect-video rounded bg-[#101216] border border-[#30353E] overflow-hidden flex items-center justify-center">
+                        <div className="aspect-video rounded bg-[#080D1C] border border-[#263252] overflow-hidden flex items-center justify-center">
                           {scene.startFrame.imageUrl ? (
                             <img
                               src={scene.startFrame.imageUrl}
@@ -743,10 +743,10 @@ export function ImageStudioPage() {
                               className="w-full h-full object-cover"
                             />
                           ) : (
-                            <span className="text-[9px] text-[#A6ADB8]/50">A</span>
+                            <span className="text-[9px] text-[#94A3B8]/50">A</span>
                           )}
                         </div>
-                        <div className="aspect-video rounded bg-[#101216] border border-[#30353E] overflow-hidden flex items-center justify-center">
+                        <div className="aspect-video rounded bg-[#080D1C] border border-[#263252] overflow-hidden flex items-center justify-center">
                           {scene.endFrame.imageUrl ? (
                             <img
                               src={scene.endFrame.imageUrl}
@@ -754,7 +754,7 @@ export function ImageStudioPage() {
                               className="w-full h-full object-cover"
                             />
                           ) : (
-                            <span className="text-[9px] text-[#A6ADB8]/50">B</span>
+                            <span className="text-[9px] text-[#94A3B8]/50">B</span>
                           )}
                         </div>
                       </div>
@@ -771,9 +771,9 @@ export function ImageStudioPage() {
         )}
 
         {/* CENTER IMAGE VIEWER + NON-DESTRUCTIVE VERSION HISTORY */}
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#101216] overflow-hidden">
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#080D1C] overflow-hidden">
           {/* Canvas Toolbar */}
-          <div className="h-10 shrink-0 border-b border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between gap-2">
+          <div className="h-10 shrink-0 border-b border-[#263252] bg-[#121A30] px-4 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <button
                 onClick={() => {
@@ -782,8 +782,8 @@ export function ImageStudioPage() {
                 }}
                 className={`h-7 px-2.5 rounded text-[12px] border ${
                   stageMode === 'single' && activeSlot === 'startFrame'
-                    ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
-                    : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                    ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
+                    : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
                 }`}
               >
                 Start Frame A
@@ -795,8 +795,8 @@ export function ImageStudioPage() {
                 }}
                 className={`h-7 px-2.5 rounded text-[12px] border ${
                   stageMode === 'single' && activeSlot === 'endFrame'
-                    ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
-                    : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                    ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
+                    : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
                 }`}
               >
                 End Frame B
@@ -805,8 +805,8 @@ export function ImageStudioPage() {
                 onClick={() => setStageMode('compare')}
                 className={`h-7 px-2.5 rounded text-[12px] border inline-flex items-center gap-1 ${
                   stageMode === 'compare'
-                    ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
-                    : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                    ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
+                    : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
                 }`}
               >
                 <Columns2 className="w-3.5 h-3.5" />
@@ -816,8 +816,8 @@ export function ImageStudioPage() {
                 onClick={() => setStageMode('gallery')}
                 className={`h-7 px-2.5 rounded text-[12px] border inline-flex items-center gap-1 ${
                   stageMode === 'gallery'
-                    ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
-                    : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                    ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
+                    : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
@@ -828,20 +828,20 @@ export function ImageStudioPage() {
             <div className="flex items-center gap-1.5">
               <button
                 onClick={() => uploadInputRef.current?.click()}
-                className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center gap-1"
+                className="h-7 px-2.5 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[11px] text-[#F8FAFC] inline-flex items-center gap-1"
               >
-                <Upload className="w-3 h-3 text-[#A6ADB8]" />
+                <Upload className="w-3 h-3 text-[#94A3B8]" />
                 Upload
               </button>
               <button
                 onClick={handleUpscaleActive}
                 disabled={!activeAsset?.imageUrl || upscaling}
-                className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center gap-1 disabled:opacity-40"
+                className="h-7 px-2.5 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[11px] text-[#F8FAFC] inline-flex items-center gap-1 disabled:opacity-40"
               >
                 {upscaling ? (
                   <Loader2 className="w-3 h-3 animate-spin" />
                 ) : (
-                  <Wand2 className="w-3 h-3 text-[#A6ADB8]" />
+                  <Wand2 className="w-3 h-3 text-[#94A3B8]" />
                 )}
                 4x Upscale
               </button>
@@ -850,8 +850,8 @@ export function ImageStudioPage() {
                   onClick={() => setShowUpscaleCompare((v) => !v)}
                   className={`h-7 px-2 rounded text-[11px] border ${
                     showUpscaleCompare
-                      ? 'border-[#35B779] bg-[#35B779]/15 text-[#35B779]'
-                      : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                      ? 'border-[#34D399] bg-[#34D399]/15 text-[#34D399]'
+                      : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
                   }`}
                 >
                   Before/After
@@ -867,7 +867,7 @@ export function ImageStudioPage() {
                 }}
                 disabled={!promptText && !activeAsset?.prompt}
                 title="Copy exact prompt snapshot"
-                className="h-7 px-2 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[#A6ADB8] hover:text-[#F2F4F7] disabled:opacity-40"
+                className="h-7 px-2 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[#94A3B8] hover:text-[#F8FAFC] disabled:opacity-40"
               >
                 <Copy className="w-3.5 h-3.5" />
               </button>
@@ -884,7 +884,7 @@ export function ImageStudioPage() {
                 onClick={handleDownloadActive}
                 disabled={!activeUrl}
                 title="Download Active Image"
-                className="h-7 px-2 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[#A6ADB8] hover:text-[#F2F4F7] disabled:opacity-40"
+                className="h-7 px-2 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[#94A3B8] hover:text-[#F8FAFC] disabled:opacity-40"
               >
                 <Download className="w-3.5 h-3.5" />
               </button>
@@ -894,7 +894,7 @@ export function ImageStudioPage() {
           {/* Main Stage */}
           <div className="flex-1 overflow-auto p-4 flex flex-col gap-4">
             {!selectedScene ? (
-              <div className="flex-1 flex items-center justify-center text-[#A6ADB8] text-[13px]">
+              <div className="flex-1 flex items-center justify-center text-[#94A3B8] text-[13px]">
                 Select or create a scene first.
               </div>
             ) : stageMode === 'gallery' ? (
@@ -910,20 +910,20 @@ export function ImageStudioPage() {
                           setActiveSlot(slot);
                           setStageMode('single');
                         }}
-                        className="rounded bg-[#191C21] border border-[#30353E] hover:border-[#F04B5B] overflow-hidden cursor-pointer"
+                        className="rounded bg-[#121A30] border border-[#263252] hover:border-[#4F8CFF] overflow-hidden cursor-pointer"
                       >
-                        <div className="aspect-video bg-[#101216] flex items-center justify-center">
+                        <div className="aspect-video bg-[#080D1C] flex items-center justify-center">
                           {img ? (
                             <img src={img} alt={sc.title} className="w-full h-full object-cover" />
                           ) : (
-                            <ImageIcon className="w-5 h-5 text-[#A6ADB8]/40" />
+                            <ImageIcon className="w-5 h-5 text-[#94A3B8]/40" />
                           )}
                         </div>
                         <div className="px-2.5 py-1.5 flex items-center justify-between text-[11px]">
                           <span className="truncate font-medium">
                             S{String(sc.order).padStart(2, '0')} · {sc.title}
                           </span>
-                          <span className="font-mono text-[#A6ADB8]">
+                          <span className="font-mono text-[#94A3B8]">
                             {slot === 'startFrame' ? 'A' : 'B'}
                           </span>
                         </div>
@@ -939,9 +939,9 @@ export function ImageStudioPage() {
                   return (
                     <div
                       key={slot}
-                      className="rounded bg-[#191C21] border border-[#30353E] overflow-hidden"
+                      className="rounded bg-[#121A30] border border-[#263252] overflow-hidden"
                     >
-                      <div className="px-3 py-1.5 border-b border-[#30353E] flex items-center justify-between text-[11px]">
+                      <div className="px-3 py-1.5 border-b border-[#263252] flex items-center justify-between text-[11px]">
                         <span className="font-medium">
                           {slot === 'startFrame' ? 'Start Frame A' : 'End Frame B'}
                         </span>
@@ -950,16 +950,16 @@ export function ImageStudioPage() {
                             setActiveSlot(slot);
                             setStageMode('single');
                           }}
-                          className="text-[#69A9E8] hover:underline"
+                          className="text-[#7FB2FF] hover:underline"
                         >
                           Edit
                         </button>
                       </div>
-                      <div className="aspect-video bg-[#101216] flex items-center justify-center">
+                      <div className="aspect-video bg-[#080D1C] flex items-center justify-center">
                         {img ? (
                           <img src={img} alt={slot} className="w-full h-full object-contain" />
                         ) : (
-                          <span className="text-[12px] text-[#A6ADB8]/50">Not generated yet</span>
+                          <span className="text-[12px] text-[#94A3B8]/50">Not generated yet</span>
                         )}
                       </div>
                     </div>
@@ -969,8 +969,8 @@ export function ImageStudioPage() {
             ) : (
               /* SINGLE DETAIL VIEW + BEFORE/AFTER COMPARE */
               <div className="flex-1 flex flex-col items-center justify-center min-h-[260px]">
-                <div className="w-full max-w-4xl rounded bg-[#191C21] border border-[#30353E] overflow-hidden">
-                  <div className="aspect-video bg-[#101216] relative flex items-center justify-center overflow-hidden">
+                <div className="w-full max-w-4xl rounded bg-[#121A30] border border-[#263252] overflow-hidden">
+                  <div className="aspect-video bg-[#080D1C] relative flex items-center justify-center overflow-hidden">
                     {showUpscaleCompare && activeAsset?.imageUrl && activeAsset?.upscaledUrl ? (
                       <div className="relative w-full h-full">
                         <img
@@ -989,7 +989,7 @@ export function ImageStudioPage() {
                           />
                         </div>
                         <div
-                          className="absolute top-0 bottom-0 w-0.5 bg-[#F04B5B]"
+                          className="absolute top-0 bottom-0 w-0.5 bg-[#4F8CFF]"
                           style={{ left: `${compareSplit}%` }}
                         />
                         <input
@@ -998,12 +998,12 @@ export function ImageStudioPage() {
                           max={95}
                           value={compareSplit}
                           onChange={(e) => setCompareSplit(Number(e.target.value))}
-                          className="absolute bottom-3 left-1/2 -translate-x-1/2 w-56 accent-[#F04B5B]"
+                          className="absolute bottom-3 left-1/2 -translate-x-1/2 w-56 accent-[#4F8CFF]"
                         />
-                        <span className="absolute top-2 left-2 text-[10px] px-1.5 py-0.5 rounded bg-[#101216]/85 border border-[#30353E]">
+                        <span className="absolute top-2 left-2 text-[10px] px-1.5 py-0.5 rounded bg-[#080D1C]/85 border border-[#263252]">
                           Original
                         </span>
-                        <span className="absolute top-2 right-2 text-[10px] px-1.5 py-0.5 rounded bg-[#101216]/85 border border-[#35B779]/50 text-[#35B779]">
+                        <span className="absolute top-2 right-2 text-[10px] px-1.5 py-0.5 rounded bg-[#080D1C]/85 border border-[#34D399]/50 text-[#34D399]">
                           4x Upscaled
                         </span>
                       </div>
@@ -1014,7 +1014,7 @@ export function ImageStudioPage() {
                         className="w-full h-full object-contain"
                       />
                     ) : (
-                      <div className="text-center space-y-2 text-[#A6ADB8]">
+                      <div className="text-center space-y-2 text-[#94A3B8]">
                         <ImageIcon className="w-8 h-8 mx-auto opacity-40" />
                         <p className="text-[13px]">
                           No {activeSlot === 'startFrame' ? 'Start Frame A' : 'End Frame B'} yet
@@ -1025,9 +1025,9 @@ export function ImageStudioPage() {
                       </div>
                     )}
                   </div>
-                  <div className="px-3 py-2 border-t border-[#30353E] flex items-center justify-between gap-2 text-[11px]">
-                    <div className="flex items-center gap-2 text-[#A6ADB8] min-w-0">
-                      <span className="font-mono text-[#F2F4F7]">
+                  <div className="px-3 py-2 border-t border-[#263252] flex items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center gap-2 text-[#94A3B8] min-w-0">
+                      <span className="font-mono text-[#F8FAFC]">
                         S{String(selectedScene.order).padStart(2, '0')} ·{' '}
                         {activeSlot === 'startFrame' ? 'Start Frame A' : 'End Frame B'}
                       </span>
@@ -1044,8 +1044,8 @@ export function ImageStudioPage() {
                         }
                         className={`h-7 px-2.5 rounded border text-[11px] inline-flex items-center gap-1 ${
                           selectedScene.approvalStatus === 'approved'
-                            ? 'border-[#35B779]/40 bg-[#35B779]/15 text-[#35B779]'
-                            : 'border-[#30353E] bg-[#22262D] text-[#F2F4F7]'
+                            ? 'border-[#34D399]/40 bg-[#34D399]/15 text-[#34D399]'
+                            : 'border-[#263252] bg-[#1A2440] text-[#F8FAFC]'
                         }`}
                       >
                         <CheckCircle2 className="w-3 h-3" />
@@ -1060,9 +1060,9 @@ export function ImageStudioPage() {
                             } ready as Video keyframe`
                           )
                         }
-                        className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center gap-1"
+                        className="h-7 px-2.5 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[11px] text-[#F8FAFC] inline-flex items-center gap-1"
                       >
-                        <Video className="w-3 h-3 text-[#A6ADB8]" />
+                        <Video className="w-3 h-3 text-[#94A3B8]" />
                         Send to Video
                       </button>
                     </div>
@@ -1073,16 +1073,16 @@ export function ImageStudioPage() {
 
             {/* Non-Destructive Version History Strip */}
             {selectedScene && stageMode !== 'gallery' && (
-              <div className="shrink-0 p-3 rounded bg-[#191C21] border border-[#30353E] space-y-2">
+              <div className="shrink-0 p-3 rounded bg-[#121A30] border border-[#263252] space-y-2">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-semibold uppercase tracking-wider text-[#A6ADB8] flex items-center gap-1.5">
+                  <span className="font-semibold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
                     <History className="w-3.5 h-3.5" />
                     Version History ({slotVersions.length}) — Non-Destructive Lineage
                   </span>
-                  <span className="text-[#A6ADB8]">Click any version to restore</span>
+                  <span className="text-[#94A3B8]">Click any version to restore</span>
                 </div>
                 {slotVersions.length === 0 ? (
-                  <p className="text-[11px] text-[#A6ADB8]/75">
+                  <p className="text-[11px] text-[#94A3B8]/75">
                     Every generation or upload creates a new version snapshot here without overwriting prior frames.
                   </p>
                 ) : (
@@ -1091,24 +1091,24 @@ export function ImageStudioPage() {
                       <button
                         key={ver.id}
                         onClick={() => handleRestoreVersion(ver)}
-                        className={`w-36 shrink-0 rounded bg-[#22262D] border overflow-hidden text-left transition-colors ${
+                        className={`w-36 shrink-0 rounded bg-[#1A2440] border overflow-hidden text-left transition-colors ${
                           activeUrl === ver.url
-                            ? 'border-[#F04B5B]'
-                            : 'border-[#30353E] hover:border-[#A6ADB8]/60'
+                            ? 'border-[#4F8CFF]'
+                            : 'border-[#263252] hover:border-[#94A3B8]/60'
                         }`}
                       >
-                        <div className="aspect-video bg-[#101216] overflow-hidden">
+                        <div className="aspect-video bg-[#080D1C] overflow-hidden">
                           <img src={ver.url} alt={`v${slotVersions.length - i}`} className="w-full h-full object-cover" />
                         </div>
                         <div className="p-1.5 space-y-0.5">
                           <div className="flex items-center justify-between text-[10px]">
-                            <span className="font-mono text-[#F2F4F7]">
+                            <span className="font-mono text-[#F8FAFC]">
                               v{slotVersions.length - i}
                             </span>
-                            <span className="text-[#A6ADB8] truncate max-w-[80px]">{ver.model}</span>
+                            <span className="text-[#94A3B8] truncate max-w-[80px]">{ver.model}</span>
                           </div>
                           {ver.seed && (
-                            <div className="text-[9px] font-mono text-[#A6ADB8]">
+                            <div className="text-[9px] font-mono text-[#94A3B8]">
                               Seed {ver.seed}
                             </div>
                           )}
@@ -1131,13 +1131,13 @@ export function ImageStudioPage() {
             />
             <aside
               style={{ width: rightWidth }}
-              className="shrink-0 bg-[#191C21] border-l border-[#30353E] flex flex-col min-h-0 overflow-hidden"
+              className="shrink-0 bg-[#121A30] border-l border-[#263252] flex flex-col min-h-0 overflow-hidden"
             >
-              <div className="h-10 shrink-0 px-3 border-b border-[#30353E] flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
+              <div className="h-10 shrink-0 px-3 border-b border-[#263252] flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                   Generation Controls
                 </span>
-                <span className="text-[10px] font-mono text-[#A6ADB8]">
+                <span className="text-[10px] font-mono text-[#94A3B8]">
                   {activeSlot === 'startFrame' ? 'START A' : 'END B'}
                 </span>
               </div>
@@ -1149,8 +1149,8 @@ export function ImageStudioPage() {
                     onClick={() => setGenMode('t2i')}
                     className={`h-8 rounded text-[11px] border ${
                       genMode === 't2i'
-                        ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
-                        : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                        ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
+                        : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
                     }`}
                   >
                     Text-to-Image
@@ -1159,8 +1159,8 @@ export function ImageStudioPage() {
                     onClick={() => setGenMode('ref')}
                     className={`h-8 rounded text-[11px] border ${
                       genMode === 'ref'
-                        ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
-                        : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                        ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
+                        : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
                     }`}
                   >
                     Reference-Guided
@@ -1170,11 +1170,11 @@ export function ImageStudioPage() {
                 {/* Model & Aspect */}
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[11px] text-[#A6ADB8]">Model</label>
+                    <label className="text-[11px] text-[#94A3B8]">Model</label>
                     <select
                       value={modelName}
                       onChange={(e) => setModelName(e.target.value)}
-                      className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                      className="w-full h-8 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
                     >
                       {MODEL_OPTIONS.map((m) => (
                         <option key={m} value={m}>
@@ -1184,13 +1184,13 @@ export function ImageStudioPage() {
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] text-[#A6ADB8]">Aspect Ratio</label>
+                    <label className="text-[11px] text-[#94A3B8]">Aspect Ratio</label>
                     <select
                       value={aspectRatio}
                       onChange={(e) =>
                         setAspectRatio(e.target.value as StudioProject['aspectRatio'])
                       }
-                      className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                      className="w-full h-8 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
                     >
                       <option value="16:9">16:9 Widescreen</option>
                       <option value="9:16">9:16 Vertical</option>
@@ -1201,49 +1201,49 @@ export function ImageStudioPage() {
                 </div>
 
                 {/* Structured Prompt Builder (Non-destructive helper) */}
-                <div className="rounded bg-[#22262D] border border-[#30353E] overflow-hidden">
+                <div className="rounded bg-[#1A2440] border border-[#263252] overflow-hidden">
                   <button
                     onClick={() => setShowBuilder((v) => !v)}
-                    className="w-full px-2.5 py-2 flex items-center justify-between text-[11px] font-medium text-[#F2F4F7]"
+                    className="w-full px-2.5 py-2 flex items-center justify-between text-[11px] font-medium text-[#F8FAFC]"
                   >
                     <span>Structured Prompt Builder</span>
-                    <span className="text-[#A6ADB8]">{showBuilder ? 'Hide' : 'Open'}</span>
+                    <span className="text-[#94A3B8]">{showBuilder ? 'Hide' : 'Open'}</span>
                   </button>
                   {showBuilder && (
-                    <div className="p-2.5 border-t border-[#30353E] space-y-2 bg-[#191C21]">
+                    <div className="p-2.5 border-t border-[#263252] space-y-2 bg-[#121A30]">
                       <input
                         value={bSubject}
                         onChange={(e) => setBSubject(e.target.value)}
                         placeholder="Subject..."
-                        className="w-full h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                        className="w-full h-7 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
                       />
                       <input
                         value={bAction}
                         onChange={(e) => setBAction(e.target.value)}
                         placeholder="Action / Pose..."
-                        className="w-full h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                        className="w-full h-7 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
                       />
                       <input
                         value={bEnv}
                         onChange={(e) => setBEnv(e.target.value)}
                         placeholder="Environment..."
-                        className="w-full h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                        className="w-full h-7 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
                       />
                       <input
                         value={bLighting}
                         onChange={(e) => setBLighting(e.target.value)}
                         placeholder="Lighting..."
-                        className="w-full h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                        className="w-full h-7 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
                       />
                       <input
                         value={bStyle}
                         onChange={(e) => setBStyle(e.target.value)}
                         placeholder="Camera / Style..."
-                        className="w-full h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                        className="w-full h-7 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
                       />
                       <button
                         onClick={assemblePromptFromBuilder}
-                        className="w-full h-7 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#69A9E8]"
+                        className="w-full h-7 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[11px] text-[#7FB2FF]"
                       >
                         Assemble into Prompt Box
                       </button>
@@ -1254,13 +1254,13 @@ export function ImageStudioPage() {
                 {/* Editable Prompt + Live Pre-Flight Prompt Doctor Validation */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-medium text-[#A6ADB8]">
+                    <label className="text-[11px] font-medium text-[#94A3B8]">
                       Editable Prompt
                     </label>
                     <button
                       onClick={() => void handleQuickPromptDoctor()}
                       disabled={fixingPrompt}
-                      className="text-[10px] text-[#69A9E8] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      className="text-[10px] text-[#7FB2FF] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                     >
                       {fixingPrompt ? <Loader2 className="w-2.5 h-2.5 animate-spin" /> : <Wand2 className="w-2.5 h-2.5" />}
                       <span>Auto-Fix Prompt</span>
@@ -1275,7 +1275,7 @@ export function ImageStudioPage() {
                       });
                     }}
                     rows={4}
-                    className="w-full p-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                    className="w-full p-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
                   />
                   {validatePromptRequest({
                     prompt: promptText,
@@ -1298,12 +1298,12 @@ export function ImageStudioPage() {
 
                 {/* Negative Prompt */}
                 <div className="space-y-1">
-                  <label className="text-[11px] text-[#A6ADB8]">Negative Prompt</label>
+                  <label className="text-[11px] text-[#94A3B8]">Negative Prompt</label>
                   <textarea
                     value={negativePrompt}
                     onChange={(e) => setNegativePrompt(e.target.value)}
                     rows={2}
-                    className="w-full p-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#A6ADB8] focus:outline-none focus:border-[#F04B5B]"
+                    className="w-full p-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#94A3B8] focus:outline-none focus:border-[#4F8CFF]"
                   />
                 </div>
 
@@ -1311,10 +1311,10 @@ export function ImageStudioPage() {
                 {genMode === 'ref' && project.characters.length > 0 && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <label className="text-[11px] text-[#A6ADB8]">
+                      <label className="text-[11px] text-[#94A3B8]">
                         Character References ({selectedCharIds.length} active · {activeVisualRefs.length} visual ref(s))
                       </label>
-                      <span className="text-[10px] font-mono text-[#69A9E8]">
+                      <span className="text-[10px] font-mono text-[#7FB2FF]">
                         Wt {Math.round(refWeight * 100)}%
                       </span>
                     </div>
@@ -1325,7 +1325,7 @@ export function ImageStudioPage() {
                       step={0.05}
                       value={refWeight}
                       onChange={(e) => setRefWeight(Number(e.target.value))}
-                      className="w-full accent-[#F04B5B]"
+                      className="w-full accent-[#4F8CFF]"
                       title="Reference Conditioning Strength"
                     />
                     <div className="flex flex-wrap gap-1.5">
@@ -1343,12 +1343,12 @@ export function ImageStudioPage() {
                             }
                             className={`px-2 py-1 rounded text-[11px] border inline-flex items-center gap-1 ${
                               active
-                                ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F2F4F7]'
-                                : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                                ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
+                                : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
                             }`}
                           >
                             {(ch.lockLevel ?? 'hard') === 'hard' && (
-                              <Lock className="w-2.5 h-2.5 text-[#35B779]" />
+                              <Lock className="w-2.5 h-2.5 text-[#34D399]" />
                             )}
                             {ch.name}
                           </button>
@@ -1361,10 +1361,10 @@ export function ImageStudioPage() {
                 {/* Seed */}
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <label className="text-[11px] text-[#A6ADB8]">Seed</label>
+                    <label className="text-[11px] text-[#94A3B8]">Seed</label>
                     <button
                       onClick={() => setSeed(Math.floor(Math.random() * 900000) + 100000)}
-                      className="text-[10px] text-[#69A9E8] hover:underline inline-flex items-center gap-1"
+                      className="text-[10px] text-[#7FB2FF] hover:underline inline-flex items-center gap-1"
                     >
                       <RefreshCw className="w-2.5 h-2.5" />
                       Randomize
@@ -1374,16 +1374,16 @@ export function ImageStudioPage() {
                     type="number"
                     value={seed}
                     onChange={(e) => setSeed(Number(e.target.value) || 100000)}
-                    className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] font-mono text-[#F2F4F7]"
+                    className="w-full h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] font-mono text-[#F8FAFC]"
                   />
                 </div>
 
                 {/* Generate CTAs */}
-                <div className="pt-2 border-t border-[#30353E] space-y-2">
+                <div className="pt-2 border-t border-[#263252] space-y-2">
                   <button
                     onClick={handleGenerateActiveSlot}
                     disabled={generating}
-                    className="w-full h-9 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] disabled:opacity-50 text-[12px] font-medium text-white inline-flex items-center justify-center gap-1.5"
+                    className="w-full h-9 rounded bg-[#4F8CFF] hover:bg-[#3B76E8] disabled:opacity-50 text-[12px] font-medium text-white inline-flex items-center justify-center gap-1.5"
                   >
                     {generating ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -1399,7 +1399,7 @@ export function ImageStudioPage() {
                   {generating && (
                     <button
                       onClick={() => abortRef.current?.abort()}
-                      className="w-full h-7 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#E65A62]/50 text-[11px] text-[#E65A62] inline-flex items-center justify-center gap-1"
+                      className="w-full h-7 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#F87171]/50 text-[11px] text-[#F87171] inline-flex items-center justify-center gap-1"
                     >
                       <X className="w-3.5 h-3.5" />
                       <span>Cancel Generation</span>
@@ -1408,7 +1408,7 @@ export function ImageStudioPage() {
                   <button
                     onClick={handleGenerateBothFrames}
                     disabled={generating}
-                    className="w-full h-8 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] disabled:opacity-50 text-[12px] text-[#F2F4F7]"
+                    className="w-full h-8 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] disabled:opacity-50 text-[12px] text-[#F8FAFC]"
                   >
                     Generate Both A &amp; B
                   </button>
@@ -1420,13 +1420,13 @@ export function ImageStudioPage() {
       </div>
 
       {/* CONTEXTUAL FOOTER: Live Queue Bar (Spec 8.5) */}
-      <footer className="h-11 shrink-0 border-t border-[#30353E] bg-[#191C21] px-4 flex items-center justify-between gap-3">
+      <footer className="h-11 shrink-0 border-t border-[#263252] bg-[#121A30] px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 text-[11px] font-mono">
-          <span className="text-[#A6ADB8]">Queue:</span>
-          <span className="text-[#A6ADB8]">Waiting {queueStats.waiting}</span>
-          <span className="text-[#69A9E8]">Processing {queueStats.processing}</span>
-          <span className="text-[#35B779]">Completed {queueStats.completed}</span>
-          <span className={queueStats.failed > 0 ? 'text-[#E65A62]' : 'text-[#A6ADB8]'}>
+          <span className="text-[#94A3B8]">Queue:</span>
+          <span className="text-[#94A3B8]">Waiting {queueStats.waiting}</span>
+          <span className="text-[#7FB2FF]">Processing {queueStats.processing}</span>
+          <span className="text-[#34D399]">Completed {queueStats.completed}</span>
+          <span className={queueStats.failed > 0 ? 'text-[#F87171]' : 'text-[#94A3B8]'}>
             Failed {queueStats.failed}
           </span>
         </div>
@@ -1435,7 +1435,7 @@ export function ImageStudioPage() {
           {(queueStats.completed > 0 || queueStats.failed > 0) && (
             <button
               onClick={clearCompletedTasks}
-              className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#A6ADB8] hover:text-[#F2F4F7] inline-flex items-center gap-1"
+              className="h-7 px-2.5 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[11px] text-[#94A3B8] hover:text-[#F8FAFC] inline-flex items-center gap-1"
             >
               <Trash2 className="w-3 h-3" />
               Clear Finished
