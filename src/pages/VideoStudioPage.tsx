@@ -21,9 +21,16 @@ import {
   Upload,
   Video,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
-import { generateAIVideo } from '../services/aiEngine';
+import {
+  formatGenerationError,
+  generateAIVideo,
+  type FormattedGenerationError,
+} from '../services/aiEngine';
+import { GenerationErrorBanner } from '../components/ui/GenerationErrorBanner';
 import {
   generateStageMusicTrack,
   generateStageSfxTrack,
@@ -119,6 +126,8 @@ export function VideoStudioPage() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [loopEnabled, setLoopEnabled] = useState(true);
   const [fitMode, setFitMode] = useState<'contain' | 'cover'>('contain');
+  const [previewZoom, setPreviewZoom] = useState(1);
+  const [generationError, setGenerationError] = useState<FormattedGenerationError | null>(null);
 
   // Video Generation settings
   const [genMode, setGenMode] = useState<VideoMode>('first-last');
@@ -411,6 +420,7 @@ export function VideoStudioPage() {
         sourceEndMediaId: genMode === 'first-last' ? endMediaId : undefined,
       });
       updateGenerationTask(taskId, { status: 'completed', model: videoRes.modelUsed });
+      setGenerationError(null);
       flash(
         videoRes.isAnimaticFallback
           ? `Rendered Animatic Preview for S${String(sc.order).padStart(2, '0')} (${outputFps}fps).`
@@ -418,16 +428,16 @@ export function VideoStudioPage() {
       );
     } catch (err) {
       const isCancelled = (err as Error)?.name === 'AbortError';
+      const formatted = isCancelled ? null : formatGenerationError(err);
+      if (formatted) setGenerationError(formatted);
       updateScene(sc.id, { videoStatus: isCancelled ? 'idle' : 'error' });
       updateGenerationTask(taskId, {
         status: isCancelled ? 'cancelled' : 'failed',
         error: isCancelled
           ? 'Cancelled by user'
-          : err instanceof Error
-          ? err.message
-          : 'Clip generation failed',
+          : formatted?.message || 'Clip generation failed',
       });
-      flash(isCancelled ? 'Video generation cancelled.' : 'Video clip generation failed.');
+      flash(isCancelled ? 'Video generation cancelled.' : formatted?.title || 'Video clip generation failed.');
     } finally {
       abortVideoRef.current = null;
     }
@@ -1018,6 +1028,16 @@ export function VideoStudioPage() {
 
         {/* CENTER STAGE 05 WORKSPACE */}
         <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#121212] overflow-y-auto p-4 gap-4">
+          {generationError && (
+            <GenerationErrorBanner
+              error={generationError}
+              onRetry={() => {
+                setGenerationError(null);
+                void handleGenerateClip();
+              }}
+              onDismiss={() => setGenerationError(null)}
+            />
+          )}
           {/* Responsive Section Tabs for compact viewports */}
           <div className="xl:hidden flex items-center gap-1.5 overflow-x-auto pb-1">
             {(
@@ -1636,9 +1656,11 @@ export function VideoStudioPage() {
                       src={selectedScene.videoUrl}
                       loop={loopEnabled}
                       playsInline
+                      onDoubleClick={() => setLightboxOpen(true)}
                       onPlay={() => setIsPlaying(true)}
                       onPause={() => setIsPlaying(false)}
-                      className={`w-full h-full ${
+                      style={{ transform: `scale(${previewZoom})` }}
+                      className={`w-full h-full transition-transform duration-150 cursor-zoom-in ${
                         fitMode === 'cover' ? 'object-cover' : 'object-contain'
                       }`}
                     />
@@ -1721,6 +1743,41 @@ export function VideoStudioPage() {
                   </div>
 
                   <div className="flex items-center gap-1.5">
+                    <div className="inline-flex items-center rounded-md bg-[#222222] border border-[#292929] px-1">
+                      <button
+                        onClick={() => setPreviewZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
+                        disabled={!selectedScene.videoUrl}
+                        title="Zoom Out Video"
+                        className="p-1 text-[#A1A1AA] hover:text-white disabled:opacity-40 cursor-pointer"
+                      >
+                        <ZoomOut className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => setPreviewZoom(1)}
+                        disabled={!selectedScene.videoUrl}
+                        title="Reset Video Zoom"
+                        className="px-1.5 text-[10.5px] font-mono text-zinc-200 cursor-pointer"
+                      >
+                        {Math.round(previewZoom * 100)}%
+                      </button>
+                      <button
+                        onClick={() => setPreviewZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
+                        disabled={!selectedScene.videoUrl}
+                        title="Zoom In Video"
+                        className="p-1 text-[#A1A1AA] hover:text-white disabled:opacity-40 cursor-pointer"
+                      >
+                        <ZoomIn className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <button
+                      onClick={() => void handleGenerateClip()}
+                      disabled={rendering}
+                      title="Regenerate Motion Clip"
+                      className="h-7 px-2.5 rounded-md bg-[#F04B5B] hover:bg-[#e13c4d] text-[11px] font-semibold text-white inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                    >
+                      {rendering ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                      <span>{selectedScene.videoUrl ? 'Regenerate' : 'Generate'}</span>
+                    </button>
                     <button
                       onClick={() => setLightboxOpen(true)}
                       disabled={!selectedScene.videoUrl}

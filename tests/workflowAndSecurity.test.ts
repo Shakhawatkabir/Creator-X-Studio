@@ -78,6 +78,11 @@ import {
   unpackCxStudioArchive,
 } from '../src/utils/projectBundle';
 import { extractZipEntries } from '../src/utils/zipArchive';
+import {
+  GenerationError,
+  formatGenerationError,
+  resetPollinationsCooldownForTests,
+} from '../src/services/aiEngine';
 import type { StudioProject } from '../src/types/studio';
 
 function makeValidProject(overrides: Partial<StudioProject> = {}): StudioProject {
@@ -1077,4 +1082,99 @@ test('17. AI Agent Workforce OS: 42-Skill Catalogue, role hierarchy, sandbox sec
   assert.equal(prop.evalPassed, true);
   assert.equal(prop.skill.status, 'active');
   assert.ok(useWorkforceStore.getState().skills.some((s) => s.id === prop.skill.id));
+});
+
+test('18. Generation error formatting, Pollinations cooldown, and full Agent/Skill registry audit', () => {
+  resetPollinationsCooldownForTests();
+
+  // Structured GenerationError cases
+  const rateErr = new GenerationError({
+    code: 'RATE_LIMITED',
+    title: 'Free Limit Reached',
+    message: '1 free image every 45 seconds.',
+    provider: 'Pollinations Free Tier',
+    retryAfterSec: 45,
+    hint: 'Add a free Hugging Face token or wait 45 seconds.',
+  });
+  const formattedRate = formatGenerationError(rateErr);
+  assert.equal(formattedRate.code, 'RATE_LIMITED');
+  assert.equal(formattedRate.retryAfterSec, 45);
+  assert.equal(formattedRate.provider, 'Pollinations Free Tier');
+  assert.ok(formattedRate.title.length > 0 && formattedRate.hint.length > 0);
+
+  const localErr = formatGenerationError(
+    new GenerationError({
+      code: 'PROVIDER_OFFLINE',
+      title: 'Local ComfyUI Offline',
+      message: 'ComfyUI offline on 127.0.0.1:8188',
+      provider: 'Local ComfyUI',
+      hint: 'Start ComfyUI and local bridge or switch to Hybrid/Web Free.',
+    })
+  );
+  assert.equal(localErr.code, 'PROVIDER_OFFLINE');
+  assert.ok(localErr.title.length > 0 && localErr.hint.length > 0);
+
+  const offlineErr = formatGenerationError(
+    new GenerationError({
+      code: 'NETWORK_ERROR',
+      title: 'Network Error',
+      message: 'Browser is offline',
+      provider: 'Network',
+      hint: 'Reconnect to internet.',
+    })
+  );
+  assert.equal(offlineErr.code, 'NETWORK_ERROR');
+  assert.ok(offlineErr.title.length > 0 && offlineErr.hint.length > 0);
+
+  // Plain error classification
+  const genericRate = formatGenerationError(new Error('429 Free limit reached'));
+  assert.equal(genericRate.code, 'RATE_LIMITED');
+  assert.ok(genericRate.message.length > 0 && genericRate.hint.length > 0);
+
+  // Studio Agents & Skills full audit
+  const studioAgentMap = new Map(STUDIO_AGENTS.map((a) => [a.id, a]));
+  assert.ok(STUDIO_AGENTS.length >= 15, `Expected comprehensive studio agent roster, got ${STUDIO_AGENTS.length}`);
+  assert.ok(STUDIO_SKILLS.length >= 25, `Expected comprehensive studio skills, got ${STUDIO_SKILLS.length}`);
+
+  for (const agent of STUDIO_AGENTS) {
+    assert.equal(agent.enabled, true, `Studio agent ${agent.id} should be enabled`);
+    assert.ok(agent.systemPrompt.trim().length > 20, `Agent ${agent.id} missing systemPrompt`);
+    assert.ok(agent.tierModels.eco.length > 0 && agent.tierModels.balanced.length > 0 && agent.tierModels.ultra.length > 0);
+  }
+
+  for (const skill of STUDIO_SKILLS) {
+    const ownerAgentId = findAgentForSkill(skill.id);
+    assert.ok(studioAgentMap.has(ownerAgentId), `Skill ${skill.id} mapped to unknown agent ${ownerAgentId}`);
+    const payload: Record<string, unknown> = {
+      prompt: 'Cinematic golden hour wide establishing shot over Dhaka rooftop with smooth dolly push-in.',
+    };
+    for (const reqField of skill.requiredFields) {
+      if (!(reqField in payload)) payload[reqField] = 'studio-audit-value';
+    }
+    const validation = validateSkillExecutionInput(skill.id, payload);
+    assert.equal(validation.valid, true, `Skill ${skill.id} failed validation: ${validation.errors.join('; ')}`);
+  }
+
+  // Workforce Agent allowedSkills integrity & clean sandbox check
+  const workforceSkillIds = new Set(WORKFORCE_42_SKILLS.map((s) => s.id));
+  for (const wfAgent of WORKFORCE_AGENTS) {
+    for (const allowed of wfAgent.allowedSkills) {
+      if (allowed === '*') continue;
+      assert.ok(
+        workforceSkillIds.has(allowed),
+        `Workforce agent ${wfAgent.id} references unknown skill ${allowed}`
+      );
+    }
+  }
+
+  const cleanSandbox = evaluateSkillProposalInSandbox({
+    name: 'Lighting Continuity Verifier',
+    description: 'Checks lighting direction across scene shots.',
+    instructions: 'Inspect adjacent scenes in the active storyboard and flag mismatched key light angles.',
+    permissions: ['project:read'],
+    inputSchema: '{ "scenes": "array" }',
+    outputSchema: '{ "warnings": "array" }',
+  });
+  assert.equal(cleanSandbox.passed, true);
+  assert.ok(cleanSandbox.score >= 70);
 });

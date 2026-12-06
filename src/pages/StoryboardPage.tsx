@@ -21,6 +21,7 @@ import {
   PanelRight,
   Plus,
   Presentation,
+  RefreshCw,
   Rows3,
   Search,
   Sparkles,
@@ -30,13 +31,19 @@ import {
   Video,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
-import { generateAIImage, type ImageReferenceInput } from '../services/aiEngine';
+import {
+  formatGenerationError,
+  generateAIImage,
+  type FormattedGenerationError,
+  type ImageReferenceInput,
+} from '../services/aiEngine';
 import { evaluateStageValidation } from '../services/approvalEngine';
 import { persistImageSourceToVault } from '../utils/mediaDb';
 import { exportStoryboardCsv } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
+import { GenerationErrorBanner } from '../components/ui/GenerationErrorBanner';
 import type { SceneItem } from '../types/studio';
 
 type ViewMode = 'grid' | 'strip' | 'list' | 'presentation';
@@ -127,6 +134,8 @@ export function StoryboardPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [generationError, setGenerationError] = useState<FormattedGenerationError | null>(null);
+  const retrySceneRef = useRef<(() => void) | null>(null);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const flash = (msg: string) => {
@@ -201,6 +210,10 @@ export function StoryboardPage() {
 
   const handleGenerateFrame = async (scene: SceneItem) => {
     if (generatingIds[scene.id]) return;
+    setGenerationError(null);
+    retrySceneRef.current = () => {
+      void handleGenerateFrame(scene);
+    };
     setGeneratingIds((m) => ({ ...m, [scene.id]: true }));
     const sceneAppearanceList = project.sceneAppearances ?? [];
     const linkedChars = project.characters
@@ -326,14 +339,16 @@ export function StoryboardPage() {
       updateGenerationTask(taskId, { status: 'completed' });
       flash(`Generated frame for S${String(scene.order).padStart(2, '0')} (version saved).`);
     } catch (err) {
+      const formatted = formatGenerationError(err);
+      setGenerationError(formatted);
       updateScene(scene.id, {
         startFrame: { ...scene.startFrame, status: 'error' },
       });
       updateGenerationTask(taskId, {
         status: 'failed',
-        error: err instanceof Error ? err.message : 'Frame generation failed',
+        error: formatted.message,
       });
-      flash('Frame generation failed. Check AI engine settings.');
+      flash(`${formatted.title}: ${formatted.message}`);
     } finally {
       setGeneratingIds((m) => ({ ...m, [scene.id]: false }));
     }
@@ -579,31 +594,19 @@ export function StoryboardPage() {
                       }`}
                     >
                       <GripVertical className="w-3.5 h-3.5 text-[#A1A1AA]/50 shrink-0 cursor-grab" />
-                      <div className="w-12 h-7 rounded bg-[#121212] border border-[#292929] overflow-hidden shrink-0 flex items-center justify-center">
+                      <div className="w-16 aspect-video rounded bg-[#121212] border border-[#292929] overflow-hidden relative shrink-0 flex items-center justify-center">
                         {scene.startFrame.imageUrl ? (
-                          <>
-                            <img
-                              src={scene.startFrame.imageUrl}
-                              alt={scene.title}
-                              onDoubleClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedSceneId(scene.id);
-                                setLightboxOpen(true);
-                              }}
-                              className="w-full h-full object-cover"
-                            />
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedSceneId(scene.id);
-                                setLightboxOpen(true);
-                              }}
-                              title="Full-Screen Zoom & Review"
-                              className="absolute bottom-2 right-2 p-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white hover:bg-black/80 cursor-pointer"
-                            >
-                              <Maximize2 className="w-3.5 h-3.5" />
-                            </button>
-                          </>
+                          <img
+                            src={scene.startFrame.imageUrl}
+                            alt={scene.title}
+                            title="Double-click for Fullscreen Zoom"
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedSceneId(scene.id);
+                              setLightboxOpen(true);
+                            }}
+                            className="w-full h-full object-cover cursor-zoom-in"
+                          />
                         ) : (
                           <ImageIcon className="w-3 h-3 text-[#A1A1AA]/40" />
                         )}
@@ -761,7 +764,14 @@ export function StoryboardPage() {
           )}
 
           {/* Canvas Body */}
-          <div className="flex-1 overflow-auto p-4">
+          <div className="flex-1 overflow-auto p-4 space-y-3">
+            {generationError && (
+              <GenerationErrorBanner
+                error={generationError}
+                onRetry={() => retrySceneRef.current?.()}
+                onDismiss={() => setGenerationError(null)}
+              />
+            )}
             {filteredScenes.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center space-y-2">
                 <Film className="w-7 h-7 text-[#A1A1AA]" />
@@ -880,10 +890,14 @@ export function StoryboardPage() {
                           >
                             {busy ? (
                               <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : scene.startFrame.imageUrl ? (
+                              <RefreshCw className="w-3 h-3 text-[#F04B5B]" />
                             ) : (
                               <Sparkles className="w-3 h-3 text-[#F04B5B]" />
                             )}
-                            <span>{busy ? 'Generating...' : 'Generate Frame'}</span>
+                            <span>
+                              {busy ? 'Generating...' : scene.startFrame.imageUrl ? 'Regenerate' : 'Generate Frame'}
+                            </span>
                           </button>
                           <div className="flex items-center gap-1">
                             <button

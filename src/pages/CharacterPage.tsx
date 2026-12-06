@@ -29,10 +29,13 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import {
+  formatGenerationError,
   generateAIImage,
   upscaleImageLocal,
+  type FormattedGenerationError,
   type ImageReferenceInput,
 } from '../services/aiEngine';
+import { GenerationErrorBanner } from '../components/ui/GenerationErrorBanner';
 import { evaluateStageValidation } from '../services/approvalEngine';
 import { runPromptDoctorRepair, validatePromptRequest } from '../services/promptDoctor';
 import { persistImageSourceToVault } from '../utils/mediaDb';
@@ -91,7 +94,14 @@ export function CharacterPage() {
   const [newOutfitName, setNewOutfitName] = useState('');
   const [newOutfitDesc, setNewOutfitDesc] = useState('');
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [slotLightbox, setSlotLightbox] = useState<
+    | { kind: 'turnaround'; slot: TurnaroundSlot; label: string; url: string }
+    | { kind: 'outfit'; outfitId: string; label: string; url: string }
+    | null
+  >(null);
   const [envLightboxSceneId, setEnvLightboxSceneId] = useState<string | null>(null);
+  const [generationError, setGenerationError] = useState<FormattedGenerationError | null>(null);
+  const retryFnRef = useRef<(() => void) | null>(null);
   const [fixingPrompt, setFixingPrompt] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const uploadTargetRef = useRef<'primary' | TurnaroundSlot>('primary');
@@ -168,6 +178,8 @@ export function CharacterPage() {
   ) => {
     const char = charOverride ?? selectedChar;
     if (!char || busySlot) return;
+    setGenerationError(null);
+    retryFnRef.current = () => void handleGenerateImage(target, char);
     setBusySlot(target);
     const slotInfo = TURNAROUND_SLOTS.find((s) => s.key === target);
     const prompt =
@@ -264,13 +276,16 @@ export function CharacterPage() {
         });
       }
       updateGenerationTask(taskId, { status: 'completed' });
+      setGenerationError(null);
       flash(`Generated ${slotInfo?.label ?? 'Primary Portrait'} for ${char.name} (Seed ${char.seed}).`);
     } catch (err) {
+      const formatted = formatGenerationError(err);
+      setGenerationError(formatted);
       updateGenerationTask(taskId, {
         status: 'failed',
-        error: err instanceof Error ? err.message : 'Generation failed',
+        error: formatted.message,
       });
-      flash(`Character image generation failed for ${char.name}.`);
+      flash(formatted.title);
     } finally {
       setBusySlot(null);
     }
@@ -358,6 +373,8 @@ export function CharacterPage() {
     if (!selectedChar || busySlot) return;
     const variant = (selectedChar.outfitVariants ?? []).find((o) => o.id === outfitId);
     if (!variant) return;
+    setGenerationError(null);
+    retryFnRef.current = () => void handleGenerateOutfitPreview(outfitId);
     setBusySlot(`outfit_${outfitId}`);
     try {
       const refs: ImageReferenceInput[] = [];
@@ -393,9 +410,12 @@ export function CharacterPage() {
           o.id === outfitId ? { ...o, imageUrl: url, mediaId } : o
         ),
       });
+      setGenerationError(null);
       flash(`Generated wardrobe look "${variant.name}" for ${selectedChar.name}.`);
-    } catch {
-      flash('Outfit look generation failed.');
+    } catch (err) {
+      const formatted = formatGenerationError(err);
+      setGenerationError(formatted);
+      flash(formatted.title);
     } finally {
       setBusySlot(null);
     }
@@ -500,6 +520,8 @@ export function CharacterPage() {
   const handleGenerateSceneEnvPlate = async (sceneId: string) => {
     const scene = project.scenes.find((s) => s.id === sceneId);
     if (!scene || busySlot) return;
+    setGenerationError(null);
+    retryFnRef.current = () => void handleGenerateSceneEnvPlate(sceneId);
     setBusySlot(`env_${scene.id}`);
     const taskId = addGenerationTask({
       workspace: 'characters',
@@ -540,13 +562,16 @@ export function CharacterPage() {
         environmentRefMediaId: mediaId,
       });
       updateGenerationTask(taskId, { status: 'completed' });
+      setGenerationError(null);
       flash(`Generated Environment & Angle plate for S${String(scene.order).padStart(2, '0')}.`);
     } catch (err) {
+      const formatted = formatGenerationError(err);
+      setGenerationError(formatted);
       updateGenerationTask(taskId, {
         status: 'failed',
-        error: err instanceof Error ? err.message : 'Env generation failed',
+        error: formatted.message,
       });
-      flash('Environment plate generation failed.');
+      flash(formatted.title);
     } finally {
       setBusySlot(null);
     }
@@ -954,6 +979,16 @@ export function CharacterPage() {
             </div>
           </div>
 
+          {generationError && (
+            <div className="mb-4 max-w-5xl mx-auto">
+              <GenerationErrorBanner
+                error={generationError}
+                onRetry={retryFnRef.current ?? undefined}
+                onDismiss={() => setGenerationError(null)}
+              />
+            </div>
+          )}
+
           {castTab === 'appearances' ? (
             <SceneAppearancesGallery onNotify={flash} />
           ) : castTab === 'environments' ? (
@@ -1157,9 +1192,9 @@ export function CharacterPage() {
               {castTab === 'cast' && (
                 <>
               {/* Primary Portrait + Summary Card */}
-              <section className="p-4 rounded bg-white/[0.03] border border-white/[0.07] grid grid-cols-1 md:grid-cols-[240px_1fr] gap-4">
-                <div className="space-y-2">
-                  <div className="aspect-square rounded bg-[#121212] border border-[#292929] overflow-hidden relative flex items-center justify-center">
+              <section className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08] grid grid-cols-1 md:grid-cols-[280px_1fr] gap-5">
+                <div className="space-y-2.5">
+                  <div className="aspect-square w-full rounded-lg bg-[#121212] border border-[#292929] overflow-hidden relative flex items-center justify-center">
                     {selectedChar.upscaledImageUrl || selectedChar.referenceImageUrl ? (
                       <>
                         <img
@@ -1171,9 +1206,10 @@ export function CharacterPage() {
                         <button
                           onClick={() => setLightboxOpen(true)}
                           title="Full-Screen Zoom & Review"
-                          className="absolute bottom-2 right-2 p-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white hover:bg-black/80 cursor-pointer"
+                          className="absolute bottom-2 right-2 px-2 py-1 rounded-md bg-black/75 backdrop-blur-md border border-white/15 text-white hover:bg-black/90 text-[10.5px] inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Maximize2 className="w-3.5 h-3.5" />
+                          <span>Zoom</span>
                         </button>
                       </>
                     ) : (
@@ -1192,14 +1228,16 @@ export function CharacterPage() {
                     <button
                       onClick={() => handleGenerateImage('primary')}
                       disabled={busySlot !== null}
-                      className="h-8 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-[11px] font-medium text-white inline-flex items-center justify-center gap-1 disabled:opacity-50"
+                      className="h-8 rounded-lg bg-[#F04B5B] hover:bg-[#DC2626] text-[11px] font-medium text-white inline-flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
                     >
                       {busySlot === 'primary' ? (
-                        <Loader2 className="w-3 h-3 animate-spin" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : selectedChar.referenceImageUrl ? (
+                        <RefreshCw className="w-3.5 h-3.5" />
                       ) : (
-                        <Sparkles className="w-3 h-3" />
+                        <Sparkles className="w-3.5 h-3.5" />
                       )}
-                      <span>Generate</span>
+                      <span>{selectedChar.referenceImageUrl ? 'Regenerate' : 'Generate'}</span>
                     </button>
                     <button
                       onClick={() => {
@@ -1296,42 +1334,60 @@ export function CharacterPage() {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   {TURNAROUND_SLOTS.map((slot) => {
                     const img = selectedChar.turnaround?.[slot.key];
                     const busy = busySlot === slot.key;
                     return (
                       <div
                         key={slot.key}
-                        className="rounded bg-[#222222] border border-[#292929] overflow-hidden flex flex-col"
+                        className="rounded-xl bg-[#222222] border border-[#292929] overflow-hidden flex flex-col"
                       >
                         <div className="aspect-video bg-[#121212] relative flex items-center justify-center border-b border-[#292929]">
                           {img ? (
-                            <img
-                              src={img}
-                              alt={slot.label}
-                              className="w-full h-full object-cover"
-                            />
+                            <>
+                              <img
+                                src={img}
+                                alt={slot.label}
+                                onDoubleClick={() =>
+                                  setSlotLightbox({ kind: 'turnaround', slot: slot.key, label: slot.label, url: img })
+                                }
+                                className="w-full h-full object-cover cursor-zoom-in"
+                              />
+                              <button
+                                onClick={() =>
+                                  setSlotLightbox({ kind: 'turnaround', slot: slot.key, label: slot.label, url: img })
+                                }
+                                title={`Fullscreen & Zoom ${slot.label}`}
+                                className="absolute bottom-2 right-2 px-2 py-1 rounded-md bg-black/75 border border-white/15 text-white hover:bg-black/90 text-[10px] inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Maximize2 className="w-3 h-3" />
+                                <span>Zoom</span>
+                              </button>
+                            </>
                           ) : (
                             <span className="text-[11px] text-[#A1A1AA]/50">{slot.label}</span>
                           )}
                         </div>
-                        <div className="p-2 flex items-center justify-between gap-1">
-                          <span className="text-[11px] font-medium text-[#F4F4F5] truncate">
+                        <div className="p-2.5 flex items-center justify-between gap-2">
+                          <span className="text-[11.5px] font-medium text-[#F4F4F5] truncate">
                             {slot.label}
                           </span>
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1.5">
                             <button
                               onClick={() => handleGenerateImage(slot.key)}
                               disabled={busySlot !== null}
-                              title={`Generate ${slot.label}`}
-                              className="p-1 rounded bg-white/[0.03] border border-white/[0.07] text-[#F4F4F5] hover:border-[#F04B5B] disabled:opacity-40"
+                              title={img ? `Regenerate ${slot.label}` : `Generate ${slot.label}`}
+                              className="px-2 py-1 rounded-md bg-white/[0.04] border border-white/[0.09] text-[10.5px] text-[#F4F4F5] hover:border-[#F04B5B] inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
                             >
                               {busy ? (
                                 <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : img ? (
+                                <RefreshCw className="w-3 h-3 text-[#F04B5B]" />
                               ) : (
                                 <Sparkles className="w-3 h-3 text-[#F04B5B]" />
                               )}
+                              <span>{img ? 'Regenerate' : 'Generate'}</span>
                             </button>
                             <button
                               onClick={() => {
@@ -1339,7 +1395,7 @@ export function CharacterPage() {
                                 fileInputRef.current?.click();
                               }}
                               title={`Upload ${slot.label}`}
-                              className="p-1 rounded bg-white/[0.03] border border-white/[0.07] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                              className="p-1.5 rounded-md bg-white/[0.03] border border-white/[0.07] text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
                             >
                               <Upload className="w-3 h-3" />
                             </button>
@@ -1445,17 +1501,41 @@ export function CharacterPage() {
                       return (
                         <div
                           key={variant.id}
-                          className="p-3 rounded-lg bg-[#222222] border border-[#292929] flex gap-3 items-start"
+                          className="p-3 rounded-xl bg-[#222222] border border-[#292929] flex flex-col sm:flex-row gap-3 items-start"
                         >
-                          <div className="w-20 h-20 shrink-0 rounded bg-[#121212] border border-[#292929] overflow-hidden flex items-center justify-center">
+                          <div className="w-full sm:w-40 aspect-[4/3] shrink-0 rounded-lg bg-[#121212] border border-[#292929] overflow-hidden relative flex items-center justify-center">
                             {variant.imageUrl ? (
-                              <img
-                                src={variant.imageUrl}
-                                alt={variant.name}
-                                className="w-full h-full object-cover"
-                              />
+                              <>
+                                <img
+                                  src={variant.imageUrl}
+                                  alt={variant.name}
+                                  onDoubleClick={() =>
+                                    setSlotLightbox({
+                                      kind: 'outfit',
+                                      outfitId: variant.id,
+                                      label: variant.name,
+                                      url: variant.imageUrl!,
+                                    })
+                                  }
+                                  className="w-full h-full object-cover cursor-zoom-in"
+                                />
+                                <button
+                                  onClick={() =>
+                                    setSlotLightbox({
+                                      kind: 'outfit',
+                                      outfitId: variant.id,
+                                      label: variant.name,
+                                      url: variant.imageUrl!,
+                                    })
+                                  }
+                                  title="Fullscreen & Zoom Look"
+                                  className="absolute bottom-1.5 right-1.5 p-1 rounded-md bg-black/75 border border-white/15 text-white hover:bg-black/90 cursor-pointer"
+                                >
+                                  <Maximize2 className="w-3 h-3" />
+                                </button>
+                              </>
                             ) : (
-                              <Shirt className="w-5 h-5 text-[#A1A1AA]/40" />
+                              <Shirt className="w-6 h-6 text-[#A1A1AA]/40" />
                             )}
                           </div>
                           <div className="flex-1 min-w-0">
@@ -1975,6 +2055,26 @@ export function CharacterPage() {
           />
         );
       })()}
+
+      {selectedChar && slotLightbox && (
+        <MediaLightboxModal
+          open={true}
+          onClose={() => setSlotLightbox(null)}
+          title={`${selectedChar.name} · ${slotLightbox.label}`}
+          mediaType="image"
+          mediaUrl={slotLightbox.url}
+          prompt={selectedChar.visualPrompt || buildBasePrompt(selectedChar)}
+          approved={selectedChar.approvalStatus === 'approved'}
+          onPromptChange={(next) => updateCharacter(selectedChar.id, { visualPrompt: next })}
+          onRegenerate={async () => {
+            if (slotLightbox.kind === 'turnaround') {
+              await handleGenerateImage(slotLightbox.slot);
+            } else {
+              await handleGenerateOutfitPreview(slotLightbox.outfitId);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

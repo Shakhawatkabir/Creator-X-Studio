@@ -411,6 +411,94 @@ export interface GenerateAIImageResult {
   height: number;
 }
 
+export type GenerationErrorCode =
+  | 'RATE_LIMITED'
+  | 'PROVIDER_OFFLINE'
+  | 'AUTH_MISSING'
+  | 'NETWORK_ERROR'
+  | 'INVALID_RESPONSE';
+
+export class GenerationError extends Error {
+  code: GenerationErrorCode;
+  title: string;
+  provider: string;
+  hint: string;
+  retryAfterSec?: number;
+
+  constructor(opts: {
+    code: GenerationErrorCode;
+    title: string;
+    message: string;
+    provider: string;
+    hint: string;
+    retryAfterSec?: number;
+  }) {
+    super(opts.message);
+    this.name = 'GenerationError';
+    this.code = opts.code;
+    this.title = opts.title;
+    this.provider = opts.provider;
+    this.hint = opts.hint;
+    this.retryAfterSec = opts.retryAfterSec;
+  }
+}
+
+export interface FormattedGenerationError {
+  code: GenerationErrorCode;
+  title: string;
+  message: string;
+  provider: string;
+  hint: string;
+  retryAfterSec?: number;
+}
+
+export function formatGenerationError(err: unknown): FormattedGenerationError {
+  if (err instanceof GenerationError) {
+    return {
+      code: err.code,
+      title: err.title,
+      message: err.message,
+      provider: err.provider,
+      hint: err.hint,
+      retryAfterSec: err.retryAfterSec,
+    };
+  }
+  const raw = err instanceof Error ? err.message : String(err || 'Generation failed.');
+  if (/429|rate.?limit|45\s*sec|cooldown|quota/i.test(raw)) {
+    return {
+      code: 'RATE_LIMITED',
+      title: 'Provider Rate Limit Reached',
+      message: raw,
+      provider: 'Cloud Image Provider',
+      hint: 'Wait for the cooldown to finish, or configure a free Hugging Face Token or Local ComfyUI in AI Settings for unlimited generation.',
+      retryAfterSec: 45,
+    };
+  }
+  if (/offline|ECONNREFUSED|bridge|fetch failed|network/i.test(raw)) {
+    return {
+      code: 'PROVIDER_OFFLINE',
+      title: 'AI Engine Offline / Unreachable',
+      message: raw,
+      provider: 'Local / Network Engine',
+      hint: 'Check your internet connection, start Local AI Bridge (`npm run bridge`), or switch Engine Mode to Hybrid / Web Free in Settings.',
+    };
+  }
+  return {
+    code: 'INVALID_RESPONSE',
+    title: 'Generation Failed',
+    message: raw || 'The AI provider could not complete this generation request.',
+    provider: 'AI Engine',
+    hint: 'Review your prompt or switch provider/model in AI Settings and click Retry.',
+  };
+}
+
+const POLLINATIONS_COOLDOWN_MS = 45_000;
+let lastPollinationsRequestAt = 0;
+
+export function resetPollinationsCooldownForTests() {
+  lastPollinationsRequestAt = 0;
+}
+
 export function resolveImageDimensions(
   aspectRatio: StudioProject['aspectRatio'] = '16:9',
   explicitWidth?: number,
@@ -585,7 +673,13 @@ export async function generateAIImage(
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') throw err;
       if (settings.mode === 'local') {
-        throw new Error('Local ComfyUI bridge is offline. Start `npm.cmd run bridge` and ComfyUI.');
+        throw new GenerationError({
+          code: 'PROVIDER_OFFLINE',
+          title: 'Local ComfyUI Engine Offline',
+          message: 'Local ComfyUI bridge is unreachable while Engine Mode is set to Local Only.',
+          provider: 'Local ComfyUI',
+          hint: 'Start Local Bridge & ComfyUI, or switch Engine Mode to Hybrid / Web Free in Settings.',
+        });
       }
     }
   }
@@ -638,52 +732,136 @@ export async function generateAIImage(
   }
 
   // 2. Hugging Face Inference API (model-mapped + negative_prompt + dimensions + seed)
+  let hfFailureReason = '';
   if (settings.huggingfaceToken.trim()) {
-    try {
-      const hfRes = await fetch(`https://api-inference.huggingface.co/models/${hfModel}`, {
-        method: 'POST',
-        signal: options.signal,
-        headers: {
-          Authorization: `Bearer ${settings.huggingfaceToken.trim()}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          inputs: conditionedPrompt,
-          parameters: {
-            ...(negativePrompt ? { negative_prompt: negativePrompt } : {}),
-            width,
-            height,
-            seed,
+    const hfEndpoints = [
+      `https://router.huggingface.co/hf-inference/models/${hfModel}`,
+      `https://api-inference.huggingface.co/models/${hfModel}`,
+    ];
+    for (const endpoint of hfEndpoints) {
+      try {
+        const hfRes = await fetch(endpoint, {
+          method: 'POST',
+          signal: options.signal,
+          headers: {
+            Authorization: `Bearer ${settings.huggingfaceToken.trim()}`,
+            'Content-Type': 'application/json',
           },
-        }),
-      });
-      if (hfRes.ok) {
-        const blob = await hfRes.blob();
-        const dataUrl = await blobToDataUrl(blob);
-        return {
-          imageUrl: dataUrl,
-          modelUsed: `HF (${hfModel.split('/')[1] || hfModel})`,
-          seedUsed: seed,
-          width,
-          height,
-        };
+          body: JSON.stringify({
+            inputs: conditionedPrompt,
+            parameters: {
+              ...(negativePrompt ? { negative_prompt: negativePrompt } : {}),
+              width,
+              height,
+              seed,
+            },
+          }),
+        });
+        const ct = hfRes.headers.get('content-type') || '';
+        if (hfRes.ok && ct.startsWith('image/')) {
+          const blob = await hfRes.blob();
+          if (blob.size > 1000) {
+            const dataUrl = await blobToDataUrl(blob);
+            return {
+              imageUrl: dataUrl,
+              modelUsed: `HF (${hfModel.split('/')[1] || hfModel})`,
+              seedUsed: seed,
+              width,
+              height,
+            };
+          }
+        }
+        if (hfRes.status === 429) {
+          hfFailureReason = 'Hugging Face rate limit reached (429).';
+        } else if (hfRes.status === 401 || hfRes.status === 403) {
+          hfFailureReason = 'Hugging Face token invalid or lacks inference permission.';
+        }
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') throw err;
+        hfFailureReason = err instanceof Error ? err.message : 'Hugging Face request failed.';
       }
-    } catch (err) {
-      if ((err as Error)?.name === 'AbortError') throw err;
     }
   }
 
-  // 3. Pollinations Flux API (transmits mapped `model`, `width`, `height`, `seed`, and structured `negativePrompt`)
+  // 3. Pollinations Flux API with 45s Free Tier Cooldown Protection + Real Blob Validation
+  // Prevents saving Pollinations' "Free limit reached: 1 free image every 45 seconds" banner image as an asset.
+  const elapsedMs = Date.now() - lastPollinationsRequestAt;
+  if (lastPollinationsRequestAt > 0 && elapsedMs < POLLINATIONS_COOLDOWN_MS) {
+    const waitSec = Math.max(1, Math.ceil((POLLINATIONS_COOLDOWN_MS - elapsedMs) / 1000));
+    throw new GenerationError({
+      code: 'RATE_LIMITED',
+      title: `Free Image Cooldown Active (${waitSec}s remaining)`,
+      message: `Pollinations free tier allows 1 image every 45 seconds.${hfFailureReason ? ` (${hfFailureReason})` : ''} Wait ${waitSec}s before generating again.`,
+      provider: 'Pollinations Free',
+      hint: 'Wait for the countdown, or add a Hugging Face Token / run Local ComfyUI in AI Settings for unlimited fast generation.',
+      retryAfterSec: waitSec,
+    });
+  }
+
   const fullPollinationsPrompt = negativePrompt
     ? `${conditionedPrompt} --no ${negativePrompt}`
     : conditionedPrompt;
   const encoded = encodeURIComponent(fullPollinationsPrompt.slice(0, 1600));
-  const imageUrl = `https://image.pollinations.ai/prompt/${encoded}?model=${encodeURIComponent(
+  const rawPollinationsUrl = `https://image.pollinations.ai/prompt/${encoded}?model=${encodeURIComponent(
     pollinationsModel
   )}&width=${width}&height=${height}&seed=${seed}&nologo=true&enhance=true`;
 
+  lastPollinationsRequestAt = Date.now();
+  let pollRes: Response;
+  try {
+    pollRes = await fetch(rawPollinationsUrl, { signal: options.signal });
+  } catch (err) {
+    if ((err as Error)?.name === 'AbortError') throw err;
+    throw new GenerationError({
+      code: 'NETWORK_ERROR',
+      title: 'Image Service Unreachable',
+      message: err instanceof Error ? err.message : 'Network error connecting to image provider.',
+      provider: 'Pollinations Free',
+      hint: 'Check your internet connection, retry, or enable Local ComfyUI in AI Settings.',
+    });
+  }
+
+  if (pollRes.status === 429) {
+    const retryHdr = Number(pollRes.headers.get('retry-after') || '45');
+    const retryAfterSec = Number.isFinite(retryHdr) && retryHdr > 0 ? retryHdr : 45;
+    throw new GenerationError({
+      code: 'RATE_LIMITED',
+      title: 'Free Image Limit Reached',
+      message: 'Pollinations free tier rate limit reached (1 free image every 45 seconds).',
+      provider: 'Pollinations Free',
+      hint: 'Wait 45 seconds and click Retry, or add a free Hugging Face Token / Local ComfyUI in AI Settings.',
+      retryAfterSec,
+    });
+  }
+
+  const pollCt = (pollRes.headers.get('content-type') || '').toLowerCase();
+  if (!pollRes.ok || !pollCt.startsWith('image/')) {
+    throw new GenerationError({
+      code: 'INVALID_RESPONSE',
+      title: `Image Provider Error (${pollRes.status || 'Bad Response'})`,
+      message: `Image server returned ${pollRes.status || 'an invalid'} (${pollCt || 'unknown'}) response instead of an image.`,
+      provider: 'Pollinations Free',
+      hint: 'Wait a few seconds and click Retry, or switch Engine Mode / model in AI Settings.',
+      retryAfterSec: pollRes.status >= 500 ? 15 : 45,
+    });
+  }
+
+  const pollBlob = await pollRes.blob();
+  if (pollBlob.size < 4000) {
+    throw new GenerationError({
+      code: 'RATE_LIMITED',
+      title: 'Incomplete / Blocked Image Returned',
+      message: `Provider returned an undersized placeholder (${pollBlob.size} bytes) likely due to free-tier throttling.`,
+      provider: 'Pollinations Free',
+      hint: 'Wait 45 seconds and retry, or configure Hugging Face Token / Local ComfyUI.',
+      retryAfterSec: 45,
+    });
+  }
+
+  const verifiedDataUrl = await blobToDataUrl(pollBlob);
+
   return {
-    imageUrl,
+    imageUrl: verifiedDataUrl,
     modelUsed: `Pollinations (${pollinationsModel})`,
     seedUsed: seed,
     width,
@@ -776,14 +954,28 @@ export async function generateAIVideo(
           }
         } else if (settings.mode === 'local') {
           const errData = await res.json().catch(() => ({}));
-          throw new Error(
-            errData.error ||
-              'Local ComfyUI video engine unavailable. Install Wan 2.1/LTX-Video nodes or switch to Hybrid/Offline Animatic mode.'
-          );
+          throw new GenerationError({
+            code: 'PROVIDER_OFFLINE',
+            title: 'Local Video Engine Unavailable',
+            message:
+              errData.error ||
+              'Local ComfyUI video engine unavailable. Install Wan 2.1/LTX-Video nodes or switch to Hybrid/Offline Animatic mode.',
+            provider: 'Local ComfyUI Video',
+            hint: 'Start Local AI Bridge + ComfyUI with Wan 2.1/LTX nodes, or switch Engine Mode to Hybrid in AI Settings.',
+          });
         }
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') throw err;
-        if (settings.mode === 'local') throw err;
+        if (err instanceof GenerationError) throw err;
+        if (settings.mode === 'local') {
+          throw new GenerationError({
+            code: 'PROVIDER_OFFLINE',
+            title: 'Local Video Engine Offline',
+            message: err instanceof Error ? err.message : 'Local ComfyUI bridge unreachable.',
+            provider: 'Local ComfyUI Video',
+            hint: 'Start `npm run bridge` + ComfyUI, or switch to Hybrid / Offline Animatic mode.',
+          });
+        }
       }
     }
 

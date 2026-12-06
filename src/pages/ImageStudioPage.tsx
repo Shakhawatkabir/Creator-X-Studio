@@ -21,13 +21,18 @@ import {
   Video,
   Wand2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import {
+  formatGenerationError,
   generateAIImage,
   upscaleImageLocal,
+  type FormattedGenerationError,
   type ImageReferenceInput,
 } from '../services/aiEngine';
+import { GenerationErrorBanner } from '../components/ui/GenerationErrorBanner';
 import { UPSCAYL_MODELS } from '../services/upscaylEngine';
 import { evaluateStageValidation } from '../services/approvalEngine';
 import { runPromptDoctorRepair, validatePromptRequest } from '../services/promptDoctor';
@@ -106,7 +111,9 @@ export function ImageStudioPage() {
   const [upscaling, setUpscaling] = useState(false);
   const [showUpscaleCompare, setShowUpscaleCompare] = useState(false);
   const [compareSplit, setCompareSplit] = useState(50);
+  const [previewZoom, setPreviewZoom] = useState(1);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [generationError, setGenerationError] = useState<FormattedGenerationError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -344,19 +351,22 @@ export function ImageStudioPage() {
         source: 'generated',
       });
       updateGenerationTask(taskId, { status: 'completed', model: genRes.modelUsed });
+      setGenerationError(null);
       flash(
         `Generated ${slot === 'startFrame' ? 'Start Frame A' : 'End Frame B'} via ${genRes.modelUsed}.`
       );
     } catch (err) {
       const isCancelled = (err as Error)?.name === 'AbortError';
+      const formatted = isCancelled ? null : formatGenerationError(err);
+      if (formatted) setGenerationError(formatted);
       updateScene(scene.id, {
         [slot]: { ...scene[slot], status: isCancelled ? 'idle' : 'error' },
       });
       updateGenerationTask(taskId, {
         status: isCancelled ? 'cancelled' : 'failed',
-        error: isCancelled ? 'Cancelled by user' : err instanceof Error ? err.message : 'Generation failed',
+        error: isCancelled ? 'Cancelled by user' : formatted?.message || 'Generation failed',
       });
-      flash(isCancelled ? 'Image generation cancelled.' : 'Image generation failed. Check AI Engine settings.');
+      flash(isCancelled ? 'Image generation cancelled.' : formatted?.title || 'Image generation failed.');
     } finally {
       abortRef.current = null;
     }
@@ -902,6 +912,41 @@ export function ImageStudioPage() {
               >
                 <Copy className="w-3.5 h-3.5" />
               </button>
+              <div className="inline-flex items-center rounded-md bg-[#222222] border border-[#292929] px-1">
+                <button
+                  onClick={() => setPreviewZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
+                  disabled={!activeUrl}
+                  title="Zoom Out"
+                  className="p-1 text-[#A1A1AA] hover:text-white disabled:opacity-40 cursor-pointer"
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => setPreviewZoom(1)}
+                  disabled={!activeUrl}
+                  title="Reset Zoom"
+                  className="px-1.5 text-[10.5px] font-mono text-zinc-200 cursor-pointer"
+                >
+                  {Math.round(previewZoom * 100)}%
+                </button>
+                <button
+                  onClick={() => setPreviewZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
+                  disabled={!activeUrl}
+                  title="Zoom In"
+                  className="p-1 text-[#A1A1AA] hover:text-white disabled:opacity-40 cursor-pointer"
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <button
+                onClick={() => void handleGenerateActiveSlot()}
+                disabled={!selectedScene || generating}
+                title="Regenerate Active Frame"
+                className="h-7 px-2.5 rounded-md bg-[#F04B5B] hover:bg-[#e13c4d] text-[11px] font-semibold text-white inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+              >
+                {generating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                <span>{activeUrl ? 'Regenerate' : 'Generate'}</span>
+              </button>
               <button
                 onClick={() => setLightboxOpen(true)}
                 disabled={!activeUrl}
@@ -909,7 +954,7 @@ export function ImageStudioPage() {
                 className="h-7 px-2.5 rounded bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] text-white inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
-                <span>Zoom</span>
+                <span>Full Screen</span>
               </button>
               <button
                 onClick={handleDownloadActive}
@@ -924,6 +969,16 @@ export function ImageStudioPage() {
 
           {/* Main Stage */}
           <div className="flex-1 overflow-auto p-4 flex flex-col gap-4">
+            {generationError && (
+              <GenerationErrorBanner
+                error={generationError}
+                onRetry={() => {
+                  setGenerationError(null);
+                  void handleGenerateActiveSlot();
+                }}
+                onDismiss={() => setGenerationError(null)}
+              />
+            )}
             {!selectedScene ? (
               <div className="flex-1 flex items-center justify-center text-[#A1A1AA] text-[13px]">
                 Select or create a scene first.
@@ -1042,7 +1097,9 @@ export function ImageStudioPage() {
                       <img
                         src={activeUrl}
                         alt={selectedScene.title}
-                        className="w-full h-full object-contain"
+                        onDoubleClick={() => setLightboxOpen(true)}
+                        style={{ transform: `scale(${previewZoom})` }}
+                        className="w-full h-full object-contain transition-transform duration-150 cursor-zoom-in"
                       />
                     ) : (
                       <div className="text-center space-y-2 text-[#A1A1AA]">

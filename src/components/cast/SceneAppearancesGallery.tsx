@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -13,10 +13,16 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
-import { generateAIImage, type ImageReferenceInput } from '../../services/aiEngine';
+import {
+  formatGenerationError,
+  generateAIImage,
+  type FormattedGenerationError,
+  type ImageReferenceInput,
+} from '../../services/aiEngine';
 import { buildSceneAppearancesFromBlueprint, synthesizeBlueprintFromLegacyProject } from '../../services/flowPipeline';
 import { persistImageSourceToVault } from '../../utils/mediaDb';
 import { MediaLightboxModal } from '../ui/MediaLightboxModal';
+import { GenerationErrorBanner } from '../ui/GenerationErrorBanner';
 import type { SceneAppearancePlan } from '../../types/studio';
 
 export function SceneAppearancesGallery({
@@ -44,6 +50,8 @@ export function SceneAppearancesGallery({
   const [camReqSceneId, setCamReqSceneId] = useState<string | null>(null);
   const [camReqValue, setCamReqValue] = useState('Low Angle Close-Up');
   const [camReqReason, setCamReqReason] = useState('');
+  const [generationError, setGenerationError] = useState<FormattedGenerationError | null>(null);
+  const retryAppRef = useRef<(() => void) | null>(null);
 
   const appearances = project.sceneAppearances ?? [];
 
@@ -67,6 +75,10 @@ export function SceneAppearancesGallery({
     const ch = project.characters.find((c) => c.id === app.characterId);
     if (!sc || !ch) return;
 
+    setGenerationError(null);
+    retryAppRef.current = () => {
+      void handleGenerateAppearancePreview(app);
+    };
     setBusyId(app.id);
     const taskId = addGenerationTask({
       workspace: 'characters',
@@ -135,11 +147,13 @@ export function SceneAppearancesGallery({
       updateGenerationTask(taskId, { status: 'completed' });
       onNotify(`Generated scene appearance preview for ${ch.name} in S${String(sc.order).padStart(2, '0')}.`);
     } catch (err) {
+      const formatted = formatGenerationError(err);
+      setGenerationError(formatted);
       updateGenerationTask(taskId, {
         status: 'failed',
-        error: err instanceof Error ? err.message : 'Preview generation failed',
+        error: formatted.message,
       });
-      onNotify('Appearance preview generation failed.');
+      onNotify(`${formatted.title}: ${formatted.message}`);
     } finally {
       setBusyId(null);
     }
@@ -203,6 +217,14 @@ export function SceneAppearancesGallery({
           </button>
         </div>
       </div>
+
+      {generationError && (
+        <GenerationErrorBanner
+          error={generationError}
+          onRetry={() => retryAppRef.current?.()}
+          onDismiss={() => setGenerationError(null)}
+        />
+      )}
 
       {appearances.length === 0 ? (
         <div className="p-8 rounded-2xl bg-[#171717] border border-dashed border-white/15 text-center space-y-2.5">
@@ -343,7 +365,7 @@ export function SceneAppearancesGallery({
                         return (
                           <div
                             key={app.id}
-                            className={`p-3 rounded-xl border grid grid-cols-1 md:grid-cols-[164px_1fr] gap-3 ${
+                            className={`p-3 rounded-xl border grid grid-cols-1 md:grid-cols-[210px_1fr] gap-3.5 ${
                               app.stale
                                 ? 'bg-amber-500/[0.06] border-amber-400/40'
                                 : 'bg-[#222222]/90 border-white/10'
@@ -351,7 +373,7 @@ export function SceneAppearancesGallery({
                           >
                             {/* Visual Preview Card */}
                             <div className="space-y-2">
-                              <div className="aspect-square rounded-lg bg-[#121212] border border-white/10 overflow-hidden relative flex items-center justify-center">
+                              <div className="aspect-[4/3] rounded-lg bg-[#121212] border border-white/10 overflow-hidden relative flex items-center justify-center">
                                 {app.previewUrl ? (
                                   <>
                                     <img
