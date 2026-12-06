@@ -1,18 +1,42 @@
+import { useStudioStore } from '../../store/useStudioStore';
+import { useWorkforceStore } from '../../store/useWorkforceStore';
+
 /**
  * Unified Creator X Studio Logo — single source of truth using the exact
- * transparent white-and-red emblem PNG (`public/brand-logo.png`).
+ * transparent white-and-red emblem PNG (`public/brand-logo.png`), paired with
+ * a live workload-reactive heartbeat animation (slow idle pulse -> rapid heavy pulse).
  */
+
+export function useLogoHeartbeatClass(): string {
+  const generationTasks = useStudioStore((s) => s.generationTasks);
+  const aiBusy = useStudioStore((s) => s.aiControlStatus?.busy ?? false);
+  const runs = useWorkforceStore((s) => s.runs);
+
+  const activeGenCount = generationTasks.filter(
+    (t) => t.status === 'processing' || t.status === 'queued'
+  ).length;
+  const activeWfCount = runs.filter(
+    (r) => r.status === 'running' || r.status === 'awaiting_approval'
+  ).length;
+
+  const loadScore = activeGenCount + (aiBusy ? 1 : 0) + activeWfCount * 2;
+  if (loadScore >= 2) return 'cx-logo-beat-heavy';
+  if (loadScore === 1) return 'cx-logo-beat-mid';
+  return 'cx-logo-beat-low';
+}
 
 /**
  * Bare transparent white-and-red emblem (used inline in `Creator [Logo] Studio`).
  */
 export function BrandMark({
-  size = 18,
+  size = 28,
   className = '',
 }: {
   size?: number;
   className?: string;
 }) {
+  const beatCls = useLogoHeartbeatClass();
+
   return (
     <img
       src="./brand-logo.png"
@@ -20,7 +44,7 @@ export function BrandMark({
       aria-hidden="true"
       draggable={false}
       style={{ width: size, height: size }}
-      className={`inline-block shrink-0 object-contain select-none ${className}`}
+      className={`inline-block shrink-0 object-contain select-none ${beatCls} ${className}`}
     />
   );
 }
@@ -35,6 +59,8 @@ export function AppLogo({
   size?: number;
   className?: string;
 }) {
+  const beatCls = useLogoHeartbeatClass();
+
   return (
     <span
       role="img"
@@ -50,17 +76,17 @@ export function AppLogo({
         src="./brand-logo.png"
         alt="Creator X Studio"
         draggable={false}
-        className="w-[84%] h-[84%] object-contain select-none"
+        className={`w-[90%] h-[90%] object-contain select-none ${beatCls}`}
       />
     </span>
   );
 }
 
 /**
- * Inline wordmark replacing "X" with the logo: Creator [Logo] Studio
+ * Inline wordmark replacing "X" with the enlarged beating emblem: Creator [Logo] Studio
  */
 export function BrandWordmark({
-  markSize = 14,
+  markSize = 24,
   className = '',
   showStudio = true,
 }: {
@@ -69,7 +95,7 @@ export function BrandWordmark({
   showStudio?: boolean;
 }) {
   return (
-    <span className={`inline-flex items-center gap-[0.28em] whitespace-nowrap ${className}`}>
+    <span className={`inline-flex items-center gap-[0.26em] whitespace-nowrap ${className}`}>
       <span>Creator</span>
       <BrandMark size={markSize} />
       {showStudio && <span>Studio</span>}

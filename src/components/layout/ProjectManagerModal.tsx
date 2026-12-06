@@ -291,10 +291,10 @@ export function ProjectManagerModal({
         {/* Top Studio Home Header */}
         <header className="h-14 bg-black/55 border-b border-white/[0.08] px-5 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <AppLogo size={32} />
+            <AppLogo size={36} />
             <div className="min-w-0">
               <div className="text-sm font-semibold text-white tracking-tight truncate flex items-center gap-1.5">
-                <BrandWordmark markSize={15} />
+                <BrandWordmark markSize={25} />
                 <span>— Home &amp; Project Manager</span>
               </div>
               <div className="text-[11px] text-zinc-400 flex items-center gap-2 truncate">

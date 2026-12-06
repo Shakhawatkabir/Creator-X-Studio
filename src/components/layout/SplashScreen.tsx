@@ -89,11 +89,11 @@ export function SplashScreen({ mode = 'loading', onComplete }: SplashScreenProps
         <div className="absolute top-6 right-7 flex items-center gap-3">
           <div className="flex items-center gap-2.5">
             <BrandWordmark
-              markSize={14}
+              markSize={24}
               showStudio={false}
               className="text-[15px] font-light tracking-tight text-white/90"
             />
-            <AppLogo size={26} />
+            <AppLogo size={32} />
           </div>
           {mode === 'about' && (
             <button
@@ -114,7 +114,7 @@ export function SplashScreen({ mode = 'loading', onComplete }: SplashScreenProps
 
           <div className="space-y-1.5">
             <h1 className="text-[32px] sm:text-[38px] font-bold tracking-tight text-white leading-[1.08]">
-              <BrandWordmark markSize={34} />
+              <BrandWordmark markSize={44} />
             </h1>
             <p className="text-[18px] sm:text-[21px] font-light tracking-[0.26em] text-zinc-200 uppercase">
               STUDIO {APP_DISPLAY_VERSION}

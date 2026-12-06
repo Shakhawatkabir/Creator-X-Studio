@@ -349,3 +349,96 @@ select option {
 .app-no-drag {
   -webkit-app-region: no-drag;
 }
+
+/* Creator X Brand Heartbeat Animations (Scales beat speed with active AI/Render workload) */
+@keyframes cxHeartbeatLow {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 2px rgba(255, 10, 10, 0.25));
+  }
+  14% {
+    transform: scale(1.045);
+    filter: drop-shadow(0 0 5px rgba(255, 10, 10, 0.45));
+  }
+  28% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 2px rgba(255, 10, 10, 0.25));
+  }
+  42% {
+    transform: scale(1.025);
+    filter: drop-shadow(0 0 4px rgba(255, 10, 10, 0.35));
+  }
+  65% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 2px rgba(255, 10, 10, 0.25));
+  }
+}
+
+@keyframes cxHeartbeatMid {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 3px rgba(255, 10, 10, 0.35));
+  }
+  18% {
+    transform: scale(1.085);
+    filter: drop-shadow(0 0 9px rgba(255, 30, 30, 0.7));
+  }
+  34% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 3px rgba(255, 10, 10, 0.35));
+  }
+  50% {
+    transform: scale(1.05);
+    filter: drop-shadow(0 0 6px rgba(255, 20, 20, 0.55));
+  }
+  72% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 3px rgba(255, 10, 10, 0.35));
+  }
+}
+
+@keyframes cxHeartbeatHeavy {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 4px rgba(255, 10, 10, 0.45));
+  }
+  20% {
+    transform: scale(1.13);
+    filter: drop-shadow(0 0 14px rgba(255, 40, 40, 0.92));
+  }
+  38% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 5px rgba(255, 10, 10, 0.5));
+  }
+  56% {
+    transform: scale(1.08);
+    filter: drop-shadow(0 0 10px rgba(255, 30, 30, 0.78));
+  }
+  78% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 4px rgba(255, 10, 10, 0.45));
+  }
+}
+
+.cx-logo-beat-low {
+  animation: cxHeartbeatLow 2.8s ease-in-out infinite;
+  transform-origin: center center;
+}
+
+.cx-logo-beat-mid {
+  animation: cxHeartbeatMid 1.45s ease-in-out infinite;
+  transform-origin: center center;
+}
+
+.cx-logo-beat-heavy {
+  animation: cxHeartbeatHeavy 0.82s ease-in-out infinite;
+  transform-origin: center center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cx-logo-beat-low,
+  .cx-logo-beat-mid,
+  .cx-logo-beat-heavy {
+    animation: none !important;
+  }
+}

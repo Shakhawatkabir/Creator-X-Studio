@@ -164,7 +164,7 @@ export function DesktopUpdaterBanner() {
               {headingLabel}
             </p>
             <h2 className="text-[26px] sm:text-[30px] font-normal tracking-tight text-white leading-tight flex items-center gap-2">
-              <BrandWordmark markSize={26} />
+              <BrandWordmark markSize={36} />
               {displayVersion && <span>{displayVersion}</span>}
             </h2>
             {status.message && (

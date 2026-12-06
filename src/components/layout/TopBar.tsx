@@ -725,8 +725,8 @@ export function TopBar({
                 >
                   {isBrand ? (
                     <>
-                      <AppLogo size={17} />
-                      <BrandWordmark markSize={11} showStudio={false} />
+                      <AppLogo size={22} />
+                      <BrandWordmark markSize={21} showStudio={false} />
                     </>
                   ) : (
                     <span className="whitespace-nowrap">{menuName}</span>
