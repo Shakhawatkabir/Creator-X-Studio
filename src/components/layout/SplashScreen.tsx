@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
 import { AppLogo, BrandWordmark } from '../ui/AppLogo';
 import { APP_DISPLAY_VERSION, APP_SEMVER, SPLASH_BOOT_PHASES } from '../../utils/updaterUtils';
 
@@ -63,10 +62,9 @@ export function SplashScreen({ mode = 'loading', onComplete }: SplashScreenProps
       }`}
     >
       <div
-        onClick={(e) => {
-          if (mode === 'about') e.stopPropagation();
-        }}
-        className="w-full max-w-[920px] aspect-[16/8.6] rounded-md overflow-hidden relative shadow-[0_32px_90px_rgba(0,0,0,0.85)] border border-white/[0.10] bg-[#141418]"
+        className={`w-full max-w-[920px] aspect-[16/8.6] rounded-md overflow-hidden relative shadow-[0_32px_90px_rgba(0,0,0,0.85)] border border-white/[0.10] bg-[#141418] ${
+          mode === 'about' ? 'cursor-pointer' : ''
+        }`}
       >
         {/* Editorial Dark Workstation Artwork */}
         <img
@@ -85,27 +83,9 @@ export function SplashScreen({ mode = 'loading', onComplete }: SplashScreenProps
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/30" />
 
-        {/* Top-Right Studio Brand Mark (+ Close button in About mode) */}
-        <div className="absolute top-6 right-7 flex items-center gap-3">
-          <div className="flex items-center gap-2.5">
-            <BrandWordmark
-              markSize={24}
-              showStudio={false}
-              className="text-[15px] font-light tracking-tight text-white/90"
-            />
-            <AppLogo size={32} />
-          </div>
-          {mode === 'about' && (
-            <button
-              type="button"
-              onClick={onComplete}
-              aria-label="Close About Creator X Studio"
-              title="Close (Esc)"
-              className="w-7 h-7 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-zinc-200 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
+        {/* Top-Right Studio Logo Badge */}
+        <div className="absolute top-6 right-7">
+          <AppLogo size={32} />
         </div>
 
         {/* Left Center Hero Title */}
