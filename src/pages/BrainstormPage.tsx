@@ -29,7 +29,11 @@ import {
 import { useStudioStore } from '../store/useStudioStore';
 import { runStudioAgent } from '../services/agentOrchestrator';
 import { evaluateStageValidation } from '../services/approvalEngine';
-import { generateFullFlowPipeline } from '../services/flowPipeline';
+import {
+  generateFullFlowPipeline,
+  refineRawIdeaText,
+  type IdeaRefinementResult,
+} from '../services/flowPipeline';
 import { exportAllPromptsTxt, exportIdeaAndStoryMarkdown } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import type { CreativeBrief, StudioProject } from '../types/studio';
@@ -192,7 +196,9 @@ export function BrainstormPage() {
   const [activeTab, setActiveTab] = useState<MainTab>('idea');
   const [navSearch, setNavSearch] = useState('');
   const [buildingPipeline, setBuildingPipeline] = useState(false);
-  const [stageGenerating, setStageGenerating] = useState<'brief' | 'story' | 'script' | 'variations' | 'consistency' | null>(null);
+  const [stageGenerating, setStageGenerating] = useState<'brief' | 'story' | 'script' | 'variations' | 'consistency' | 'refine' | null>(null);
+  const [refineSuggestion, setRefineSuggestion] = useState<IdeaRefinementResult | null>(null);
+  const [autoSceneCountMode, setAutoSceneCountMode] = useState<'auto' | number>('auto');
   const [consistencyNotes, setConsistencyNotes] = useState<string | null>(null);
   const [pendingTemplate, setPendingTemplate] = useState<(typeof TEMPLATE_LIBRARY)[number] | null>(null);
   const [rewriting, setRewriting] = useState<'expand' | 'shorten' | null>(null);
@@ -418,19 +424,22 @@ export function BrainstormPage() {
     if (!idea || buildingPipeline) return;
     setBuildingPipeline(true);
     saveStoryVersion(`Pre-generation snapshot`, 'draft');
-    const estimatedScenes = Math.max(3, Math.min(10, Math.round(brief.targetDurationSec / 10)));
+    const targetScenes: number | 'auto' =
+      autoSceneCountMode === 'auto'
+        ? 'auto'
+        : Math.max(2, Math.min(12, autoSceneCountMode));
     const taskId = addGenerationTask({
       workspace: 'brainstorm',
-      label: `Generate Script & ${estimatedScenes} Scenes`,
+      label: targetScenes === 'auto' ? 'Auto-Plan Full Production Blueprint' : `Auto-Plan ${targetScenes} Scenes & Cast`,
       status: 'processing',
-      model: engineSettings.ollamaModel || 'AI Pipeline',
+      model: engineSettings.ollamaModel || 'AI Production Planner',
       promptSnapshot: idea.slice(0, 140),
     });
     try {
       const output = await generateFullFlowPipeline(
         {
           idea,
-          sceneCount: estimatedScenes,
+          sceneCount: targetScenes,
           stylePreset: project.genre,
           aspectRatio: project.aspectRatio,
           tone: brief.toneTags.join(', ') || 'Cinematic',
@@ -448,20 +457,41 @@ export function BrainstormPage() {
         scenes: output.scenes,
         audioClips: output.audioClips,
       });
-      saveStoryVersion(`Generated (${output.scenes.length} scenes)`, 'draft');
+      saveStoryVersion(`Auto-Planned (${output.scenes.length} cuts · ${output.characters.length} cast)`, 'draft');
       updateGenerationTask(taskId, { status: 'completed' });
-      setActiveTab('outline');
       flashNotice(
-        `Generated ${output.scenes.length} scenes, ${output.characters.length} characters & script.`
+        `Auto-planned ${output.scenes.length} scenes/cuts, ${output.characters.length} characters, camera angles & audio cues.`
       );
     } catch (err) {
       updateGenerationTask(taskId, {
         status: 'failed',
         error: err instanceof Error ? err.message : 'Generation failed',
       });
-      flashNotice('Script generation failed. Check AI engine settings.');
+      flashNotice('Auto-planning failed. Check AI engine settings.');
     } finally {
       setBuildingPipeline(false);
+    }
+  };
+
+  const handleRefineRawIdea = async () => {
+    const raw = project.ideaNotes.trim() || project.logline.trim();
+    if (!raw || stageGenerating) {
+      flashNotice('আপনার raw আইডিয়া লিখুন আগে (Write a rough idea first).');
+      return;
+    }
+    setStageGenerating('refine');
+    try {
+      const res = await refineRawIdeaText(raw, engineSettings);
+      setRefineSuggestion(res);
+      flashNotice(
+        res.needsFix
+          ? 'AI spotted improvements & prepared a clean refined version below.'
+          : 'Your idea looks strong! AI prepared structured sizing recommendations.'
+      );
+    } catch (err) {
+      flashNotice(err instanceof Error ? err.message : 'Idea refinement failed.');
+    } finally {
+      setStageGenerating(null);
     }
   };
 
@@ -556,17 +586,17 @@ export function BrainstormPage() {
     }
   };
 
-  const handleApproveAndOpenStoryboard = () => {
+  const handleApproveAndOpenCast = () => {
     const report = evaluateStageValidation(project, 'brainstorm');
     if (report.signal === 'RED') {
-      flashNotice(`Blocked: ${report.blockers[0]?.title ?? 'Fix critical items before approving.'}`);
+      flashNotice(`Blocked: ${report.blockers[0]?.title ?? 'Complete idea, script & scene blueprint before approving.'}`);
       return;
     }
-    saveStoryVersion('Approved for Storyboard', 'approved');
-    setStageApproval('brainstorm', true, `Approved (${report.score}%) from Brainstorm`);
+    saveStoryVersion('Approved Blueprint for Cast', 'approved');
+    setStageApproval('brainstorm', true, `Idea & blueprint (${project.scenes.length} scenes, ${project.characters.length} cast) approved`);
     handoffToPage(
-      'storyboard',
-      `${project.scenes.length} scenes (${totalSceneDuration}s) approved from Brainstorm`
+      'characters',
+      `Approved Idea Blueprint (${project.scenes.length} cuts, ${project.characters.length} cast) — generate Cast, Outfits & Environment Plates`
     );
   };
 
@@ -631,10 +661,10 @@ export function BrainstormPage() {
             <span>TXT</span>
           </button>
           <button
-            onClick={handleApproveAndOpenStoryboard}
+            onClick={handleApproveAndOpenCast}
             className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5 transition-colors"
           >
-            <span>Approve & Open Storyboard</span>
+            <span>Approve Idea &amp; Open Cast</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
           <button
@@ -902,22 +932,147 @@ export function BrainstormPage() {
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
-                      Core Concept & Visual Notes
-                    </label>
-                    <span className="text-[11px] text-[#A6ADB8]">
-                      {project.ideaNotes.length} chars
-                    </span>
+                <div className="p-4 rounded-xl bg-[#191C21] border border-[#30353E] space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <label className="text-[11px] font-semibold text-[#F2F4F7] uppercase tracking-wider">
+                        Step 1 · Write Your Raw Idea (Any Language / Casual Notes / Typos OK)
+                      </label>
+                      <p className="text-[11px] text-[#A6ADB8]">
+                        AI fixes mistakes, refines your concept, and automatically calculates Scene Count, Camera Angles, Cast &amp; Environments.
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => void handleRefineRawIdea()}
+                      disabled={stageGenerating !== null || buildingPipeline}
+                      className="h-8 px-3 rounded-full bg-[#0A84FF]/20 hover:bg-[#0A84FF]/30 border border-[#0A84FF]/45 text-[#64B5FF] text-[11px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    >
+                      {stageGenerating === 'refine' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
+                      <span>{stageGenerating === 'refine' ? 'Fixing & Refining...' : 'AI Fix & Refine Idea'}</span>
+                    </button>
                   </div>
                   <textarea
                     value={project.ideaNotes}
                     onChange={(e) => updateProjectMeta({ ideaNotes: e.target.value })}
-                    rows={10}
-                    placeholder="Write your raw concept, setting, protagonist, conflict, visual references, or key beats..."
-                    className="w-full p-3.5 rounded bg-[#191C21] border border-[#30353E] text-[13px] leading-relaxed text-[#F2F4F7] placeholder:text-[#A6ADB8]/50 focus:outline-none focus:border-[#F04B5B] resize-y"
+                    rows={6}
+                    placeholder="যেকোনো ভাষায় আপনার আইডিয়া লিখুন (ভুল বানান বা ছোট নোট হলেও চলবে) — AI ঠিক করে পুরো প্রোডাকশন প্ল্যান সেট করবে..."
+                    className="w-full p-3.5 rounded-lg bg-[#101216] border border-[#30353E] text-[13px] leading-relaxed text-[#F2F4F7] placeholder:text-[#A6ADB8]/50 focus:outline-none focus:border-[#0A84FF] resize-y"
                   />
+
+                  {refineSuggestion && (
+                    <div className="p-3.5 rounded-xl bg-[#111722] border border-[#0A84FF]/40 space-y-2.5 text-[12px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-[#64B5FF]">
+                          AI Refined Suggestion · {refineSuggestion.suggestedGenre} · Recommended {refineSuggestion.suggestedSceneCount} Scenes / {refineSuggestion.suggestedCharacterCount} Cast
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => setRefineSuggestion(null)}
+                            className="h-7 px-2.5 rounded-full bg-white/10 text-white/75 hover:text-white text-[11px] cursor-pointer"
+                          >
+                            Keep My Original
+                          </button>
+                          <button
+                            onClick={() => {
+                              saveStoryVersion('Before AI Idea Refine', 'draft');
+                              updateProjectMeta({
+                                ideaNotes: refineSuggestion.refinedIdea,
+                                genre: refineSuggestion.suggestedGenre || project.genre,
+                              });
+                              setAutoSceneCountMode(refineSuggestion.suggestedSceneCount);
+                              setRefineSuggestion(null);
+                              flashNotice('Applied AI-refined idea (original saved in Version History).');
+                            }}
+                            className="h-7 px-3 rounded-full bg-[#30D158] hover:bg-[#28BD4D] text-black font-semibold text-[11px] cursor-pointer"
+                          >
+                            Use Refined Version
+                          </button>
+                        </div>
+                      </div>
+                      {refineSuggestion.issuesFound.length > 0 && (
+                        <div className="text-[11px] text-amber-300/90">
+                          Fixed: {refineSuggestion.issuesFound.join(' · ')}
+                        </div>
+                      )}
+                      <div className="p-2.5 rounded bg-black/35 border border-white/10 text-emerald-200 leading-relaxed">
+                        {refineSuggestion.refinedIdea}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Live Production Blueprint Dashboard: Cuts / Scenes / Camera Angles / Cast / Locations */}
+                <div className="p-4 rounded-xl bg-[#191C21] border border-[#30353E] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[12px] font-semibold text-white">
+                      Step 2 · Auto-Configured Production Blueprint (Everything Planned Before Cast)
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={String(autoSceneCountMode)}
+                        onChange={(e) =>
+                          setAutoSceneCountMode(
+                            e.target.value === 'auto' ? 'auto' : Number(e.target.value)
+                          )
+                        }
+                        className="h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-zinc-200"
+                        title="Scene Count Selection"
+                      >
+                        <option value="auto">Auto-Decide Cuts/Scenes</option>
+                        <option value="3">3 Scenes</option>
+                        <option value="4">4 Scenes</option>
+                        <option value="5">5 Scenes</option>
+                        <option value="6">6 Scenes</option>
+                        <option value="8">8 Scenes</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                    <div className="p-2.5 rounded-lg bg-[#12141A] border border-[#2C313C]">
+                      <div className="text-[#A6ADB8]">Total Cuts / Scenes</div>
+                      <div className="text-base font-bold text-white font-mono mt-0.5">
+                        {project.scenes.length} Scenes
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-[#12141A] border border-[#2C313C]">
+                      <div className="text-[#A6ADB8]">Planned Characters</div>
+                      <div className="text-base font-bold text-emerald-300 font-mono mt-0.5">
+                        {project.characters.length} Cast
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-[#12141A] border border-[#2C313C]">
+                      <div className="text-[#A6ADB8]">Camera Angles Ready</div>
+                      <div className="text-base font-bold text-sky-300 font-mono mt-0.5">
+                        {new Set(project.scenes.map((s) => s.cameraAngle || 'Eye-Level')).size} Types
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-[#12141A] border border-[#2C313C]">
+                      <div className="text-[#A6ADB8]">Total Runtime</div>
+                      <div className="text-base font-bold text-amber-300 font-mono mt-0.5">
+                        {totalSceneDuration}s
+                      </div>
+                    </div>
+                  </div>
+
+                  {project.scenes.length > 0 && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+                      {project.scenes.map((sc) => (
+                        <div key={sc.id} className="p-2.5 rounded-lg bg-[#12141A] border border-[#2A2E39] text-[11px] space-y-1">
+                          <div className="flex items-center justify-between gap-2 font-semibold text-white">
+                            <span>S{String(sc.order).padStart(2, '0')} · {sc.title}</span>
+                            <span className="font-mono text-[10px] text-amber-300">{sc.durationSec}s</span>
+                          </div>
+                          <div className="text-[10px] text-sky-300 font-mono truncate">
+                            {sc.shotType || 'Wide Shot'} · {sc.cameraAngle || 'Eye-Level'} · {sc.cameraMove}
+                          </div>
+                          <div className="text-[10px] text-zinc-400 truncate">
+                            Env: {sc.location || 'Primary Set'} ({sc.timeOfDay || 'Night'})
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="p-3.5 rounded bg-[#191C21] border border-[#30353E] flex flex-wrap items-center justify-between gap-2">

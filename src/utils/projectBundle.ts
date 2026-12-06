@@ -297,11 +297,15 @@ export async function assembleCxStudioEntries(
     await attachBinary(c.turnaround?.sideMediaId, `03_CHARACTERS/turnaround_sheets/${slug}_side`, 'png');
     await attachBinary(c.turnaround?.threeQuarterMediaId, `03_CHARACTERS/turnaround_sheets/${slug}_3quarter`, 'png');
     await attachBinary(c.turnaround?.expressionsMediaId, `03_CHARACTERS/turnaround_sheets/${slug}_expressions`, 'png');
+    for (const ov of c.outfitVariants ?? []) {
+      await attachBinary(ov.mediaId, `03_CHARACTERS/outfits/${slug}_${safeSlug(ov.name || ov.id)}`, 'png');
+    }
   }
 
-  // 04_IMAGES (+ binary scene frames & frame versions)
+  // 04_IMAGES (+ binary scene frames, env/angle plates & frame versions)
   for (const s of project.scenes) {
     const scFolder = `04_IMAGES/scene_${padSceneNum(s.order)}`;
+    await attachBinary(s.environmentRefMediaId, `${scFolder}/environment/env_angle`, 'png');
     await attachBinary(s.startFrame.mediaId, `${scFolder}/start_frame/start`, 'png');
     await attachBinary(s.startFrame.upscaledMediaId, `${scFolder}/start_frame/start_upscaled`, 'png');
     await attachBinary(s.endFrame.mediaId, `${scFolder}/end_frame/end`, 'png');
@@ -593,9 +597,16 @@ export async function unpackCxStudioArchive(
               expressions: remapUrl(c.turnaround.expressionsMediaId, c.turnaround.expressions),
             }
           : undefined,
+        outfitVariants: c.outfitVariants?.map((ov) => ({
+          ...ov,
+          mediaId: remapId(ov.mediaId),
+          imageUrl: remapUrl(ov.mediaId, ov.imageUrl),
+        })),
       })),
       scenes: proj.scenes.map((s) => ({
         ...s,
+        environmentRefMediaId: remapId(s.environmentRefMediaId),
+        environmentRefUrl: remapUrl(s.environmentRefMediaId, s.environmentRefUrl),
         startFrame: {
           ...s.startFrame,
           mediaId: remapId(s.startFrame.mediaId),

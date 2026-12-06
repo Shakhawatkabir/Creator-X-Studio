@@ -12,18 +12,18 @@ import type {
 
 export const PRE_PROD_STAGE_ORDER: PreProdStageId[] = [
   'brainstorm',
-  'storyboard',
   'characters',
+  'storyboard',
   'images',
   'video',
 ];
 
 export const STAGE_LABELS: Record<PreProdStageId, string> = {
-  brainstorm: '01 · Brainstorm',
-  storyboard: '02 · Storyboard',
-  characters: '03 · Characters',
-  images: '04 · Images',
-  video: '05 · Video & Sound',
+  brainstorm: '01 · Idea',
+  characters: '02 · Cast',
+  storyboard: '03 · Board',
+  images: '04 · Image',
+  video: '05 · Video',
 };
 
 const WORKSPACE_BY_STAGE: Record<PreProdStageId, StudioPageId> = {
@@ -746,8 +746,8 @@ export function evaluateAllStages(
 } {
   const reports = {
     brainstorm: evaluateStageValidation(project, 'brainstorm', activeTasks),
-    storyboard: evaluateStageValidation(project, 'storyboard', activeTasks),
     characters: evaluateStageValidation(project, 'characters', activeTasks),
+    storyboard: evaluateStageValidation(project, 'storyboard', activeTasks),
     images: evaluateStageValidation(project, 'images', activeTasks),
     video: evaluateStageValidation(project, 'video', activeTasks),
   };

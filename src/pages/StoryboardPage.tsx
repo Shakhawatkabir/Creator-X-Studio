@@ -256,12 +256,27 @@ export function StoryboardPage() {
           ];
         });
 
+      const sceneRefs: ImageReferenceInput[] = [
+        ...charRefs,
+        ...(scene.environmentRefMediaId || scene.environmentRefUrl
+          ? [
+              {
+                mediaId: scene.environmentRefMediaId,
+                url: scene.environmentRefUrl,
+                role: 'style' as const,
+                weight: 0.72,
+                label: `${scene.location || scene.title} Env/Angle`,
+              },
+            ]
+          : []),
+      ];
+
       const genRes = await generateAIImage(
         prompt,
         {
           model: 'Cinematic Photoreal v2',
           negativePrompt: 'blurry, low quality, deformed anatomy, watermark, text overlay, inconsistent face',
-          referenceImages: charRefs,
+          referenceImages: sceneRefs,
           aspectRatio: project.aspectRatio,
           seed,
         },
@@ -364,9 +379,9 @@ export function StoryboardPage() {
     const report = evaluateStageValidation(project, 'storyboard');
     if (report.signal !== 'RED') {
       setStageApproval('storyboard', true, 'All storyboard shots approved & ordered');
-      flash('All storyboard shots & Stage 02 approved — Stage 03 Characters unlocked.');
+      flash('All storyboard shots & Stage 03 Board approved — Stage 04 Image Studio unlocked.');
     } else {
-      flash(`Shots marked approved, fix blocker to unlock Cast: ${report.blockers[0]?.title}`);
+      flash(`Shots marked approved, fix blocker to unlock Images: ${report.blockers[0]?.title}`);
     }
   };
 
@@ -392,7 +407,7 @@ export function StoryboardPage() {
           </button>
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
-              02
+              03
             </span>
             <h1 className="text-[14px] font-semibold text-[#F2F4F7] truncate">Board</h1>
             <span className="text-[#30353E]">/</span>
@@ -430,13 +445,13 @@ export function StoryboardPage() {
               }
               setStageApproval('storyboard', true, 'Approved from Storyboard');
               handoffToPage(
-                'characters',
-                `${project.scenes.length} storyboard shots approved for cast assignment`
+                'images',
+                `${project.scenes.length} storyboard shots & camera angles approved for Image Studio`
               );
             }}
             className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
-            <span>Approve &amp; Open Cast</span>
+            <span>Approve &amp; Open Images</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
           <button

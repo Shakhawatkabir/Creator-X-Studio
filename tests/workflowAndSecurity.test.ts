@@ -163,15 +163,15 @@ function makeValidProject(overrides: Partial<StudioProject> = {}): StudioProject
 
 test('1. Sequential approval gates lock Stage 02-05 and never gate Workspaces 06-09', () => {
   const proj = makeValidProject();
-  assert.deepEqual(PRE_PROD_STAGE_ORDER, ['brainstorm', 'storyboard', 'characters', 'images', 'video']);
+  assert.deepEqual(PRE_PROD_STAGE_ORDER, ['brainstorm', 'characters', 'storyboard', 'images', 'video']);
   assert.equal(isPreProdStage('edit'), false);
   assert.equal(isPreProdStage('color'), false);
   assert.equal(isPreProdStage('audio'), false);
   assert.equal(isPreProdStage('deliver'), false);
 
   assert.equal(isStageLocked(proj, 'brainstorm').locked, false);
-  assert.equal(isStageLocked(proj, 'storyboard').locked, true);
   assert.equal(isStageLocked(proj, 'characters').locked, true);
+  assert.equal(isStageLocked(proj, 'storyboard').locked, true);
   assert.equal(isStageLocked(proj, 'images').locked, true);
   assert.equal(isStageLocked(proj, 'video').locked, true);
 
@@ -182,22 +182,22 @@ test('1. Sequential approval gates lock Stage 02-05 and never gate Workspaces 06
   assert.equal(badReport.state, 'BLOCKED');
   assert.ok(badReport.blockers.length >= 2);
 
-  // Approving Stage 01 unlocks Stage 02 only
+  // Approving Stage 01 unlocks Stage 02 (Cast) only; Stage 03 (Board) stays locked
   const stage1Approved = makeValidProject({
     stageApprovals: {
       brainstorm: { approved: true, status: 'approved', stale: false },
     },
   });
-  assert.equal(isStageLocked(stage1Approved, 'storyboard').locked, false);
-  assert.equal(isStageLocked(stage1Approved, 'characters').locked, true);
+  assert.equal(isStageLocked(stage1Approved, 'characters').locked, false);
+  assert.equal(isStageLocked(stage1Approved, 'storyboard').locked, true);
 
-  // Stale upstream Stage 01 re-locks downstream Stage 02
+  // Stale upstream Stage 01 re-locks downstream Stage 02 (Cast)
   const staleProj = makeValidProject({
     stageApprovals: {
       brainstorm: { approved: false, status: 'stale', stale: true, staleReason: 'Script edited' },
     },
   });
-  assert.equal(isStageLocked(staleProj, 'storyboard').locked, true);
+  assert.equal(isStageLocked(staleProj, 'characters').locked, true);
 });
 
 test('2. Stage 05 validates requested VO and honors explicit optional skips with reason', () => {

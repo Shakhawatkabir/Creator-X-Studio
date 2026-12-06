@@ -168,6 +168,8 @@ export interface CharacterOutfitVariant {
   id: string;
   name: string;
   description: string;
+  imageUrl?: string;
+  mediaId?: string;
 }
 
 export interface CharacterProfile {
@@ -458,6 +460,8 @@ export interface SceneItem {
   narrativePurpose?: string;
   location?: string;
   timeOfDay?: string;
+  environmentRefUrl?: string;
+  environmentRefMediaId?: string;
   continuityNotes?: string;
   approvalStatus?: 'draft' | 'in_review' | 'approved';
   frameVersions?: FrameVersionItem[];

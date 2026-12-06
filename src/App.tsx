@@ -44,8 +44,8 @@ const DeliverPage = lazy(() =>
 
 const PAGE_ORDER: StudioPageId[] = [
   'brainstorm',
-  'storyboard',
   'characters',
+  'storyboard',
   'images',
   'video',
   'edit',
@@ -179,8 +179,12 @@ export function App() {
         if (c.turnaround?.expressionsMediaId && !c.turnaround.expressions) {
           neededIds.add(c.turnaround.expressionsMediaId);
         }
+        for (const ov of c.outfitVariants ?? []) {
+          if (ov.mediaId && !ov.imageUrl) neededIds.add(ov.mediaId);
+        }
       }
       for (const s of proj.scenes) {
+        if (s.environmentRefMediaId && !s.environmentRefUrl) neededIds.add(s.environmentRefMediaId);
         if (s.startFrame.mediaId && !s.startFrame.imageUrl) neededIds.add(s.startFrame.mediaId);
         if (s.startFrame.upscaledMediaId && !s.startFrame.upscaledUrl) {
           neededIds.add(s.startFrame.upscaledMediaId);

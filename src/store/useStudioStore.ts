@@ -380,6 +380,10 @@ export function sanitizeProjectForStorage(proj: StudioProject): StudioProject {
             expressions: stripVolatileOrBase64Url(c.turnaround.expressions),
           }
         : undefined,
+      outfitVariants: c.outfitVariants?.map((ov) => ({
+        ...ov,
+        imageUrl: stripVolatileOrBase64Url(ov.imageUrl),
+      })),
     })),
     scenes: proj.scenes.map((s) => {
       const cleanStartUrl = stripVolatileOrBase64Url(s.startFrame.imageUrl);
@@ -415,6 +419,7 @@ export function sanitizeProjectForStorage(proj: StudioProject): StudioProject {
           })),
         videoUrl: cleanVideoUrl,
         videoStatus: !cleanVideoUrl && !s.videoMediaId && s.videoStatus === 'ready' ? 'idle' : s.videoStatus,
+        environmentRefUrl: stripVolatileOrBase64Url(s.environmentRefUrl),
         videoVersions: s.videoVersions?.map((v) => ({
           ...v,
           url: stripVolatileOrBase64Url(v.url),
@@ -511,7 +516,7 @@ function syncProjectList(projects: StudioProject[], updated: StudioProject): Stu
   return projects.map((p) => (p.id === updated.id ? updated : p));
 }
 
-const PRE_PROD_ORDER: PreProdStageId[] = ['brainstorm', 'storyboard', 'characters', 'images', 'video'];
+const PRE_PROD_ORDER: PreProdStageId[] = ['brainstorm', 'characters', 'storyboard', 'images', 'video'];
 
 function markDownstreamStagesStale(
   approvals: Partial<Record<PreProdStageId, StageApprovalRecord>> | undefined,
@@ -2259,23 +2264,28 @@ export const useStudioStore = create<StudioState>()(
               ...(c.upscaledMediaId && urlMap[c.upscaledMediaId]
                 ? { upscaledImageUrl: urlMap[c.upscaledMediaId] }
                 : {}),
-              turnaround: c.turnaround
+              ...(c.turnaround
                 ? {
-                    ...c.turnaround,
-                    ...(c.turnaround.frontMediaId && urlMap[c.turnaround.frontMediaId]
-                      ? { front: urlMap[c.turnaround.frontMediaId] }
-                      : {}),
-                    ...(c.turnaround.sideMediaId && urlMap[c.turnaround.sideMediaId]
-                      ? { side: urlMap[c.turnaround.sideMediaId] }
-                      : {}),
-                    ...(c.turnaround.threeQuarterMediaId && urlMap[c.turnaround.threeQuarterMediaId]
-                      ? { threeQuarter: urlMap[c.turnaround.threeQuarterMediaId] }
-                      : {}),
-                    ...(c.turnaround.expressionsMediaId && urlMap[c.turnaround.expressionsMediaId]
-                      ? { expressions: urlMap[c.turnaround.expressionsMediaId] }
-                      : {}),
+                    turnaround: {
+                      ...c.turnaround,
+                      ...(c.turnaround.frontMediaId && urlMap[c.turnaround.frontMediaId]
+                        ? { front: urlMap[c.turnaround.frontMediaId] }
+                        : {}),
+                      ...(c.turnaround.sideMediaId && urlMap[c.turnaround.sideMediaId]
+                        ? { side: urlMap[c.turnaround.sideMediaId] }
+                        : {}),
+                      ...(c.turnaround.threeQuarterMediaId && urlMap[c.turnaround.threeQuarterMediaId]
+                        ? { threeQuarter: urlMap[c.turnaround.threeQuarterMediaId] }
+                        : {}),
+                      ...(c.turnaround.expressionsMediaId && urlMap[c.turnaround.expressionsMediaId]
+                        ? { expressions: urlMap[c.turnaround.expressionsMediaId] }
+                        : {}),
+                    },
                   }
-                : undefined,
+                : {}),
+              outfitVariants: c.outfitVariants?.map((ov) =>
+                ov.mediaId && urlMap[ov.mediaId] ? { ...ov, imageUrl: urlMap[ov.mediaId] } : ov
+              ),
             })),
             scenes: p.scenes.map((s) => ({
               ...s,
@@ -2302,6 +2312,9 @@ export const useStudioStore = create<StudioState>()(
               ),
               ...(s.videoMediaId && urlMap[s.videoMediaId]
                 ? { videoUrl: urlMap[s.videoMediaId], videoStatus: 'ready' as const }
+                : {}),
+              ...(s.environmentRefMediaId && urlMap[s.environmentRefMediaId]
+                ? { environmentRefUrl: urlMap[s.environmentRefMediaId] }
                 : {}),
               videoVersions: s.videoVersions?.map((v) =>
                 v.mediaId && urlMap[v.mediaId] ? { ...v, url: urlMap[v.mediaId] } : v

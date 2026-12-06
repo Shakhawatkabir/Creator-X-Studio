@@ -10,7 +10,12 @@
    - `npm.cmd run build` (clean Vite production bundle for Vercel)
 
 ## Version History
-- **v4.0 (Current Production Architecture)**:
+- **v4.1 (Current Production Architecture)**:
+  - **Reordered 5-Stage Pipeline (`01 Idea → 02 Cast → 03 Board → 04 Image → 05 Video`)**:
+    - **01 Idea (`src/pages/BrainstormPage.tsx`, `src/services/flowPipeline.ts`)**: Added non-destructive `refineRawIdeaText()` (fixes grammar/typos/mixed-language ideas with side-by-side comparison) + `Auto` scene count & auto-configured Production Blueprint dashboard (cuts, cast, camera angles, locations, duration).
+    - **02 Cast (`src/pages/CharacterPage.tsx`)**: Redesigned with 3 workspace tabs (`Cast & Turnarounds | Outfits & Wardrobe | Scene Env & Angles`) receiving cast/outfit/scene requirements from Idea, plus Wardrobe Look generator & Scene Environment/Angle Plate generator stored cleanly in IndexedDB.
+    - **03 Board (`src/pages/StoryboardPage.tsx`)**: Unlocked after Cast approval; injects both linked Character portraits AND Scene Environment/Angle reference plates into scene-by-scene storyboard generation before handing off to **04 Image**.
+- **v4.0**:
   - **Sequential Approval Engine (`src/services/approvalEngine.ts`, `ProductionStageBar.tsx`, `BottomDock.tsx`, `App.tsx`)**: Enforces 5 sequential stages (`01 Brainstorm → 02 Storyboard → 03 Characters → 04 Images → 05 Video & Sound`) with real `LOCKED/BLOCKED/NEEDS_REVIEW/READY_FOR_APPROVAL/APPROVED/REJECTED/STALE` states, `RED/AMBER/GREEN` validation signals, centralized Diagnostics & Master Problem Solver recovery, and zero approval restrictions on Workspaces 06–09.
   - **Stage 05 Integrated Video & Sound Studio (`src/pages/VideoStudioPage.tsx`, `src/services/stageAudioEngine.ts`)**: 5 unified sections (`Video | Voiceover | Music | Sound Effects | Continuity & Preview`) with real WAV synthesis (`OfflineAudioContext` + Local TTS Bridge), non-destructive `AudioVersionItem[]` history, synchronized AV preview, and explicit "Not Required" optional asset skip records.
   - **18 Specialist Agents + 30 Modular Skills + Master Problem Solver + Prompt Doctor (`agentOrchestrator.ts`, `skillRegistry.ts`, `promptDoctor.ts`)**: Complexity-aware `SMALL/MEDIUM/HEAVY` tiering, concurrency queue, in-flight deduplication, before/after Prompt Doctor diffs (capped at 3 retries), and least-privilege safe custom agent templates in Settings.

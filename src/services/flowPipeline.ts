@@ -8,10 +8,20 @@ import type {
 
 export interface FlowGenerationRequest {
   idea: string;
-  sceneCount: number;
+  sceneCount: number | 'auto';
   stylePreset: string;
   aspectRatio: '16:9' | '9:16' | '1:1' | '2.39:1';
   tone: string;
+}
+
+export interface IdeaRefinementResult {
+  originalIdea: string;
+  refinedIdea: string;
+  needsFix: boolean;
+  issuesFound: string[];
+  suggestedGenre: string;
+  suggestedSceneCount: number;
+  suggestedCharacterCount: number;
 }
 
 export interface FlowPipelineOutput {
@@ -43,6 +53,7 @@ function extractJsonBlock(raw: string): unknown | null {
 
 function buildSmartFallback(req: FlowGenerationRequest): FlowPipelineOutput {
   const cleanIdea = req.idea.trim() || 'A visionary creator builds a new world';
+  const count = req.sceneCount === 'auto' ? 4 : Math.max(2, Math.min(12, req.sceneCount));
   const shortTitle = cleanIdea
     .split(/\s+/)
     .slice(0, 5)
@@ -57,7 +68,16 @@ function buildSmartFallback(req: FlowGenerationRequest): FlowPipelineOutput {
       role: 'Main Character',
       age: '27',
       appearance: `Expressive face, sharp cinematic features matching ${req.stylePreset} aesthetic`,
+      facialTraits: 'Defined jawline, expressive eyes, natural micro-expressions',
+      hairstyle: 'Styled dark textured hair',
+      skinTone: 'Natural warm undertone',
+      bodyProportions: 'Athletic medium build',
+      expressionGuidelines: 'Determined focus shifting to wonder in climax',
       outfit: `Signature wardrobe tailored to ${req.stylePreset}, subtle practical details`,
+      outfitVariants: [
+        { id: uid('out'), name: 'Primary Signature Look', description: `Hero wardrobe tailored to ${req.stylePreset}` },
+      ],
+      lockLevel: 'hard',
       personality: `${req.tone}, determined, visually compelling`,
       voiceStyle: `Clear, emotive narration fitting a ${req.tone} tone`,
       visualPrompt: `${req.stylePreset} portrait of the protagonist from "${cleanIdea}", dramatic key lighting, 85mm lens, ultra detailed character reference sheet`,
@@ -67,24 +87,28 @@ function buildSmartFallback(req: FlowGenerationRequest): FlowPipelineOutput {
   ];
 
   const beats = [
-    { name: 'The Hook', cam: 'Slow atmospheric dolly-in', light: 'Dramatic rim light & volumetric haze' },
-    { name: 'World & Atmosphere', cam: 'Wide sweeping crane shot', light: 'Rich golden/cyan contrast' },
-    { name: 'Rising Tension', cam: 'Tight handheld tracking shot', light: 'High-contrast moody shadows' },
-    { name: 'The Turning Point', cam: 'Dynamic low-angle push-in', light: 'Focused spotlight flare' },
-    { name: 'Climax & Motion', cam: 'Fast kinetic orbit shot', light: 'Intense specular highlights' },
-    { name: 'Emotional Payoff', cam: 'Gentle pull-back reveal', light: 'Warm atmospheric glow' },
-    { name: 'Final Visual Echo', cam: 'Locked cinema wide frame', light: 'Soft sunset/neon silhouette' },
-    { name: 'End Card Beat', cam: 'Subtle macro drift', light: 'Clean studio contrast' },
+    { name: 'The Hook', shotType: 'Establishing Wide', cameraAngle: 'Eye-Level', lens: '24mm Anamorphic', location: 'Primary Exterior World', timeOfDay: 'Blue Hour / Dusk', cam: 'Slow atmospheric dolly-in', light: 'Dramatic rim light & volumetric haze' },
+    { name: 'World & Atmosphere', shotType: 'Wide Shot', cameraAngle: 'Low Angle', lens: '28mm Wide', location: 'Core Story Setting', timeOfDay: 'Night', cam: 'Wide sweeping crane shot', light: 'Rich golden/cyan contrast' },
+    { name: 'Rising Tension', shotType: 'Medium Shot', cameraAngle: 'Eye-Level', lens: '50mm Prime', location: 'Dense Action Zone', timeOfDay: 'Night', cam: 'Tight handheld tracking shot', light: 'High-contrast moody shadows' },
+    { name: 'The Turning Point', shotType: 'Close-Up', cameraAngle: 'Low Angle', lens: '85mm Portrait', location: 'Central Focal Point', timeOfDay: 'Night', cam: 'Dynamic push-in', light: 'Focused spotlight flare' },
+    { name: 'Climax & Motion', shotType: 'Medium Close-Up', cameraAngle: 'Dutch Tilt', lens: '35mm Anamorphic', location: 'Climax Arena', timeOfDay: 'Night', cam: 'Fast kinetic orbit shot', light: 'Intense specular highlights' },
+    { name: 'Emotional Payoff', shotType: 'Wide Shot', cameraAngle: 'High Angle', lens: '35mm Prime', location: 'Open Horizon', timeOfDay: 'Dawn', cam: 'Gentle pull-back reveal', light: 'Warm atmospheric glow' },
   ];
 
-  const scenes: SceneItem[] = Array.from({ length: req.sceneCount }, (_, i) => {
+  const scenes: SceneItem[] = Array.from({ length: count }, (_, i) => {
     const beat = beats[i % beats.length];
     return {
       id: uid('scene'),
       order: i + 1,
       title: `${beat.name}`,
+      shotType: beat.shotType,
+      cameraAngle: beat.cameraAngle,
+      lensComposition: beat.lens,
+      location: beat.location,
+      timeOfDay: beat.timeOfDay,
+      atmosphere: `${req.tone} atmospheric haze`,
       description: `Beat ${i + 1} of "${cleanIdea}" — focusing on ${beat.name.toLowerCase()} in ${req.stylePreset} style.`,
-      visualPrompt: `${req.stylePreset}, ${cleanIdea}, ${beat.name.toLowerCase()}, ${beat.light}, ${beat.cam}, cinematic composition, 8k film still`,
+      visualPrompt: `${req.stylePreset}, ${beat.shotType}, ${beat.cameraAngle}, ${cleanIdea}, ${beat.name.toLowerCase()}, ${beat.light}, ${beat.cam}, cinematic composition`,
       cameraMove: beat.cam,
       lighting: beat.light,
       durationSec: 5,
@@ -93,21 +117,21 @@ function buildSmartFallback(req: FlowGenerationRequest): FlowPipelineOutput {
       voiceoverText:
         i === 0
           ? `Every unforgettable story begins with a single spark.`
-          : i === req.sceneCount - 1
+          : i === count - 1
             ? `And from that moment on, nothing would ever look the same.`
             : `Step ${i + 1}: the stakes rise as the world responds.`,
       sfxCues: i === 0 ? 'Atmospheric ambient swell, subtle wind' : 'Cinematic transition whoosh, tactile foley',
       musicMood: `${req.tone} ${req.stylePreset} score`,
       startFrame: {
-        prompt: `Start frame (${req.stylePreset}): Opening composition of ${beat.name} for "${cleanIdea}", ${beat.light}`,
+        prompt: `Start frame (${req.stylePreset}, ${beat.shotType}, ${beat.cameraAngle}): Opening composition of ${beat.name} for "${cleanIdea}", ${beat.light}`,
         status: 'idle',
       },
       endFrame: {
-        prompt: `End frame (${req.stylePreset}): Climactic closing frame of ${beat.name} for "${cleanIdea}", ${beat.cam}`,
+        prompt: `End frame (${req.stylePreset}, ${beat.shotType}): Climactic closing frame of ${beat.name} for "${cleanIdea}", ${beat.cam}`,
         status: 'idle',
       },
       videoStatus: 'idle',
-      transition: i === req.sceneCount - 1 ? 'fade-black' : 'crossfade',
+      transition: i === count - 1 ? 'fade-black' : 'crossfade',
       trimStartSec: 0,
       trimEndSec: 5,
     };
@@ -155,15 +179,79 @@ function buildSmartFallback(req: FlowGenerationRequest): FlowPipelineOutput {
 
   return {
     title: shortTitle,
-    logline: `${cleanIdea} — crafted in ${req.stylePreset} (${req.tone}) across ${req.sceneCount} cinematic scenes.`,
+    logline: `${cleanIdea} — crafted in ${req.stylePreset} (${req.tone}) across ${count} cinematic scenes.`,
     genre: req.stylePreset,
     storyScript: scenes
-      .map((s) => `SCENE ${s.order} — ${s.title.toUpperCase()}\n${s.description}\nVO: "${s.voiceoverText}"\n`)
+      .map((s) => `SCENE ${s.order} — ${s.title.toUpperCase()} [${s.shotType} · ${s.cameraAngle}]\n${s.description}\nVO: "${s.voiceoverText}"\n`)
       .join('\n'),
     characters,
     scenes,
     audioClips,
     source: 'smart-fallback',
+  };
+}
+
+/**
+ * Inspects natural / casual / Banglish / mixed-spelling user input,
+ * repairs grammar/typos if needed, and suggests a clearer cinematic version + production sizing.
+ */
+export async function refineRawIdeaText(
+  rawIdea: string,
+  settings: EngineSettings
+): Promise<IdeaRefinementResult> {
+  const original = rawIdea.trim();
+  if (!original) {
+    throw new Error('Write a short story idea first before refining.');
+  }
+
+  try {
+    const res = await runStudioAgent({
+      agentId: 'story-architect',
+      skill: 'idea-development',
+      prompt: `The user wrote this raw video/film idea in casual or mixed language (possibly English/Bengali/Banglish or typos):
+"${original}"
+
+1. Correct any spelling/grammar errors and translate/clarify vague fragments into clear English creative direction (preserve all user plot intent & culturally specific setting!).
+2. Recommend ideal number of scenes/cuts (3 to 10) and number of characters (1 to 4).
+Respond ONLY with valid JSON:
+{
+  "needsFix": true,
+  "issuesFound": ["short issue 1", "short issue 2"],
+  "refinedIdea": "vivid clean 2-4 sentence cinematic premise",
+  "suggestedGenre": "e.g. Sci-Fi Noir / Emotional Drama / Commercial Ad",
+  "suggestedSceneCount": 5,
+  "suggestedCharacterCount": 2
+}`,
+      settings,
+    });
+    const parsed = extractJsonBlock(res.text) as Partial<IdeaRefinementResult> | null;
+    if (parsed?.refinedIdea && parsed.refinedIdea.trim().length > 10) {
+      return {
+        originalIdea: original,
+        refinedIdea: parsed.refinedIdea.trim(),
+        needsFix: Boolean(parsed.needsFix ?? parsed.refinedIdea.trim() !== original),
+        issuesFound: Array.isArray(parsed.issuesFound) ? parsed.issuesFound.map(String) : [],
+        suggestedGenre: String(parsed.suggestedGenre || 'Cinematic Realism'),
+        suggestedSceneCount: Math.max(3, Math.min(10, Number(parsed.suggestedSceneCount) || 5)),
+        suggestedCharacterCount: Math.max(1, Math.min(4, Number(parsed.suggestedCharacterCount) || 2)),
+      };
+    }
+  } catch {
+    // Deterministic cleanup fallback
+  }
+
+  const normalized = original
+    .replace(/\s+/g, ' ')
+    .replace(/(^|[.!?]\s+)([a-z])/g, (_, p, ch: string) => `${p}${ch.toUpperCase()}`);
+  const wordCount = normalized.split(/\s+/).length;
+  return {
+    originalIdea: original,
+    refinedIdea: wordCount < 12 ? `${normalized}. Framed with rich cinematic atmosphere, clear protagonist motivation, and cohesive 3-act visual storytelling.` : normalized,
+    needsFix: wordCount < 12 || normalized !== original,
+    issuesFound: wordCount < 12 ? ['Short raw premise — expanded visual & dramatic clarity'] : [],
+    suggestedGenre: 'Cinematic Realism',
+    suggestedSceneCount: wordCount > 45 ? 6 : 4,
+    suggestedCharacterCount: 2,
   };
 }
 
@@ -198,6 +286,12 @@ Return ONLY valid JSON (no commentary) matching this exact schema:
     {
       "title": "Scene title",
       "description": "What happens visually",
+      "shotType": "Establishing Wide | Wide Shot | Medium Shot | Close-Up | Extreme Close-Up | POV",
+      "cameraAngle": "Eye-Level | Low Angle | High Angle | Dutch Tilt | Top-Down / Birdseye",
+      "lensComposition": "e.g. 35mm anamorphic rule-of-thirds",
+      "location": "Specific physical environment/location",
+      "timeOfDay": "Dawn | Day | Golden Hour | Blue Hour / Dusk | Night | Interior Neutral",
+      "atmosphere": "Weather, mist, particles, mood",
       "visualPrompt": "Rich cinematic image prompt in the requested style",
       "startFramePrompt": "Exact opening frame visual prompt",
       "endFramePrompt": "Exact closing frame visual prompt",
@@ -211,12 +305,17 @@ Return ONLY valid JSON (no commentary) matching this exact schema:
   ]
 }`;
 
+  const sceneDirective =
+    req.sceneCount === 'auto'
+      ? 'Automatically decide the exact ideal number of scenes/cuts (between 3 and 8) and the exact cast count (1 to 3 characters) based on the story complexity.'
+      : `Create 1-3 memorable characters and exactly ${req.sceneCount} connected scenes.`;
+
   const userPrompt = `Idea: ${req.idea}
 Visual Style: ${req.stylePreset}
 Tone: ${req.tone}
 Aspect Ratio: ${req.aspectRatio}
-Number of Scenes: ${req.sceneCount}
-Create 1-2 memorable characters and exactly ${req.sceneCount} connected scenes with vivid start/end frame prompts, voiceover lines, and SFX cues.`;
+${sceneDirective}
+Include shotType, cameraAngle, lensComposition, location, timeOfDay, character bible traits, and audio cues for every single scene.`;
 
   try {
     const agentRes = await runStudioAgent({
@@ -254,6 +353,12 @@ Create 1-2 memorable characters and exactly ${req.sceneCount} connected scenes w
         order: idx + 1,
         title: String(s.title || `Scene ${idx + 1}`),
         description: String(s.description || ''),
+        shotType: String(s.shotType || (idx === 0 ? 'Establishing Wide' : 'Medium Shot')),
+        cameraAngle: String(s.cameraAngle || 'Eye-Level'),
+        lensComposition: String(s.lensComposition || '35mm Anamorphic'),
+        location: String(s.location || 'Primary Scene Environment'),
+        timeOfDay: String(s.timeOfDay || 'Night'),
+        atmosphere: String(s.atmosphere || req.tone),
         visualPrompt: String(s.visualPrompt || ''),
         cameraMove: String(s.cameraMove || 'Slow cinematic push-in'),
         lighting: String(s.lighting || 'Cinematic dramatic lighting'),

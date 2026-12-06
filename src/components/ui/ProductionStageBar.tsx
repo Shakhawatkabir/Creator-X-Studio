@@ -31,11 +31,11 @@ const STAGES: {
   nextPage: StudioPageId;
   nextLabel: string;
 }[] = [
-  { id: 'brainstorm', num: '01', label: 'Brainstorm', nextPage: 'storyboard', nextLabel: 'Storyboard' },
-  { id: 'storyboard', num: '02', label: 'Storyboard', nextPage: 'characters', nextLabel: 'Characters' },
-  { id: 'characters', num: '03', label: 'Characters', nextPage: 'images', nextLabel: 'Images' },
-  { id: 'images', num: '04', label: 'Images', nextPage: 'video', nextLabel: 'Video & Sound' },
-  { id: 'video', num: '05', label: 'Video & Sound', nextPage: 'edit', nextLabel: 'Post-Prod' },
+  { id: 'brainstorm', num: '01', label: 'Idea', nextPage: 'characters', nextLabel: 'Cast' },
+  { id: 'characters', num: '02', label: 'Cast', nextPage: 'storyboard', nextLabel: 'Board' },
+  { id: 'storyboard', num: '03', label: 'Board', nextPage: 'images', nextLabel: 'Image' },
+  { id: 'images', num: '04', label: 'Image', nextPage: 'video', nextLabel: 'Video' },
+  { id: 'video', num: '05', label: 'Video', nextPage: 'edit', nextLabel: 'Edit' },
 ];
 
 export function ProductionStageBar() {

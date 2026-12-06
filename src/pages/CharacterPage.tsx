@@ -1,12 +1,15 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Camera,
   CheckCircle2,
   Copy,
   Download,
   Film,
+  Layers,
   Loader2,
   Lock,
+  MapPin,
   Maximize2,
   PanelLeft,
   PanelRight,
@@ -39,6 +42,7 @@ import type { CharacterProfile } from '../types/studio';
 type CharFilter = 'all' | 'incomplete' | 'approved';
 type CharSort = 'recent' | 'name' | 'used';
 type TurnaroundSlot = 'front' | 'side' | 'threeQuarter' | 'expressions';
+type CastWorkspaceTab = 'cast' | 'outfits' | 'environments';
 
 const TURNAROUND_SLOTS: { key: TurnaroundSlot; label: string; promptHint: string }[] = [
   { key: 'front', label: 'Front View', promptHint: 'front-facing full portrait, neutral studio lighting, clear facial features' },
@@ -73,11 +77,13 @@ export function CharacterPage() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<CharFilter>('all');
   const [sortBy, setSortBy] = useState<CharSort>('recent');
+  const [castTab, setCastTab] = useState<CastWorkspaceTab>('cast');
   const [busySlot, setBusySlot] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [newOutfitName, setNewOutfitName] = useState('');
   const [newOutfitDesc, setNewOutfitDesc] = useState('');
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [envLightboxSceneId, setEnvLightboxSceneId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const uploadTargetRef = useRef<'primary' | TurnaroundSlot>('primary');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -302,6 +308,127 @@ export function CharacterPage() {
     });
   };
 
+  const handleGenerateOutfitPreview = async (outfitId: string) => {
+    if (!selectedChar || busySlot) return;
+    const variant = (selectedChar.outfitVariants ?? []).find((o) => o.id === outfitId);
+    if (!variant) return;
+    setBusySlot(`outfit_${outfitId}`);
+    try {
+      const refs: ImageReferenceInput[] = [];
+      const primaryMedia = selectedChar.upscaledMediaId || selectedChar.referenceMediaId;
+      const primaryUrl = selectedChar.upscaledImageUrl || selectedChar.referenceImageUrl;
+      if (primaryMedia || primaryUrl) {
+        refs.push({
+          mediaId: primaryMedia,
+          url: primaryUrl,
+          role: 'character',
+          weight: 0.9,
+          label: `${selectedChar.name} Identity`,
+        });
+      }
+      const outfitPrompt = `${buildBasePrompt(selectedChar)}, wearing outfit variant "${variant.name}": ${variant.description}, full wardrobe lookbook test shot, preserve exact face identity and proportions`;
+      const res = await generateAIImage(
+        outfitPrompt,
+        {
+          model: 'Character Consistency v1',
+          negativePrompt: 'blurry, inconsistent face, deformed anatomy, watermark, text',
+          referenceImages: refs,
+          aspectRatio: '1:1',
+          seed: selectedChar.seed + 17,
+        },
+        engineSettings
+      );
+      const { mediaId, url } = await persistImageSourceToVault(
+        res.imageUrl,
+        `${selectedChar.name}-outfit-${variant.name}.png`
+      );
+      updateCharacter(selectedChar.id, {
+        outfitVariants: (selectedChar.outfitVariants ?? []).map((o) =>
+          o.id === outfitId ? { ...o, imageUrl: url, mediaId } : o
+        ),
+      });
+      flash(`Generated wardrobe look "${variant.name}" for ${selectedChar.name}.`);
+    } catch {
+      flash('Outfit look generation failed.');
+    } finally {
+      setBusySlot(null);
+    }
+  };
+
+  const handleGenerateSceneEnvPlate = async (sceneId: string) => {
+    const scene = project.scenes.find((s) => s.id === sceneId);
+    if (!scene || busySlot) return;
+    setBusySlot(`env_${scene.id}`);
+    const taskId = addGenerationTask({
+      workspace: 'characters',
+      label: `Env & Angle Plate S${String(scene.order).padStart(2, '0')} (${scene.location || scene.title})`,
+      status: 'processing',
+      model: engineSettings.mode === 'local' ? 'ComfyUI' : 'Studio Image AI',
+      promptSnapshot: `${scene.location || scene.title} · ${scene.cameraAngle || 'Eye Level'}`.slice(0, 140),
+    });
+    try {
+      const envPrompt = [
+        `Production location & camera angle concept plate for Scene ${scene.order}: ${scene.title}`,
+        `Location: ${scene.location || 'Cinematic set'}`,
+        `Time & Atmosphere: ${scene.timeOfDay || 'Night'}, ${scene.atmosphere || 'Atmospheric realism'}`,
+        `Shot Framing: ${scene.shotType || 'Medium'}, Camera Angle: ${scene.cameraAngle || 'Eye Level'}, Camera Move: ${scene.cameraMove || 'Static'}, Lens: ${scene.lensComposition || '35mm anamorphic'}`,
+        `Lighting: ${scene.lighting || 'Cinematic key and rim lighting'}`,
+        scene.description ? `Context: ${scene.description}` : '',
+        'Empty location & lighting reference plate matching the exact camera angle, high detail film production scout photo',
+      ]
+        .filter(Boolean)
+        .join('. ');
+
+      const res = await generateAIImage(
+        envPrompt,
+        {
+          model: 'Cinematic Photoreal v2',
+          negativePrompt: 'watermark, text overlay, blurry, distorted perspective, low resolution',
+          aspectRatio: project.aspectRatio,
+          seed: 7000 + scene.order * 37,
+        },
+        engineSettings
+      );
+      const { mediaId, url } = await persistImageSourceToVault(
+        res.imageUrl,
+        `scene-${String(scene.order).padStart(2, '0')}-env.png`
+      );
+      updateScene(scene.id, {
+        environmentRefUrl: url,
+        environmentRefMediaId: mediaId,
+      });
+      updateGenerationTask(taskId, { status: 'completed' });
+      flash(`Generated Environment & Angle plate for S${String(scene.order).padStart(2, '0')}.`);
+    } catch (err) {
+      updateGenerationTask(taskId, {
+        status: 'failed',
+        error: err instanceof Error ? err.message : 'Env generation failed',
+      });
+      flash('Environment plate generation failed.');
+    } finally {
+      setBusySlot(null);
+    }
+  };
+
+  const handleGenerateAllMissingRefs = async () => {
+    if (busySlot) return;
+    const missingChars = project.characters.filter(
+      (c) => !(c.upscaledImageUrl || c.referenceImageUrl || c.turnaround?.front)
+    );
+    const missingEnvs = project.scenes.filter((s) => !s.environmentRefUrl);
+    if (missingChars.length === 0 && missingEnvs.length === 0) {
+      flash('All Cast portraits & Scene Environment plates are already generated.');
+      return;
+    }
+    for (const sc of missingEnvs) {
+      await handleGenerateSceneEnvPlate(sc.id);
+    }
+    if (selectedChar && !(selectedChar.upscaledImageUrl || selectedChar.referenceImageUrl)) {
+      await handleGenerateImage('primary');
+    }
+    flash('Finished generating missing environment & cast references.');
+  };
+
   const toggleSceneAssignment = (sceneId: string) => {
     if (!selectedChar) return;
     const scene = project.scenes.find((s) => s.id === sceneId);
@@ -332,9 +459,9 @@ export function CharacterPage() {
           </button>
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
-              03
+              02
             </span>
-            <h1 className="text-[14px] font-semibold text-[#F2F4F7] truncate">Cast</h1>
+            <h1 className="text-[14px] font-semibold text-[#F2F4F7] truncate">Cast &amp; Scene Prep</h1>
             <span className="text-[#30353E]">/</span>
             <span className="text-[12px] text-[#A6ADB8] truncate max-w-[200px]">
               {project.title}
@@ -370,7 +497,7 @@ export function CharacterPage() {
                 flash(`Blocked: ${report.blockers[0]?.title}`);
                 return;
               }
-              setStageApproval('characters', true, 'Character Bible & refs verified');
+              setStageApproval('characters', true, 'Cast, outfits & environment angle refs verified');
               if (selectedChar) {
                 setSelectedCharacterId(selectedChar.id);
                 const refIds = [
@@ -381,20 +508,20 @@ export function CharacterPage() {
                   selectedChar.turnaround?.expressionsMediaId,
                 ].filter((id): id is string => Boolean(id));
                 handoffToPage(
-                  'images',
-                  `Character "${selectedChar.name}" (${(selectedChar.lockLevel ?? 'hard').toUpperCase()} lock · ${refIds.length} ref asset(s)) attached`,
+                  'storyboard',
+                  `Cast (${project.characters.length}) & ${project.scenes.filter((s) => s.environmentRefUrl).length}/${project.scenes.length} Env Plates synced to Board`,
                   {
                     characterId: selectedChar.id,
                     referenceMediaIds: refIds,
                   }
                 );
               } else {
-                handoffToPage('images', 'Cast profiles approved & synced to Image Studio');
+                handoffToPage('storyboard', 'Cast & Scene Prep approved & synced to Board');
               }
             }}
             className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
-            <span>Approve &amp; Open Images</span>
+            <span>Approve Cast &amp; Open Board</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
           <button
@@ -543,10 +670,203 @@ export function CharacterPage() {
           </>
         )}
 
-        {/* CENTER CHARACTER VIEWER */}
+        {/* CENTER CHARACTER STUDIO + STAGE 02 CAST/OUTFIT/ENV TABS */}
         <main className="flex-1 overflow-y-auto p-5 bg-[#101216] min-w-0">
-          {!selectedChar ? (
-            <div className="h-full flex flex-col items-center justify-center text-center space-y-3">
+          {/* Requirements Bar from Stage 01 Idea + Segmented Tabs */}
+          <div className="max-w-5xl mx-auto mb-5 rounded-xl bg-[#191C21] border border-[#30353E] p-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#101216] border border-[#30353E]">
+              <button
+                onClick={() => setCastTab('cast')}
+                className={`h-7 px-3 rounded-md text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors ${
+                  castTab === 'cast'
+                    ? 'bg-[#22262D] text-[#F2F4F7] border border-[#30353E]'
+                    : 'text-[#A6ADB8] hover:text-[#F2F4F7]'
+                }`}
+              >
+                <User className="w-3.5 h-3.5 text-[#F04B5B]" />
+                <span>Cast &amp; Turnarounds ({project.characters.length})</span>
+              </button>
+              <button
+                onClick={() => setCastTab('outfits')}
+                className={`h-7 px-3 rounded-md text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors ${
+                  castTab === 'outfits'
+                    ? 'bg-[#22262D] text-[#F2F4F7] border border-[#30353E]'
+                    : 'text-[#A6ADB8] hover:text-[#F2F4F7]'
+                }`}
+              >
+                <Shirt className="w-3.5 h-3.5 text-[#69A9E8]" />
+                <span>Outfits &amp; Wardrobe</span>
+              </button>
+              <button
+                onClick={() => setCastTab('environments')}
+                className={`h-7 px-3 rounded-md text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors ${
+                  castTab === 'environments'
+                    ? 'bg-[#22262D] text-[#F2F4F7] border border-[#30353E]'
+                    : 'text-[#A6ADB8] hover:text-[#F2F4F7]'
+                }`}
+              >
+                <MapPin className="w-3.5 h-3.5 text-[#35B779]" />
+                <span>Scene Env &amp; Angles ({project.scenes.length})</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 text-[11px] text-[#A6ADB8]">
+              <span className="px-2 py-1 rounded bg-[#22262D] border border-[#30353E] font-mono">
+                Idea Req: {project.scenes.length} cuts · {project.scenes.filter((s) => s.environmentRefUrl).length}/{project.scenes.length} env plates
+              </span>
+              <button
+                onClick={handleGenerateAllMissingRefs}
+                disabled={busySlot !== null}
+                className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#F2F4F7] inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Layers className="w-3.5 h-3.5 text-[#F04B5B]" />
+                <span>Generate Missing Env &amp; Cast</span>
+              </button>
+            </div>
+          </div>
+
+          {castTab === 'environments' ? (
+            <div className="max-w-5xl mx-auto space-y-4">
+              <div className="p-4 rounded-xl bg-[#191C21] border border-[#30353E] flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-[14px] font-semibold text-[#F2F4F7] flex items-center gap-2">
+                    <Camera className="w-4 h-4 text-[#35B779]" />
+                    Scene Environments, Camera Angles &amp; Shot Prep (From 01 Idea)
+                  </h2>
+                  <p className="text-[11px] text-[#A6ADB8] mt-0.5">
+                    Review and generate location &amp; camera angle plates for every cut planned in Idea. Stage 03 Board inherits these directly.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {project.scenes.map((sc) => {
+                  const busy = busySlot === `env_${sc.id}`;
+                  const assignedCast = project.characters.filter((c) => sc.characterIds.includes(c.id));
+                  return (
+                    <div
+                      key={sc.id}
+                      className="rounded-xl bg-[#191C21] border border-[#30353E] overflow-hidden flex flex-col"
+                    >
+                      <div className="px-3.5 py-2.5 border-b border-[#30353E] bg-[#1D2128] flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#F2F4F7]">
+                            S{String(sc.order).padStart(2, '0')}
+                          </span>
+                          <span className="text-[13px] font-semibold text-[#F2F4F7] truncate">
+                            {sc.title}
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-mono text-[#A6ADB8]">
+                          {sc.durationSec}s · {sc.shotType || 'Medium'}
+                        </span>
+                      </div>
+
+                      <div className="p-3.5 space-y-3">
+                        <div className="aspect-video rounded-lg bg-[#101216] border border-[#30353E] overflow-hidden relative flex items-center justify-center">
+                          {sc.environmentRefUrl ? (
+                            <>
+                              <img
+                                src={sc.environmentRefUrl}
+                                alt={`${sc.title} environment plate`}
+                                onDoubleClick={() => setEnvLightboxSceneId(sc.id)}
+                                className="w-full h-full object-cover cursor-zoom-in"
+                              />
+                              <button
+                                onClick={() => setEnvLightboxSceneId(sc.id)}
+                                title="Zoom Environment Plate"
+                                className="absolute bottom-2 right-2 p-1.5 rounded-full bg-black/60 border border-white/15 text-white hover:bg-black/80"
+                              >
+                                <Maximize2 className="w-3.5 h-3.5" />
+                              </button>
+                              <span className="absolute top-2 left-2 text-[10px] px-2 py-0.5 rounded-full bg-[#101216]/85 border border-[#35B779]/40 text-[#35B779]">
+                                Env &amp; Angle Ready
+                              </span>
+                            </>
+                          ) : (
+                            <div className="text-center text-[#A6ADB8]/50 space-y-1">
+                              <MapPin className="w-6 h-6 mx-auto" />
+                              <span className="text-[11px] block">No Environment Plate Yet</span>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">Location / Environment</label>
+                            <input
+                              value={sc.location ?? ''}
+                              onChange={(e) => updateScene(sc.id, { location: e.target.value })}
+                              placeholder="Wet neon alley, Rooftop..."
+                              className="mt-1 w-full h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">Camera Angle</label>
+                            <input
+                              value={sc.cameraAngle ?? ''}
+                              onChange={(e) => updateScene(sc.id, { cameraAngle: e.target.value })}
+                              placeholder="Low Angle / Eye Level"
+                              className="mt-1 w-full h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">Shot Framing</label>
+                            <input
+                              value={sc.shotType ?? ''}
+                              onChange={(e) => updateScene(sc.id, { shotType: e.target.value })}
+                              placeholder="Wide Establishing / Close-Up"
+                              className="mt-1 w-full h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] uppercase tracking-wider text-[#A6ADB8]">Lens &amp; Move</label>
+                            <input
+                              value={`${sc.lensComposition ?? '35mm'} · ${sc.cameraMove ?? 'Static'}`}
+                              onChange={(e) => {
+                                const [lens, move] = e.target.value.split('·').map((x) => x.trim());
+                                updateScene(sc.id, {
+                                  lensComposition: lens || sc.lensComposition,
+                                  cameraMove: (move || sc.cameraMove) as any,
+                                });
+                              }}
+                              className="mt-1 w-full h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <div className="flex flex-wrap gap-1">
+                            {assignedCast.length > 0 ? (
+                              assignedCast.map((c) => (
+                                <span
+                                  key={c.id}
+                                  className="text-[10px] px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]"
+                                >
+                                  {c.name}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-[10px] text-[#A6ADB8]/70">Establishing / No cast assigned</span>
+                            )}
+                          </div>
+                          <button
+                            onClick={() => handleGenerateSceneEnvPlate(sc.id)}
+                            disabled={busySlot !== null}
+                            className="h-7 px-2.5 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[11px] font-medium text-white inline-flex items-center gap-1.5 disabled:opacity-50 shrink-0"
+                          >
+                            {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                            <span>{sc.environmentRefUrl ? 'Regenerate Env' : 'Generate Env Plate'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : !selectedChar ? (
+            <div className="h-64 flex flex-col items-center justify-center text-center space-y-3">
               <User className="w-8 h-8 text-[#A6ADB8]" />
               <p className="text-[14px] font-medium text-[#F2F4F7]">No character selected</p>
               <button
@@ -559,6 +879,8 @@ export function CharacterPage() {
             </div>
           ) : (
             <div className="max-w-5xl mx-auto space-y-5">
+              {castTab === 'cast' && (
+                <>
               {/* Primary Portrait + Summary Card */}
               <section className="p-4 rounded bg-[#191C21] border border-[#30353E] grid grid-cols-1 md:grid-cols-[240px_1fr] gap-4">
                 <div className="space-y-2">
@@ -753,41 +1075,68 @@ export function CharacterPage() {
                   })}
                 </div>
               </section>
+                </>
+              )}
 
-              {/* Outfit Variants Manager */}
-              <section className="p-4 rounded bg-[#191C21] border border-[#30353E] space-y-3">
+              {castTab === 'outfits' && (
+              /* Outfit Variants Manager with Generated Look Previews */
+              <section className="p-4 rounded-xl bg-[#191C21] border border-[#30353E] space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-[13px] font-semibold text-[#F2F4F7] flex items-center gap-2">
-                    <Shirt className="w-4 h-4 text-[#A6ADB8]" />
-                    Outfit Variants ({(selectedChar.outfitVariants ?? []).length})
+                    <Shirt className="w-4 h-4 text-[#69A9E8]" />
+                    Outfits &amp; Wardrobe for {selectedChar.name} ({(selectedChar.outfitVariants ?? []).length})
                   </h3>
                   <span className="text-[11px] text-[#A6ADB8]">
-                    Keep face identity locked while switching wardrobe per scene
+                    Keep face identity locked while generating wardrobe variations per scene
                   </span>
                 </div>
 
                 {(selectedChar.outfitVariants ?? []).length > 0 && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                    {(selectedChar.outfitVariants ?? []).map((variant) => (
-                      <div
-                        key={variant.id}
-                        className="p-2.5 rounded bg-[#22262D] border border-[#30353E] flex items-start justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-[12px] font-medium text-[#F2F4F7]">
-                            {variant.name}
-                          </div>
-                          <p className="text-[11px] text-[#A6ADB8] mt-0.5">{variant.description}</p>
-                        </div>
-                        <button
-                          onClick={() => handleRemoveOutfitVariant(variant.id)}
-                          className="p-1 text-[#A6ADB8] hover:text-[#E65A62]"
-                          title="Remove outfit variant"
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {(selectedChar.outfitVariants ?? []).map((variant) => {
+                      const busy = busySlot === `outfit_${variant.id}`;
+                      return (
+                        <div
+                          key={variant.id}
+                          className="p-3 rounded-lg bg-[#22262D] border border-[#30353E] flex gap-3 items-start"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
+                          <div className="w-20 h-20 shrink-0 rounded bg-[#101216] border border-[#30353E] overflow-hidden flex items-center justify-center">
+                            {variant.imageUrl ? (
+                              <img
+                                src={variant.imageUrl}
+                                alt={variant.name}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <Shirt className="w-5 h-5 text-[#A6ADB8]/40" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="text-[12px] font-medium text-[#F2F4F7] truncate">
+                                {variant.name}
+                              </div>
+                              <button
+                                onClick={() => handleRemoveOutfitVariant(variant.id)}
+                                className="p-1 text-[#A6ADB8] hover:text-[#E65A62]"
+                                title="Remove outfit variant"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-[#A6ADB8] mt-0.5 line-clamp-2">{variant.description}</p>
+                            <button
+                              onClick={() => handleGenerateOutfitPreview(variant.id)}
+                              disabled={busySlot !== null}
+                              className="mt-2 h-6 px-2.5 rounded bg-[#191C21] hover:bg-[#2A2F38] border border-[#30353E] text-[10px] font-medium text-[#F2F4F7] inline-flex items-center gap-1 disabled:opacity-50"
+                            >
+                              {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3 text-[#F04B5B]" />}
+                              <span>{variant.imageUrl ? 'Regenerate Look' : 'Generate Look'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -814,6 +1163,7 @@ export function CharacterPage() {
                   </button>
                 </div>
               </section>
+              )}
             </div>
           )}
         </main>
@@ -1157,6 +1507,32 @@ export function CharacterPage() {
           }}
         />
       )}
+
+      {(() => {
+        const envScene = envLightboxSceneId
+          ? project.scenes.find((s) => s.id === envLightboxSceneId)
+          : null;
+        if (!envScene?.environmentRefUrl) return null;
+        return (
+          <MediaLightboxModal
+            open={true}
+            onClose={() => setEnvLightboxSceneId(null)}
+            title={`S${String(envScene.order).padStart(2, '0')} · ${envScene.location || envScene.title} (${envScene.cameraAngle || 'Eye Level'})`}
+            mediaType="image"
+            mediaUrl={envScene.environmentRefUrl}
+            prompt={envScene.visualPrompt || envScene.description}
+            approved={Boolean(envScene.environmentRefUrl)}
+            onPromptChange={(next) => updateScene(envScene.id, { visualPrompt: next })}
+            onApprove={() => setEnvLightboxSceneId(null)}
+            onReject={() =>
+              updateScene(envScene.id, { environmentRefUrl: undefined, environmentRefMediaId: undefined })
+            }
+            onRegenerate={async () => {
+              await handleGenerateSceneEnvPlate(envScene.id);
+            }}
+          />
+        );
+      })()}
     </div>
   );
 }

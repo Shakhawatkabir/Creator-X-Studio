@@ -132,11 +132,11 @@ const DOCK_PAGES: {
   fullTitle: string;
   icon: React.ComponentType<IconProps>;
 }[] = [
-  { id: 'brainstorm', step: 1, label: 'Brainstorm', fullTitle: '01 Brainstorm & Script', icon: IdeaIcon },
-  { id: 'storyboard', step: 2, label: 'Storyboard', fullTitle: '02 Storyboard & Shots', icon: BoardIcon },
-  { id: 'characters', step: 3, label: 'Characters', fullTitle: '03 Characters & Bible', icon: CastIcon },
-  { id: 'images', step: 4, label: 'Images', fullTitle: '04 Images & Frames', icon: ImageStudioIcon },
-  { id: 'video', step: 5, label: 'Video & Sound', fullTitle: '05 Video, Voice, Music & SFX', icon: VideoMotionIcon },
+  { id: 'brainstorm', step: 1, label: 'Idea', fullTitle: '01 Idea & Production Plan', icon: IdeaIcon },
+  { id: 'characters', step: 2, label: 'Cast', fullTitle: '02 Cast, Outfits & Env Kit', icon: CastIcon },
+  { id: 'storyboard', step: 3, label: 'Board', fullTitle: '03 Storyboard & Shots', icon: BoardIcon },
+  { id: 'images', step: 4, label: 'Image', fullTitle: '04 Image Studio', icon: ImageStudioIcon },
+  { id: 'video', step: 5, label: 'Video', fullTitle: '05 Video & Sound', icon: VideoMotionIcon },
   { id: 'edit', step: 6, label: 'Edit', fullTitle: 'Edit Timeline', icon: EditTimelineIcon },
   { id: 'color', step: 7, label: 'Color', fullTitle: 'Color Grading', icon: ColorWheelsIcon },
   { id: 'audio', step: 8, label: 'Audio', fullTitle: 'Fairlight Audio', icon: AudioMixIcon },
