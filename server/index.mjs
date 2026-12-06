@@ -750,6 +750,81 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${BIND_HOST}:${PORT}`);
 
   try {
+    // Server-side AI Proxy routes (`/api/ai/health` & `/api/ai/chat`) — identical contract to Vercel Serverless Functions
+    if (req.method === 'GET' && url.pathname === '/api/ai/health') {
+      return sendJson(req, res, 200, {
+        ok: true,
+        providers: {
+          openrouter: Boolean((process.env.OPENROUTER_API_KEY || '').trim()),
+          gemini: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+          groq: Boolean((process.env.GROQ_API_KEY || '').trim()),
+          huggingface: Boolean((process.env.HUGGINGFACE_TOKEN || '').trim()),
+        },
+      });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/ai/chat') {
+      const body = await readBody(req, LIMIT_JSON_BYTES);
+      const prompt = String(body.prompt || '').trim();
+      const system = String(body.system || 'You are a professional creative production assistant.').trim();
+      const models =
+        Array.isArray(body.models) && body.models.length > 0
+          ? body.models.map((m) => String(m).trim()).slice(0, 6)
+          : ['openrouter/free'];
+      if (!prompt) return sendJson(req, res, 400, { ok: false, error: 'Prompt is required' });
+
+      const disallowed = models.find((m) => !ALLOWED_AGENT_MODELS.has(m));
+      if (disallowed) {
+        return sendJson(req, res, 403, { ok: false, error: `Disallowed model ID: ${disallowed}` });
+      }
+
+      const apiKey = (process.env.OPENROUTER_API_KEY || '').trim();
+      if (!apiKey) {
+        return sendJson(req, res, 503, { ok: false, error: 'OPENROUTER_API_KEY not configured on server' });
+      }
+
+      const candidates = Array.from(new Set([...models, 'openrouter/free']));
+      for (const modelId of candidates) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 32000);
+          const upstream = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            signal: controller.signal,
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${apiKey}`,
+              'HTTP-Referer': 'http://localhost:5173',
+              'X-Title': 'Creator X Studio Production Server',
+            },
+            body: JSON.stringify({
+              model: modelId,
+              messages: [
+                { role: 'system', content: system },
+                { role: 'user', content: prompt },
+              ],
+            }),
+          });
+          clearTimeout(timer);
+          if (upstream.ok) {
+            const data = await upstream.json();
+            const text = data?.choices?.[0]?.message?.content;
+            if (typeof text === 'string' && text.trim()) {
+              return sendJson(req, res, 200, {
+                ok: true,
+                text: text.trim(),
+                provider: 'openrouter',
+                modelUsed: data?.model || modelId,
+              });
+            }
+          }
+        } catch {
+          // cascade to next allowlisted model
+        }
+      }
+      return sendJson(req, res, 502, { ok: false, error: 'All server-side OpenRouter models failed or timed out' });
+    }
+
     // Secure Local Frontend Handshake (strictly requires allowed local origin + custom preflighted header + loopback socket)
     if (req.method === 'POST' && url.pathname === '/auth/handshake') {
       const remoteIp = (req.socket.remoteAddress || '').replace(/^::ffff:/i, '');
@@ -826,7 +901,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 403, { error: `Model not in server allowlist: ${disallowed}` });
       }
 
-      const apiKey = (process.env.OPENROUTER_API_KEY || process.env.VITE_OPENROUTER_API_KEY || '').trim();
+      const apiKey = (process.env.OPENROUTER_API_KEY || '').trim();
       if (!apiKey) {
         return sendJson(req, res, 503, { error: 'OPENROUTER_API_KEY not configured on local server' });
       }

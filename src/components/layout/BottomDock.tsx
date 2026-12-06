@@ -1,5 +1,7 @@
 import type { SVGProps } from 'react';
+import { Lock } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { isPreProdStage, isStageLocked } from '../../services/approvalEngine';
 import type { StudioPageId } from '../../types/studio';
 
 type IconProps = SVGProps<SVGSVGElement>;
@@ -130,11 +132,11 @@ const DOCK_PAGES: {
   fullTitle: string;
   icon: React.ComponentType<IconProps>;
 }[] = [
-  { id: 'brainstorm', step: 1, label: 'Idea', fullTitle: 'Brainstorm & Script', icon: IdeaIcon },
-  { id: 'storyboard', step: 2, label: 'Board', fullTitle: 'Storyboard & Shots', icon: BoardIcon },
-  { id: 'characters', step: 3, label: 'Cast', fullTitle: 'Characters & Bible', icon: CastIcon },
-  { id: 'images', step: 4, label: 'Image', fullTitle: 'Image Studio', icon: ImageStudioIcon },
-  { id: 'video', step: 5, label: 'Video', fullTitle: 'Video Motion', icon: VideoMotionIcon },
+  { id: 'brainstorm', step: 1, label: 'Brainstorm', fullTitle: '01 Brainstorm & Script', icon: IdeaIcon },
+  { id: 'storyboard', step: 2, label: 'Storyboard', fullTitle: '02 Storyboard & Shots', icon: BoardIcon },
+  { id: 'characters', step: 3, label: 'Characters', fullTitle: '03 Characters & Bible', icon: CastIcon },
+  { id: 'images', step: 4, label: 'Images', fullTitle: '04 Images & Frames', icon: ImageStudioIcon },
+  { id: 'video', step: 5, label: 'Video & Sound', fullTitle: '05 Video, Voice, Music & SFX', icon: VideoMotionIcon },
   { id: 'edit', step: 6, label: 'Edit', fullTitle: 'Edit Timeline', icon: EditTimelineIcon },
   { id: 'color', step: 7, label: 'Color', fullTitle: 'Color Grading', icon: ColorWheelsIcon },
   { id: 'audio', step: 8, label: 'Audio', fullTitle: 'Fairlight Audio', icon: AudioMixIcon },
@@ -198,48 +200,73 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
           const Icon = page.icon;
           const isActive = activePage === page.id;
           const count = getCount(page.id);
-          const isStageApproved = Boolean(
-            project.stageApprovals?.[page.id as 'brainstorm' | 'storyboard' | 'characters' | 'images' | 'video']?.approved
-          );
+          const lock = isPreProdStage(page.id) ? isStageLocked(project, page.id) : { locked: false };
+          const approvalRec = isPreProdStage(page.id) ? project.stageApprovals?.[page.id] : undefined;
+          const isStageApproved = Boolean(approvalRec?.approved && !approvalRec?.stale);
+          const isStale = Boolean(approvalRec?.stale);
 
           return (
             <button
               key={page.id}
               role="tab"
               aria-selected={isActive}
-              onClick={() => setActivePage(page.id)}
+              aria-disabled={lock.locked}
+              onClick={() => {
+                if (lock.locked && lock.blockingStage) {
+                  setActivePage(lock.blockingStage);
+                  return;
+                }
+                setActivePage(page.id);
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowRight') {
                   e.preventDefault();
                   const next = DOCK_PAGES[(idx + 1) % DOCK_PAGES.length];
+                  if (isPreProdStage(next.id) && isStageLocked(project, next.id).locked) return;
                   setActivePage(next.id);
                 } else if (e.key === 'ArrowLeft') {
                   e.preventDefault();
                   const prev = DOCK_PAGES[(idx - 1 + DOCK_PAGES.length) % DOCK_PAGES.length];
+                  if (isPreProdStage(prev.id) && isStageLocked(project, prev.id).locked) return;
                   setActivePage(prev.id);
                 }
               }}
               title={`${page.step}. ${page.fullTitle} (Alt+${page.step})${
-                isStageApproved ? ' · Approved ✓' : ''
+                lock.locked
+                  ? ` · LOCKED (${lock.reason})`
+                  : isStageApproved
+                  ? ' · Approved ✓'
+                  : isStale
+                  ? ' · STALE (Re-approve)'
+                  : ''
               }${count ? ` — ${count.tooltip}` : ''}`}
-              className={`relative h-full min-w-[64px] px-3 flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F04B5B] ${
-                isActive
-                  ? 'bg-[#22262D] text-[#F2F4F7]'
-                  : 'text-[#A6ADB8] hover:text-[#F2F4F7] hover:bg-[#191C21]'
+              className={`relative h-full min-w-[68px] px-2.5 flex flex-col items-center justify-center gap-1 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F04B5B] ${
+                lock.locked
+                  ? 'opacity-40 text-[#A6ADB8] cursor-not-allowed'
+                  : isActive
+                  ? 'bg-[#22262D] text-[#F2F4F7] cursor-pointer'
+                  : 'text-[#A6ADB8] hover:text-[#F2F4F7] hover:bg-[#191C21] cursor-pointer'
               }`}
             >
               <div className="relative flex items-center justify-center">
                 <Icon
-                  className={`w-[23px] h-[23px] transition-transform ${
+                  className={`w-[22px] h-[22px] transition-transform ${
                     isActive ? 'text-[#F04B5B] scale-105' : 'text-[#A6ADB8]'
                   }`}
                 />
-                {isStageApproved && (
+                {lock.locked ? (
+                  <Lock className="w-2.5 h-2.5 text-zinc-400 absolute -top-1 -left-2" />
+                ) : isStageApproved ? (
                   <span
                     title="Stage Approved"
                     className="w-2 h-2 rounded-full bg-[#35B779] border border-[#14161B] absolute -top-0.5 -left-1.5"
                   />
-                )}
+                ) : isStale ? (
+                  <span
+                    title="Upstream Modified — Needs Re-Approval"
+                    className="w-2 h-2 rounded-full bg-amber-400 border border-[#14161B] absolute -top-0.5 -left-1.5"
+                  />
+                ) : null}
                 {count && (
                   <span
                     title={count.tooltip}

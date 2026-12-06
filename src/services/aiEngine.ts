@@ -11,7 +11,7 @@ import {
 
 export interface OpenRouterKeyStatus {
   ok: boolean;
-  source: 'settings' | 'env' | 'none';
+  source: 'settings' | 'server' | 'none';
   label?: string;
   isFreeTier?: boolean;
   remainingDaily?: number;
@@ -21,42 +21,57 @@ export interface OpenRouterKeyStatus {
 
 export function resolveOpenRouterKey(settings: EngineSettings): {
   key: string;
-  source: 'settings' | 'env' | 'none';
+  source: 'settings' | 'server' | 'none';
 } {
   const fromSettings = settings.openrouterApiKey?.trim();
   if (fromSettings) return { key: fromSettings, source: 'settings' };
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  const fromEnv = env?.VITE_OPENROUTER_API_KEY?.trim();
-  if (fromEnv) return { key: fromEnv, source: 'env' };
+  // Never read VITE_* provider secrets from browser bundles — server-managed keys run via `/api/ai/chat`
   return { key: '', source: 'none' };
 }
 
 export async function testOpenRouterConnection(
   settings: EngineSettings
 ): Promise<OpenRouterKeyStatus> {
-  const { key, source } = resolveOpenRouterKey(settings);
+  const { key } = resolveOpenRouterKey(settings);
   if (!key) {
-    return { ok: false, source: 'none', error: 'No OpenRouter API key configured.' };
+    // Check server-managed `/api/ai/health` proxy (Vercel Serverless or Local Bridge)
+    try {
+      const sRes = await fetch('/api/ai/health');
+      if (sRes.ok) {
+        const sData = await sRes.json();
+        if (sData?.providers?.openrouter) {
+          return {
+            ok: true,
+            source: 'server',
+            label: 'Server-Managed Proxy (/api/ai/chat)',
+            isFreeTier: true,
+          };
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return { ok: false, source: 'none', error: 'No OpenRouter API key configured on server or in session.' };
   }
   try {
     const res = await fetch('https://openrouter.ai/api/v1/auth/key', {
       headers: { Authorization: `Bearer ${key}` },
     });
     if (!res.ok) {
-      return { ok: false, source, error: `HTTP ${res.status} — Invalid or expired key` };
+      return { ok: false, source: 'settings', error: `HTTP ${res.status} — Invalid or expired key` };
     }
     const json = await res.json();
     const d = json?.data ?? {};
     return {
       ok: true,
-      source,
+      source: 'settings',
       label: d.label,
       isFreeTier: Boolean(d.is_free_tier),
       remainingDaily: d.free_model_daily_requests?.remaining,
       dailyLimit: d.free_model_daily_requests?.limit,
     };
   } catch {
-    return { ok: false, source, error: 'Network error reaching OpenRouter.' };
+    return { ok: false, source: 'settings', error: 'Network error reaching OpenRouter.' };
   }
 }
 
@@ -147,15 +162,37 @@ export async function generateAIText(
     }
   }
 
-  // 2. OpenRouter Smart Task-Routed Free Models (with automatic failover cascade)
+  // 2. Server-Managed AI Proxy (`/api/ai/chat` — Vercel Serverless in Web Mode, Vite Proxy -> Local Bridge in Dev)
+  const primaryModel =
+    settings.openrouterTaskModels?.[taskKind] || DEFAULT_OPENROUTER_TASK_MODELS[taskKind];
+  const meta = TASK_ROUTING_META.find((t) => t.key === taskKind);
+  const candidates = Array.from(
+    new Set([primaryModel, ...(meta?.fallbacks ?? []), 'openrouter/free'])
+  );
+
+  try {
+    const proxyRes = await fetch('/api/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        system: systemPrompt,
+        prompt,
+        models: candidates,
+      }),
+    });
+    if (proxyRes.ok) {
+      const proxyData = await proxyRes.json();
+      if (proxyData?.ok && typeof proxyData.text === 'string' && proxyData.text.trim()) {
+        return proxyData.text.trim();
+      }
+    }
+  } catch {
+    // Server proxy unavailable (e.g. offline static file://) — fall through to optional session key / local bridge
+  }
+
+  // 2b. Optional user-supplied session OpenRouter key (if explicitly typed in Settings)
   const { key: orKey } = resolveOpenRouterKey(settings);
   if (orKey) {
-    const primaryModel =
-      settings.openrouterTaskModels?.[taskKind] || DEFAULT_OPENROUTER_TASK_MODELS[taskKind];
-    const meta = TASK_ROUTING_META.find((t) => t.key === taskKind);
-    const candidates = Array.from(
-      new Set([primaryModel, ...(meta?.fallbacks ?? []), 'openrouter/free'])
-    );
 
     for (const modelId of candidates) {
       try {

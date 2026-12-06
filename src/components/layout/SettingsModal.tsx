@@ -21,6 +21,7 @@ import {
   resolveAgentPowerTier,
   runStudioAgent,
 } from '../../services/agentOrchestrator';
+import { STUDIO_SKILLS } from '../../services/skillRegistry';
 import type { AgentPowerTier, StudioAgentId } from '../../types/studio';
 import { RESOLVE_SHORTCUTS, type ResolveShortcutEntry } from '../../data/resolveShortcuts';
 
@@ -58,12 +59,16 @@ export function SettingsModal({
     setLocalBridgeOnline,
     agentRunLogs,
     clearAgentLogs,
+    project,
+    toggleAgentEnabled,
+    removeCustomAgent,
   } = useStudioStore();
 
   const [topTab, setTopTab] = useState<'system' | 'user'>(initialTab);
   const [sysSection, setSysSection] = useState<'hardware' | 'engines' | 'agents' | 'cloud'>('agents');
   const [testingAgentId, setTestingAgentId] = useState<StudioAgentId | null>(null);
   const [agentTestResult, setAgentTestResult] = useState<string | null>(null);
+  const [showSkillRegistry, setShowSkillRegistry] = useState(false);
   const [userSection, setUserSection] = useState<'ui' | 'shortcuts'>('ui');
   const [search, setSearch] = useState('');
   const [shortcutPage, setShortcutPage] = useState<'All' | ResolveShortcutEntry['page']>('All');
@@ -498,27 +503,54 @@ export function SettingsModal({
 
                 {/* Specialized Studio Agents & Skills */}
                 <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-zinc-100">
-                      Specialized Backend Agents &amp; Skills ({STUDIO_AGENTS.length})
-                    </span>
-                    <button
-                      onClick={() => updateEngineSettings({ agentPowerOverrides: {} })}
-                      className="text-[10px] text-sky-400 hover:underline cursor-pointer"
-                    >
-                      Reset Individual Overrides
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-zinc-100">
+                        Specialist Agents ({STUDIO_AGENTS.length}) · Skill Registry ({STUDIO_SKILLS.length})
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <button
+                        onClick={() => setShowSkillRegistry((v) => !v)}
+                        className="text-[10px] text-emerald-400 hover:underline cursor-pointer"
+                      >
+                        {showSkillRegistry ? 'Hide Skills' : `Browse ${STUDIO_SKILLS.length} Skills`}
+                      </button>
+                      <button
+                        onClick={() => updateEngineSettings({ agentPowerOverrides: {} })}
+                        className="text-[10px] text-sky-400 hover:underline cursor-pointer"
+                      >
+                        Reset Overrides
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="space-y-2">
+                  {showSkillRegistry && (
+                    <div className="p-2.5 rounded bg-[#14161c] border border-[#2b2e3a] max-h-44 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {STUDIO_SKILLS.map((sk) => (
+                        <div key={sk.id} className="px-2 py-1.5 rounded bg-[#1b1e28] border border-[#2d3140]">
+                          <div className="flex items-center justify-between text-[10px] font-mono">
+                            <span className="text-sky-300">{sk.id}</span>
+                            <span className="text-zinc-500 uppercase">{sk.outputFormat}</span>
+                          </div>
+                          <p className="text-[10px] text-zinc-400 truncate">{sk.description}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
                     {STUDIO_AGENTS.map((ag) => {
                       const effectiveTier = resolveAgentPowerTier(ag.id, engineSettings);
                       const overrideVal = engineSettings.agentPowerOverrides?.[ag.id] ?? 'auto';
                       const activeModel = ag.tierModels[effectiveTier]?.[0] ?? 'openrouter/free';
+                      const isDisabled = engineSettings.disabledAgents?.includes(ag.id) ?? false;
                       return (
                         <div
                           key={ag.id}
-                          className="p-3 rounded bg-[#16181f] border border-[#2f3340] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                          className={`p-3 rounded bg-[#16181f] border border-[#2f3340] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                            isDisabled ? 'opacity-50' : ''
+                          }`}
                         >
                           <div className="min-w-0 space-y-1">
                             <div className="flex items-center gap-2 flex-wrap">
@@ -532,7 +564,7 @@ export function SettingsModal({
                                     : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
                                 }`}
                               >
-                                {ag.sizeClass} agent
+                                {ag.sizeClass}
                               </span>
                               <span className="text-[10px] font-mono text-zinc-400 truncate max-w-[230px]">
                                 {activeModel}
@@ -552,19 +584,29 @@ export function SettingsModal({
                           </div>
 
                           <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              onClick={() => toggleAgentEnabled(ag.id, isDisabled)}
+                              className={`h-7 px-2 rounded border text-[10px] font-mono cursor-pointer ${
+                                isDisabled
+                                  ? 'bg-[#20222b] border-[#343744] text-zinc-400'
+                                  : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                              }`}
+                            >
+                              {isDisabled ? 'Off' : 'On'}
+                            </button>
                             <select
                               value={overrideVal}
                               onChange={(e) => setAgentOverride(ag.id, e.target.value)}
                               className="h-7 px-2 rounded bg-[#21242e] border border-[#343744] text-[11px] text-zinc-100"
                             >
                               <option value="auto">Auto ({engineSettings.agentPowerTier ?? 'balanced'})</option>
-                              <option value="eco">Eco (Fast)</option>
-                              <option value="balanced">Balanced</option>
-                              <option value="ultra">Ultra (Max)</option>
+                              <option value="eco">Small (Fast)</option>
+                              <option value="balanced">Medium</option>
+                              <option value="ultra">Heavy (Max)</option>
                             </select>
                             <button
                               onClick={() => handleTestAgent(ag.id)}
-                              disabled={testingAgentId !== null}
+                              disabled={testingAgentId !== null || isDisabled}
                               className="h-7 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#343744] text-[11px] text-zinc-100 disabled:opacity-40 cursor-pointer"
                             >
                               {testingAgentId === ag.id ? 'Testing...' : 'Test'}
@@ -575,6 +617,36 @@ export function SettingsModal({
                     })}
                   </div>
                 </div>
+
+                {/* Custom Specialist Agents (Master Problem Solver Safe Templates) */}
+                {(project.customAgents?.length || project.problemSolverLogs?.length) ? (
+                  <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-2.5">
+                    <span className="font-semibold text-zinc-100 block">
+                      Master Problem Solver · Custom Specialists ({project.customAgents?.length ?? 0}) &amp; Recovery Logs ({project.problemSolverLogs?.length ?? 0})
+                    </span>
+                    {project.customAgents?.map((ca) => (
+                      <div key={ca.id} className="p-2.5 rounded bg-[#16181f] border border-[#2f3340] flex items-center justify-between gap-2 text-[11px]">
+                        <div className="min-w-0">
+                          <div className="font-medium text-amber-200 truncate">{ca.name}</div>
+                          <div className="text-[10px] text-zinc-400 truncate">{ca.description}</div>
+                        </div>
+                        <button
+                          onClick={() => removeCustomAgent(ca.id)}
+                          className="h-6 px-2 rounded bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[10px] shrink-0 cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                    {project.problemSolverLogs?.slice(0, 4).map((ps) => (
+                      <div key={ps.id} className="p-2 rounded bg-[#14161c] border border-[#2b2e3a] text-[10px] space-y-0.5">
+                        <div className="text-amber-300 font-medium">{ps.issueSummary}</div>
+                        <div className="text-zinc-400">Cause: {ps.rootCause}</div>
+                        <div className="text-emerald-300">Fix: {ps.resolution}</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
 
                 {/* Live Agent Activity Log */}
                 <div className="p-4 rounded border border-[#343744] bg-[#1e1f26] space-y-2">
@@ -638,9 +710,9 @@ export function SettingsModal({
                     <div>
                       <div className="font-semibold text-zinc-100 flex items-center gap-2">
                         <span>OpenRouter — Free AI Models &amp; Smart Task Routing</span>
-                        {resolvedOr.source === 'env' && (
+                        {resolvedOr.source === 'server' && (
                           <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
-                            Active from .env.local
+                            Server Proxy Active (.env / Vercel)
                           </span>
                         )}
                       </div>
@@ -696,19 +768,19 @@ export function SettingsModal({
 
                   <label className="block space-y-1">
                     <span className="text-zinc-400">
-                      OpenRouter API Key{' '}
-                      {resolvedOr.source === 'env'
-                        ? '(Override .env.local key if needed)'
-                        : '(Stored locally in browser)'}
+                      OpenRouter Session Key{' '}
+                      {resolvedOr.source === 'server'
+                        ? '(Server key active via /api/ai — session override only, never saved to localStorage)'
+                        : '(Session-only in memory — use .env.local for server persistence)'}
                     </span>
                     <input
                       type="password"
                       value={engineSettings.openrouterApiKey ?? ''}
                       onChange={(e) => updateEngineSettings({ openrouterApiKey: e.target.value })}
                       placeholder={
-                        resolvedOr.source === 'env'
-                          ? 'Using key from .env.local (Active)'
-                          : 'sk-or-v1-...'
+                        resolvedOr.source === 'server'
+                          ? 'Server-managed proxy active (/api/ai/chat)'
+                          : 'sk-or-v1-... (session override)'
                       }
                       className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100 font-mono"
                     />

@@ -3,21 +3,28 @@ import { createJSONStorage, persist, type StateStorage } from 'zustand/middlewar
 import { DEFAULT_OPENROUTER_TASK_MODELS } from '../data/openrouterModels';
 import { persistImageSourceToVault } from '../utils/mediaDb';
 import type {
+  AgentPowerTier,
   AgentRunLog,
   AudioClipItem,
+  AudioVersionItem,
   CharacterProfile,
   ChatMessage,
   ColorGradeSettings,
   ColorStillItem,
+  CustomAgentConfig,
   CustomLutItem,
   EngineSettings,
   FrameVersionItem,
   GenerationTaskItem,
   MediaAssetItem,
+  OptionalAssetSkipRecord,
   OverlayClipItem,
   PreProdStageId,
+  ProblemSolverLog,
   SceneItem,
+  StageApprovalRecord,
   StoryVersionItem,
+  StudioAgentId,
   StudioPageId,
   StudioProject,
   SubtitleCue,
@@ -423,6 +430,10 @@ export function sanitizeProjectForStorage(proj: StudioProject): StudioProject {
     audioClips: proj.audioClips.map((a) => ({
       ...a,
       audioUrl: stripVolatileOrBase64Url(a.audioUrl),
+      versions: a.versions?.map((v) => ({
+        ...v,
+        url: stripVolatileOrBase64Url(v.url),
+      })),
     })),
     mediaLibrary: (proj.mediaLibrary ?? [])
       .filter((m) => Boolean(m.mediaId || stripVolatileOrBase64Url(m.url)))
@@ -440,6 +451,7 @@ let storageStatusSink: ((state: 'saving' | 'saved' | 'error', error: string | nu
 
 const safeStudioStorage: StateStorage = {
   getItem: (name) => {
+    if (typeof localStorage === 'undefined') return null;
     try {
       const val = localStorage.getItem(name);
       lastPersistedJson = val;
@@ -451,7 +463,7 @@ const safeStudioStorage: StateStorage = {
     }
   },
   setItem: (name, value) => {
-    if (isInternalStatusUpdate || value === lastPersistedJson) {
+    if (typeof localStorage === 'undefined' || isInternalStatusUpdate || value === lastPersistedJson) {
       return;
     }
     isInternalStatusUpdate = true;
@@ -498,6 +510,86 @@ function syncProjectList(projects: StudioProject[], updated: StudioProject): Stu
   if (!exists) return [updated, ...projects];
   return projects.map((p) => (p.id === updated.id ? updated : p));
 }
+
+const PRE_PROD_ORDER: PreProdStageId[] = ['brainstorm', 'storyboard', 'characters', 'images', 'video'];
+
+function markDownstreamStagesStale(
+  approvals: Partial<Record<PreProdStageId, StageApprovalRecord>> | undefined,
+  changedStage: PreProdStageId,
+  reason: string
+): Partial<Record<PreProdStageId, StageApprovalRecord>> {
+  const base: Partial<Record<PreProdStageId, StageApprovalRecord>> = { ...(approvals ?? {}) };
+  const idx = PRE_PROD_ORDER.indexOf(changedStage);
+  if (idx === -1) return base;
+  for (let i = idx + 1; i < PRE_PROD_ORDER.length; i += 1) {
+    const depStage = PRE_PROD_ORDER[i];
+    const existing = base[depStage];
+    if (existing?.approved) {
+      base[depStage] = {
+        ...existing,
+        approved: false,
+        status: 'stale',
+        stale: true,
+        staleReason: reason,
+      };
+    }
+  }
+  return base;
+}
+
+const STORY_META_FIELDS = new Set<keyof StudioProject>([
+  'title',
+  'logline',
+  'genre',
+  'aspectRatio',
+  'ideaNotes',
+  'storyScript',
+  'creativeBrief',
+]);
+
+const STORYBOARD_SCENE_FIELDS = new Set<keyof SceneItem>([
+  'title',
+  'description',
+  'visualPrompt',
+  'cameraMove',
+  'lighting',
+  'durationSec',
+  'characterIds',
+  'dialogue',
+  'voiceoverText',
+  'sfxCues',
+  'musicMood',
+  'transition',
+  'shotType',
+  'cameraAngle',
+  'lensComposition',
+  'atmosphere',
+  'narrativePurpose',
+  'location',
+  'timeOfDay',
+  'continuityNotes',
+]);
+
+const CHARACTER_IDENTITY_FIELDS = new Set<keyof CharacterProfile>([
+  'name',
+  'age',
+  'appearance',
+  'outfit',
+  'personality',
+  'voiceStyle',
+  'visualPrompt',
+  'facialTraits',
+  'hairstyle',
+  'skinTone',
+  'bodyProportions',
+  'expressionGuidelines',
+  'lockLevel',
+  'continuityRules',
+  'referenceImageUrl',
+  'referenceMediaId',
+  'turnaround',
+  'approvalStatus',
+]);
 
 const MAX_HISTORY = 30;
 
@@ -548,7 +640,26 @@ interface StudioState {
     extra?: { characterId?: string; referenceMediaIds?: string[] }
   ) => void;
   clearHandoffContext: () => void;
-  setStageApproval: (stage: PreProdStageId, approved: boolean, note?: string) => void;
+  setStageApproval: (
+    stage: PreProdStageId,
+    approved: boolean,
+    note?: string,
+    versionSnapshot?: string
+  ) => void;
+  rejectStageApproval: (stage: PreProdStageId, reason: string) => void;
+  setOptionalAssetSkip: (
+    assetKind: OptionalAssetSkipRecord['assetKind'],
+    skipped: boolean,
+    reason: string
+  ) => void;
+  registerCustomAgent: (agent: Omit<CustomAgentConfig, 'id' | 'createdAt'> & { id?: `custom-${string}` }) => CustomAgentConfig;
+  removeCustomAgent: (id: `custom-${string}`) => void;
+  toggleAgentEnabled: (id: StudioAgentId, enabled: boolean) => void;
+  setAgentPowerOverride: (id: StudioAgentId, tier: AgentPowerTier | null) => void;
+  addProblemSolverLog: (log: Omit<ProblemSolverLog, 'id' | 'createdAt'>) => void;
+  appendAudioClipVersion: (clipId: string, version: Omit<AudioVersionItem, 'id' | 'createdAt'>) => void;
+  renameProject: (projectId: string, title: string) => void;
+  toggleArchiveProject: (projectId: string, archived?: boolean) => void;
   logAgentRun: (entry: Omit<AgentRunLog, 'id' | 'createdAt'>) => string;
   updateAgentRun: (id: string, patch: Partial<AgentRunLog>) => void;
   clearAgentLogs: () => void;
@@ -713,16 +824,87 @@ export const useStudioStore = create<StudioState>()(
 
       clearHandoffContext: () => set({ handoffContext: null }),
 
-      setStageApproval: (stage, approved, note) =>
+      setStageApproval: (stage, approved, note, versionSnapshot) =>
+        set((state) => {
+          const prevApprovals = state.project.stageApprovals ?? {};
+          const nextApprovals: Partial<Record<PreProdStageId, StageApprovalRecord>> = approved
+            ? {
+                ...prevApprovals,
+                [stage]: {
+                  approved: true,
+                  status: 'approved',
+                  approvedAt: nowIso(),
+                  stale: false,
+                  staleReason: undefined,
+                  versionSnapshot,
+                  note,
+                },
+              }
+            : markDownstreamStagesStale(
+                {
+                  ...prevApprovals,
+                  [stage]: {
+                    approved: false,
+                    status: 'rejected',
+                    approvedAt: prevApprovals[stage]?.approvedAt,
+                    stale: false,
+                    note,
+                  },
+                },
+                stage,
+                `Upstream stage "${stage}" approval was withdrawn.`
+              );
+          const updated: StudioProject = {
+            ...state.project,
+            stageApprovals: nextApprovals,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      rejectStageApproval: (stage, reason) =>
+        set((state) => {
+          const prevApprovals = state.project.stageApprovals ?? {};
+          const nextApprovals = markDownstreamStagesStale(
+            {
+              ...prevApprovals,
+              [stage]: {
+                approved: false,
+                status: 'rejected',
+                approvedAt: prevApprovals[stage]?.approvedAt,
+                stale: false,
+                staleReason: reason,
+                note: reason,
+              },
+            },
+            stage,
+            `Stage "${stage}" rejected: ${reason}`
+          );
+          const updated: StudioProject = {
+            ...state.project,
+            stageApprovals: nextApprovals,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      setOptionalAssetSkip: (assetKind, skipped, reason) =>
         set((state) => {
           const updated: StudioProject = {
             ...state.project,
-            stageApprovals: {
-              ...(state.project.stageApprovals ?? {}),
-              [stage]: {
-                approved,
-                approvedAt: approved ? nowIso() : undefined,
-                note,
+            optionalSkips: {
+              ...(state.project.optionalSkips ?? {}),
+              [assetKind]: {
+                assetKind,
+                skipped,
+                reason: reason.trim() || (skipped ? 'Marked optional by director' : ''),
+                updatedAt: nowIso(),
               },
             },
             updatedAt: nowIso(),
@@ -730,6 +912,140 @@ export const useStudioStore = create<StudioState>()(
           return {
             project: updated,
             projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      registerCustomAgent: (agent) => {
+        const created: CustomAgentConfig = {
+          ...agent,
+          id: agent.id ?? (`custom-${uid('ag')}` as `custom-${string}`),
+          createdAt: nowIso(),
+        };
+        set((state) => {
+          const existing = state.project.customAgents ?? [];
+          const deduped = [created, ...existing.filter((a) => a.id !== created.id)].slice(0, 20);
+          const updated: StudioProject = {
+            ...state.project,
+            customAgents: deduped,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return created;
+      },
+
+      removeCustomAgent: (id) =>
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            customAgents: (state.project.customAgents ?? []).filter((a) => a.id !== id),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      toggleAgentEnabled: (id, enabled) =>
+        set((state) => {
+          const prevDisabled = new Set(state.engineSettings.disabledAgents ?? []);
+          if (enabled) prevDisabled.delete(id);
+          else prevDisabled.add(id);
+          return {
+            engineSettings: {
+              ...state.engineSettings,
+              disabledAgents: Array.from(prevDisabled),
+            },
+          };
+        }),
+
+      setAgentPowerOverride: (id, tier) =>
+        set((state) => {
+          const overrides = { ...(state.engineSettings.agentPowerOverrides ?? {}) };
+          if (tier === null) delete overrides[id];
+          else overrides[id] = tier;
+          return {
+            engineSettings: {
+              ...state.engineSettings,
+              agentPowerOverrides: overrides,
+            },
+          };
+        }),
+
+      addProblemSolverLog: (log) =>
+        set((state) => {
+          const entry: ProblemSolverLog = { ...log, id: uid('pslog'), createdAt: nowIso() };
+          const updated: StudioProject = {
+            ...state.project,
+            problemSolverLogs: [entry, ...(state.project.problemSolverLogs ?? [])].slice(0, 40),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      appendAudioClipVersion: (clipId, version) =>
+        set((state) => {
+          const ver: AudioVersionItem = { ...version, id: uid('aver'), createdAt: nowIso() };
+          const updated: StudioProject = {
+            ...state.project,
+            audioClips: state.project.audioClips.map((a) =>
+              a.id === clipId
+                ? {
+                    ...a,
+                    audioUrl: ver.url ?? a.audioUrl,
+                    audioMediaId: ver.mediaId ?? a.audioMediaId,
+                    durationSec: ver.durationSec || a.durationSec,
+                    promptOrText: ver.promptOrText || a.promptOrText,
+                    versions: [ver, ...(a.versions ?? [])].slice(0, 15),
+                  }
+                : a
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      renameProject: (projectId, title) =>
+        set((state) => {
+          const trimmed = title.trim();
+          if (!trimmed) return state;
+          const nextProjects = state.projects.map((p) =>
+            p.id === projectId ? { ...p, title: trimmed, updatedAt: nowIso() } : p
+          );
+          const nextActive =
+            state.project.id === projectId
+              ? { ...state.project, title: trimmed, updatedAt: nowIso() }
+              : state.project;
+          return {
+            projects: nextProjects,
+            project: nextActive,
+          };
+        }),
+
+      toggleArchiveProject: (projectId, archived) =>
+        set((state) => {
+          const nextProjects = state.projects.map((p) =>
+            p.id === projectId
+              ? { ...p, archived: archived ?? !p.archived, updatedAt: nowIso() }
+              : p
+          );
+          const nextActive =
+            state.project.id === projectId
+              ? { ...state.project, archived: archived ?? !state.project.archived, updatedAt: nowIso() }
+              : state.project;
+          return {
+            projects: nextProjects,
+            project: nextActive,
           };
         }),
 
@@ -998,7 +1314,23 @@ export const useStudioStore = create<StudioState>()(
 
       updateProjectMeta: (patch) =>
         set((state) => {
-          const updated = { ...state.project, ...patch, updatedAt: nowIso() };
+          const changedStoryMeta = Object.keys(patch).some((k) =>
+            STORY_META_FIELDS.has(k as keyof StudioProject)
+          );
+          const nextApprovals =
+            changedStoryMeta && !patch.stageApprovals
+              ? markDownstreamStagesStale(
+                  state.project.stageApprovals,
+                  'brainstorm',
+                  'Creative brief, logline, or story script was modified after downstream approval.'
+                )
+              : patch.stageApprovals ?? state.project.stageApprovals;
+          const updated = {
+            ...state.project,
+            ...patch,
+            stageApprovals: nextApprovals,
+            updatedAt: nowIso(),
+          };
           return {
             past: pushHistory(state.past, state.project),
             future: [],
@@ -1246,8 +1578,26 @@ export const useStudioStore = create<StudioState>()(
 
       updateScene: (id, patch) =>
         set((state) => {
+          const keys = Object.keys(patch) as (keyof SceneItem)[];
+          const touchedStoryboard = keys.some((k) => STORYBOARD_SCENE_FIELDS.has(k));
+          const touchedFrames = keys.some((k) => k === 'startFrame' || k === 'endFrame');
+          let nextApprovals = state.project.stageApprovals;
+          if (touchedStoryboard) {
+            nextApprovals = markDownstreamStagesStale(
+              nextApprovals,
+              'storyboard',
+              'Scene breakdown or script/audio cues changed after downstream approval.'
+            );
+          } else if (touchedFrames) {
+            nextApprovals = markDownstreamStagesStale(
+              nextApprovals,
+              'images',
+              'Scene start/end keyframe changed after Stage 05 approval.'
+            );
+          }
           const updated = {
             ...state.project,
+            stageApprovals: nextApprovals,
             scenes: state.project.scenes.map((s) => (s.id === id ? { ...s, ...patch } : s)),
             updatedAt: nowIso(),
           };
@@ -1735,8 +2085,19 @@ export const useStudioStore = create<StudioState>()(
 
       updateCharacter: (id, patch) =>
         set((state) => {
+          const touchedIdentity = Object.keys(patch).some((k) =>
+            CHARACTER_IDENTITY_FIELDS.has(k as keyof CharacterProfile)
+          );
+          const nextApprovals = touchedIdentity
+            ? markDownstreamStagesStale(
+                state.project.stageApprovals,
+                'characters',
+                'Character identity or visual reference changed after downstream approval.'
+              )
+            : state.project.stageApprovals;
           const updated = {
             ...state.project,
+            stageApprovals: nextApprovals,
             characters: state.project.characters.map((c) =>
               c.id === id ? { ...c, ...patch, updatedAt: nowIso() } : c
             ),
@@ -1951,11 +2312,15 @@ export const useStudioStore = create<StudioState>()(
                 ? { ...st, previewUrl: urlMap[st.previewMediaId] }
                 : st
             ),
-            audioClips: p.audioClips.map((a) =>
-              a.audioMediaId && urlMap[a.audioMediaId]
-                ? { ...a, audioUrl: urlMap[a.audioMediaId] }
-                : a
-            ),
+            audioClips: p.audioClips.map((a) => ({
+              ...a,
+              ...(a.audioMediaId && urlMap[a.audioMediaId]
+                ? { audioUrl: urlMap[a.audioMediaId] }
+                : {}),
+              versions: a.versions?.map((v) =>
+                v.mediaId && urlMap[v.mediaId] ? { ...v, url: urlMap[v.mediaId] } : v
+              ),
+            })),
             mediaLibrary: (p.mediaLibrary ?? []).map((m) =>
               m.mediaId && urlMap[m.mediaId] ? { ...m, url: urlMap[m.mediaId] } : m
             ),
@@ -2081,11 +2446,17 @@ export const useStudioStore = create<StudioState>()(
     {
       name: 'creator-x-studio-v3',
       storage: createJSONStorage(() => safeStudioStorage),
-      // Task 2.2: Deduplicated persistence — store `projects[]` + lightweight `activeProjectId` (never duplicate `project` root object)
+      // Task 2.2: Deduplicated persistence — store `projects[]` + lightweight `activeProjectId`, and never persist API secrets in localStorage
       partialize: (state) => ({
         projects: syncProjectList(state.projects, state.project).map(sanitizeProjectForStorage),
         activeProjectId: state.project.id,
-        engineSettings: state.engineSettings,
+        engineSettings: {
+          ...state.engineSettings,
+          openrouterApiKey: '',
+          geminiApiKey: '',
+          groqApiKey: '',
+          huggingfaceToken: '',
+        },
         uiPreferences: state.uiPreferences,
         activePage: state.activePage,
       }),

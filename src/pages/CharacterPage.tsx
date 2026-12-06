@@ -28,6 +28,8 @@ import {
   upscaleImageLocal,
   type ImageReferenceInput,
 } from '../services/aiEngine';
+import { evaluateStageValidation } from '../services/approvalEngine';
+import { validatePromptRequest } from '../services/promptDoctor';
 import { persistImageSourceToVault } from '../utils/mediaDb';
 import { exportCharacterBibleJson } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
@@ -59,6 +61,7 @@ export function CharacterPage() {
     updateScene,
     addGenerationTask,
     updateGenerationTask,
+    setStageApproval,
     handoffToPage,
   } = useStudioStore();
 
@@ -362,6 +365,12 @@ export function CharacterPage() {
           </button>
           <button
             onClick={() => {
+              const report = evaluateStageValidation(project, 'characters');
+              if (report.signal === 'RED') {
+                flash(`Blocked: ${report.blockers[0]?.title}`);
+                return;
+              }
+              setStageApproval('characters', true, 'Character Bible & refs verified');
               if (selectedChar) {
                 setSelectedCharacterId(selectedChar.id);
                 const refIds = [
@@ -380,12 +389,12 @@ export function CharacterPage() {
                   }
                 );
               } else {
-                handoffToPage('images', 'Cast profiles synced to Image Studio');
+                handoffToPage('images', 'Cast profiles approved & synced to Image Studio');
               }
             }}
             className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
-            <span>Open Images Studio</span>
+            <span>Approve &amp; Open Images</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
           <button
@@ -885,16 +894,52 @@ export function CharacterPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] text-[#A6ADB8]">Face, Hair & Appearance</label>
+                  <label className="text-[11px] text-[#A6ADB8]">Face, Hair &amp; Appearance Summary</label>
                   <textarea
                     value={selectedChar.appearance}
                     onChange={(e) =>
                       updateCharacter(selectedChar.id, { appearance: e.target.value })
                     }
-                    rows={3}
+                    rows={2}
                     className="w-full p-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
                   />
                 </div>
+
+                {/* Structured Character Bible Details */}
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    value={selectedChar.facialTraits ?? ''}
+                    onChange={(e) => updateCharacter(selectedChar.id, { facialTraits: e.target.value })}
+                    placeholder="Facial features (jaw, eyes, scar)"
+                    className="h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                  />
+                  <input
+                    value={selectedChar.hairstyle ?? ''}
+                    onChange={(e) => updateCharacter(selectedChar.id, { hairstyle: e.target.value })}
+                    placeholder="Hairstyle & hair color"
+                    className="h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                  />
+                  <input
+                    value={selectedChar.skinTone ?? ''}
+                    onChange={(e) => updateCharacter(selectedChar.id, { skinTone: e.target.value })}
+                    placeholder="Skin tone / complexion"
+                    className="h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                  />
+                  <input
+                    value={selectedChar.bodyProportions ?? ''}
+                    onChange={(e) => updateCharacter(selectedChar.id, { bodyProportions: e.target.value })}
+                    placeholder="Body build & height"
+                    className="h-7 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                  />
+                </div>
+                <input
+                  value={selectedChar.expressionGuidelines ?? ''}
+                  onChange={(e) =>
+                    updateCharacter(selectedChar.id, { expressionGuidelines: e.target.value })
+                  }
+                  placeholder="Expression guidelines (calm, fierce, stoic gaze...)"
+                  className="w-full h-7 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                />
 
                 <div className="space-y-1">
                   <label className="text-[11px] text-[#A6ADB8]">Primary Wardrobe</label>
@@ -1014,6 +1059,16 @@ export function CharacterPage() {
                       rows={3}
                       className="w-full p-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] font-mono text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
                     />
+                    {selectedChar.lockLevel === 'hard' &&
+                      validatePromptRequest({
+                        prompt: selectedChar.visualPrompt,
+                        taskKind: 'character',
+                        characters: [selectedChar],
+                      }).issues.map((iss, idx) => (
+                        <div key={idx} className="text-[10px] text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded px-2 py-1">
+                          {iss.message}
+                        </div>
+                      ))}
                   </div>
                 </div>
 

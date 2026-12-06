@@ -15,18 +15,119 @@ export type PreProdStageId = 'brainstorm' | 'storyboard' | 'characters' | 'image
 
 export type AgentPowerTier = 'eco' | 'balanced' | 'ultra';
 
-export type StudioAgentId =
+export type StageLifecycleState =
+  | 'LOCKED'
+  | 'READY'
+  | 'QUEUED'
+  | 'GENERATING'
+  | 'VALIDATING'
+  | 'BLOCKED'
+  | 'NEEDS_REVIEW'
+  | 'READY_FOR_APPROVAL'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'FAILED';
+
+export type SignalColor = 'RED' | 'AMBER' | 'GREEN' | 'APPROVED';
+
+export type BuiltinStudioAgentId =
+  | 'master-creative-director'
   | 'story-architect'
+  | 'screenplay-writer'
   | 'director-shot'
   | 'character-designer'
+  | 'voice-identity-director'
   | 'visual-prompt'
+  | 'image-quality-inspector'
   | 'motion-audio'
+  | 'video-specialist'
+  | 'voiceover-specialist'
+  | 'music-composer'
+  | 'sfx-designer'
+  | 'av-continuity-inspector'
+  | 'prompt-doctor'
+  | 'project-organizer'
+  | 'production-qa'
+  | 'master-problem-solver'
   | 'quick-assist';
+
+export type StudioAgentId = BuiltinStudioAgentId | `custom-${string}`;
 
 export interface StageApprovalRecord {
   approved: boolean;
+  status?: 'approved' | 'rejected' | 'stale';
   approvedAt?: string;
+  versionSnapshot?: string;
+  stale?: boolean;
+  staleReason?: string;
   note?: string;
+}
+
+export interface ProductionWarning {
+  id: string;
+  severity: 'critical' | 'warning' | 'info';
+  projectId: string;
+  stageId: PreProdStageId;
+  sceneId?: string;
+  assetId?: string;
+  title: string;
+  description: string;
+  possibleCause: string;
+  recommendedAction: string;
+  targetPage?: StudioPageId;
+  status: 'open' | 'resolved' | 'ignored';
+}
+
+export interface StageValidationReport {
+  stageId: PreProdStageId;
+  state: StageLifecycleState;
+  signal: SignalColor;
+  score: number;
+  blockers: ProductionWarning[];
+  warnings: ProductionWarning[];
+  passedChecks: string[];
+  evaluatedAt: string;
+}
+
+export interface OptionalAssetSkipRecord {
+  assetKind: 'voiceover' | 'music' | 'sfx' | 'endFrame';
+  skipped: boolean;
+  reason: string;
+  updatedAt: string;
+}
+
+export interface CustomAgentConfig {
+  id: `custom-${string}`;
+  name: string;
+  description: string;
+  skills: string[];
+  defaultPower: AgentPowerTier;
+  taskKind: 'story' | 'storyboard' | 'visual' | 'reasoning' | 'chat';
+  systemPrompt: string;
+  enabled: boolean;
+  createdBy: 'master-problem-solver' | 'user';
+  createdAt: string;
+}
+
+export interface ProblemSolverLog {
+  id: string;
+  issueSummary: string;
+  rootCause: string;
+  resolution: string;
+  assignedAgentId: StudioAgentId;
+  spawnedAgentId?: string;
+  createdAt: string;
+}
+
+export interface AudioVersionItem {
+  id: string;
+  url?: string;
+  mediaId?: string;
+  promptOrText: string;
+  model: string;
+  durationSec: number;
+  createdAt: string;
+  approved?: boolean;
 }
 
 export interface AgentRunLog {
@@ -87,6 +188,11 @@ export interface CharacterProfile {
   turnaround?: CharacterTurnaround;
   lockLevel?: 'unlocked' | 'soft' | 'hard';
   continuityRules?: string;
+  facialTraits?: string;
+  hairstyle?: string;
+  skinTone?: string;
+  bodyProportions?: string;
+  expressionGuidelines?: string;
   approvalStatus?: 'draft' | 'approved';
   outfitVariants?: CharacterOutfitVariant[];
   updatedAt: string;
@@ -94,12 +200,18 @@ export interface CharacterProfile {
 
 export interface CreativeBrief {
   goal: string;
+  subgenre?: string;
   audience: string;
   platform: string;
   language: string;
   toneTags: string[];
   targetDurationSec: number;
   styleRef: string;
+  cinematicRefs?: string;
+  narrationDirection?: string;
+  musicDirection?: string;
+  soundDesignDirection?: string;
+  narrativeStructure?: 'three-act' | 'heros-journey' | 'commercial-hook' | 'documentary-arc';
   creativity: 'low' | 'balanced' | 'experimental';
 }
 
@@ -341,6 +453,9 @@ export interface SceneItem {
   colorGrade?: ColorGradeSettings;
   shotType?: string;
   cameraAngle?: string;
+  lensComposition?: string;
+  atmosphere?: string;
+  narrativePurpose?: string;
   location?: string;
   timeOfDay?: string;
   continuityNotes?: string;
@@ -515,6 +630,12 @@ export interface AudioClipItem {
   promptOrText: string;
   audioUrl?: string;
   audioMediaId?: string;
+  versions?: AudioVersionItem[];
+  voiceProfile?: string;
+  languageAccent?: string;
+  speakingRate?: number;
+  emotion?: string;
+  tempoBpm?: number;
   waveformPeaks?: number[];
   volumeKeyframes?: VolumeKeyframe[];
   startTimeSec: number;
@@ -582,6 +703,7 @@ export interface EngineSettings {
   };
   agentPowerTier?: AgentPowerTier;
   agentPowerOverrides?: Partial<Record<StudioAgentId, AgentPowerTier>>;
+  disabledAgents?: StudioAgentId[];
   geminiApiKey: string;
   groqApiKey: string;
   huggingfaceToken: string;
@@ -615,7 +737,12 @@ export interface StudioProject {
   markOutSec?: number | null;
   audioClips: AudioClipItem[];
   creativeBrief?: CreativeBrief;
+  conceptVariations?: { id: string; title: string; logline: string; pitch: string }[];
   storyVersions?: StoryVersionItem[];
   stageApprovals?: Partial<Record<PreProdStageId, StageApprovalRecord>>;
+  optionalSkips?: Partial<Record<'voiceover' | 'music' | 'sfx' | 'endFrame', OptionalAssetSkipRecord>>;
+  customAgents?: CustomAgentConfig[];
+  problemSolverLogs?: ProblemSolverLog[];
+  archived?: boolean;
   updatedAt: string;
 }

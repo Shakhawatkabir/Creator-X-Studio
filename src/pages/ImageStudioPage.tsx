@@ -28,6 +28,8 @@ import {
   upscaleImageLocal,
   type ImageReferenceInput,
 } from '../services/aiEngine';
+import { evaluateStageValidation } from '../services/approvalEngine';
+import { runPromptDoctorRepair, validatePromptRequest } from '../services/promptDoctor';
 import { persistImageSourceToVault } from '../utils/mediaDb';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
@@ -59,6 +61,7 @@ export function ImageStudioPage() {
     addGenerationTask,
     updateGenerationTask,
     clearCompletedTasks,
+    setStageApproval,
     handoffToPage,
   } = useStudioStore();
 
@@ -96,6 +99,8 @@ export function ImageStudioPage() {
   const [bStyle, setBStyle] = useState('35mm anamorphic, natural film grain, cinematic depth');
 
   const [generating, setGenerating] = useState(false);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [fixingPrompt, setFixingPrompt] = useState(false);
   const [upscaling, setUpscaling] = useState(false);
   const [showUpscaleCompare, setShowUpscaleCompare] = useState(false);
   const [compareSplit, setCompareSplit] = useState(50);
@@ -357,6 +362,49 @@ export function ImageStudioPage() {
     setGenerating(false);
   };
 
+  const handleBatchRenderMissing = async () => {
+    const missing = project.scenes.filter((s) => !s.startFrame.imageUrl);
+    if (missing.length === 0 || batchBusy || generating) {
+      flash('All scenes already have Start Frame A keyframes.');
+      return;
+    }
+    setBatchBusy(true);
+    for (const sc of missing) {
+      await runGenerateForSlot(
+        sc,
+        'startFrame',
+        sc.startFrame.prompt || sc.visualPrompt || sc.description || sc.title
+      );
+    }
+    setBatchBusy(false);
+    flash(`Batch rendered ${missing.length} missing keyframe(s).`);
+  };
+
+  const handleQuickPromptDoctor = async () => {
+    if (!selectedScene || fixingPrompt) return;
+    setFixingPrompt(true);
+    try {
+      const linkedChars = project.characters.filter((c) => selectedCharIds.includes(c.id));
+      const repair = await runPromptDoctorRepair({
+        prompt: promptText,
+        taskKind: 'image',
+        project,
+        scene: selectedScene,
+        character: linkedChars[0],
+        settings: engineSettings,
+      });
+      setPromptText(repair.correctedPrompt);
+      updateScene(selectedScene.id, {
+        [activeSlot]: { ...selectedScene[activeSlot], prompt: repair.correctedPrompt },
+      });
+      flash(`Prompt Doctor: ${repair.diagnosis}`);
+    } catch (err) {
+      flash(err instanceof Error ? err.message : 'Prompt Doctor failed.');
+    } finally {
+      setFixingPrompt(false);
+    }
+  };
+
   const handleUploadImage = async (file: File) => {
     if (!selectedScene) return;
     try {
@@ -433,7 +481,7 @@ export function ImageStudioPage() {
     }
   };
 
-  // Task 2.4: Clear or update `upscaledUrl` explicitly so stale upscaled previews never override restored versions
+  // Non-destructive Restore preserves full generation tree by appending a restoration event
   const handleRestoreVersion = (ver: FrameVersionItem) => {
     if (!selectedScene) return;
     if (ver.source === 'upscaled') {
@@ -461,8 +509,17 @@ export function ImageStudioPage() {
         },
       });
     }
+    appendSceneFrameVersion(selectedScene.id, {
+      slot: ver.slot,
+      url: ver.url,
+      mediaId: ver.mediaId,
+      prompt: ver.prompt,
+      model: `Restored (${ver.model})`,
+      seed: ver.seed,
+      source: ver.source,
+    });
     setPromptText(ver.prompt);
-    flash(`Restored version (${ver.model}).`);
+    flash(`Restored ${ver.model} cleanly as new active event.`);
   };
 
   const handleDownloadActive = () => {
@@ -521,17 +578,31 @@ export function ImageStudioPage() {
             </span>
           )}
           <button
-            onClick={() =>
+            onClick={() => void handleBatchRenderMissing()}
+            disabled={batchBusy || generating}
+            className="h-8 px-2.5 rounded border border-[#30353E] bg-[#22262D] hover:bg-[#2A2F38] text-[11px] text-[#F2F4F7] inline-flex items-center gap-1.5 disabled:opacity-45"
+          >
+            {batchBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />}
+            <span>{batchBusy ? 'Batching...' : 'Batch Missing'}</span>
+          </button>
+          <button
+            onClick={() => {
+              const report = evaluateStageValidation(project, 'images');
+              if (report.signal === 'RED') {
+                flash(`Blocked: ${report.blockers[0]?.title}`);
+                return;
+              }
+              setStageApproval('images', true, 'Keyframes validated & approved');
               handoffToPage(
                 'video',
                 selectedScene
-                  ? `Shot S${String(selectedScene.order).padStart(2, '0')} "${selectedScene.title}" approved frames ready for motion`
-                  : 'Approved keyframes ready in Video studio'
-              )
-            }
+                  ? `Shot S${String(selectedScene.order).padStart(2, '0')} approved frames unlocked for Video & Sound`
+                  : 'Approved keyframes unlocked in Video & Sound'
+              );
+            }}
             className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
-            <span>Send Approved to Video</span>
+            <span>Approve &amp; Open Video</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
           <button
@@ -1159,11 +1230,21 @@ export function ImageStudioPage() {
                   )}
                 </div>
 
-                {/* Editable Prompt */}
-                <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-[#A6ADB8]">
-                    Editable Prompt (Never Silently Overwritten)
-                  </label>
+                {/* Editable Prompt + Live Pre-Flight Prompt Doctor Validation */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-medium text-[#A6ADB8]">
+                      Editable Prompt
+                    </label>
+                    <button
+                      onClick={() => void handleQuickPromptDoctor()}
+                      disabled={fixingPrompt}
+                      className="text-[10px] text-[#69A9E8] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      {fixingPrompt ? <Loader2 className="w-2.5 h-2.5 animate-spin" /> : <Wand2 className="w-2.5 h-2.5" />}
+                      <span>Auto-Fix Prompt</span>
+                    </button>
+                  </div>
                   <textarea
                     value={promptText}
                     onChange={(e) => {
@@ -1175,6 +1256,23 @@ export function ImageStudioPage() {
                     rows={4}
                     className="w-full p-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
                   />
+                  {validatePromptRequest({
+                    prompt: promptText,
+                    taskKind: 'image',
+                    model: modelName,
+                    characters: project.characters.filter((c) => selectedCharIds.includes(c.id)),
+                  }).issues.map((iss, idx) => (
+                    <div
+                      key={idx}
+                      className={`text-[10px] px-2 py-1 rounded border ${
+                        iss.severity === 'error'
+                          ? 'bg-rose-500/10 border-rose-500/35 text-rose-200'
+                          : 'bg-amber-500/10 border-amber-400/30 text-amber-200'
+                      }`}
+                    >
+                      {iss.message}
+                    </div>
+                  ))}
                 </div>
 
                 {/* Negative Prompt */}

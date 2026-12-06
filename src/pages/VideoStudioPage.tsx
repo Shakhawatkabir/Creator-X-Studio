@@ -24,12 +24,20 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIVideo } from '../services/aiEngine';
+import {
+  generateStageMusicTrack,
+  generateStageSfxTrack,
+  generateStageVoiceover,
+} from '../services/stageAudioEngine';
+import { runStudioAgent } from '../services/agentOrchestrator';
+import { evaluateStageValidation } from '../services/approvalEngine';
 import { saveMediaBlob } from '../utils/mediaDb';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
-import type { SceneItem, VideoVersionItem } from '../types/studio';
+import type { AudioClipItem, SceneItem, VideoVersionItem } from '../types/studio';
 
 type SourceTab = 'scenes' | 'images' | 'clips' | 'queue';
+type Stage05Section = 'video' | 'voiceover' | 'music' | 'sfx' | 'continuity';
 type VideoMode = 'i2v' | 'first-last' | 't2v';
 type MotionIntensity = 'low' | 'balanced' | 'high';
 
@@ -56,15 +64,21 @@ export function VideoStudioPage() {
     project,
     selectedSceneId,
     engineSettings,
+    localBridgeOnline,
     saveState,
     generationTasks,
     setSelectedSceneId,
     updateScene,
+    addAudioClip,
+    updateAudioClip,
+    appendAudioClipVersion,
     addMediaAsset,
     appendSceneVideoVersion,
     addGenerationTask,
     updateGenerationTask,
     clearCompletedTasks,
+    setOptionalAssetSkip,
+    setStageApproval,
     handoffToPage,
   } = useStudioStore();
 
@@ -74,7 +88,30 @@ export function VideoStudioPage() {
   const [rightWidth, setRightWidth] = useState(336);
 
   const [sourceTab, setSourceTab] = useState<SourceTab>('scenes');
+  const [stageSection, setStageSection] = useState<Stage05Section>('video');
   const [approvedOnly, setApprovedOnly] = useState(false);
+
+  // Audio Stage 05 Controls
+  const [voVoice, setVoVoice] = useState('Narrator (Deep Cinema Baritone)');
+  const [voLanguage, setVoLanguage] = useState('English / Bengali');
+  const [voRate, setVoRate] = useState(1.0);
+  const [voEmotion, setVoEmotion] = useState<'neutral' | 'intense' | 'calm' | 'urgent'>('intense');
+  const [musicBpm, setMusicBpm] = useState(95);
+  const [musicIntensity, setMusicIntensity] = useState<'low' | 'medium' | 'high'>('medium');
+  const [musicDuration, setMusicDuration] = useState(10);
+  const [sfxDuration, setSfxDuration] = useState(3);
+  const [audioBusy, setAudioBusy] = useState<'vo' | 'music' | 'sfx' | null>(null);
+  const [audioLightboxClip, setAudioLightboxClip] = useState<AudioClipItem | null>(null);
+  const [continuityReportText, setContinuityReportText] = useState<string | null>(null);
+  const [checkingContinuity, setCheckingContinuity] = useState(false);
+  const [skipReasons, setSkipReasons] = useState({
+    voiceover: project.optionalSkips?.voiceover?.reason || 'Visual-only / silent scene cut',
+    music: project.optionalSkips?.music?.reason || 'Natural ambience only, no underscore',
+    sfx: project.optionalSkips?.sfx?.reason || 'Clean dialogue mix without SFX layer',
+  });
+  const syncVoRef = useRef<HTMLAudioElement | null>(null);
+  const syncMusRef = useRef<HTMLAudioElement | null>(null);
+  const syncSfxRef = useRef<HTMLAudioElement | null>(null);
 
   // Player controls
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -443,6 +480,227 @@ export function VideoStudioPage() {
     }
   };
 
+  const upsertStageAudioClip = (
+    type: 'voiceover' | 'music' | 'sfx',
+    sceneId: string | undefined,
+    name: string,
+    promptOrText: string,
+    res: { audioUrl: string; mediaId: string; waveformPeaks: number[]; durationSec: number; modelUsed: string },
+    extra: Partial<AudioClipItem> = {}
+  ) => {
+    const existing = project.audioClips.find(
+      (a) => a.type === type && (sceneId ? a.sceneId === sceneId : !a.sceneId)
+    );
+    if (existing) {
+      updateAudioClip(existing.id, {
+        audioUrl: res.audioUrl,
+        audioMediaId: res.mediaId,
+        waveformPeaks: res.waveformPeaks,
+        durationSec: res.durationSec,
+        promptOrText,
+        ...extra,
+      });
+      appendAudioClipVersion(existing.id, {
+        url: res.audioUrl,
+        mediaId: res.mediaId,
+        promptOrText,
+        model: res.modelUsed,
+        durationSec: res.durationSec,
+      });
+    } else {
+      addAudioClip({
+        name,
+        type,
+        sceneId,
+        promptOrText,
+        audioUrl: res.audioUrl,
+        audioMediaId: res.mediaId,
+        waveformPeaks: res.waveformPeaks,
+        startTimeSec: 0,
+        durationSec: res.durationSec,
+        volume: type === 'voiceover' ? 92 : type === 'music' ? 70 : 78,
+        muted: false,
+        solo: false,
+        versions: [
+          {
+            id: `aver_${Date.now()}`,
+            url: res.audioUrl,
+            mediaId: res.mediaId,
+            promptOrText,
+            model: res.modelUsed,
+            durationSec: res.durationSec,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+        ...extra,
+      });
+    }
+  };
+
+  const handleGenerateSceneVoiceover = async () => {
+    if (!selectedScene || audioBusy) return;
+    const scriptText = (selectedScene.voiceoverText || selectedScene.dialogue || '').trim();
+    if (!scriptText) {
+      flash('Enter Voiceover or Dialogue text for this scene first.');
+      return;
+    }
+    setAudioBusy('vo');
+    const taskId = addGenerationTask({
+      workspace: 'video',
+      label: `VO S${String(selectedScene.order).padStart(2, '0')} · ${selectedScene.title}`,
+      status: 'processing',
+      model: localBridgeOnline ? 'Local TTS Bridge' : 'Offline Formant WAV',
+      promptSnapshot: scriptText.slice(0, 120),
+    });
+    try {
+      const res = await generateStageVoiceover({
+        text: scriptText,
+        voiceProfile: voVoice,
+        languageAccent: voLanguage,
+        speakingRate: voRate,
+        emotion: voEmotion,
+        targetDurationSec: selectedScene.durationSec,
+        settings: engineSettings,
+        bridgeOnline: localBridgeOnline,
+      });
+      upsertStageAudioClip(
+        'voiceover',
+        selectedScene.id,
+        `VO S${String(selectedScene.order).padStart(2, '0')} · ${selectedScene.title}`,
+        scriptText,
+        res,
+        { voiceProfile: voVoice, languageAccent: voLanguage, speakingRate: voRate, emotion: voEmotion }
+      );
+      updateGenerationTask(taskId, { status: 'completed', model: res.modelUsed });
+      flash(`Generated Voiceover WAV (${res.durationSec}s via ${res.modelUsed}).`);
+    } catch (err) {
+      updateGenerationTask(taskId, {
+        status: 'failed',
+        error: err instanceof Error ? err.message : 'VO generation failed',
+      });
+      flash('Voiceover generation failed.');
+    } finally {
+      setAudioBusy(null);
+    }
+  };
+
+  const handleGenerateSceneMusic = async () => {
+    if (!selectedScene || audioBusy) return;
+    const moodPrompt =
+      selectedScene.musicMood?.trim() ||
+      project.creativeBrief?.musicDirection ||
+      `${project.genre} atmospheric score`;
+    setAudioBusy('music');
+    const taskId = addGenerationTask({
+      workspace: 'video',
+      label: `Music S${String(selectedScene.order).padStart(2, '0')} (${musicBpm} BPM)`,
+      status: 'processing',
+      model: 'Underscore Synth',
+      promptSnapshot: moodPrompt.slice(0, 120),
+    });
+    try {
+      const res = await generateStageMusicTrack({
+        prompt: moodPrompt,
+        bpm: musicBpm,
+        durationSec: musicDuration,
+        intensity: musicIntensity,
+      });
+      upsertStageAudioClip(
+        'music',
+        selectedScene.id,
+        `Music S${String(selectedScene.order).padStart(2, '0')} · ${moodPrompt.slice(0, 28)}`,
+        moodPrompt,
+        res,
+        { tempoBpm: musicBpm, emotion: musicIntensity }
+      );
+      updateGenerationTask(taskId, { status: 'completed', model: res.modelUsed });
+      flash(`Generated ${musicDuration}s Music Underscore WAV (${musicBpm} BPM).`);
+    } catch {
+      updateGenerationTask(taskId, { status: 'failed', error: 'Music generation failed' });
+      flash('Music generation failed.');
+    } finally {
+      setAudioBusy(null);
+    }
+  };
+
+  const handleGenerateSceneSfx = async () => {
+    if (!selectedScene || audioBusy) return;
+    const cueText = selectedScene.sfxCues?.trim() || 'Atmospheric rain and subtle mechanical room tone';
+    setAudioBusy('sfx');
+    const taskId = addGenerationTask({
+      workspace: 'video',
+      label: `SFX S${String(selectedScene.order).padStart(2, '0')}`,
+      status: 'processing',
+      model: 'Procedural SFX',
+      promptSnapshot: cueText.slice(0, 120),
+    });
+    try {
+      const res = await generateStageSfxTrack({
+        cue: cueText,
+        durationSec: sfxDuration,
+      });
+      upsertStageAudioClip(
+        'sfx',
+        selectedScene.id,
+        `SFX S${String(selectedScene.order).padStart(2, '0')} · ${cueText.slice(0, 28)}`,
+        cueText,
+        res
+      );
+      updateGenerationTask(taskId, { status: 'completed', model: res.modelUsed });
+      flash(`Generated Sound Effect WAV (${res.durationSec}s via ${res.modelUsed}).`);
+    } catch {
+      updateGenerationTask(taskId, { status: 'failed', error: 'SFX generation failed' });
+      flash('SFX generation failed.');
+    } finally {
+      setAudioBusy(null);
+    }
+  };
+
+  const handleRunAvContinuityAudit = async () => {
+    if (checkingContinuity) return;
+    setCheckingContinuity(true);
+    try {
+      const res = await runStudioAgent({
+        agentId: 'av-continuity-inspector',
+        skill: 'audio-visual-sync',
+        prompt: `Audit audio-visual continuity & pacing for ${project.title} (${project.scenes.length} scenes):\n${project.scenes
+          .map(
+            (s) =>
+              `S${s.order} (${s.durationSec}s, transition=${s.transition}, video=${Boolean(s.videoUrl)}, VO="${s.voiceoverText.slice(0, 60)}", Music="${s.musicMood}", SFX="${s.sfxCues}")`
+          )
+          .join('\n')}`,
+        settings: engineSettings,
+      });
+      setContinuityReportText(res.text);
+    } catch {
+      setContinuityReportText(
+        `Local AV Sync Summary: ${readyClips.length}/${project.scenes.length} video clips ready; ${
+          project.audioClips.filter((a) => Boolean(a.audioUrl)).length
+        } audio track(s) rendered.`
+      );
+    } finally {
+      setCheckingContinuity(false);
+    }
+  };
+
+  const handlePlaySynchronizedAv = () => {
+    const startEl = (el: HTMLAudioElement | null, delaySec = 0) => {
+      if (!el) return;
+      el.currentTime = 0;
+      setTimeout(() => {
+        el.play().catch(() => {});
+      }, delaySec * 1000);
+    };
+    if (videoRef.current) {
+      videoRef.current.currentTime = 0;
+      videoRef.current.play().catch(() => {});
+      setIsPlaying(true);
+    }
+    startEl(syncVoRef.current, 0.15);
+    startEl(syncMusRef.current, 0);
+    startEl(syncSfxRef.current, 0);
+  };
+
   const handleDownloadClip = () => {
     if (!selectedScene?.videoUrl) return;
     const a = document.createElement('a');
@@ -473,11 +731,36 @@ export function VideoStudioPage() {
             <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#22262D] border border-[#30353E] text-[#A6ADB8]">
               05
             </span>
-            <h1 className="text-[14px] font-semibold text-[#F2F4F7] truncate">Video</h1>
+            <h1 className="text-[14px] font-semibold text-[#F2F4F7] truncate">Video &amp; Sound</h1>
             <span className="text-[#30353E]">/</span>
-            <span className="text-[12px] text-[#A6ADB8] truncate max-w-[200px]">
+            <span className="text-[12px] text-[#A6ADB8] truncate max-w-[160px]">
               {project.title}
             </span>
+          </div>
+
+          {/* Stage 05 Contextual Sections (Part 2): Video · Voiceover · Music · Sound Effects · Continuity & Preview */}
+          <div className="hidden xl:flex items-center gap-1 ml-2 bg-[#14161C] border border-[#30353E] rounded-full p-0.5">
+            {(
+              [
+                ['video', 'Video'],
+                ['voiceover', 'Voiceover'],
+                ['music', 'Music'],
+                ['sfx', 'Sound Effects'],
+                ['continuity', 'Continuity & Preview'],
+              ] as [Stage05Section, string][]
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                onClick={() => setStageSection(id)}
+                className={`h-7 px-2.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
+                  stageSection === id
+                    ? 'bg-[#F04B5B] text-white'
+                    : 'text-[#A6ADB8] hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
           <span
             className={`hidden sm:inline-flex items-center gap-1 text-[11px] ${
@@ -732,11 +1015,497 @@ export function VideoStudioPage() {
           </>
         )}
 
-        {/* CENTER VIDEO STAGE + FIRST→LAST KEYFRAME CONTINUITY */}
+        {/* CENTER STAGE 05 WORKSPACE */}
         <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#101216] overflow-y-auto p-4 gap-4">
+          {/* Responsive Section Tabs for compact viewports */}
+          <div className="xl:hidden flex items-center gap-1.5 overflow-x-auto pb-1">
+            {(
+              [
+                ['video', 'Video'],
+                ['voiceover', 'Voiceover'],
+                ['music', 'Music'],
+                ['sfx', 'Sound Effects'],
+                ['continuity', 'Continuity & Preview'],
+              ] as [Stage05Section, string][]
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                onClick={() => setStageSection(id)}
+                className={`h-7 px-3 rounded-full text-[11px] border shrink-0 ${
+                  stageSection === id
+                    ? 'border-[#F04B5B] bg-[#F04B5B]/20 text-white'
+                    : 'border-[#30353E] bg-[#191C21] text-[#A6ADB8]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
           {!selectedScene ? (
             <div className="flex-1 flex items-center justify-center text-[#A6ADB8] text-[13px]">
               No scene selected.
+            </div>
+          ) : stageSection === 'voiceover' ? (
+            <div className="max-w-4xl w-full mx-auto space-y-4 select-text">
+              {(() => {
+                const voClips = project.audioClips.filter((a) => a.type === 'voiceover');
+                const sceneVoClip = voClips.find((a) => a.sceneId === selectedScene.id) ?? voClips[0];
+                const voSkipped = Boolean(project.optionalSkips?.voiceover?.skipped);
+                return (
+                  <section className="p-4 rounded bg-[#191C21] border border-[#30353E] space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#30353E] pb-3">
+                      <div>
+                        <h2 className="text-sm font-semibold text-white">
+                          Voiceover Synthesis · S{String(selectedScene.order).padStart(2, '0')} ({selectedScene.title})
+                        </h2>
+                        <p className="text-[11px] text-[#A6ADB8]">
+                          Renders playable 16-bit PCM WAV voiceover via Local TTS Bridge (or offline cadence formant guide).
+                        </p>
+                      </div>
+                      <button
+                        onClick={() =>
+                          setOptionalAssetSkip('voiceover', !voSkipped, skipReasons.voiceover)
+                        }
+                        className={`h-7 px-3 rounded-full text-[11px] border cursor-pointer ${
+                          voSkipped
+                            ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                            : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                        }`}
+                      >
+                        {voSkipped ? 'Voiceover Marked Not Required ✓' : 'Mark Not Required'}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                      <label className="space-y-1 text-[11px] text-[#A6ADB8]">
+                        <span>Voice Profile</span>
+                        <select
+                          value={voVoice}
+                          onChange={(e) => setVoVoice(e.target.value)}
+                          className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-white"
+                        >
+                          <option value="Narrator (Deep Cinema Baritone)">Narrator Baritone</option>
+                          <option value="Female Lead (Warm Soprano)">Female Lead Warm</option>
+                          {project.characters.map((c) => (
+                            <option key={c.id} value={`${c.name} (${c.voiceStyle || 'Default'})`}>
+                              {c.name}: {c.voiceStyle || 'Character'}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="space-y-1 text-[11px] text-[#A6ADB8]">
+                        <span>Language / Accent</span>
+                        <input
+                          value={voLanguage}
+                          onChange={(e) => setVoLanguage(e.target.value)}
+                          className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-white"
+                        />
+                      </label>
+                      <label className="space-y-1 text-[11px] text-[#A6ADB8]">
+                        <span>Speaking Speed ({voRate}x)</span>
+                        <input
+                          type="range"
+                          min={0.75}
+                          max={1.35}
+                          step={0.05}
+                          value={voRate}
+                          onChange={(e) => setVoRate(Number(e.target.value))}
+                          className="w-full accent-[#F04B5B] mt-2"
+                        />
+                      </label>
+                      <label className="space-y-1 text-[11px] text-[#A6ADB8]">
+                        <span>Emotional Delivery</span>
+                        <select
+                          value={voEmotion}
+                          onChange={(e) => setVoEmotion(e.target.value as typeof voEmotion)}
+                          className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-white"
+                        >
+                          <option value="neutral">Neutral / Documentary</option>
+                          <option value="intense">Intense / Noir</option>
+                          <option value="calm">Calm / Reflective</option>
+                          <option value="urgent">Urgent / Action</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[#A6ADB8]">Scene Narration / Dialogue Script</label>
+                      <textarea
+                        value={selectedScene.voiceoverText || selectedScene.dialogue}
+                        onChange={(e) =>
+                          updateScene(selectedScene.id, { voiceoverText: e.target.value })
+                        }
+                        rows={3}
+                        placeholder="Write spoken dialogue or narrator VO for this shot..."
+                        className="w-full p-2.5 rounded bg-[#22262D] border border-[#30353E] text-xs text-white"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <input
+                        value={skipReasons.voiceover}
+                        onChange={(e) => setSkipReasons((r) => ({ ...r, voiceover: e.target.value }))}
+                        placeholder="Optional skip reason (if not required)..."
+                        className="flex-1 min-w-[200px] h-8 px-2.5 rounded bg-[#14161C] border border-[#30353E] text-[11px] text-white/80"
+                      />
+                      <button
+                        onClick={() => void handleGenerateSceneVoiceover()}
+                        disabled={audioBusy !== null}
+                        className="h-8 px-4 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-white text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                      >
+                        {audioBusy === 'vo' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                        <span>{audioBusy === 'vo' ? 'Synthesizing VO...' : 'Generate Scene Voiceover WAV'}</span>
+                      </button>
+                    </div>
+
+                    {sceneVoClip?.audioUrl && (
+                      <div className="p-3 rounded bg-[#14161C] border border-[#30353E] space-y-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-medium text-emerald-300">{sceneVoClip.name}</span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => setAudioLightboxClip(sceneVoClip)}
+                              className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-[11px] text-white cursor-pointer"
+                            >
+                              Inspect Waveform &amp; Versions ({sceneVoClip.versions?.length ?? 1})
+                            </button>
+                            <a
+                              href={sceneVoClip.audioUrl}
+                              download={`${sceneVoClip.name.replace(/\s+/g, '_')}.wav`}
+                              className="px-2.5 py-1 rounded bg-[#22262D] text-[11px] text-white/80"
+                            >
+                              Download WAV
+                            </a>
+                          </div>
+                        </div>
+                        <audio src={sceneVoClip.audioUrl} controls className="w-full" />
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
+            </div>
+          ) : stageSection === 'music' ? (
+            <div className="max-w-4xl w-full mx-auto space-y-4 select-text">
+              {(() => {
+                const musClips = project.audioClips.filter((a) => a.type === 'music');
+                const sceneMusClip = musClips.find((a) => a.sceneId === selectedScene.id) ?? musClips[0];
+                const musSkipped = Boolean(project.optionalSkips?.music?.skipped);
+                return (
+                  <section className="p-4 rounded bg-[#191C21] border border-[#30353E] space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#30353E] pb-3">
+                      <div>
+                        <h2 className="text-sm font-semibold text-white">
+                          Cinematic Music Generation · S{String(selectedScene.order).padStart(2, '0')}
+                        </h2>
+                        <p className="text-[11px] text-[#A6ADB8]">
+                          Synthesizes multi-layered ambient score WAV matched to BPM, intensity, and scene duration.
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => setOptionalAssetSkip('music', !musSkipped, skipReasons.music)}
+                        className={`h-7 px-3 rounded-full text-[11px] border cursor-pointer ${
+                          musSkipped
+                            ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                            : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                        }`}
+                      >
+                        {musSkipped ? 'Music Marked Not Required ✓' : 'Mark Not Required'}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <label className="space-y-1 text-[11px] text-[#A6ADB8]">
+                        <span>Tempo ({musicBpm} BPM)</span>
+                        <input
+                          type="range"
+                          min={60}
+                          max={165}
+                          value={musicBpm}
+                          onChange={(e) => setMusicBpm(Number(e.target.value))}
+                          className="w-full accent-[#F04B5B] mt-2"
+                        />
+                      </label>
+                      <label className="space-y-1 text-[11px] text-[#A6ADB8]">
+                        <span>Emotional Intensity</span>
+                        <select
+                          value={musicIntensity}
+                          onChange={(e) => setMusicIntensity(e.target.value as typeof musicIntensity)}
+                          className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-white"
+                        >
+                          <option value="low">Low (Sparse Ambient Pad)</option>
+                          <option value="medium">Medium (Cinematic Pulse)</option>
+                          <option value="high">High (Driving Percussion + Sub)</option>
+                        </select>
+                      </label>
+                      <label className="space-y-1 text-[11px] text-[#A6ADB8]">
+                        <span>Duration ({musicDuration}s)</span>
+                        <input
+                          type="number"
+                          min={3}
+                          max={30}
+                          value={musicDuration}
+                          onChange={(e) => setMusicDuration(Math.max(3, Math.min(30, Number(e.target.value) || 10)))}
+                          className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-white font-mono"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[#A6ADB8]">Music Direction &amp; Mood</label>
+                      <input
+                        value={selectedScene.musicMood}
+                        onChange={(e) => updateScene(selectedScene.id, { musicMood: e.target.value })}
+                        placeholder="e.g. Dark cyberpunk noir synth pad, rising tension..."
+                        className="w-full h-9 px-3 rounded bg-[#22262D] border border-[#30353E] text-xs text-white"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <input
+                        value={skipReasons.music}
+                        onChange={(e) => setSkipReasons((r) => ({ ...r, music: e.target.value }))}
+                        placeholder="Optional skip reason..."
+                        className="flex-1 min-w-[200px] h-8 px-2.5 rounded bg-[#14161C] border border-[#30353E] text-[11px] text-white/80"
+                      />
+                      <button
+                        onClick={() => void handleGenerateSceneMusic()}
+                        disabled={audioBusy !== null}
+                        className="h-8 px-4 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-white text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                      >
+                        {audioBusy === 'music' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                        <span>{audioBusy === 'music' ? 'Composing WAV...' : 'Generate Music Underscore WAV'}</span>
+                      </button>
+                    </div>
+
+                    {sceneMusClip?.audioUrl && (
+                      <div className="p-3 rounded bg-[#14161C] border border-[#30353E] space-y-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-medium text-emerald-300">{sceneMusClip.name}</span>
+                          <button
+                            onClick={() => setAudioLightboxClip(sceneMusClip)}
+                            className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-[11px] text-white cursor-pointer"
+                          >
+                            Waveform &amp; Versions ({sceneMusClip.versions?.length ?? 1})
+                          </button>
+                        </div>
+                        <audio src={sceneMusClip.audioUrl} controls className="w-full" />
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
+            </div>
+          ) : stageSection === 'sfx' ? (
+            <div className="max-w-4xl w-full mx-auto space-y-4 select-text">
+              {(() => {
+                const sfxClips = project.audioClips.filter((a) => a.type === 'sfx');
+                const sceneSfxClip = sfxClips.find((a) => a.sceneId === selectedScene.id) ?? sfxClips[0];
+                const sfxSkipped = Boolean(project.optionalSkips?.sfx?.skipped);
+                return (
+                  <section className="p-4 rounded bg-[#191C21] border border-[#30353E] space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#30353E] pb-3">
+                      <div>
+                        <h2 className="text-sm font-semibold text-white">
+                          Sound Effects &amp; Foley · S{String(selectedScene.order).padStart(2, '0')}
+                        </h2>
+                        <p className="text-[11px] text-[#A6ADB8]">
+                          Synthesizes environmental ambience, impacts, transitions, and foley WAV tracks.
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => setOptionalAssetSkip('sfx', !sfxSkipped, skipReasons.sfx)}
+                        className={`h-7 px-3 rounded-full text-[11px] border cursor-pointer ${
+                          sfxSkipped
+                            ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                            : 'border-[#30353E] bg-[#22262D] text-[#A6ADB8]'
+                        }`}
+                      >
+                        {sfxSkipped ? 'SFX Marked Not Required ✓' : 'Mark Not Required'}
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        'Heavy monsoon rain & thunder ambience',
+                        'Sub-bass cinematic boom impact',
+                        'Fast transition whoosh sweep',
+                        'Crisp mechanical click & digital boot chime',
+                        'Low sci-fi rooftop drone hum',
+                      ].map((preset) => (
+                        <button
+                          key={preset}
+                          onClick={() => updateScene(selectedScene.id, { sfxCues: preset })}
+                          className="h-7 px-2.5 rounded-full bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[11px] text-[#A6ADB8] hover:text-white cursor-pointer"
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-[1fr_140px] gap-2.5">
+                      <input
+                        value={selectedScene.sfxCues}
+                        onChange={(e) => updateScene(selectedScene.id, { sfxCues: e.target.value })}
+                        placeholder="Describe environmental, foley, impact, or transition SFX..."
+                        className="h-9 px-3 rounded bg-[#22262D] border border-[#30353E] text-xs text-white"
+                      />
+                      <input
+                        type="number"
+                        min={1}
+                        max={12}
+                        value={sfxDuration}
+                        onChange={(e) => setSfxDuration(Math.max(1, Math.min(12, Number(e.target.value) || 3)))}
+                        className="h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-xs font-mono text-white"
+                        title="SFX Duration (s)"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <input
+                        value={skipReasons.sfx}
+                        onChange={(e) => setSkipReasons((r) => ({ ...r, sfx: e.target.value }))}
+                        placeholder="Optional skip reason..."
+                        className="flex-1 min-w-[200px] h-8 px-2.5 rounded bg-[#14161C] border border-[#30353E] text-[11px] text-white/80"
+                      />
+                      <button
+                        onClick={() => void handleGenerateSceneSfx()}
+                        disabled={audioBusy !== null}
+                        className="h-8 px-4 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-white text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                      >
+                        {audioBusy === 'sfx' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                        <span>{audioBusy === 'sfx' ? 'Synthesizing SFX...' : 'Generate Scene SFX WAV'}</span>
+                      </button>
+                    </div>
+
+                    {sceneSfxClip?.audioUrl && (
+                      <div className="p-3 rounded bg-[#14161C] border border-[#30353E] space-y-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-medium text-emerald-300">{sceneSfxClip.name}</span>
+                          <button
+                            onClick={() => setAudioLightboxClip(sceneSfxClip)}
+                            className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-[11px] text-white cursor-pointer"
+                          >
+                            Waveform &amp; Versions ({sceneSfxClip.versions?.length ?? 1})
+                          </button>
+                        </div>
+                        <audio src={sceneSfxClip.audioUrl} controls className="w-full" />
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
+            </div>
+          ) : stageSection === 'continuity' ? (
+            <div className="max-w-4xl w-full mx-auto space-y-4 select-text">
+              {(() => {
+                const voClip = project.audioClips.find((a) => a.type === 'voiceover' && a.sceneId === selectedScene.id)
+                  ?? project.audioClips.find((a) => a.type === 'voiceover');
+                const musClip = project.audioClips.find((a) => a.type === 'music' && a.sceneId === selectedScene.id)
+                  ?? project.audioClips.find((a) => a.type === 'music');
+                const sfxClip = project.audioClips.find((a) => a.type === 'sfx' && a.sceneId === selectedScene.id)
+                  ?? project.audioClips.find((a) => a.type === 'sfx');
+                const stageReport = evaluateStageValidation(project, 'video', generationTasks);
+                return (
+                  <section className="p-4 rounded bg-[#191C21] border border-[#30353E] space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#30353E] pb-3">
+                      <div>
+                        <h2 className="text-sm font-semibold text-white">
+                          Audio-Visual Continuity &amp; Synchronized Production Preview
+                        </h2>
+                        <p className="text-[11px] text-[#A6ADB8]">
+                          Plays scene video locked to Voiceover, Music, and SFX + verifies Stage 05 readiness before Edit.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={handlePlaySynchronizedAv}
+                          disabled={!selectedScene.videoUrl}
+                          className="h-8 px-3.5 rounded bg-white text-black font-semibold text-xs inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                        >
+                          <Play className="w-3.5 h-3.5" />
+                          <span>Play Synchronized AV</span>
+                        </button>
+                        <button
+                          onClick={() => void handleRunAvContinuityAudit()}
+                          disabled={checkingContinuity}
+                          className="h-8 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-xs text-white inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          {checkingContinuity && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          <span>Run AV Continuity Inspector</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {selectedScene.videoUrl && (
+                      <div className="aspect-video rounded bg-black overflow-hidden border border-[#30353E]">
+                        <video ref={videoRef} src={selectedScene.videoUrl} controls playsInline className="w-full h-full object-contain" />
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[11px]">
+                      <div className="p-2.5 rounded bg-[#14161C] border border-[#30353E] space-y-1.5">
+                        <div className="font-semibold text-white">Voiceover Track</div>
+                        {voClip?.audioUrl ? (
+                          <audio ref={syncVoRef} src={voClip.audioUrl} controls className="w-full h-8" />
+                        ) : (
+                          <span className="text-amber-300">
+                            {project.optionalSkips?.voiceover?.skipped ? 'Marked Optional ✓' : 'Not generated yet'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="p-2.5 rounded bg-[#14161C] border border-[#30353E] space-y-1.5">
+                        <div className="font-semibold text-white">Music Underscore</div>
+                        {musClip?.audioUrl ? (
+                          <audio ref={syncMusRef} src={musClip.audioUrl} controls className="w-full h-8" />
+                        ) : (
+                          <span className="text-amber-300">
+                            {project.optionalSkips?.music?.skipped ? 'Marked Optional ✓' : 'Not generated yet'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="p-2.5 rounded bg-[#14161C] border border-[#30353E] space-y-1.5">
+                        <div className="font-semibold text-white">Sound Effects</div>
+                        {sfxClip?.audioUrl ? (
+                          <audio ref={syncSfxRef} src={sfxClip.audioUrl} controls className="w-full h-8" />
+                        ) : (
+                          <span className="text-amber-300">
+                            {project.optionalSkips?.sfx?.skipped ? 'Marked Optional ✓' : 'Not generated yet'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {continuityReportText && (
+                      <div className="p-3 rounded bg-[#14161C] border border-emerald-500/35 text-xs text-emerald-100 whitespace-pre-wrap">
+                        {continuityReportText}
+                      </div>
+                    )}
+
+                    <div className="p-3 rounded bg-[#14161C] border border-[#30353E] flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs text-[#A6ADB8]">
+                        Stage 05 Validation Score: <strong className="text-white">{stageReport.score}%</strong> ·{' '}
+                        {stageReport.blockers.length} critical blocker(s)
+                      </span>
+                      <button
+                        onClick={() => {
+                          if (stageReport.signal === 'RED') {
+                            flash(`Blocked: ${stageReport.blockers[0]?.title}`);
+                            return;
+                          }
+                          setStageApproval('video', true, 'Stage 05 Video & Sound approved for Post-Production');
+                          handoffToPage('edit', 'Stage 05 approved — unlocked Edit & Post-Production workspaces');
+                        }}
+                        className="h-8 px-4 rounded-full bg-[#30D158] hover:bg-[#28BD4D] text-black font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Approve Stage 05 &amp; Unlock Post-Production</span>
+                      </button>
+                    </div>
+                  </section>
+                );
+              })()}
             </div>
           ) : (
             <div className="max-w-5xl w-full mx-auto space-y-4">
@@ -1340,6 +2109,49 @@ export function VideoStudioPage() {
           onReject={() => updateScene(selectedScene.id, { approvalStatus: 'draft' })}
           onRegenerate={async () => {
             await handleGenerateClip();
+          }}
+        />
+      )}
+
+      {audioLightboxClip?.audioUrl && (
+        <MediaLightboxModal
+          open={Boolean(audioLightboxClip)}
+          onClose={() => setAudioLightboxClip(null)}
+          title={audioLightboxClip.name}
+          mediaType="audio"
+          mediaUrl={audioLightboxClip.audioUrl}
+          prompt={audioLightboxClip.promptOrText}
+          waveformPeaks={audioLightboxClip.waveformPeaks}
+          durationSec={audioLightboxClip.durationSec}
+          taskKind={audioLightboxClip.type}
+          versions={(audioLightboxClip.versions ?? []).map((v, i, arr) => ({
+            id: v.id,
+            label: `v${arr.length - i}`,
+            url: v.url || '',
+            prompt: v.promptOrText,
+            model: v.model,
+            approved: v.approved,
+          }))}
+          onSelectVersion={(ver) => {
+            const match = (audioLightboxClip.versions ?? []).find((v) => v.id === ver.id);
+            if (!match?.url) return;
+            updateAudioClip(audioLightboxClip.id, {
+              audioUrl: match.url,
+              audioMediaId: match.mediaId,
+              durationSec: match.durationSec,
+            });
+            setAudioLightboxClip({ ...audioLightboxClip, audioUrl: match.url });
+          }}
+          onRestoreVersion={(ver) => {
+            const match = (audioLightboxClip.versions ?? []).find((v) => v.id === ver.id);
+            if (!match?.url) return;
+            appendAudioClipVersion(audioLightboxClip.id, {
+              url: match.url,
+              mediaId: match.mediaId,
+              promptOrText: match.promptOrText,
+              model: `Restored (${match.model})`,
+              durationSec: match.durationSec,
+            });
           }}
         />
       )}

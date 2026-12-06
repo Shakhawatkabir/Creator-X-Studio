@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { AlertTriangle, Download, Loader2, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, Download, Loader2, Lock, RefreshCw, X } from 'lucide-react';
 import { TopBar } from './components/layout/TopBar';
 import { BottomDock } from './components/layout/BottomDock';
 import { SettingsModal } from './components/layout/SettingsModal';
@@ -13,6 +13,7 @@ import { HandoffBanner } from './components/ui/HandoffBanner';
 import { StudioErrorBoundary } from './components/ui/ErrorBoundary';
 import { useStudioStore } from './store/useStudioStore';
 import { checkLocalBridge } from './services/aiEngine';
+import { isPreProdStage, isStageLocked, STAGE_LABELS } from './services/approvalEngine';
 import { exportDaVinciFcpxml, exportFullProjectJson } from './utils/exporters';
 import { exportOrganizedProjectBundle } from './utils/projectBundle';
 import { getMediaObjectUrl, persistImageSourceToVault } from './utils/mediaDb';
@@ -201,6 +202,9 @@ export function App() {
       }
       for (const a of proj.audioClips) {
         if (a.audioMediaId && !a.audioUrl) neededIds.add(a.audioMediaId);
+        for (const av of a.versions ?? []) {
+          if (av.mediaId && !av.url) neededIds.add(av.mediaId);
+        }
       }
       for (const m of proj.mediaLibrary ?? []) {
         if (m.mediaId && !m.url) neededIds.add(m.mediaId);
@@ -368,9 +372,17 @@ export function App() {
       }
       if (e.altKey && !e.shiftKey && e.key >= '1' && e.key <= '9') {
         const idx = Number(e.key) - 1;
-        if (PAGE_ORDER[idx]) {
+        const target = PAGE_ORDER[idx];
+        if (target) {
           e.preventDefault();
-          setActivePage(PAGE_ORDER[idx]);
+          if (isPreProdStage(target)) {
+            const lock = isStageLocked(project, target);
+            if (lock.locked) {
+              notify(`Stage locked: ${lock.reason}`);
+              return;
+            }
+          }
+          setActivePage(target);
         }
       }
     };
@@ -378,7 +390,39 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [setActivePage, undo, redo, project, autoColorBalance]);
 
+  const currentLock = isPreProdStage(activePage)
+    ? isStageLocked(project, activePage)
+    : { locked: false };
+
   const renderPage = () => {
+    if (currentLock.locked) {
+      return (
+        <div className="h-full w-full flex items-center justify-center p-6 bg-[#111318]">
+          <div className="max-w-md w-full p-6 rounded-2xl bg-[#181A20]/90 backdrop-blur-xl border border-white/10 shadow-2xl text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-[#FF453A]/15 border border-[#FF453A]/35 text-[#FF6961] mx-auto flex items-center justify-center">
+              <Lock className="w-6 h-6" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-base font-semibold text-white">
+                {STAGE_LABELS[activePage as keyof typeof STAGE_LABELS]} is Locked
+              </h2>
+              <p className="text-xs text-white/65 leading-relaxed">
+                {currentLock.reason}
+              </p>
+            </div>
+            {currentLock.blockingStage && (
+              <button
+                onClick={() => setActivePage(currentLock.blockingStage!)}
+                className="h-9 px-5 rounded-full bg-[#30D158] hover:bg-[#28BD4D] text-black text-xs font-semibold cursor-pointer"
+              >
+                Open {STAGE_LABELS[currentLock.blockingStage]} &amp; Approve
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
     switch (activePage) {
       case 'brainstorm':
         return <BrainstormPage />;

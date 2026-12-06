@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { runStudioAgent } from '../services/agentOrchestrator';
+import { evaluateStageValidation } from '../services/approvalEngine';
 import { generateFullFlowPipeline } from '../services/flowPipeline';
 import { exportAllPromptsTxt, exportIdeaAndStoryMarkdown } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
@@ -174,6 +175,7 @@ export function BrainstormPage() {
     setStoryVersionStatus,
     addGenerationTask,
     updateGenerationTask,
+    setStageApproval,
     handoffToPage,
   } = useStudioStore();
 
@@ -190,7 +192,8 @@ export function BrainstormPage() {
   const [activeTab, setActiveTab] = useState<MainTab>('idea');
   const [navSearch, setNavSearch] = useState('');
   const [buildingPipeline, setBuildingPipeline] = useState(false);
-  const [stageGenerating, setStageGenerating] = useState<'brief' | 'story' | 'script' | null>(null);
+  const [stageGenerating, setStageGenerating] = useState<'brief' | 'story' | 'script' | 'variations' | 'consistency' | null>(null);
+  const [consistencyNotes, setConsistencyNotes] = useState<string | null>(null);
   const [pendingTemplate, setPendingTemplate] = useState<(typeof TEMPLATE_LIBRARY)[number] | null>(null);
   const [rewriting, setRewriting] = useState<'expand' | 'shorten' | null>(null);
   const [chatInput, setChatInput] = useState('');
@@ -487,8 +490,80 @@ export function BrainstormPage() {
     }
   };
 
+  const handleGenerateVariations = async () => {
+    const seedIdea = project.ideaNotes.trim() || project.logline.trim() || project.title;
+    if (!seedIdea || stageGenerating) return;
+    setStageGenerating('variations');
+    const taskId = addGenerationTask({
+      workspace: 'brainstorm',
+      label: 'Generate 3 Concept Variations',
+      status: 'processing',
+      model: 'Master Creative Director',
+      promptSnapshot: seedIdea.slice(0, 120),
+    });
+    try {
+      const res = await runStudioAgent({
+        agentId: 'master-creative-director',
+        skill: 'idea-development',
+        prompt: `Generate 3 distinct creative concept variations for "${project.title}" (${project.genre}, ${project.aspectRatio}, ${brief.targetDurationSec}s).\nBase premise: ${seedIdea}\nRespond ONLY as valid JSON array: [{"title":"...","logline":"...","pitch":"2 sentence pitch"}]`,
+        settings: engineSettings,
+      });
+      const cleaned = res.text.replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim();
+      const parsed = JSON.parse(cleaned) as Array<{ title?: string; logline?: string; pitch?: string }>;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        updateProjectMeta({
+          conceptVariations: parsed.slice(0, 3).map((v, idx) => ({
+            id: `cvar_${Date.now()}_${idx}`,
+            title: String(v.title || `Concept ${idx + 1}`),
+            logline: String(v.logline || ''),
+            pitch: String(v.pitch || ''),
+          })),
+        });
+        updateGenerationTask(taskId, { status: 'completed' });
+        flashNotice(`Generated ${Math.min(3, parsed.length)} concept variations.`);
+      }
+    } catch (err) {
+      updateGenerationTask(taskId, { status: 'failed', error: err instanceof Error ? err.message : 'Variations failed' });
+      flashNotice('Could not generate concept variations.');
+    } finally {
+      setStageGenerating(null);
+    }
+  };
+
+  const handleStoryConsistencyReview = async () => {
+    if (stageGenerating) return;
+    setStageGenerating('consistency');
+    setConsistencyNotes(null);
+    const localReport = evaluateStageValidation(project, 'brainstorm');
+    const summaryPrefix =
+      localReport.blockers.length > 0
+        ? `Blockers (${localReport.blockers.length}): ${localReport.blockers.map((b) => b.title).join('; ')}`
+        : localReport.warnings.length > 0
+        ? `Warnings (${localReport.warnings.length}): ${localReport.warnings.map((w) => w.title).join('; ')}`
+        : 'All structural metadata checks pass.';
+    try {
+      const res = await runStudioAgent({
+        agentId: 'production-qa',
+        skill: 'production-quality-control',
+        prompt: `Audit consistency across Creative Brief, Logline, Screenplay, and Scene Outline for "${project.title}" (${project.genre}, ${project.aspectRatio}, ${brief.targetDurationSec}s):\nGoal: ${brief.goal}\nLogline: ${project.logline}\nScenes: ${project.scenes.map((s) => `${s.order}. ${s.title} (${s.durationSec}s)`).join(' | ')}\nScript excerpt: ${project.storyScript.slice(0, 900)}\nGive 3-4 crisp bullet findings or confirm consistency.`,
+        settings: engineSettings,
+      });
+      setConsistencyNotes(`${summaryPrefix}\n\n${res.text}`);
+    } catch {
+      setConsistencyNotes(summaryPrefix);
+    } finally {
+      setStageGenerating(null);
+    }
+  };
+
   const handleApproveAndOpenStoryboard = () => {
+    const report = evaluateStageValidation(project, 'brainstorm');
+    if (report.signal === 'RED') {
+      flashNotice(`Blocked: ${report.blockers[0]?.title ?? 'Fix critical items before approving.'}`);
+      return;
+    }
     saveStoryVersion('Approved for Storyboard', 'approved');
+    setStageApproval('brainstorm', true, `Approved (${report.score}%) from Brainstorm`);
     handoffToPage(
       'storyboard',
       `${project.scenes.length} scenes (${totalSceneDuration}s) approved from Brainstorm`
@@ -848,6 +923,14 @@ export function BrainstormPage() {
                 <div className="p-3.5 rounded bg-[#191C21] border border-[#30353E] flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
+                      onClick={() => void handleGenerateVariations()}
+                      disabled={stageGenerating !== null || buildingPipeline}
+                      className="h-8 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] disabled:opacity-50 text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
+                    >
+                      {stageGenerating === 'variations' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>3 Variations</span>
+                    </button>
+                    <button
                       onClick={() => handleDistinctStageGenerate('brief')}
                       disabled={stageGenerating !== null || buildingPipeline}
                       className="h-8 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] disabled:opacity-50 text-[12px] text-[#F2F4F7] inline-flex items-center gap-1.5"
@@ -871,6 +954,14 @@ export function BrainstormPage() {
                       {stageGenerating === 'script' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       <span>3. Generate Script</span>
                     </button>
+                    <button
+                      onClick={() => void handleStoryConsistencyReview()}
+                      disabled={stageGenerating !== null}
+                      className="h-8 px-3 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-emerald-500/35 disabled:opacity-50 text-[12px] text-emerald-300 inline-flex items-center gap-1.5"
+                    >
+                      {stageGenerating === 'consistency' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>QA Review</span>
+                    </button>
                   </div>
                   <button
                     onClick={handleGenerateScriptAndScenes}
@@ -885,6 +976,35 @@ export function BrainstormPage() {
                     <span>{buildingPipeline ? 'Building Outline...' : 'Create Scene Outline'}</span>
                   </button>
                 </div>
+
+                {project.conceptVariations && project.conceptVariations.length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                    {project.conceptVariations.map((cv) => (
+                      <div key={cv.id} className="p-3 rounded bg-[#191C21] border border-[#30353E] space-y-1.5">
+                        <div className="text-[12px] font-semibold text-white">{cv.title}</div>
+                        <div className="text-[11px] text-[#69A9E8] italic">{cv.logline}</div>
+                        <p className="text-[11px] text-[#A6ADB8]">{cv.pitch}</p>
+                        <button
+                          onClick={() => {
+                            saveStoryVersion('Before Concept Variation', 'draft');
+                            updateProjectMeta({ logline: cv.logline, ideaNotes: `${cv.title}\n\n${cv.pitch}` });
+                            flashNotice(`Applied concept variation "${cv.title}" (prior draft backed up).`);
+                          }}
+                          className="h-6 px-2.5 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#30353E] text-[10px] text-white cursor-pointer"
+                        >
+                          Use This Pitch
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {consistencyNotes && (
+                  <div className="p-3.5 rounded bg-[#151A22] border border-emerald-500/35 text-[12px] text-emerald-100 whitespace-pre-wrap select-text">
+                    <div className="font-semibold text-emerald-300 mb-1">Production QA · Story Consistency Review</div>
+                    {consistencyNotes}
+                  </div>
+                )}
               </div>
             )}
 
@@ -948,14 +1068,91 @@ export function BrainstormPage() {
 
                   <div className="space-y-1.5">
                     <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
-                      Visual Style Reference & Lens Direction
+                      Visual Style Reference &amp; Lens Direction
                     </label>
                     <textarea
                       value={brief.styleRef}
                       onChange={(e) => updateBrief({ styleRef: e.target.value })}
-                      rows={3}
+                      rows={2}
                       className="w-full p-2.5 rounded bg-[#22262D] border border-[#30353E] text-[13px] text-[#F2F4F7] focus:outline-none focus:border-[#F04B5B]"
                     />
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                        Subgenre &amp; Narrative Structure
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          value={brief.subgenre ?? ''}
+                          onChange={(e) => updateBrief({ subgenre: e.target.value })}
+                          placeholder="Subgenre (e.g. Cyberpunk Noir)"
+                          className="h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                        />
+                        <select
+                          value={brief.narrativeStructure ?? 'three-act'}
+                          onChange={(e) =>
+                            updateBrief({
+                              narrativeStructure: e.target.value as CreativeBrief['narrativeStructure'],
+                            })
+                          }
+                          className="h-9 px-2 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                        >
+                          <option value="three-act">3-Act Feature Arc</option>
+                          <option value="heros-journey">Hero&apos;s Journey</option>
+                          <option value="commercial-hook">Commercial Hook-Benefit-CTA</option>
+                          <option value="documentary-arc">Documentary Investigative Arc</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                        Cinematic References (Films / DP Style)
+                      </label>
+                      <input
+                        value={brief.cinematicRefs ?? ''}
+                        onChange={(e) => updateBrief({ cinematicRefs: e.target.value })}
+                        placeholder="e.g. Blade Runner 2049, Roger Deakins neon silhouette lighting"
+                        className="w-full h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                        Voiceover / Narration Plan
+                      </label>
+                      <input
+                        value={brief.narrationDirection ?? ''}
+                        onChange={(e) => updateBrief({ narrationDirection: e.target.value })}
+                        placeholder="Intimate first-person baritone..."
+                        className="w-full h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                        Initial Music Direction
+                      </label>
+                      <input
+                        value={brief.musicDirection ?? ''}
+                        onChange={(e) => updateBrief({ musicDirection: e.target.value })}
+                        placeholder="95 BPM dark analog synth pad..."
+                        className="w-full h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-[#A6ADB8] uppercase tracking-wider">
+                        Sound Design Requirements
+                      </label>
+                      <input
+                        value={brief.soundDesignDirection ?? ''}
+                        onChange={(e) => updateBrief({ soundDesignDirection: e.target.value })}
+                        placeholder="Heavy rain, wet footsteps, sub boom..."
+                        className="w-full h-9 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>

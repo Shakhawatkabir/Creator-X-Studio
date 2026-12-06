@@ -5,10 +5,16 @@
 2. **Keep pages modular**: Large workspaces (especially Edit Page) must split sub-panels into `src/components/<page>/` instead of growing monolithic single files.
 3. **Shared visual logic stays in `src/utils/`**: Color grading CSS/Canvas formulas live only in `src/utils/colorFilter.ts`, and video encoding lives only in `src/utils/videoRenderer.ts` so Edit, Color, Video, and Deliver never drift out of sync.
 4. **Always run full verification before pushing**:
+   - `npm.cmd test` (all automated workflow, ZIP package, prompt, agent/skill, and security tests passing)
    - `npx.cmd tsc -b --force` (0 TypeScript errors)
    - `npm.cmd run build` (clean Vite production bundle for Vercel)
 
 ## Version History
+- **v4.0 (Current Production Architecture)**:
+  - **Sequential Approval Engine (`src/services/approvalEngine.ts`, `ProductionStageBar.tsx`, `BottomDock.tsx`, `App.tsx`)**: Enforces 5 sequential stages (`01 Brainstorm → 02 Storyboard → 03 Characters → 04 Images → 05 Video & Sound`) with real `LOCKED/BLOCKED/NEEDS_REVIEW/READY_FOR_APPROVAL/APPROVED/REJECTED/STALE` states, `RED/AMBER/GREEN` validation signals, centralized Diagnostics & Master Problem Solver recovery, and zero approval restrictions on Workspaces 06–09.
+  - **Stage 05 Integrated Video & Sound Studio (`src/pages/VideoStudioPage.tsx`, `src/services/stageAudioEngine.ts`)**: 5 unified sections (`Video | Voiceover | Music | Sound Effects | Continuity & Preview`) with real WAV synthesis (`OfflineAudioContext` + Local TTS Bridge), non-destructive `AudioVersionItem[]` history, synchronized AV preview, and explicit "Not Required" optional asset skip records.
+  - **18 Specialist Agents + 30 Modular Skills + Master Problem Solver + Prompt Doctor (`agentOrchestrator.ts`, `skillRegistry.ts`, `promptDoctor.ts`)**: Complexity-aware `SMALL/MEDIUM/HEAVY` tiering, concurrency queue, in-flight deduplication, before/after Prompt Doctor diffs (capped at 3 retries), and least-privilege safe custom agent templates in Settings.
+  - **Server-Side Security Proxy (`api/ai/chat.mjs`, `api/ai/health.mjs`, `server/index.mjs`)**: Zero `VITE_*` secrets in client bundle or `localStorage`, plus `.cxstudio` binary ZIP export/import (`src/utils/zipArchive.ts`, `src/utils/projectBundle.ts`, `ProjectManagerModal.tsx`).
 - **v0.1**: Initial 9-page DaVinci Resolve-style scaffold + Local Bridge (`server/index.mjs`).
 - **v0.2**: AI Flow Auto-Pipeline (`flowPipeline.ts`) + Multi-Scene Storyboard views.
 - **v0.3**: DaVinci Resolve 21 Project Manager startup screen + Multi-project persistence + Vercel SPA config.

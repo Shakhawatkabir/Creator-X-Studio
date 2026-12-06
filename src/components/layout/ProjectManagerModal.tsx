@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Archive,
   Check,
   Clock,
   Copy,
@@ -10,6 +11,7 @@ import {
   LayoutGrid,
   List,
   Music,
+  Pencil,
   Play,
   Plus,
   Search,
@@ -20,6 +22,10 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { exportFullProjectJson } from '../../utils/exporters';
+import {
+  exportNativeCxStudioPackage,
+  importNativeCxStudioOrJsonFile,
+} from '../../utils/projectBundle';
 import type { StudioProject } from '../../types/studio';
 
 type AspectFilter = 'all' | StudioProject['aspectRatio'];
@@ -41,18 +47,25 @@ export function ProjectManagerModal({
   const {
     projects,
     project: activeProject,
+    agentRunLogs,
     createProject,
     switchProject,
     duplicateProject,
     deleteProject,
+    renameProject,
+    toggleArchiveProject,
     importProjectJson,
   } = useStudioStore();
 
   const [selectedId, setSelectedId] = useState<string>(activeProject.id);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [aspectFilter, setAspectFilter] = useState<AspectFilter>('all');
+  const [showArchived, setShowArchived] = useState(false);
   const [sortBy, setSortBy] = useState<'recent' | 'name' | 'scenes'>('recent');
   const [search, setSearch] = useState('');
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [draftTitle, setDraftTitle] = useState('');
+  const [packageNotice, setPackageNotice] = useState<string | null>(null);
   const [creatingNew, setCreatingNew] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newAspect, setNewAspect] = useState<StudioProject['aspectRatio']>('16:9');
@@ -79,6 +92,8 @@ export function ProjectManagerModal({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = projects.filter((p) => {
+      if (!showArchived && p.archived) return false;
+      if (showArchived && !p.archived) return false;
       if (aspectFilter !== 'all' && p.aspectRatio !== aspectFilter) return false;
       if (!q) return true;
       return `${p.title} ${p.genre} ${p.logline} ${p.aspectRatio}`.toLowerCase().includes(q);
@@ -88,7 +103,7 @@ export function ProjectManagerModal({
       if (sortBy === 'scenes') return b.scenes.length - a.scenes.length;
       return (b.updatedAt || '').localeCompare(a.updatedAt || '');
     });
-  }, [projects, search, aspectFilter, sortBy]);
+  }, [projects, search, aspectFilter, sortBy, showArchived]);
 
   if (!open) return null;
 
@@ -127,15 +142,24 @@ export function ProjectManagerModal({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const parsed = JSON.parse(await file.text()) as StudioProject;
-      if (parsed?.title && Array.isArray(parsed?.scenes)) {
-        importProjectJson(parsed);
-        setSelectedId(parsed.id);
+      const res = await importNativeCxStudioOrJsonFile(
+        file,
+        projects.map((p) => p.id)
+      );
+      if (res.ok) {
+        importProjectJson(res.project);
+        setSelectedId(res.project.id);
+        setPackageNotice(
+          `Imported "${res.project.title}"${res.restoredMediaCount > 0 ? ` with ${res.restoredMediaCount} binary media files.` : '.'}`
+        );
+      } else {
+        setPackageNotice(res.error);
       }
     } catch {
-      // ignore invalid json
+      setPackageNotice('Failed to import project package.');
     } finally {
       e.target.value = '';
+      setTimeout(() => setPackageNotice(null), 4000);
     }
   };
 
@@ -189,17 +213,17 @@ export function ProjectManagerModal({
           <input
             ref={fileRef}
             type="file"
-            accept=".json"
+            accept=".cxstudio,.zip,.json,.cxproj.json"
             onChange={handleImportFile}
             className="hidden"
           />
           <button
             onClick={() => fileRef.current?.click()}
             className="btn-studio btn-secondary btn-pill px-3.5 py-1.5 text-xs"
-            title="Import Project Backup (.json)"
+            title="Import .cxstudio Package or .cxproj.json Backup"
           >
             <Upload className="w-3.5 h-3.5 text-cyan-400" />
-            <span className="hidden sm:inline">Import</span>
+            <span className="hidden sm:inline">Import .cxstudio</span>
           </button>
 
           <button
@@ -251,6 +275,17 @@ export function ProjectManagerModal({
             </div>
 
             <div className="flex items-center gap-2 text-xs">
+              <button
+                onClick={() => setShowArchived((v) => !v)}
+                className={`px-2.5 py-1 rounded-md border text-[11px] inline-flex items-center gap-1 cursor-pointer ${
+                  showArchived
+                    ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+                    : 'bg-[#15171f] border-[#282c3a] text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Archive className="w-3 h-3" />
+                <span>{showArchived ? 'Archived' : 'Active'}</span>
+              </button>
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
@@ -594,10 +629,48 @@ export function ProjectManagerModal({
               </div>
 
               <div className="space-y-1">
-                <h3 className="text-sm font-bold text-white leading-snug">
-                  {selectedProject.title}
-                </h3>
+                {editingTitle ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      renameProject(selectedProject.id, draftTitle);
+                      setEditingTitle(false);
+                    }}
+                    className="flex items-center gap-1.5"
+                  >
+                    <input
+                      autoFocus
+                      value={draftTitle}
+                      onChange={(e) => setDraftTitle(e.target.value)}
+                      className="flex-1 studio-input rounded px-2 py-1 text-xs text-white"
+                    />
+                    <button type="submit" className="px-2 py-1 rounded bg-emerald-500 text-black text-[10px] font-semibold">
+                      Save
+                    </button>
+                  </form>
+                ) : (
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-white leading-snug truncate">
+                      {selectedProject.title}
+                    </h3>
+                    <button
+                      onClick={() => {
+                        setDraftTitle(selectedProject.title);
+                        setEditingTitle(true);
+                      }}
+                      title="Rename Project"
+                      className="p-1 rounded text-zinc-400 hover:text-white cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
                 <div className="text-[11px] text-cyan-300 font-medium">{selectedProject.genre}</div>
+                {packageNotice && (
+                  <div className="p-2 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] text-sky-200">
+                    {packageNotice}
+                  </div>
+                )}
                 {selectedProject.logline && (
                   <p className="text-[11px] text-zinc-400 leading-relaxed pt-1 line-clamp-3">
                     {selectedProject.logline}
@@ -644,6 +717,24 @@ export function ProjectManagerModal({
                   className="btn-studio btn-secondary py-1.5 text-[11px]"
                 >
                   <Copy className="w-3 h-3" /> Duplicate
+                </button>
+                <button
+                  onClick={() => toggleArchiveProject(selectedProject.id)}
+                  className="btn-studio btn-secondary py-1.5 text-[11px]"
+                >
+                  <Archive className="w-3 h-3" /> {selectedProject.archived ? 'Restore' : 'Archive'}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={async () => {
+                    const res = await exportNativeCxStudioPackage(selectedProject, agentRunLogs);
+                    setPackageNotice(`Exported ${res.filename} (${res.mediaCount} binary files).`);
+                    setTimeout(() => setPackageNotice(null), 4000);
+                  }}
+                  className="btn-studio btn-secondary py-1.5 text-[11px] text-emerald-300"
+                >
+                  <Download className="w-3 h-3" /> .cxstudio
                 </button>
                 <button
                   onClick={() => exportFullProjectJson(selectedProject)}

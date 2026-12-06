@@ -9,6 +9,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "bridge": "node server/index.mjs",
+    "test": "node scripts/run-tests.mjs",
     "desktop": "vite build --mode electron && electron electron/main.cjs",
     "desktop:dev": "electron electron/main.cjs"
   },

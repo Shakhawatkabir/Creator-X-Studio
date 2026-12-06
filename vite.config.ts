@@ -8,6 +8,12 @@ export default defineConfig(({ mode }) => ({
   server: {
     port: 5173,
     strictPort: false,
+    proxy: {
+      '/api/ai': {
+        target: 'http://127.0.0.1:4310',
+        changeOrigin: false,
+      },
+    },
   },
   build: {
     rollupOptions: {

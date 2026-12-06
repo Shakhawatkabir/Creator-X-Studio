@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIImage, type ImageReferenceInput } from '../services/aiEngine';
+import { evaluateStageValidation } from '../services/approvalEngine';
 import { persistImageSourceToVault } from '../utils/mediaDb';
 import { exportStoryboardCsv } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
@@ -107,6 +108,7 @@ export function StoryboardPage() {
     appendSceneFrameVersion,
     addGenerationTask,
     updateGenerationTask,
+    setStageApproval,
     handoffToPage,
   } = useStudioStore();
 
@@ -359,7 +361,13 @@ export function StoryboardPage() {
       project.scenes.map((s) => s.id),
       { approvalStatus: 'approved' }
     );
-    flash('All storyboard shots marked Approved.');
+    const report = evaluateStageValidation(project, 'storyboard');
+    if (report.signal !== 'RED') {
+      setStageApproval('storyboard', true, 'All storyboard shots approved & ordered');
+      flash('All storyboard shots & Stage 02 approved — Stage 03 Characters unlocked.');
+    } else {
+      flash(`Shots marked approved, fix blocker to unlock Cast: ${report.blockers[0]?.title}`);
+    }
   };
 
   const selectedIndex = selectedScene
@@ -414,15 +422,21 @@ export function StoryboardPage() {
             <span>CSV</span>
           </button>
           <button
-            onClick={() =>
+            onClick={() => {
+              const report = evaluateStageValidation(project, 'storyboard');
+              if (report.signal === 'RED') {
+                flash(`Blocked: ${report.blockers[0]?.title}`);
+                return;
+              }
+              setStageApproval('storyboard', true, 'Approved from Storyboard');
               handoffToPage(
                 'characters',
-                `${project.scenes.length} storyboard shots ready for cast assignment`
-              )
-            }
+                `${project.scenes.length} storyboard shots approved for cast assignment`
+              );
+            }}
             className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
-            <span>Sync Characters</span>
+            <span>Approve &amp; Open Cast</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
           <button
@@ -1202,11 +1216,104 @@ export function StoryboardPage() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] text-[#A6ADB8]">Lighting</label>
+                    <label className="text-[11px] font-medium text-[#A6ADB8]">Lighting</label>
                     <input
                       value={selectedScene.lighting}
                       onChange={(e) => updateScene(selectedScene.id, { lighting: e.target.value })}
                       className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[12px] text-[#F2F4F7]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[#A6ADB8]">Lens &amp; Composition</label>
+                      <input
+                        value={selectedScene.lensComposition ?? ''}
+                        onChange={(e) => updateScene(selectedScene.id, { lensComposition: e.target.value })}
+                        placeholder="35mm anamorphic, rule of thirds"
+                        className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[#A6ADB8]">Atmosphere</label>
+                      <input
+                        value={selectedScene.atmosphere ?? ''}
+                        onChange={(e) => updateScene(selectedScene.id, { atmosphere: e.target.value })}
+                        placeholder="Rain mist, neon haze"
+                        className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[#A6ADB8]">Narrative Purpose</label>
+                      <input
+                        value={selectedScene.narrativePurpose ?? ''}
+                        onChange={(e) => updateScene(selectedScene.id, { narrativePurpose: e.target.value })}
+                        placeholder="Establish stakes / turning point"
+                        className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[#A6ADB8]">Transition</label>
+                      <select
+                        value={selectedScene.transition}
+                        onChange={(e) =>
+                          updateScene(selectedScene.id, { transition: e.target.value as SceneItem['transition'] })
+                        }
+                        className="w-full h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                      >
+                        <option value="cut">Hard Cut</option>
+                        <option value="crossfade">Crossfade</option>
+                        <option value="fade-black">Fade Black</option>
+                        <option value="whip-pan">Whip Pan</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Start / End Frame Prompts & Audio Cues */}
+                <div className="pt-2 border-t border-[#30353E] space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#A6ADB8]">
+                    Keyframe Descriptions &amp; Audio Cues
+                  </div>
+                  <input
+                    value={selectedScene.startFrame.prompt}
+                    onChange={(e) =>
+                      updateScene(selectedScene.id, {
+                        startFrame: { ...selectedScene.startFrame, prompt: e.target.value },
+                      })
+                    }
+                    placeholder="Start Frame A description..."
+                    className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                  />
+                  <input
+                    value={selectedScene.endFrame.prompt}
+                    onChange={(e) =>
+                      updateScene(selectedScene.id, {
+                        endFrame: { ...selectedScene.endFrame, prompt: e.target.value },
+                      })
+                    }
+                    placeholder="End Frame B description..."
+                    className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                  />
+                  <input
+                    value={selectedScene.voiceoverText}
+                    onChange={(e) => updateScene(selectedScene.id, { voiceoverText: e.target.value })}
+                    placeholder="Voiceover cue..."
+                    className="w-full h-8 px-2.5 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      value={selectedScene.musicMood}
+                      onChange={(e) => updateScene(selectedScene.id, { musicMood: e.target.value })}
+                      placeholder="Music cue..."
+                      className="h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
+                    />
+                    <input
+                      value={selectedScene.sfxCues}
+                      onChange={(e) => updateScene(selectedScene.id, { sfxCues: e.target.value })}
+                      placeholder="SFX cues..."
+                      className="h-8 px-2 rounded bg-[#22262D] border border-[#30353E] text-[11px] text-[#F2F4F7]"
                     />
                   </div>
                 </div>

@@ -29,6 +29,9 @@ All cross-page state lives in ONE persisted Zustand store (`creator-x-studio-v3`
 - **`project.mediaLibrary[]`**: Shared imported images, video, and audio persisted in IndexedDB.
 - **`uiPreferences`**: Startup Project Manager toggle, Neutral Gray Viewer background, Broadcast Safe Area guides, Subtitle regions, AI Bar visibility.
 
-## 3. Dual-Mode AI Engine Layer
-- **Web Free Mode (Vercel / Browser):** Pollinations Flux & Text, Web Speech TTS, Procedural Web Audio SFX Synth, HTML5 Canvas + MediaRecorder WebM Video Renderer (`src/utils/videoRenderer.ts`).
-- **Local PC Mode (`server/index.mjs` on `:4310`):** Bridges local **Ollama**, **ComfyUI** (Flux, Wan 2.2, LTX-Video, HunyuanVideo), **Upscayl-NCNN Vulkan**, **LocalSoundsAPI** (Kokoro-82M, F5-TTS, ACE-Step, Stable Audio), and **FFmpeg**.
+## 3. Dual-Mode AI & Production Architecture (v4.0)
+- **Web Mode / Vercel Serverless (`api/ai/chat.mjs`, `api/ai/health.mjs`):** Zero client-side `VITE_*` secrets. AI reasoning/generation requests go through `/api/ai/chat` (and Local Bridge fallback/Vite proxy `/api/ai` in local development).
+- **Hardened Local AI Bridge (`server/index.mjs` on `127.0.0.1:4310`):** Loopback-bound, exact-origin CORS allowlist, timing-safe `Bearer BRIDGE_SESSION_TOKEN` authentication, model allowlist, DNS-checked SSRF guard, ComfyUI/Ollama/FFmpeg/Upscayl/Windows SAPI TTS orchestration.
+- **Sequential Approval State Machine (`src/services/approvalEngine.ts`):** 11 lifecycle states (`LOCKED | READY | QUEUED | GENERATING | VALIDATING | BLOCKED | NEEDS_REVIEW | READY_FOR_APPROVAL | APPROVED | REJECTED | FAILED`) across Workspaces 01–05 (`Brainstorm → Storyboard → Characters → Images → Video & Sound`) with explicit `APPROVE & CONTINUE` gating, upstream `STALE` invalidation, and `optionalSkips` recording. Workspaces 06–09 (`Edit`, `Color`, `Fairlight Audio`, `Deliver`) remain unrestricted.
+- **18-Agent & 30-Skill System (`src/services/agentOrchestrator.ts`, `src/services/skillRegistry.ts`):** Specialist agent registry with complexity-based power scaling (`eco` / `balanced` / `ultra`), concurrency semaphore, in-flight idempotency, Prompt Doctor (`src/services/promptDoctor.ts`), and Master Problem Solver least-privilege specialist creation.
+- **Native Portable `.cxstudio` ZIP Packaging (`src/utils/zipArchive.ts`, `src/utils/projectBundle.ts`):** 8-folder project hierarchy (`CreatorX_Project/01_BRAINSTORM/` through `08_PROJECT_HISTORY/`) packing binary IndexedDB PNG/WebM/WAV assets alongside CRC-32 verified manifests (zero credentials exported).

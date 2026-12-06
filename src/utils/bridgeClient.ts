@@ -2,8 +2,7 @@
  * Authenticated Local Bridge HTTP Client (`bridgeFetch`).
  * Resolves `BRIDGE_SESSION_TOKEN` from:
  * 1. Electron `contextBridge` (`window.creatorXDesktop.getBridgeToken()`)
- * 2. Local Vite env (`VITE_BRIDGE_SESSION_TOKEN`)
- * 3. Loopback `/auth/handshake` exchange (strictly origin-checked by `server/index.mjs`)
+ * 2. Loopback `/auth/handshake` exchange (strictly origin-checked by `server/index.mjs`)
  * Automatically attaches `Authorization: Bearer <token>` on all `/api/*` requests
  * and re-handshakes once on `401` if the bridge server was restarted.
  */
@@ -39,15 +38,7 @@ async function resolveBridgeToken(baseUrl: string, forceRefresh = false): Promis
     }
   }
 
-  // 2. Vite local env variable (if set in .env.local)
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  const envToken = env?.VITE_BRIDGE_SESSION_TOKEN?.trim();
-  if (!forceRefresh && envToken) {
-    cachedSessionToken = envToken;
-    return envToken;
-  }
-
-  // 3. Loopback origin-verified handshake
+  // 2. Loopback origin-verified handshake (no VITE_* secrets ever bundled in browser JS)
   if (!inflightHandshake) {
     inflightHandshake = (async () => {
       try {
