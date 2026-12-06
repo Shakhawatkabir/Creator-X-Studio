@@ -506,15 +506,20 @@ export function EditTimeline({
             </div>
           </div>
 
-          {/* A1 / A2 / A3 Resolve Audio Track Headers (dynamic height + Auto Select) */}
+          {/* A1 / A2 / A3 Resolve Audio Track Headers (dynamic height + Auto Select + calibrated dB) */}
           {(
             [
-              ['A1', 'VO', 'text-emerald-400'],
-              ['A2', 'MUS', 'text-amber-400'],
-              ['A3', 'SFX', 'text-teal-400'],
+              ['A1', 'VO', 'voiceover', 'text-emerald-400'],
+              ['A2', 'MUS', 'music', 'text-amber-400'],
+              ['A3', 'SFX', 'sfx', 'text-teal-400'],
             ] as const
-          ).map(([id, sub, col]) => {
+          ).map(([id, sub, typeKey, col]) => {
             const st = getTrack(id);
+            const tClips = project.audioClips.filter((c) => c.type === typeKey);
+            const avgVol = tClips.length
+              ? Math.round(tClips.reduce((a, c) => a + c.volume, 0) / tClips.length)
+              : 80;
+            const dbStr = st.muted ? '-∞' : `${((avgVol - 85) * 0.4).toFixed(1)}`;
             return (
               <div key={id} style={{ height: `${audioTrackHeight}px` }} className="border-b border-[#252832] px-2 flex items-center justify-between text-[9px]">
                 <div className="flex items-center gap-1">
@@ -526,20 +531,23 @@ export function EditTimeline({
                     }`}
                     title={`Auto Track Selector (${id})`}
                   >
-                    &lt;&gt;
+                    &lt;T&gt;
                   </button>
                   <span className="text-zinc-500 text-[8px]">{sub}</span>
                 </div>
                 <div className="flex items-center gap-1">
-                  <button onClick={() => updateTrackState(id, { locked: !st.locked })} className={`p-0.5 cursor-pointer ${st.locked ? 'text-amber-400' : 'text-zinc-600 hover:text-zinc-300'}`}>
+                  <button onClick={() => updateTrackState(id, { locked: !st.locked })} className={`p-0.5 cursor-pointer ${st.locked ? 'text-amber-400' : 'text-zinc-600 hover:text-zinc-300'}`} title={`Lock ${id}`}>
                     {st.locked ? <Lock className="w-2.5 h-2.5" /> : <Unlock className="w-2.5 h-2.5" />}
                   </button>
-                  <button onClick={() => updateTrackState(id, { solo: !st.solo })} className={`px-1 rounded-xs font-bold cursor-pointer ${st.solo ? 'bg-amber-400 text-zinc-950' : 'bg-[#252730] text-zinc-400'}`}>
+                  <button onClick={() => updateTrackState(id, { solo: !st.solo })} className={`px-1 rounded-xs font-bold cursor-pointer ${st.solo ? 'bg-amber-400 text-zinc-950' : 'bg-[#252730] text-zinc-400'}`} title={`Solo ${id}`}>
                     S
                   </button>
-                  <button onClick={() => updateTrackState(id, { muted: !st.muted })} className={`px-1 rounded-xs font-bold cursor-pointer ${st.muted ? 'bg-[#e5484d] text-white' : 'bg-[#252730] text-zinc-400'}`}>
+                  <button onClick={() => updateTrackState(id, { muted: !st.muted })} className={`px-1 rounded-xs font-bold cursor-pointer ${st.muted ? 'bg-[#e5484d] text-white' : 'bg-[#252730] text-zinc-400'}`} title={`Mute ${id}`}>
                     M
                   </button>
+                  <span className="font-mono text-[8px] text-zinc-500 w-7 text-right hidden sm:inline">
+                    {dbStr}
+                  </span>
                 </div>
               </div>
             );
@@ -549,7 +557,10 @@ export function EditTimeline({
         {/* RIGHT MULTI-TRACK TIMELINE CANVAS */}
         <div
           className="relative flex-1"
-          style={{ width: `${Math.max(960, (totalSec + 8) * pxPerSec)}px` }}
+          style={{
+            width: `${Math.max(960, (totalSec + 8) * pxPerSec)}px`,
+            backgroundImage: `repeating-linear-gradient(to right, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 1px, transparent 1px, transparent ${pxPerSec * 4}px)`,
+          }}
         >
           {/* Clickable / Draggable Time Ruler */}
           <div
