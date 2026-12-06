@@ -408,7 +408,7 @@ export function MediaLightboxModal({
                 <div
                   key={idx}
                   style={{ height: `${Math.max(10, Math.min(100, pk * 100))}%` }}
-                  className="flex-1 rounded-full bg-gradient-to-t from-[#3B82F6] to-[#93C5FD] opacity-85"
+                  className="flex-1 rounded-full bg-gradient-to-t from-[#F04B5B] to-[#FCA5A5] opacity-85"
                 />
               ))}
             </div>
@@ -544,7 +544,7 @@ export function MediaLightboxModal({
             <button
               onClick={handleAutoFixPrompt}
               disabled={autoFixing || repairAttempt >= MAX_PROMPT_REPAIR_ATTEMPTS}
-              className="h-7 px-3 rounded-full bg-[#3B82F6]/20 hover:bg-[#3B82F6]/30 border border-[#3B82F6]/40 text-[#93C5FD] text-[11px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              className="h-7 px-3 rounded-full bg-[#F04B5B]/20 hover:bg-[#F04B5B]/30 border border-[#F04B5B]/45 text-[#FCA5A5] text-[11px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               {autoFixing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -568,9 +568,9 @@ export function MediaLightboxModal({
 
         {/* Prompt Doctor Before/After Diff Preview (Never overwrites silently) */}
         {repairPreview && (
-          <div className="p-3 rounded-xl bg-[#10141C] border border-[#3B82F6]/40 space-y-2 text-[11px] select-text">
+          <div className="p-3.5 rounded-2xl lg-glass-soft border border-[#F04B5B]/40 space-y-2 text-[11px] select-text">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold text-[#93C5FD]">
+              <span className="font-semibold text-[#FCA5A5]">
                 Prompt Doctor Diagnosis: {repairPreview.diagnosis}
               </span>
               <div className="flex items-center gap-2">
@@ -612,21 +612,21 @@ export function MediaLightboxModal({
               }}
               rows={2}
               placeholder="Manually edit prompt or run Prompt Doctor Auto-Fix..."
-              className="flex-1 p-2.5 rounded-xl bg-black/40 border border-white/15 text-[12px] text-white placeholder:text-white/40 focus:outline-none focus:border-[#3B82F6] select-text"
+              className="flex-1 p-2.5 rounded-xl bg-black/45 border border-white/15 text-[12px] text-white placeholder:text-white/40 focus:outline-none focus:border-[#F04B5B] select-text"
             />
             {onReject && rejectedState && (
               <input
                 value={rejectNote}
                 onChange={(e) => setRejectNote(e.target.value)}
                 placeholder="Rejection reason (optional)..."
-                className="sm:w-48 p-2.5 rounded-xl bg-black/40 border border-[#F87171]/40 text-[12px] text-white placeholder:text-white/40 focus:outline-none select-text"
+                className="sm:w-48 p-2.5 rounded-xl bg-black/45 border border-[#F87171]/40 text-[12px] text-white placeholder:text-white/40 focus:outline-none select-text"
               />
             )}
             {onRegenerate && (
               <button
                 onClick={handleRegenerateClick}
                 disabled={regenerating}
-                className="h-10 px-4 rounded-xl bg-[#3B82F6] hover:bg-[#0070E0] text-white text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                className="h-10 px-4 rounded-full bg-gradient-to-b from-[#F04B5B] to-[#DC2626] hover:brightness-110 text-white text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${regenerating ? 'animate-spin' : ''}`} />
                 <span>Apply &amp; Regenerate</span>

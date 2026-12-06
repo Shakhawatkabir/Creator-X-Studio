@@ -472,7 +472,7 @@ export function App() {
               height: 620,
               left: '-8%',
               top: '-18%',
-              background: 'radial-gradient(circle, rgba(79,140,255,0.5), transparent 68%)',
+              background: 'radial-gradient(circle, rgba(255,255,255,0.08), transparent 68%)',
             }}
           />
           <span
@@ -482,7 +482,7 @@ export function App() {
               height: 520,
               right: '-6%',
               top: '-6%',
-              background: 'radial-gradient(circle, rgba(124,92,255,0.42), transparent 68%)',
+              background: 'radial-gradient(circle, rgba(240,75,91,0.08), transparent 68%)',
             }}
           />
           <span
@@ -492,7 +492,7 @@ export function App() {
               height: 700,
               left: '32%',
               bottom: '-42%',
-              background: 'radial-gradient(circle, rgba(34,211,238,0.24), transparent 68%)',
+              background: 'radial-gradient(circle, rgba(255,255,255,0.05), transparent 68%)',
             }}
           />
         </div>
@@ -555,7 +555,7 @@ export function App() {
                 <Suspense
                   fallback={
                     <div className="h-full w-full flex items-center justify-center gap-2 text-xs text-zinc-400">
-                      <Loader2 className="w-4 h-4 animate-spin text-[#4F8CFF]" />
+                      <Loader2 className="w-4 h-4 animate-spin text-[#F04B5B]" />
                       <span>Loading workspace...</span>
                     </div>
                   }
@@ -586,7 +586,7 @@ export function App() {
           <BottomDock onOpenProjects={() => setProjectsOpen(true)} />
 
           {toastMsg && (
-            <div className="fixed top-14 right-4 z-[110] px-4 py-2.5 rounded-xl resolve-menu-dropdown text-xs text-zinc-100 border-l-2 border-l-[#4F8CFF] shadow-2xl cx-fade-up">
+            <div className="fixed top-14 right-4 z-[110] px-4 py-2.5 rounded-2xl lg-glass text-xs text-zinc-100 border-l-2 border-l-[#F04B5B] shadow-2xl cx-fade-up">
               {toastMsg}
             </div>
           )}

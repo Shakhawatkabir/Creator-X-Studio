@@ -128,7 +128,7 @@ export function EditLeftPanel({
       {/* MEDIA POOL TAB */}
       {tab === 'media' && (
         <div className="flex-1 flex min-h-0 overflow-hidden">
-          <div className="w-24 bg-[#101520] border-r border-[#202A42] p-2 text-[10px] space-y-2 shrink-0">
+          <div className="w-24 bg-[#111317] border-r border-[#20222A] p-2 text-[10px] space-y-2 shrink-0">
             <div className="text-zinc-400 font-semibold flex items-center justify-between">
               <span>Bins</span>
               <button onClick={() => addScene()} className="btn-studio btn-ghost p-0.5" title="New Scene Clip">
@@ -162,7 +162,7 @@ export function EditLeftPanel({
           </div>
 
           <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-            <div className="p-1.5 border-b border-[#1F2940] flex items-center gap-1.5 bg-[#141A29]">
+            <div className="p-1.5 border-b border-[#1F2940] flex items-center gap-1.5 bg-[#15171C]">
               <div className="relative flex-1">
                 <Search className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-zinc-500" />
                 <input
@@ -223,8 +223,8 @@ export function EditLeftPanel({
                       title="Click to jump or drag onto V1 timeline"
                       className={`rounded overflow-hidden border text-left transition-all cursor-grab active:cursor-grabbing relative group ${
                         selectedSceneId === scene.id
-                          ? 'border-[#F87171] bg-[#1E273C]'
-                          : 'border-[#223052] bg-[#0F141F] hover:border-zinc-500'
+                          ? 'border-[#F87171] bg-[#22242B]'
+                          : 'border-[#282B33] bg-[#111216] hover:border-zinc-500'
                       }`}
                     >
                       <button
@@ -381,7 +381,7 @@ export function EditLeftPanel({
                   className={`w-full px-2 py-1.5 rounded text-left border flex items-center justify-between gap-2 text-[10px] cursor-pointer ${
                     selectedSceneId === scene.id
                       ? 'bg-[#1F293F] border-[#F87171] text-white'
-                      : 'bg-[#0F141F] border-[#1F283E] text-zinc-300 hover:border-zinc-500'
+                      : 'bg-[#111216] border-[#202229] text-zinc-300 hover:border-zinc-500'
                   }`}
                 >
                   <div className="truncate">
@@ -405,7 +405,7 @@ export function EditLeftPanel({
                 return (
                   <div
                     key={tr.id}
-                    className="p-2 rounded bg-[#0F141F] border border-[#1F283E] flex items-center justify-between gap-2 text-[10px]"
+                    className="p-2 rounded bg-[#111216] border border-[#202229] flex items-center justify-between gap-2 text-[10px]"
                   >
                     <span className="text-zinc-200 font-medium truncate">{tr.label}</span>
                     <div className="flex items-center gap-1 shrink-0">
@@ -454,7 +454,7 @@ export function EditLeftPanel({
                 (project.markers ?? []).map((mk) => (
                   <div
                     key={mk.id}
-                    className="p-2 rounded bg-[#0F141F] border border-[#1F283E] flex items-center justify-between gap-2 text-[10px]"
+                    className="p-2 rounded bg-[#111216] border border-[#202229] flex items-center justify-between gap-2 text-[10px]"
                   >
                     <button
                       onClick={() => setPlayheadSec(mk.sec)}

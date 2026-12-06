@@ -88,7 +88,7 @@ function getStatusBadge(status?: SceneItem['approvalStatus']) {
   }
   return {
     label: 'Draft',
-    cls: 'border-[#263252] bg-[#1A2440] text-[#94A3B8]',
+    cls: 'border-[#252830] bg-[#1C1E24] text-[#94A3B8]',
   };
 }
 
@@ -421,25 +421,25 @@ export function StoryboardPage() {
   return (
     <div className="flex flex-col h-full w-full bg-transparent text-[#F8FAFC] overflow-hidden select-none">
       {/* SUB-HEADER */}
-      <header className="h-12 shrink-0 border-b border-white/[0.06] bg-[#070B18]/40 backdrop-blur-2xl px-4 flex items-center justify-between gap-3">
+      <header className="h-12 shrink-0 border-b border-white/[0.06] bg-[#0A0B0E]/40 backdrop-blur-2xl px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={() => setLeftOpen((v) => !v)}
             title="Toggle Scene Navigator"
             className={`p-1.5 rounded border transition-colors ${
               leftOpen
-                ? 'border-[#263252] bg-[#1A2440] text-[#F8FAFC]'
+                ? 'border-[#252830] bg-[#1C1E24] text-[#F8FAFC]'
                 : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
             }`}
           >
             <PanelLeft className="w-4 h-4" />
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-full bg-[#4F8CFF]/15 border border-[#4F8CFF]/35 text-[#93C5FD]">
+            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-full bg-[#F04B5B]/15 border border-[#F04B5B]/35 text-[#FCA5A5]">
               03
             </span>
             <h1 className="text-[15px] font-semibold cx-hero-title truncate">Board</h1>
-            <span className="text-[#263252]">/</span>
+            <span className="text-[#252830]">/</span>
             <span className="text-[12px] text-[#94A3B8] truncate max-w-[200px]">{project.title}</span>
           </div>
           <span
@@ -454,7 +454,7 @@ export function StoryboardPage() {
 
         <div className="flex items-center gap-2">
           {notice && (
-            <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded bg-[#1A2440] border border-[#263252] text-[#7FB2FF]">
+            <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded bg-[#1C1E24] border border-[#252830] text-[#FCA5A5]">
               {notice}
             </span>
           )}
@@ -469,7 +469,7 @@ export function StoryboardPage() {
             onClick={handleGenerateMissingFrames}
             disabled={batchGenerating}
             title="Auto-generate the storyboard frame-by-frame from the story + Idea camera angles"
-            className="h-8 px-3 rounded-full border border-[#7FB2FF]/40 bg-[#3B82F6]/15 hover:bg-[#3B82F6]/25 text-[12px] font-medium text-[#93C5FD] inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="h-8 px-3 rounded-full border border-[#FCA5A5]/40 bg-[#F04B5B]/15 hover:bg-[#F04B5B]/25 text-[12px] font-medium text-[#FCA5A5] inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             {batchGenerating ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -501,7 +501,7 @@ export function StoryboardPage() {
             title="Toggle Shot Inspector"
             className={`p-1.5 rounded border transition-colors ${
               rightOpen
-                ? 'border-[#263252] bg-[#1A2440] text-[#F8FAFC]'
+                ? 'border-[#252830] bg-[#1C1E24] text-[#F8FAFC]'
                 : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
             }`}
           >
@@ -519,14 +519,14 @@ export function StoryboardPage() {
               style={{ width: leftWidth }}
               className="shrink-0 bg-[#0A1124]/55 border-r border-white/[0.06] backdrop-blur-xl flex flex-col min-h-0 overflow-hidden"
             >
-              <div className="p-3 border-b border-[#263252] space-y-2">
+              <div className="p-3 border-b border-[#252830] space-y-2">
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Filter shots..."
-                    className="w-full h-8 pl-8 pr-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] placeholder:text-[#94A3B8]/60 focus:outline-none focus:border-[#4F8CFF]"
+                    className="w-full h-8 pl-8 pr-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC] placeholder:text-[#94A3B8]/60 focus:outline-none focus:border-[#F04B5B]"
                   />
                 </div>
                 <div className="grid grid-cols-4 gap-1">
@@ -543,8 +543,8 @@ export function StoryboardPage() {
                       onClick={() => setFilterMode(f.id)}
                       className={`h-6 rounded text-[10px] font-medium border transition-colors ${
                         filterMode === f.id
-                          ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
-                          : 'border-[#263252] bg-[#1A2440] text-[#94A3B8] hover:text-[#F8FAFC]'
+                          ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F8FAFC]'
+                          : 'border-[#252830] bg-[#1C1E24] text-[#94A3B8] hover:text-[#F8FAFC]'
                       }`}
                     >
                       {f.label}
@@ -573,12 +573,12 @@ export function StoryboardPage() {
                       onClick={() => setSelectedSceneId(scene.id)}
                       className={`p-2 rounded border cursor-pointer transition-colors flex items-center gap-2 ${
                         active
-                          ? 'border-[#4F8CFF] bg-[#1A2440]'
-                          : 'border-[#263252] bg-[#121A30] hover:bg-[#1A2440]/70'
+                          ? 'border-[#F04B5B] bg-[#1C1E24]'
+                          : 'border-[#252830] bg-[#15171C] hover:bg-[#1C1E24]/70'
                       }`}
                     >
                       <GripVertical className="w-3.5 h-3.5 text-[#94A3B8]/50 shrink-0 cursor-grab" />
-                      <div className="w-12 h-7 rounded bg-[#080D1C] border border-[#263252] overflow-hidden shrink-0 flex items-center justify-center">
+                      <div className="w-12 h-7 rounded bg-[#0C0D10] border border-[#252830] overflow-hidden shrink-0 flex items-center justify-center">
                         {scene.startFrame.imageUrl ? (
                           <>
                             <img
@@ -658,10 +658,10 @@ export function StoryboardPage() {
                 })}
               </div>
 
-              <div className="p-2.5 border-t border-[#263252]">
+              <div className="p-2.5 border-t border-[#252830]">
                 <button
                   onClick={() => addScene()}
-                  className="w-full h-8 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[12px] font-medium text-[#F8FAFC] inline-flex items-center justify-center gap-1.5"
+                  className="w-full h-8 rounded bg-[#1C1E24] hover:bg-[#282B33] border border-[#252830] text-[12px] font-medium text-[#F8FAFC] inline-flex items-center justify-center gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Shot</span>
@@ -676,9 +676,9 @@ export function StoryboardPage() {
         )}
 
         {/* MAIN CANVAS */}
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#080D1C] overflow-hidden">
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0C0D10] overflow-hidden">
           {/* View Mode Bar */}
-          <div className="h-10 shrink-0 border-b border-white/[0.06] bg-[#070B18]/35 backdrop-blur-xl px-4 flex items-center justify-between gap-3">
+          <div className="h-10 shrink-0 border-b border-white/[0.06] bg-[#0A0B0E]/35 backdrop-blur-xl px-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-1">
               {(
                 [
@@ -696,7 +696,7 @@ export function StoryboardPage() {
                     onClick={() => setViewMode(v.id)}
                     className={`h-7 px-2.5 rounded text-[12px] inline-flex items-center gap-1.5 border transition-colors ${
                       active
-                        ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
+                        ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F8FAFC]'
                         : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
                     }`}
                   >
@@ -770,7 +770,7 @@ export function StoryboardPage() {
                     setFilterMode('all');
                     setSearch('');
                   }}
-                  className="text-[12px] text-[#7FB2FF] hover:underline"
+                  className="text-[12px] text-[#FCA5A5] hover:underline"
                 >
                   Reset filters
                 </button>
@@ -785,11 +785,11 @@ export function StoryboardPage() {
                     <div
                       key={scene.id}
                       onClick={() => setSelectedSceneId(scene.id)}
-                      className={`rounded bg-[#121A30] border overflow-hidden cursor-pointer transition-colors flex flex-col ${
-                        active ? 'border-[#4F8CFF]' : 'border-[#263252] hover:border-[#94A3B8]/50'
+                      className={`rounded bg-[#15171C] border overflow-hidden cursor-pointer transition-colors flex flex-col ${
+                        active ? 'border-[#F04B5B]' : 'border-[#252830] hover:border-[#94A3B8]/50'
                       }`}
                     >
-                      <div className="aspect-video bg-[#080D1C] relative overflow-hidden border-b border-[#263252]">
+                      <div className="aspect-video bg-[#0C0D10] relative overflow-hidden border-b border-[#252830]">
                         {scene.startFrame.imageUrl ? (
                           <>
                             <img
@@ -821,10 +821,10 @@ export function StoryboardPage() {
                           </div>
                         )}
                         <div className="absolute top-2 left-2 flex items-center gap-1.5">
-                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#080D1C]/85 border border-[#263252] text-[#F8FAFC]">
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#0C0D10]/85 border border-[#252830] text-[#F8FAFC]">
                             S{String(scene.order).padStart(2, '0')}
                           </span>
-                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#080D1C]/85 border border-[#263252] text-[#94A3B8]">
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#0C0D10]/85 border border-[#252830] text-[#94A3B8]">
                             {scene.durationSec}s
                           </span>
                           {scene.stale && (
@@ -837,7 +837,7 @@ export function StoryboardPage() {
                           )}
                         </div>
                         <span
-                          className={`absolute top-2 right-2 text-[10px] px-1.5 py-0.5 rounded border bg-[#080D1C]/90 ${badge.cls}`}
+                          className={`absolute top-2 right-2 text-[10px] px-1.5 py-0.5 rounded border bg-[#0C0D10]/90 ${badge.cls}`}
                         >
                           {badge.label}
                         </span>
@@ -854,33 +854,33 @@ export function StoryboardPage() {
                         </p>
                         <div className="flex flex-wrap gap-1 pt-1">
                           {scene.shotType && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#1A2440] border border-[#263252] text-[#94A3B8]">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#1C1E24] border border-[#252830] text-[#94A3B8]">
                               {scene.shotType}
                             </span>
                           )}
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#1A2440] border border-[#263252] text-[#94A3B8]">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#1C1E24] border border-[#252830] text-[#94A3B8]">
                             {scene.cameraMove}
                           </span>
                           {scene.characterIds.length > 0 && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#1A2440] border border-[#263252] text-[#7FB2FF] inline-flex items-center gap-1">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#1C1E24] border border-[#252830] text-[#FCA5A5] inline-flex items-center gap-1">
                               <Users className="w-2.5 h-2.5" />
                               {scene.characterIds.length}
                             </span>
                           )}
                         </div>
-                        <div className="pt-2 border-t border-[#263252] flex items-center justify-between gap-1.5">
+                        <div className="pt-2 border-t border-[#252830] flex items-center justify-between gap-1.5">
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
                               handleGenerateFrame(scene);
                             }}
                             disabled={busy}
-                            className="h-7 px-2 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[11px] text-[#F8FAFC] inline-flex items-center gap-1 disabled:opacity-50"
+                            className="h-7 px-2 rounded bg-[#1C1E24] hover:bg-[#282B33] border border-[#252830] text-[11px] text-[#F8FAFC] inline-flex items-center gap-1 disabled:opacity-50"
                           >
                             {busy ? (
                               <Loader2 className="w-3 h-3 animate-spin" />
                             ) : (
-                              <Sparkles className="w-3 h-3 text-[#4F8CFF]" />
+                              <Sparkles className="w-3 h-3 text-[#F04B5B]" />
                             )}
                             <span>{busy ? 'Generating...' : 'Generate Frame'}</span>
                           </button>
@@ -894,7 +894,7 @@ export function StoryboardPage() {
                                   `Shot S${String(scene.order).padStart(2, '0')} "${scene.title}" preloaded with camera & cast context`
                                 );
                               }}
-                              className="h-7 px-2 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[11px] text-[#94A3B8] hover:text-[#F8FAFC]"
+                              className="h-7 px-2 rounded bg-[#1C1E24] hover:bg-[#282B33] border border-[#252830] text-[11px] text-[#94A3B8] hover:text-[#F8FAFC]"
                             >
                               Images
                             </button>
@@ -909,7 +909,7 @@ export function StoryboardPage() {
                               className={`h-7 px-2 rounded border text-[11px] ${
                                 scene.approvalStatus === 'approved'
                                   ? 'border-[#34D399]/40 bg-[#34D399]/15 text-[#34D399]'
-                                  : 'border-[#263252] bg-[#1A2440] text-[#94A3B8] hover:text-[#F8FAFC]'
+                                  : 'border-[#252830] bg-[#1C1E24] text-[#94A3B8] hover:text-[#F8FAFC]'
                               }`}
                             >
                               {scene.approvalStatus === 'approved' ? 'Approved' : 'Approve'}
@@ -930,11 +930,11 @@ export function StoryboardPage() {
                     <div
                       key={scene.id}
                       onClick={() => setSelectedSceneId(scene.id)}
-                      className={`w-80 shrink-0 rounded bg-[#121A30] border overflow-hidden cursor-pointer ${
-                        active ? 'border-[#4F8CFF]' : 'border-[#263252]'
+                      className={`w-80 shrink-0 rounded bg-[#15171C] border overflow-hidden cursor-pointer ${
+                        active ? 'border-[#F04B5B]' : 'border-[#252830]'
                       }`}
                     >
-                      <div className="aspect-video bg-[#080D1C] border-b border-[#263252] relative">
+                      <div className="aspect-video bg-[#0C0D10] border-b border-[#252830] relative">
                         {scene.startFrame.imageUrl ? (
                           <>
                             <img
@@ -964,7 +964,7 @@ export function StoryboardPage() {
                             <ImageIcon className="w-6 h-6" />
                           </div>
                         )}
-                        <span className="absolute top-2 left-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#080D1C]/85 border border-[#263252]">
+                        <span className="absolute top-2 left-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#0C0D10]/85 border border-[#252830]">
                           S{String(scene.order).padStart(2, '0')} · {scene.durationSec}s
                         </span>
                       </div>
@@ -990,7 +990,7 @@ export function StoryboardPage() {
               <div className="rounded bg-white/[0.03] border border-white/[0.07] overflow-hidden">
                 <table className="w-full text-left border-collapse text-[12px]">
                   <thead>
-                    <tr className="border-b border-[#263252] bg-[#1A2440] text-[11px] uppercase tracking-wider text-[#94A3B8]">
+                    <tr className="border-b border-[#252830] bg-[#1C1E24] text-[11px] uppercase tracking-wider text-[#94A3B8]">
                       <th className="py-2 px-3">Shot</th>
                       <th className="py-2 px-3">Frame</th>
                       <th className="py-2 px-3">Title & Action</th>
@@ -1007,15 +1007,15 @@ export function StoryboardPage() {
                         <tr
                           key={scene.id}
                           onClick={() => setSelectedSceneId(scene.id)}
-                          className={`border-b border-[#263252]/70 cursor-pointer ${
-                            active ? 'bg-[#4F8CFF]/10' : 'hover:bg-[#1A2440]/50'
+                          className={`border-b border-[#252830]/70 cursor-pointer ${
+                            active ? 'bg-[#F04B5B]/10' : 'hover:bg-[#1C1E24]/50'
                           }`}
                         >
                           <td className="py-2 px-3 font-mono text-[#94A3B8]">
                             S{String(scene.order).padStart(2, '0')}
                           </td>
                           <td className="py-2 px-3">
-                            <div className="w-16 h-9 rounded bg-[#080D1C] border border-[#263252] overflow-hidden flex items-center justify-center">
+                            <div className="w-16 h-9 rounded bg-[#0C0D10] border border-[#252830] overflow-hidden flex items-center justify-center">
                               {scene.startFrame.imageUrl ? (
                                 <img
                                   src={scene.startFrame.imageUrl}
@@ -1060,7 +1060,7 @@ export function StoryboardPage() {
                       <img
                         src={selectedScene.startFrame.imageUrl}
                         alt={selectedScene.title}
-                        className="w-full h-full object-contain bg-[#080D1C]"
+                        className="w-full h-full object-contain bg-[#0C0D10]"
                       />
                     ) : (
                       <div className="text-center space-y-2 text-[#94A3B8]">
@@ -1068,7 +1068,7 @@ export function StoryboardPage() {
                         <p className="text-[13px]">No visual frame generated for this shot</p>
                       </div>
                     )}
-                    <div className="absolute bottom-0 inset-x-0 bg-[#080D1C]/85 border-t border-[#263252] px-4 py-3">
+                    <div className="absolute bottom-0 inset-x-0 bg-[#0C0D10]/85 border-t border-[#252830] px-4 py-3">
                       <div className="flex items-center justify-between text-[11px] text-[#94A3B8] font-mono mb-1">
                         <span>
                           S{String(selectedScene.order).padStart(2, '0')} · {selectedScene.title}
@@ -1088,7 +1088,7 @@ export function StoryboardPage() {
                       onClick={() =>
                         setSelectedSceneId(project.scenes[Math.max(0, selectedIndex - 1)].id)
                       }
-                      className="h-8 px-3 rounded bg-[#1A2440] border border-[#263252] text-[12px] inline-flex items-center gap-1 disabled:opacity-40"
+                      className="h-8 px-3 rounded bg-[#1C1E24] border border-[#252830] text-[12px] inline-flex items-center gap-1 disabled:opacity-40"
                     >
                       <ChevronLeft className="w-4 h-4" />
                       Previous Shot
@@ -1103,7 +1103,7 @@ export function StoryboardPage() {
                           project.scenes[Math.min(project.scenes.length - 1, selectedIndex + 1)].id
                         )
                       }
-                      className="h-8 px-3 rounded bg-[#1A2440] border border-[#263252] text-[12px] inline-flex items-center gap-1 disabled:opacity-40"
+                      className="h-8 px-3 rounded bg-[#1C1E24] border border-[#252830] text-[12px] inline-flex items-center gap-1 disabled:opacity-40"
                     >
                       Next Shot
                       <ChevronRight className="w-4 h-4" />
@@ -1126,7 +1126,7 @@ export function StoryboardPage() {
               style={{ width: rightWidth }}
               className="shrink-0 bg-[#0A1124]/55 border-l border-white/[0.06] backdrop-blur-xl flex flex-col min-h-0 overflow-hidden"
             >
-              <div className="h-10 shrink-0 px-3 border-b border-[#263252] flex items-center justify-between">
+              <div className="h-10 shrink-0 px-3 border-b border-[#252830] flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                   Shot Inspector · S{String(selectedScene.order).padStart(2, '0')}
                 </span>
@@ -1175,8 +1175,8 @@ export function StoryboardPage() {
                               ? 'border-[#34D399] bg-[#34D399]/15 text-[#34D399]'
                               : st === 'in_review'
                               ? 'border-[#E7A33E] bg-[#E7A33E]/15 text-[#E7A33E]'
-                              : 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
-                            : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
+                              : 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F8FAFC]'
+                            : 'border-[#252830] bg-[#1C1E24] text-[#94A3B8]'
                         }`}
                       >
                         {st === 'in_review' ? 'In Review' : st}
@@ -1192,7 +1192,7 @@ export function StoryboardPage() {
                     <input
                       value={selectedScene.title}
                       onChange={(e) => updateScene(selectedScene.id, { title: e.target.value })}
-                      className="w-full h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
+                      className="w-full h-8 px-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#F04B5B]"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1203,7 +1203,7 @@ export function StoryboardPage() {
                         updateScene(selectedScene.id, { description: e.target.value })
                       }
                       rows={3}
-                      className="w-full p-2 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
+                      className="w-full p-2 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#F04B5B]"
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -1219,7 +1219,7 @@ export function StoryboardPage() {
                             durationSec: Math.max(1, Number(e.target.value) || 4),
                           })
                         }
-                        className="w-full h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] font-mono text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
+                        className="w-full h-8 px-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[12px] font-mono text-[#F8FAFC] focus:outline-none focus:border-[#F04B5B]"
                       />
                     </div>
                     <div className="space-y-1">
@@ -1229,7 +1229,7 @@ export function StoryboardPage() {
                         onChange={(e) =>
                           updateScene(selectedScene.id, { timeOfDay: e.target.value })
                         }
-                        className="w-full h-8 px-2 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
+                        className="w-full h-8 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#F04B5B]"
                       >
                         {TIME_OF_DAY.map((t) => (
                           <option key={t} value={t}>
@@ -1242,7 +1242,7 @@ export function StoryboardPage() {
                 </div>
 
                 {/* Camera Controls */}
-                <div className="pt-2 border-t border-[#263252] space-y-2">
+                <div className="pt-2 border-t border-[#252830] space-y-2">
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                     Camera & Visual Direction
                   </div>
@@ -1254,7 +1254,7 @@ export function StoryboardPage() {
                         onChange={(e) =>
                           updateScene(selectedScene.id, { shotType: e.target.value })
                         }
-                        className="w-full h-8 px-2 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC]"
+                        className="w-full h-8 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC]"
                       >
                         {SHOT_TYPES.map((t) => (
                           <option key={t} value={t}>
@@ -1270,7 +1270,7 @@ export function StoryboardPage() {
                         onChange={(e) =>
                           updateScene(selectedScene.id, { cameraAngle: e.target.value })
                         }
-                        className="w-full h-8 px-2 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC]"
+                        className="w-full h-8 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC]"
                       >
                         {CAMERA_ANGLES.map((a) => (
                           <option key={a} value={a}>
@@ -1287,7 +1287,7 @@ export function StoryboardPage() {
                       onChange={(e) =>
                         updateScene(selectedScene.id, { cameraMove: e.target.value })
                       }
-                      className="w-full h-8 px-2 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC]"
+                      className="w-full h-8 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC]"
                     >
                       {!CAMERA_MOVES.includes(selectedScene.cameraMove) && (
                         <option value={selectedScene.cameraMove}>{selectedScene.cameraMove}</option>
@@ -1305,7 +1305,7 @@ export function StoryboardPage() {
                       value={selectedScene.location ?? ''}
                       onChange={(e) => updateScene(selectedScene.id, { location: e.target.value })}
                       placeholder="e.g. Rainy Dhaka rooftop..."
-                      className="w-full h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC]"
+                      className="w-full h-8 px-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC]"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1313,7 +1313,7 @@ export function StoryboardPage() {
                     <input
                       value={selectedScene.lighting}
                       onChange={(e) => updateScene(selectedScene.id, { lighting: e.target.value })}
-                      className="w-full h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC]"
+                      className="w-full h-8 px-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC]"
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -1323,7 +1323,7 @@ export function StoryboardPage() {
                         value={selectedScene.lensComposition ?? ''}
                         onChange={(e) => updateScene(selectedScene.id, { lensComposition: e.target.value })}
                         placeholder="35mm anamorphic, rule of thirds"
-                        className="w-full h-8 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
+                        className="w-full h-8 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC]"
                       />
                     </div>
                     <div className="space-y-1">
@@ -1332,7 +1332,7 @@ export function StoryboardPage() {
                         value={selectedScene.atmosphere ?? ''}
                         onChange={(e) => updateScene(selectedScene.id, { atmosphere: e.target.value })}
                         placeholder="Rain mist, neon haze"
-                        className="w-full h-8 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
+                        className="w-full h-8 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC]"
                       />
                     </div>
                   </div>
@@ -1343,7 +1343,7 @@ export function StoryboardPage() {
                         value={selectedScene.narrativePurpose ?? ''}
                         onChange={(e) => updateScene(selectedScene.id, { narrativePurpose: e.target.value })}
                         placeholder="Establish stakes / turning point"
-                        className="w-full h-8 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
+                        className="w-full h-8 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC]"
                       />
                     </div>
                     <div className="space-y-1">
@@ -1353,7 +1353,7 @@ export function StoryboardPage() {
                         onChange={(e) =>
                           updateScene(selectedScene.id, { transition: e.target.value as SceneItem['transition'] })
                         }
-                        className="w-full h-8 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
+                        className="w-full h-8 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC]"
                       >
                         <option value="cut">Hard Cut</option>
                         <option value="crossfade">Crossfade</option>
@@ -1365,7 +1365,7 @@ export function StoryboardPage() {
                 </div>
 
                 {/* Start / End Frame Prompts & Audio Cues */}
-                <div className="pt-2 border-t border-[#263252] space-y-2">
+                <div className="pt-2 border-t border-[#252830] space-y-2">
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                     Keyframe Descriptions &amp; Audio Cues
                   </div>
@@ -1377,7 +1377,7 @@ export function StoryboardPage() {
                       })
                     }
                     placeholder="Start Frame A description..."
-                    className="w-full h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
+                    className="w-full h-8 px-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC]"
                   />
                   <input
                     value={selectedScene.endFrame.prompt}
@@ -1387,32 +1387,32 @@ export function StoryboardPage() {
                       })
                     }
                     placeholder="End Frame B description..."
-                    className="w-full h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
+                    className="w-full h-8 px-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC]"
                   />
                   <input
                     value={selectedScene.voiceoverText}
                     onChange={(e) => updateScene(selectedScene.id, { voiceoverText: e.target.value })}
                     placeholder="Voiceover cue..."
-                    className="w-full h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
+                    className="w-full h-8 px-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC]"
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <input
                       value={selectedScene.musicMood}
                       onChange={(e) => updateScene(selectedScene.id, { musicMood: e.target.value })}
                       placeholder="Music cue..."
-                      className="h-8 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
+                      className="h-8 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC]"
                     />
                     <input
                       value={selectedScene.sfxCues}
                       onChange={(e) => updateScene(selectedScene.id, { sfxCues: e.target.value })}
                       placeholder="SFX cues..."
-                      className="h-8 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
+                      className="h-8 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC]"
                     />
                   </div>
                 </div>
 
                 {/* Linked Characters */}
-                <div className="pt-2 border-t border-[#263252] space-y-1.5">
+                <div className="pt-2 border-t border-[#252830] space-y-1.5">
                   <label className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                     Linked Characters
                   </label>
@@ -1430,8 +1430,8 @@ export function StoryboardPage() {
                             onClick={() => toggleCharacterLink(selectedScene, ch.id)}
                             className={`px-2 py-1 rounded text-[11px] border transition-colors ${
                               linked
-                                ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
-                                : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
+                                ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F8FAFC]'
+                                : 'border-[#252830] bg-[#1C1E24] text-[#94A3B8]'
                             }`}
                           >
                             {ch.name}
@@ -1443,7 +1443,7 @@ export function StoryboardPage() {
                 </div>
 
                 {/* Continuity Notes */}
-                <div className="pt-2 border-t border-[#263252] space-y-1.5">
+                <div className="pt-2 border-t border-[#252830] space-y-1.5">
                   <label className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                     Continuity Notes
                   </label>
@@ -1454,12 +1454,12 @@ export function StoryboardPage() {
                     }
                     rows={2}
                     placeholder="Keep wet trench coat, cyan collar light on left side..."
-                    className="w-full p-2 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] placeholder:text-[#94A3B8]/50 focus:outline-none focus:border-[#4F8CFF]"
+                    className="w-full p-2 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC] placeholder:text-[#94A3B8]/50 focus:outline-none focus:border-[#F04B5B]"
                   />
                 </div>
 
                 {/* Actions */}
-                <div className="pt-2 border-t border-[#263252] space-y-2">
+                <div className="pt-2 border-t border-[#252830] space-y-2">
                   <input
                     ref={uploadInputRef}
                     type="file"
@@ -1475,7 +1475,7 @@ export function StoryboardPage() {
                     <button
                       onClick={() => handleGenerateFrame(selectedScene)}
                       disabled={Boolean(generatingIds[selectedScene.id])}
-                      className="h-8 rounded bg-[#4F8CFF] hover:bg-[#3B76E8] text-[12px] font-medium text-white inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                      className="h-8 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-[12px] font-medium text-white inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
                     >
                       {generatingIds[selectedScene.id] ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1486,7 +1486,7 @@ export function StoryboardPage() {
                     </button>
                     <button
                       onClick={() => uploadInputRef.current?.click()}
-                      className="h-8 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[12px] text-[#F8FAFC] inline-flex items-center justify-center gap-1.5"
+                      className="h-8 rounded bg-[#1C1E24] hover:bg-[#282B33] border border-[#252830] text-[12px] text-[#F8FAFC] inline-flex items-center justify-center gap-1.5"
                     >
                       <Upload className="w-3.5 h-3.5 text-[#94A3B8]" />
                       <span>Upload Frame</span>
@@ -1500,7 +1500,7 @@ export function StoryboardPage() {
                           `Shot S${String(selectedScene.order).padStart(2, '0')} "${selectedScene.title}" sent to Image Studio`
                         )
                       }
-                      className="h-8 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[11px] text-[#F8FAFC] inline-flex items-center justify-center gap-1.5"
+                      className="h-8 rounded bg-[#1C1E24] hover:bg-[#282B33] border border-[#252830] text-[11px] text-[#F8FAFC] inline-flex items-center justify-center gap-1.5"
                     >
                       <ImageIcon className="w-3.5 h-3.5 text-[#94A3B8]" />
                       <span>Send to Images</span>
@@ -1512,7 +1512,7 @@ export function StoryboardPage() {
                           `Shot S${String(selectedScene.order).padStart(2, '0')} "${selectedScene.title}" sent to Video Motion`
                         )
                       }
-                      className="h-8 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[11px] text-[#F8FAFC] inline-flex items-center justify-center gap-1.5"
+                      className="h-8 rounded bg-[#1C1E24] hover:bg-[#282B33] border border-[#252830] text-[11px] text-[#F8FAFC] inline-flex items-center justify-center gap-1.5"
                     >
                       <Video className="w-3.5 h-3.5 text-[#94A3B8]" />
                       <span>Send to Video</span>
@@ -1526,7 +1526,7 @@ export function StoryboardPage() {
       </div>
 
       {/* CONTEXTUAL FOOTER */}
-      <footer className="h-11 shrink-0 border-t border-white/[0.06] bg-[#070B18]/45 backdrop-blur-xl px-4 flex items-center justify-between gap-3">
+      <footer className="h-11 shrink-0 border-t border-white/[0.06] bg-[#0A0B0E]/45 backdrop-blur-xl px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 text-[11px] text-[#94A3B8]">
           <span className="inline-flex items-center gap-1 font-mono text-[#F8FAFC]">
             <Clock className="w-3.5 h-3.5 text-[#94A3B8]" />
@@ -1550,12 +1550,12 @@ export function StoryboardPage() {
           <button
             onClick={handleGenerateMissingFrames}
             disabled={batchGenerating}
-            className="h-7 px-3 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[12px] text-[#F8FAFC] inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="h-7 px-3 rounded bg-[#1C1E24] hover:bg-[#282B33] border border-[#252830] text-[12px] text-[#F8FAFC] inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             {batchGenerating ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
-              <Sparkles className="w-3.5 h-3.5 text-[#4F8CFF]" />
+              <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />
             )}
             <span>{batchGenerating ? 'Generating Scene by Scene...' : 'Generate All Missing Frames'}</span>
           </button>

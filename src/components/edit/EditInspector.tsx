@@ -146,7 +146,7 @@ export function EditInspector({
             </label>
           </div>
 
-          <div className="pt-2 border-t border-[#212C44] space-y-2.5">
+          <div className="pt-2 border-t border-[#20222A] space-y-2.5">
             <div className="text-[10px] uppercase tracking-wider font-semibold text-zinc-400">
               Track Caption Style (Reels / Cinema)
             </div>
@@ -362,7 +362,7 @@ export function EditInspector({
             {tab === 'video' && (
               <div className="space-y-2 text-[10px]">
                 {/* 1. TRANSFORM (Screenshots 3 & 5: Zoom, Pos, Rotation, Anchor Point, Pitch, Yaw, Flip, AI Smart Reframe) */}
-                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
                   <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
@@ -403,7 +403,7 @@ export function EditInspector({
                   {secOpen.transform && (
                     <div className="p-2.5 space-y-2">
                       {/* Quick Keyframe Motion Presets */}
-                      <div className="flex flex-wrap items-center justify-between gap-1 pb-1.5 border-b border-[#1D263C]">
+                      <div className="flex flex-wrap items-center justify-between gap-1 pb-1.5 border-b border-[#1E2027]">
                         <span className="text-[9px] text-amber-300 font-mono flex items-center gap-1">
                           <Sparkles className="w-2.5 h-2.5" /> KFs ({kfs.length}) @{localPlayheadSec.toFixed(1)}s
                         </span>
@@ -544,7 +544,7 @@ export function EditInspector({
                       </div>
 
                       {/* AI Smart Reframe (Screenshot 3!) */}
-                      <div className="pt-1.5 border-t border-[#1D263C]">
+                      <div className="pt-1.5 border-t border-[#1E2027]">
                         <button
                           onClick={() => toggleSec('smartReframe')}
                           className="flex items-center gap-1 text-zinc-400 hover:text-zinc-200 font-medium cursor-pointer"
@@ -579,7 +579,7 @@ export function EditInspector({
                 </div>
 
                 {/* 2. CROPPING (Screenshot 3: Left/Right/Top/Bottom + Softness + Retain Image Position) */}
-                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
                   <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle checked={crop.enabled ?? true} onChange={(enabled) => patchCrop({ enabled })} />
@@ -619,7 +619,7 @@ export function EditInspector({
                 </div>
 
                 {/* 3. DYNAMIC ZOOM (Screenshots 3 & 4: Ease Dropdown + Swap Button!) */}
-                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
                   <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
@@ -669,7 +669,7 @@ export function EditInspector({
                 </div>
 
                 {/* 4. COMPOSITE (Screenshot 4) */}
-                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
                   <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
@@ -723,7 +723,7 @@ export function EditInspector({
                 </div>
 
                 {/* 5. SPEED CHANGE (Screenshot 4 & 5) */}
-                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
                   <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
@@ -770,7 +770,7 @@ export function EditInspector({
                 </div>
 
                 {/* 6. STABILIZATION (Screenshot 5) */}
-                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
                   <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
@@ -818,7 +818,7 @@ export function EditInspector({
                 </div>
 
                 {/* 7. LENS CORRECTION (Screenshot 5) */}
-                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
                   <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
@@ -845,7 +845,7 @@ export function EditInspector({
                 </div>
 
                 {/* 8. RETIME AND SCALING (Screenshot 5) */}
-                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
                   <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
@@ -884,7 +884,7 @@ export function EditInspector({
                 </div>
 
                 {/* 9. AI SUPER SCALE (Screenshot 5 — Wired to Upscayl 4x!) */}
-                <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+                <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
                   <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
@@ -926,7 +926,7 @@ export function EditInspector({
                 </div>
 
                 {/* CLIP COLOR & FLAG */}
-                <div className="p-2.5 rounded border border-[#223052] bg-[#0A1124] space-y-2">
+                <div className="p-2.5 rounded border border-[#282B33] bg-[#0A1124] space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] text-zinc-400 font-semibold">Clip Color & Flag</span>
                     <button

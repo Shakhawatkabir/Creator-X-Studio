@@ -1,32 +1,31 @@
 /**
- * Typed Liquid Glass Dark Design System tokens & utility class constants.
+ * Typed DaVinci Black + Liquid Glass Dark Design System tokens & utility classes.
  * Centralizes curved glass surfaces, capsule pills, specular highlights,
- * and pop-pop press springs for use across Creator X Studio.
+ * Resolve Crimson accents, and pop-pop press springs across Creator X Studio.
  */
 
 export const LIQUID_GLASS_THEME = {
-  name: 'Liquid Glass Dark',
-  version: '1.0.0',
+  name: 'DaVinci Liquid Glass Black',
+  version: '2.0.0',
   colors: {
-    canvasVoid: '#030305',
-    canvasDeep: '#06070A',
-    obsidianPanel: 'rgba(18, 19, 24, 0.64)',
-    obsidianElevated: 'rgba(30, 32, 39, 0.60)',
-    specularBorder: 'rgba(255, 255, 255, 0.16)',
-    strongSpecular: 'rgba(255, 255, 255, 0.28)',
-    textPrimary: '#F5F7FA',
-    textSecondary: '#A1A7B3',
-    crimson: '#F04B5B',
-    appleBlue: '#0A84FF',
-    appleGreen: '#30D158',
-    amber: '#FF9F0A',
-    appleRed: '#FF453A',
+    canvasVoid: '#08090B',
+    canvasDeep: '#0D0E11',
+    obsidianPanel: 'rgba(20, 21, 25, 0.72)',
+    obsidianElevated: 'rgba(30, 32, 38, 0.70)',
+    specularBorder: 'rgba(255, 255, 255, 0.14)',
+    strongSpecular: 'rgba(255, 255, 255, 0.26)',
+    textPrimary: '#F2F4F7',
+    textSecondary: '#9CA3AF',
+    crimson: '#EF4444',
+    coralRed: '#F04B5B',
+    emerald: '#22C55E',
+    amber: '#F59E0B',
   },
   radii: {
     capsule: '9999px',
-    sheet: '22px',
-    card: '18px',
-    control: '12px',
+    sheet: '20px',
+    card: '16px',
+    control: '11px',
   },
 } as const;
 
@@ -39,11 +38,11 @@ export const LG_CLASSES = {
   circleButton: 'lg-circle-btn lg-pop',
   popButton: 'lg-pop',
   pillPrimary:
-    'btn-primary rounded-full inline-flex items-center justify-center gap-1.5 font-medium text-white cursor-pointer',
+    'btn-primary rounded-full inline-flex items-center justify-center gap-1.5 font-semibold text-white cursor-pointer',
   pillSecondary:
     'btn-secondary rounded-full inline-flex items-center justify-center gap-1.5 font-medium cursor-pointer',
-  pillBlue:
-    'rounded-full bg-[#0A84FF] hover:bg-[#2393FF] text-white font-medium border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_22px_-8px_rgba(10,132,255,0.85)] inline-flex items-center justify-center gap-1.5 cursor-pointer',
+  pillCrimson:
+    'rounded-full bg-[#F04B5B] hover:bg-[#FF5B6B] text-white font-semibold border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_22px_-8px_rgba(239,68,68,0.85)] inline-flex items-center justify-center gap-1.5 cursor-pointer',
   pillGreen:
-    'rounded-full bg-[#30D158] hover:bg-[#3CE065] text-black font-semibold border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_22px_-8px_rgba(48,209,88,0.8)] inline-flex items-center justify-center gap-1.5 cursor-pointer',
+    'rounded-full bg-[#22C55E] hover:bg-[#34D399] text-black font-semibold border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_8px_22px_-8px_rgba(34,197,94,0.75)] inline-flex items-center justify-center gap-1.5 cursor-pointer',
 } as const;

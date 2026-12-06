@@ -174,7 +174,7 @@ export function EditViewerToolbarControls({
             </div>
           </div>
 
-          <div className="border-t border-[#223052]" />
+          <div className="border-t border-[#282B33]" />
 
           {/* Broadcast and Film */}
           <div className="space-y-1.5">
@@ -196,7 +196,7 @@ export function EditViewerToolbarControls({
             </div>
           </div>
 
-          <div className="border-t border-[#223052]" />
+          <div className="border-t border-[#282B33]" />
 
           {/* Safe Area Guides */}
           <div className="space-y-1.5">
@@ -225,7 +225,7 @@ export function EditViewerToolbarControls({
             </div>
           </div>
 
-          <div className="border-t border-[#223052]" />
+          <div className="border-t border-[#282B33]" />
 
           {/* Ruler Guides */}
           <div className="space-y-1.5">

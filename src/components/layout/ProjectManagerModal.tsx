@@ -164,26 +164,26 @@ export function ProjectManagerModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0A0D15] text-zinc-100 flex flex-col select-none">
-      {/* SLEEK LOCAL-ONLY STUDIO HEADER */}
-      <header className="h-14 bg-[#0F131E] border-b border-[#1D263C] px-5 flex items-center justify-between gap-4 shrink-0">
+    <div className="fixed inset-0 z-50 bg-[#08090B] text-zinc-100 flex flex-col select-none">
+      {/* SLEEK DAVINCI BLACK LIQUID GLASS HEADER */}
+      <header className="h-14 lg-glass-soft border-b border-white/[0.08] px-5 flex items-center justify-between gap-4 shrink-0">
         {/* Brand + Local Badge */}
         <div className="flex items-center gap-3 shrink-0">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#1D263A] to-[#101622] border border-[#283552] flex items-center justify-center shadow-inner">
+          <div className="w-8 h-8 rounded-full bg-gradient-to-b from-white/15 to-white/[0.04] border border-white/20 flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]">
             <span className="relative flex items-center justify-center w-4 h-4">
-              <span className="w-2 h-2 rounded-full bg-rose-500 absolute top-0 left-1 shadow-[0_0_8px_#F43F5E]" />
-              <span className="w-2 h-2 rounded-full bg-emerald-400 absolute bottom-0 left-0 shadow-[0_0_8px_#34D399]" />
-              <span className="w-2 h-2 rounded-full bg-cyan-400 absolute bottom-0 right-0 shadow-[0_0_8px_#22D3EE]" />
+              <span className="w-2 h-2 rounded-full bg-[#EF4444] absolute top-0 left-1 shadow-[0_0_8px_#EF4444]" />
+              <span className="w-2 h-2 rounded-full bg-[#22C55E] absolute bottom-0 left-0 shadow-[0_0_8px_#22C55E]" />
+              <span className="w-2 h-2 rounded-full bg-white/90 absolute bottom-0 right-0 shadow-[0_0_8px_rgba(255,255,255,0.65)]" />
             </span>
           </div>
           <div>
             <div className="flex items-center gap-2">
               <span className="text-sm font-bold tracking-tight text-white">Creator X Studio</span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[9px] font-mono text-emerald-300">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#22C55E]/10 border border-[#22C55E]/30 text-[9px] font-mono text-[#22C55E]">
                 <HardDrive className="w-2.5 h-2.5" /> LOCAL STUDIO
               </span>
             </div>
-            <div className="text-[10px] text-zinc-500">
+            <div className="text-[10px] text-white/45">
               {projects.length} local project{projects.length === 1 ? '' : 's'} saved on this device
             </div>
           </div>
@@ -191,19 +191,19 @@ export function ProjectManagerModal({
 
         {/* Center Search Input */}
         <div className="relative flex-1 max-w-md hidden md:block">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+          <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-white/40" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search projects by title, genre or aspect ratio..."
-            className="w-full bg-[#090C12] border border-[#222C45] focus:border-[#F87171] rounded-full pl-9 pr-8 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none transition-colors"
+            className="w-full studio-input !rounded-full pl-9 pr-8 py-1.5 text-xs text-zinc-100 placeholder:text-white/40"
           />
           {search && (
             <button
               onClick={() => setSearch('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer"
+              className="lg-circle-btn w-5 h-5 absolute right-2 top-1/2 -translate-y-1/2 text-white/50 hover:text-white cursor-pointer"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3 h-3" />
             </button>
           )}
         </div>
@@ -222,7 +222,7 @@ export function ProjectManagerModal({
             className="btn-studio btn-secondary btn-pill px-3.5 py-1.5 text-xs"
             title="Import .cxstudio Package or .cxproj.json Backup"
           >
-            <Upload className="w-3.5 h-3.5 text-cyan-400" />
+            <Upload className="w-3.5 h-3.5 text-[#F04B5B]" />
             <span className="hidden sm:inline">Import .cxstudio</span>
           </button>
 

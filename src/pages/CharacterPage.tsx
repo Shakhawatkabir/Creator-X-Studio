@@ -643,21 +643,21 @@ export function CharacterPage() {
   return (
     <div className="flex flex-col h-full w-full bg-transparent text-[#F8FAFC] overflow-hidden select-none">
       {/* SUB-HEADER */}
-      <header className="h-12 shrink-0 border-b border-white/[0.06] bg-[#070B18]/40 backdrop-blur-2xl px-4 flex items-center justify-between gap-3">
+      <header className="h-12 shrink-0 border-b border-white/[0.06] bg-[#0A0B0E]/40 backdrop-blur-2xl px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={() => setLeftOpen((v) => !v)}
             title="Toggle Character Library"
             className={`p-1.5 rounded border transition-colors ${
               leftOpen
-                ? 'border-[#263252] bg-[#1A2440] text-[#F8FAFC]'
+                ? 'border-[#252830] bg-[#1C1E24] text-[#F8FAFC]'
                 : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
             }`}
           >
             <PanelLeft className="w-4 h-4" />
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-full bg-[#4F8CFF]/15 border border-[#4F8CFF]/35 text-[#93C5FD]">
+            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-full bg-[#F04B5B]/15 border border-[#F04B5B]/35 text-[#FCA5A5]">
               02
             </span>
             <h1 className="text-[15px] font-semibold cx-hero-title truncate">Cast Studio</h1>
@@ -691,7 +691,7 @@ export function CharacterPage() {
 
         <div className="flex items-center gap-2">
           {notice && (
-            <span className="hidden lg:inline-flex text-[11px] px-2.5 py-1 rounded bg-[#1A2440] border border-[#263252] text-[#7FB2FF]">
+            <span className="hidden lg:inline-flex text-[11px] px-2.5 py-1 rounded bg-[#1C1E24] border border-[#252830] text-[#FCA5A5]">
               {notice}
             </span>
           )}
@@ -741,7 +741,7 @@ export function CharacterPage() {
             title="Toggle Identity Inspector"
             className={`p-1.5 rounded border transition-colors ${
               rightOpen
-                ? 'border-[#263252] bg-[#1A2440] text-[#F8FAFC]'
+                ? 'border-[#252830] bg-[#1C1E24] text-[#F8FAFC]'
                 : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
             }`}
           >
@@ -771,14 +771,14 @@ export function CharacterPage() {
               style={{ width: leftWidth }}
               className="shrink-0 bg-[#0A1124]/55 border-r border-white/[0.06] backdrop-blur-xl flex flex-col min-h-0 overflow-hidden"
             >
-              <div className="p-3 border-b border-[#263252] space-y-2">
+              <div className="p-3 border-b border-[#252830] space-y-2">
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Search characters..."
-                    className="w-full h-8 pl-8 pr-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] placeholder:text-[#94A3B8]/60 focus:outline-none focus:border-[#4F8CFF]"
+                    className="w-full h-8 pl-8 pr-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC] placeholder:text-[#94A3B8]/60 focus:outline-none focus:border-[#F04B5B]"
                   />
                 </div>
                 <div className="flex items-center justify-between gap-1.5">
@@ -789,8 +789,8 @@ export function CharacterPage() {
                         onClick={() => setFilter(f)}
                         className={`h-6 rounded text-[10px] capitalize border ${
                           filter === f
-                            ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
-                            : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
+                            ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F8FAFC]'
+                            : 'border-[#252830] bg-[#1C1E24] text-[#94A3B8]'
                         }`}
                       >
                         {f === 'incomplete' ? 'Draft' : f}
@@ -800,7 +800,7 @@ export function CharacterPage() {
                   <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value as CharSort)}
-                    className="h-6 px-1.5 rounded bg-[#1A2440] border border-[#263252] text-[10px] text-[#94A3B8]"
+                    className="h-6 px-1.5 rounded bg-[#1C1E24] border border-[#252830] text-[10px] text-[#94A3B8]"
                   >
                     <option value="recent">Recent</option>
                     <option value="name">Name</option>
@@ -820,11 +820,11 @@ export function CharacterPage() {
                       onClick={() => setSelectedCharacterId(ch.id)}
                       className={`p-2 rounded border cursor-pointer flex items-center gap-2.5 transition-colors ${
                         active
-                          ? 'border-[#4F8CFF] bg-[#1A2440]'
-                          : 'border-[#263252] bg-[#121A30] hover:bg-[#1A2440]/70'
+                          ? 'border-[#F04B5B] bg-[#1C1E24]'
+                          : 'border-[#252830] bg-[#15171C] hover:bg-[#1C1E24]/70'
                       }`}
                     >
-                      <div className="w-10 h-10 rounded bg-[#080D1C] border border-[#263252] overflow-hidden shrink-0 flex items-center justify-center">
+                      <div className="w-10 h-10 rounded bg-[#0C0D10] border border-[#252830] overflow-hidden shrink-0 flex items-center justify-center">
                         {ch.referenceImageUrl ? (
                           <img
                             src={ch.referenceImageUrl}
@@ -865,10 +865,10 @@ export function CharacterPage() {
                 })}
               </div>
 
-              <div className="p-2.5 border-t border-[#263252]">
+              <div className="p-2.5 border-t border-[#252830]">
                 <button
                   onClick={() => addCharacter()}
-                  className="w-full h-8 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[12px] font-medium text-[#F8FAFC] inline-flex items-center justify-center gap-1.5"
+                  className="w-full h-8 rounded bg-[#1C1E24] hover:bg-[#282B33] border border-[#252830] text-[12px] font-medium text-[#F8FAFC] inline-flex items-center justify-center gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>New Character</span>
@@ -883,10 +883,10 @@ export function CharacterPage() {
         )}
 
         {/* CENTER CHARACTER STUDIO + STAGE 02 CAST/APPEARANCE/OUTFIT/ENV TABS */}
-        <main className="flex-1 overflow-y-auto p-5 bg-[#070B18] min-w-0">
+        <main className="flex-1 overflow-y-auto p-5 bg-[#0A0B0E] min-w-0">
           {/* Requirements Bar from Stage 01 Idea + Segmented Tabs */}
-          <div className="max-w-5xl mx-auto mb-5 rounded-2xl bg-[#0B1226]/88 backdrop-blur-xl border border-white/[0.08] p-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#070B18] border border-white/10">
+          <div className="max-w-5xl mx-auto mb-5 rounded-2xl bg-[#101115]/88 backdrop-blur-xl border border-white/[0.08] p-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#0A0B0E] border border-white/10">
               <button
                 onClick={() => setCastTab('cast')}
                 className={`h-7 px-3 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
@@ -895,7 +895,7 @@ export function CharacterPage() {
                     : 'text-[#94A3B8] hover:text-[#F8FAFC]'
                 }`}
               >
-                <User className="w-3.5 h-3.5 text-[#4F8CFF]" />
+                <User className="w-3.5 h-3.5 text-[#F04B5B]" />
                 <span>Cast &amp; Refs ({project.characters.length})</span>
               </button>
               <button
@@ -917,7 +917,7 @@ export function CharacterPage() {
                     : 'text-[#94A3B8] hover:text-[#F8FAFC]'
                 }`}
               >
-                <Shirt className="w-3.5 h-3.5 text-[#93C5FD]" />
+                <Shirt className="w-3.5 h-3.5 text-[#FCA5A5]" />
                 <span>Wardrobe Study</span>
               </button>
               <button
@@ -936,7 +936,7 @@ export function CharacterPage() {
             <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#94A3B8]">
               <button
                 onClick={handleSyncCastFromBlueprint}
-                className="h-7 px-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-[#93C5FD] inline-flex items-center gap-1 cursor-pointer"
+                className="h-7 px-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-[#FCA5A5] inline-flex items-center gap-1 cursor-pointer"
                 title="Extract any missing cast requirements from Stage 01 IDEA Blueprint"
               >
                 <RefreshCw className="w-3 h-3" />
@@ -945,7 +945,7 @@ export function CharacterPage() {
               <button
                 onClick={handleGenerateAllMissingRefs}
                 disabled={busySlot !== null}
-                className="h-7 px-3 rounded-full bg-[#4F8CFF] hover:bg-[#3B76E8] text-white text-[11px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                className="h-7 px-3 rounded-full bg-[#F04B5B] hover:bg-[#DC2626] text-white text-[11px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
               >
                 <Layers className="w-3.5 h-3.5" />
                 <span>Generate Missing Cast &amp; Envs</span>
@@ -978,9 +978,9 @@ export function CharacterPage() {
                       key={sc.id}
                       className="rounded-xl bg-white/[0.03] border border-white/[0.07] overflow-hidden flex flex-col"
                     >
-                      <div className="px-3.5 py-2.5 border-b border-[#263252] bg-[#171E2E] flex items-center justify-between gap-2">
+                      <div className="px-3.5 py-2.5 border-b border-[#252830] bg-[#171E2E] flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#1A2440] border border-[#263252] text-[#F8FAFC]">
+                          <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#1C1E24] border border-[#252830] text-[#F8FAFC]">
                             S{String(sc.order).padStart(2, '0')}
                           </span>
                           <span className="text-[13px] font-semibold text-[#F8FAFC] truncate">
@@ -993,7 +993,7 @@ export function CharacterPage() {
                       </div>
 
                       <div className="p-3.5 space-y-3">
-                        <div className="aspect-video rounded-lg bg-[#080D1C] border border-[#263252] overflow-hidden relative flex items-center justify-center">
+                        <div className="aspect-video rounded-lg bg-[#0C0D10] border border-[#252830] overflow-hidden relative flex items-center justify-center">
                           {sc.environmentRefUrl ? (
                             <>
                               <img
@@ -1009,7 +1009,7 @@ export function CharacterPage() {
                               >
                                 <Maximize2 className="w-3.5 h-3.5" />
                               </button>
-                              <span className="absolute top-2 left-2 text-[10px] px-2 py-0.5 rounded-full bg-[#080D1C]/85 border border-[#34D399]/40 text-[#34D399]">
+                              <span className="absolute top-2 left-2 text-[10px] px-2 py-0.5 rounded-full bg-[#0C0D10]/85 border border-[#34D399]/40 text-[#34D399]">
                                 Env &amp; Angle Ready
                               </span>
                             </>
@@ -1028,7 +1028,7 @@ export function CharacterPage() {
                               value={sc.location ?? ''}
                               onChange={(e) => updateScene(sc.id, { location: e.target.value })}
                               placeholder="Wet neon alley, Rooftop..."
-                              className="mt-1 w-full h-7 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
+                              className="mt-1 w-full h-7 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC] focus:outline-none focus:border-[#F04B5B]"
                             />
                           </div>
                           <div>
@@ -1037,12 +1037,12 @@ export function CharacterPage() {
                               value={sc.environmentDetails ?? ''}
                               onChange={(e) => updateScene(sc.id, { environmentDetails: e.target.value })}
                               placeholder="Wet cobblestones, distant billboards..."
-                              className="mt-1 w-full h-7 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
+                              className="mt-1 w-full h-7 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC] focus:outline-none focus:border-[#F04B5B]"
                             />
                           </div>
                           <div>
-                            <label className="text-[10px] uppercase tracking-wider text-[#93C5FD]">IDEA Camera Lock (Angle / Framing)</label>
-                            <div className="mt-1 h-7 px-2 rounded bg-[#080D1C] border border-white/10 text-[11px] font-mono text-[#93C5FD] flex items-center justify-between gap-1">
+                            <label className="text-[10px] uppercase tracking-wider text-[#FCA5A5]">IDEA Camera Lock (Angle / Framing)</label>
+                            <div className="mt-1 h-7 px-2 rounded bg-[#0C0D10] border border-white/10 text-[11px] font-mono text-[#FCA5A5] flex items-center justify-between gap-1">
                               <span className="truncate">{sc.shotType || 'Medium'} · {sc.cameraAngle || 'Eye-Level'}</span>
                               <button
                                 onClick={() => {
@@ -1069,7 +1069,7 @@ export function CharacterPage() {
                               value={sc.characterBlocking ?? ''}
                               onChange={(e) => updateScene(sc.id, { characterBlocking: e.target.value })}
                               placeholder="Hero foreground-left looking right..."
-                              className="mt-1 w-full h-7 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
+                              className="mt-1 w-full h-7 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC] focus:outline-none focus:border-[#F04B5B]"
                             />
                           </div>
                         </div>
@@ -1080,7 +1080,7 @@ export function CharacterPage() {
                               assignedCast.map((c) => (
                                 <span
                                   key={c.id}
-                                  className="text-[10px] px-1.5 py-0.5 rounded bg-[#1A2440] border border-[#263252] text-[#94A3B8]"
+                                  className="text-[10px] px-1.5 py-0.5 rounded bg-[#1C1E24] border border-[#252830] text-[#94A3B8]"
                                 >
                                   {c.name}
                                 </span>
@@ -1092,7 +1092,7 @@ export function CharacterPage() {
                           <button
                             onClick={() => handleGenerateSceneEnvPlate(sc.id)}
                             disabled={busySlot !== null}
-                            className="h-7 px-2.5 rounded bg-[#4F8CFF] hover:bg-[#3B76E8] text-[11px] font-medium text-white inline-flex items-center gap-1.5 disabled:opacity-50 shrink-0"
+                            className="h-7 px-2.5 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-[11px] font-medium text-white inline-flex items-center gap-1.5 disabled:opacity-50 shrink-0"
                           >
                             {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
                             <span>{sc.environmentRefUrl ? 'Regenerate Env' : 'Generate Env Plate'}</span>
@@ -1110,7 +1110,7 @@ export function CharacterPage() {
               <p className="text-[14px] font-medium text-[#F8FAFC]">No character selected</p>
               <button
                 onClick={() => addCharacter()}
-                className="h-8 px-3.5 rounded bg-[#4F8CFF] hover:bg-[#3B76E8] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
+                className="h-8 px-3.5 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Create First Character
@@ -1123,7 +1123,7 @@ export function CharacterPage() {
               {/* Primary Portrait + Summary Card */}
               <section className="p-4 rounded bg-white/[0.03] border border-white/[0.07] grid grid-cols-1 md:grid-cols-[240px_1fr] gap-4">
                 <div className="space-y-2">
-                  <div className="aspect-square rounded bg-[#080D1C] border border-[#263252] overflow-hidden relative flex items-center justify-center">
+                  <div className="aspect-square rounded bg-[#0C0D10] border border-[#252830] overflow-hidden relative flex items-center justify-center">
                     {selectedChar.upscaledImageUrl || selectedChar.referenceImageUrl ? (
                       <>
                         <img
@@ -1147,7 +1147,7 @@ export function CharacterPage() {
                       </div>
                     )}
                     {selectedChar.upscaledImageUrl && (
-                      <span className="absolute top-2 right-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#080D1C]/90 border border-[#34D399]/50 text-[#34D399]">
+                      <span className="absolute top-2 right-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#0C0D10]/90 border border-[#34D399]/50 text-[#34D399]">
                         4x HD
                       </span>
                     )}
@@ -1156,7 +1156,7 @@ export function CharacterPage() {
                     <button
                       onClick={() => handleGenerateImage('primary')}
                       disabled={busySlot !== null}
-                      className="h-8 rounded bg-[#4F8CFF] hover:bg-[#3B76E8] text-[11px] font-medium text-white inline-flex items-center justify-center gap-1 disabled:opacity-50"
+                      className="h-8 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-[11px] font-medium text-white inline-flex items-center justify-center gap-1 disabled:opacity-50"
                     >
                       {busySlot === 'primary' ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
@@ -1170,7 +1170,7 @@ export function CharacterPage() {
                         uploadTargetRef.current = 'primary';
                         fileInputRef.current?.click();
                       }}
-                      className="h-8 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[11px] text-[#F8FAFC] inline-flex items-center justify-center gap-1"
+                      className="h-8 rounded bg-[#1C1E24] hover:bg-[#282B33] border border-[#252830] text-[11px] text-[#F8FAFC] inline-flex items-center justify-center gap-1"
                     >
                       <Upload className="w-3 h-3 text-[#94A3B8]" />
                       <span>Upload</span>
@@ -1179,7 +1179,7 @@ export function CharacterPage() {
                   <button
                     onClick={handleUpscalePrimary}
                     disabled={!selectedChar.referenceImageUrl || busySlot !== null}
-                    className="w-full h-7 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[11px] text-[#94A3B8] hover:text-[#F8FAFC] inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
+                    className="w-full h-7 rounded bg-[#1C1E24] hover:bg-[#282B33] border border-[#252830] text-[11px] text-[#94A3B8] hover:text-[#F8FAFC] inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
                   >
                     {busySlot === 'upscale' ? (
                       <Loader2 className="w-3 h-3 animate-spin" />
@@ -1228,8 +1228,8 @@ export function CharacterPage() {
                   </div>
 
                   {/* Continuity Banner */}
-                  <div className="p-3 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#94A3B8] flex items-start gap-2">
-                    <ShieldCheck className="w-4 h-4 text-[#7FB2FF] shrink-0 mt-0.5" />
+                  <div className="p-3 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#94A3B8] flex items-start gap-2">
+                    <ShieldCheck className="w-4 h-4 text-[#FCA5A5] shrink-0 mt-0.5" />
                     <div>
                       <strong className="text-[#F8FAFC]">Master Profile Protection:</strong> Scene-level
                       prompts inherit this character&apos;s identity without silently overwriting the master
@@ -1240,7 +1240,7 @@ export function CharacterPage() {
               </section>
 
               {/* Full-Body + 4-Angle Turnaround Reference Gallery */}
-              <section className="p-4 rounded-2xl bg-[#0B1226]/90 border border-white/[0.08] space-y-3">
+              <section className="p-4 rounded-2xl bg-[#101115]/90 border border-white/[0.08] space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
                     <h3 className="text-[13px] font-semibold text-[#F8FAFC]">
@@ -1255,7 +1255,7 @@ export function CharacterPage() {
                     disabled={busySlot !== null}
                     className="h-8 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[12px] text-[#F8FAFC] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-[#4F8CFF]" />
+                    <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />
                     <span>Generate All 5 Views</span>
                   </button>
                 </div>
@@ -1267,9 +1267,9 @@ export function CharacterPage() {
                     return (
                       <div
                         key={slot.key}
-                        className="rounded bg-[#1A2440] border border-[#263252] overflow-hidden flex flex-col"
+                        className="rounded bg-[#1C1E24] border border-[#252830] overflow-hidden flex flex-col"
                       >
-                        <div className="aspect-video bg-[#080D1C] relative flex items-center justify-center border-b border-[#263252]">
+                        <div className="aspect-video bg-[#0C0D10] relative flex items-center justify-center border-b border-[#252830]">
                           {img ? (
                             <img
                               src={img}
@@ -1289,12 +1289,12 @@ export function CharacterPage() {
                               onClick={() => handleGenerateImage(slot.key)}
                               disabled={busySlot !== null}
                               title={`Generate ${slot.label}`}
-                              className="p-1 rounded bg-white/[0.03] border border-white/[0.07] text-[#F8FAFC] hover:border-[#4F8CFF] disabled:opacity-40"
+                              className="p-1 rounded bg-white/[0.03] border border-white/[0.07] text-[#F8FAFC] hover:border-[#F04B5B] disabled:opacity-40"
                             >
                               {busy ? (
                                 <Loader2 className="w-3 h-3 animate-spin" />
                               ) : (
-                                <Sparkles className="w-3 h-3 text-[#4F8CFF]" />
+                                <Sparkles className="w-3 h-3 text-[#F04B5B]" />
                               )}
                             </button>
                             <button
@@ -1318,7 +1318,7 @@ export function CharacterPage() {
                   <div className="pt-3 border-t border-white/10 space-y-2">
                     <div className="flex items-center justify-between text-[11px] text-[#94A3B8]">
                       <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider">
-                        <History className="w-3.5 h-3.5 text-[#93C5FD]" />
+                        <History className="w-3.5 h-3.5 text-[#FCA5A5]" />
                         Saved Reference Version History ({(selectedChar.referenceVersions ?? []).length})
                       </span>
                       <span className="text-[10px]">Approved references are never overwritten silently</span>
@@ -1329,7 +1329,7 @@ export function CharacterPage() {
                           key={rv.id}
                           className="w-28 shrink-0 rounded-lg bg-[#151B2A] border border-white/10 p-1.5 space-y-1 text-[10px]"
                         >
-                          <div className="aspect-square rounded bg-[#070B18] overflow-hidden">
+                          <div className="aspect-square rounded bg-[#0A0B0E] overflow-hidden">
                             {rv.url && (
                               <img src={rv.url} alt={rv.slot} className="w-full h-full object-cover" />
                             )}
@@ -1376,7 +1376,7 @@ export function CharacterPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-[13px] font-semibold text-[#F8FAFC] flex items-center gap-2">
-                      <Shirt className="w-4 h-4 text-[#7FB2FF]" />
+                      <Shirt className="w-4 h-4 text-[#FCA5A5]" />
                       Outfits &amp; Wardrobe for {selectedChar.name} ({(selectedChar.outfitVariants ?? []).length})
                     </h3>
                     <span className="text-[11px] text-[#94A3B8]">
@@ -1386,15 +1386,15 @@ export function CharacterPage() {
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={handleAutoBuildWardrobes}
-                      className="h-7 px-2.5 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[11px] text-[#F8FAFC] inline-flex items-center gap-1.5"
+                      className="h-7 px-2.5 rounded bg-[#1C1E24] hover:bg-[#282B33] border border-[#252830] text-[11px] text-[#F8FAFC] inline-flex items-center gap-1.5"
                     >
-                      <Layers className="w-3.5 h-3.5 text-[#7FB2FF]" />
+                      <Layers className="w-3.5 h-3.5 text-[#FCA5A5]" />
                       <span>Auto-Build from Blueprint</span>
                     </button>
                     <button
                       onClick={() => void handleGenerateAllOutfitLooks()}
                       disabled={busySlot !== null}
-                      className="h-7 px-2.5 rounded bg-[#4F8CFF] hover:bg-[#3B76E8] text-[11px] font-medium text-white inline-flex items-center gap-1.5 disabled:opacity-50"
+                      className="h-7 px-2.5 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-[11px] font-medium text-white inline-flex items-center gap-1.5 disabled:opacity-50"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>Generate All Looks</span>
@@ -1409,9 +1409,9 @@ export function CharacterPage() {
                       return (
                         <div
                           key={variant.id}
-                          className="p-3 rounded-lg bg-[#1A2440] border border-[#263252] flex gap-3 items-start"
+                          className="p-3 rounded-lg bg-[#1C1E24] border border-[#252830] flex gap-3 items-start"
                         >
-                          <div className="w-20 h-20 shrink-0 rounded bg-[#080D1C] border border-[#263252] overflow-hidden flex items-center justify-center">
+                          <div className="w-20 h-20 shrink-0 rounded bg-[#0C0D10] border border-[#252830] overflow-hidden flex items-center justify-center">
                             {variant.imageUrl ? (
                               <img
                                 src={variant.imageUrl}
@@ -1439,9 +1439,9 @@ export function CharacterPage() {
                             <button
                               onClick={() => handleGenerateOutfitPreview(variant.id)}
                               disabled={busySlot !== null}
-                              className="mt-2 h-6 px-2.5 rounded bg-[#121A30] hover:bg-[#223052] border border-[#263252] text-[10px] font-medium text-[#F8FAFC] inline-flex items-center gap-1 disabled:opacity-50"
+                              className="mt-2 h-6 px-2.5 rounded bg-[#15171C] hover:bg-[#282B33] border border-[#252830] text-[10px] font-medium text-[#F8FAFC] inline-flex items-center gap-1 disabled:opacity-50"
                             >
-                              {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3 text-[#4F8CFF]" />}
+                              {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3 text-[#F04B5B]" />}
                               <span>{variant.imageUrl ? 'Regenerate Look' : 'Generate Look'}</span>
                             </button>
                           </div>
@@ -1456,18 +1456,18 @@ export function CharacterPage() {
                     value={newOutfitName}
                     onChange={(e) => setNewOutfitName(e.target.value)}
                     placeholder="Variant name (e.g. Formal)"
-                    className="h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
+                    className="h-8 px-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#F04B5B]"
                   />
                   <input
                     value={newOutfitDesc}
                     onChange={(e) => setNewOutfitDesc(e.target.value)}
                     placeholder="Outfit details (fabric, colors, accessories)..."
-                    className="h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
+                    className="h-8 px-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#F04B5B]"
                   />
                   <button
                     onClick={handleAddOutfitVariant}
                     disabled={!newOutfitName.trim()}
-                    className="h-8 px-3 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[12px] text-[#F8FAFC] disabled:opacity-40 inline-flex items-center gap-1"
+                    className="h-8 px-3 rounded bg-[#1C1E24] hover:bg-[#282B33] border border-[#252830] text-[12px] text-[#F8FAFC] disabled:opacity-40 inline-flex items-center gap-1"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Add
@@ -1490,7 +1490,7 @@ export function CharacterPage() {
               style={{ width: rightWidth }}
               className="shrink-0 bg-[#0A1124]/55 border-l border-white/[0.06] backdrop-blur-xl flex flex-col min-h-0 overflow-hidden"
             >
-              <div className="h-10 shrink-0 px-3 border-b border-[#263252] flex items-center justify-between">
+              <div className="h-10 shrink-0 px-3 border-b border-[#252830] flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                   Identity Inspector
                 </span>
@@ -1532,7 +1532,7 @@ export function CharacterPage() {
                     <input
                       value={selectedChar.name}
                       onChange={(e) => updateCharacter(selectedChar.id, { name: e.target.value })}
-                      className="w-full h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
+                      className="w-full h-8 px-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#F04B5B]"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1540,7 +1540,7 @@ export function CharacterPage() {
                     <input
                       value={selectedChar.age}
                       onChange={(e) => updateCharacter(selectedChar.id, { age: e.target.value })}
-                      className="w-full h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
+                      className="w-full h-8 px-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#F04B5B]"
                     />
                   </div>
                 </div>
@@ -1550,7 +1550,7 @@ export function CharacterPage() {
                   <input
                     value={selectedChar.role}
                     onChange={(e) => updateCharacter(selectedChar.id, { role: e.target.value })}
-                    className="w-full h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
+                    className="w-full h-8 px-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#F04B5B]"
                   />
                 </div>
 
@@ -1562,7 +1562,7 @@ export function CharacterPage() {
                       updateCharacter(selectedChar.id, { appearance: e.target.value })
                     }
                     rows={2}
-                    className="w-full p-2 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
+                    className="w-full p-2 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#F04B5B]"
                   />
                 </div>
 
@@ -1572,25 +1572,25 @@ export function CharacterPage() {
                     value={selectedChar.facialTraits ?? ''}
                     onChange={(e) => updateCharacter(selectedChar.id, { facialTraits: e.target.value })}
                     placeholder="Facial features (jaw, eyes, scar)"
-                    className="h-7 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
+                    className="h-7 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC]"
                   />
                   <input
                     value={selectedChar.hairstyle ?? ''}
                     onChange={(e) => updateCharacter(selectedChar.id, { hairstyle: e.target.value })}
                     placeholder="Hairstyle & hair color"
-                    className="h-7 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
+                    className="h-7 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC]"
                   />
                   <input
                     value={selectedChar.skinTone ?? ''}
                     onChange={(e) => updateCharacter(selectedChar.id, { skinTone: e.target.value })}
                     placeholder="Skin tone / complexion"
-                    className="h-7 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
+                    className="h-7 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC]"
                   />
                   <input
                     value={selectedChar.bodyProportions ?? ''}
                     onChange={(e) => updateCharacter(selectedChar.id, { bodyProportions: e.target.value })}
                     placeholder="Body build & height"
-                    className="h-7 px-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
+                    className="h-7 px-2 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC]"
                   />
                 </div>
                 <input
@@ -1599,7 +1599,7 @@ export function CharacterPage() {
                     updateCharacter(selectedChar.id, { expressionGuidelines: e.target.value })
                   }
                   placeholder="Expression guidelines (calm, fierce, stoic gaze...)"
-                  className="w-full h-7 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[11px] text-[#F8FAFC]"
+                  className="w-full h-7 px-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[11px] text-[#F8FAFC]"
                 />
 
                 <div className="space-y-1">
@@ -1608,7 +1608,7 @@ export function CharacterPage() {
                     value={selectedChar.outfit}
                     onChange={(e) => updateCharacter(selectedChar.id, { outfit: e.target.value })}
                     rows={2}
-                    className="w-full p-2 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
+                    className="w-full p-2 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#F04B5B]"
                   />
                 </div>
 
@@ -1619,12 +1619,12 @@ export function CharacterPage() {
                     onChange={(e) =>
                       updateCharacter(selectedChar.id, { voiceStyle: e.target.value })
                     }
-                    className="w-full h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
+                    className="w-full h-8 px-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC] focus:outline-none focus:border-[#F04B5B]"
                   />
                 </div>
 
                 {/* Consistency Lock Model (Unlocked | Soft Lock | Hard Lock — Guide Section 6.5) */}
-                <div className="pt-2 border-t border-[#263252] space-y-2">
+                <div className="pt-2 border-t border-[#252830] space-y-2">
                   <label className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                     Consistency Lock Model
                   </label>
@@ -1633,8 +1633,8 @@ export function CharacterPage() {
                       onClick={() => updateCharacter(selectedChar.id, { lockLevel: 'unlocked' })}
                       className={`h-8 rounded text-[10px] border inline-flex items-center justify-center gap-1 ${
                         selectedChar.lockLevel === 'unlocked'
-                          ? 'border-[#7FB2FF] bg-[#7FB2FF]/15 text-[#7FB2FF]'
-                          : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
+                          ? 'border-[#FCA5A5] bg-[#FCA5A5]/15 text-[#FCA5A5]'
+                          : 'border-[#252830] bg-[#1C1E24] text-[#94A3B8]'
                       }`}
                     >
                       <Unlock className="w-3 h-3" />
@@ -1645,7 +1645,7 @@ export function CharacterPage() {
                       className={`h-8 rounded text-[10px] border inline-flex items-center justify-center gap-1 ${
                         selectedChar.lockLevel === 'soft'
                           ? 'border-[#E7A33E] bg-[#E7A33E]/15 text-[#E7A33E]'
-                          : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
+                          : 'border-[#252830] bg-[#1C1E24] text-[#94A3B8]'
                       }`}
                     >
                       <Unlock className="w-3 h-3" />
@@ -1656,7 +1656,7 @@ export function CharacterPage() {
                       className={`h-8 rounded text-[10px] border inline-flex items-center justify-center gap-1 ${
                         (selectedChar.lockLevel ?? 'hard') === 'hard'
                           ? 'border-[#34D399] bg-[#34D399]/15 text-[#34D399]'
-                          : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
+                          : 'border-[#252830] bg-[#1C1E24] text-[#94A3B8]'
                       }`}
                     >
                       <Lock className="w-3 h-3" />
@@ -1681,13 +1681,13 @@ export function CharacterPage() {
                       }
                       rows={2}
                       placeholder="Always keep scar on left brow, matte black collar..."
-                      className="w-full p-2 rounded bg-[#1A2440] border border-[#263252] text-[12px] text-[#F8FAFC] placeholder:text-[#94A3B8]/50 focus:outline-none focus:border-[#4F8CFF]"
+                      className="w-full p-2 rounded bg-[#1C1E24] border border-[#252830] text-[12px] text-[#F8FAFC] placeholder:text-[#94A3B8]/50 focus:outline-none focus:border-[#F04B5B]"
                     />
                   </div>
                 </div>
 
                 {/* Seed & Master Visual Prompt */}
-                <div className="pt-2 border-t border-[#263252] space-y-2">
+                <div className="pt-2 border-t border-[#252830] space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-[11px] text-[#94A3B8]">Consistency Seed</label>
                     <button
@@ -1696,7 +1696,7 @@ export function CharacterPage() {
                           seed: Math.floor(Math.random() * 900000) + 100000,
                         })
                       }
-                      className="text-[10px] text-[#7FB2FF] hover:underline inline-flex items-center gap-1"
+                      className="text-[10px] text-[#FCA5A5] hover:underline inline-flex items-center gap-1"
                     >
                       <RefreshCw className="w-2.5 h-2.5" />
                       Randomize
@@ -1708,7 +1708,7 @@ export function CharacterPage() {
                     onChange={(e) =>
                       updateCharacter(selectedChar.id, { seed: Number(e.target.value) || 100000 })
                     }
-                    className="w-full h-8 px-2.5 rounded bg-[#1A2440] border border-[#263252] text-[12px] font-mono text-[#F8FAFC]"
+                    className="w-full h-8 px-2.5 rounded bg-[#1C1E24] border border-[#252830] text-[12px] font-mono text-[#F8FAFC]"
                   />
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
@@ -1716,7 +1716,7 @@ export function CharacterPage() {
                       <button
                         onClick={() => void handleAutoFixCharacterPrompt()}
                         disabled={fixingPrompt}
-                        className="text-[10px] text-[#93C5FD] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                        className="text-[10px] text-[#FCA5A5] hover:underline inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Wand2 className="w-2.5 h-2.5" />
                         {fixingPrompt ? 'Fixing...' : 'Auto-Fix Prompt'}
@@ -1728,7 +1728,7 @@ export function CharacterPage() {
                         updateCharacter(selectedChar.id, { visualPrompt: e.target.value })
                       }
                       rows={3}
-                      className="w-full p-2 rounded bg-[#1A2440] border border-[#263252] text-[11px] font-mono text-[#F8FAFC] focus:outline-none focus:border-[#4F8CFF]"
+                      className="w-full p-2 rounded bg-[#1C1E24] border border-[#252830] text-[11px] font-mono text-[#F8FAFC] focus:outline-none focus:border-[#F04B5B]"
                     />
                     {selectedChar.lockLevel === 'hard' &&
                       validatePromptRequest({
@@ -1744,7 +1744,7 @@ export function CharacterPage() {
                 </div>
 
                 {/* Assigned Scenes */}
-                <div className="pt-2 border-t border-[#263252] space-y-1.5">
+                <div className="pt-2 border-t border-[#252830] space-y-1.5">
                   <label className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
                     <Film className="w-3.5 h-3.5" />
                     Assigned Scenes ({sceneUsageMap[selectedChar.id] ?? 0})
@@ -1758,8 +1758,8 @@ export function CharacterPage() {
                           onClick={() => toggleSceneAssignment(sc.id)}
                           className={`px-2 py-1 rounded text-[11px] font-mono border transition-colors ${
                             assigned
-                              ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#F8FAFC]'
-                              : 'border-[#263252] bg-[#1A2440] text-[#94A3B8]'
+                              ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F8FAFC]'
+                              : 'border-[#252830] bg-[#1C1E24] text-[#94A3B8]'
                           }`}
                         >
                           S{String(sc.order).padStart(2, '0')}
@@ -1775,7 +1775,7 @@ export function CharacterPage() {
       </div>
 
       {/* CONTEXTUAL FOOTER */}
-      <footer className="h-11 shrink-0 border-t border-white/[0.08] bg-[#0B1226]/85 backdrop-blur-xl px-4 flex items-center justify-between gap-3">
+      <footer className="h-11 shrink-0 border-t border-white/[0.08] bg-[#101115]/85 backdrop-blur-xl px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 text-[11px] text-[#94A3B8]">
           <span>{project.characters.length} Cast Members</span>
           {selectedChar && (
@@ -1798,7 +1798,7 @@ export function CharacterPage() {
             className={`h-7 px-3 rounded border text-[12px] font-medium inline-flex items-center gap-1.5 ${
               selectedChar.approvalStatus === 'approved'
                 ? 'border-[#34D399]/40 bg-[#34D399]/15 text-[#34D399]'
-                : 'border-[#263252] bg-[#1A2440] hover:bg-[#223052] text-[#F8FAFC]'
+                : 'border-[#252830] bg-[#1C1E24] hover:bg-[#282B33] text-[#F8FAFC]'
             }`}
           >
             <CheckCircle2 className="w-3.5 h-3.5" />

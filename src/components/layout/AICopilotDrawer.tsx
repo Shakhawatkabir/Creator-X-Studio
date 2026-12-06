@@ -35,77 +35,77 @@ export function AICopilotDrawer({
   return (
     <aside
       style={{ width: `${width}px` }}
-      className="shrink-0 bg-[#111623] border-l border-[#1F2940] flex flex-col h-full shadow-2xl z-20 min-w-[260px] max-w-[580px]"
+      className="shrink-0 lg-glass border-l border-white/[0.08] flex flex-col h-full shadow-2xl z-20 min-w-[260px] max-w-[580px]"
     >
       {/* Header */}
-      <div className="resolve-panel-header h-9 px-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-6 h-6 rounded-md bg-gradient-to-br from-cyan-500/25 to-violet-500/25 border border-cyan-400/35 flex items-center justify-center shrink-0">
-            <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
+      <div className="resolve-panel-header h-11 px-3.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-7 h-7 rounded-full bg-white/[0.08] border border-white/15 flex items-center justify-center shrink-0">
+            <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-semibold text-zinc-100 leading-tight truncate">
+            <div className="text-xs font-semibold text-white leading-tight truncate">
               AI Director History
             </div>
-            <div className="text-[10px] text-zinc-400 capitalize truncate">
-              Context: <span className="text-cyan-300">{activePage}</span>
+            <div className="text-[10px] text-white/50 capitalize truncate">
+              Context: <span className="text-white/85 font-medium">{activePage}</span>
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={clearChat}
-            className="btn-studio btn-ghost p-1.5"
+            className="lg-circle-btn w-7 h-7 text-white/65 hover:text-white cursor-pointer"
             title="Clear Chat History"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={onClose}
-            className="btn-studio btn-ghost p-1.5"
+            className="lg-circle-btn w-7 h-7 text-white/65 hover:text-white cursor-pointer"
             title="Close Panel"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-2.5 text-xs">
+      <div className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
         {project.chatHistory.slice(-30).map((msg) => (
           <div
             key={msg.id}
             className={`flex gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
           >
             {msg.role !== 'user' && (
-              <div className="w-6 h-6 rounded-md bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center shrink-0 mt-0.5">
-                <Bot className="w-3.5 h-3.5 text-cyan-300" />
+              <div className="w-6 h-6 rounded-full bg-white/[0.08] border border-white/15 flex items-center justify-center shrink-0 mt-0.5">
+                <Bot className="w-3.5 h-3.5 text-[#F04B5B]" />
               </div>
             )}
             <div
-              className={`max-w-[85%] rounded-lg px-3 py-2 leading-relaxed whitespace-pre-wrap ${msg.role === 'user'
-                  ? 'bg-[#1F283E] border border-cyan-500/30 text-zinc-100'
-                  : 'bg-[#171E2F] border border-[#232E48] text-zinc-200'
+              className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 leading-relaxed whitespace-pre-wrap ${msg.role === 'user'
+                  ? 'bg-white/[0.11] border border-white/18 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
+                  : 'bg-white/[0.045] border border-white/[0.08] text-zinc-200'
                 }`}
             >
               {msg.content}
             </div>
             {msg.role === 'user' && (
-              <div className="w-6 h-6 rounded-md bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0 mt-0.5">
-                <User className="w-3.5 h-3.5 text-amber-300" />
+              <div className="w-6 h-6 rounded-full bg-[#F04B5B]/20 border border-[#F04B5B]/35 flex items-center justify-center shrink-0 mt-0.5">
+                <User className="w-3.5 h-3.5 text-[#FCA5A5]" />
               </div>
             )}
           </div>
         ))}
         {loading && (
-          <div className="flex items-center gap-1.5 text-cyan-300 pl-8">
-            <Loader2 className="w-3.5 h-3.5 animate-spin" /> AI Director working...
+          <div className="flex items-center gap-1.5 text-white/75 pl-8">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F04B5B]" /> AI Director working...
           </div>
         )}
       </div>
 
       {/* Quick Chips + Input */}
-      <div className="p-2.5 border-t border-[#1F2940] bg-[#0F131D] space-y-2">
+      <div className="p-3 border-t border-white/[0.08] bg-black/45 backdrop-blur-xl space-y-2.5">
         <div className="flex flex-wrap gap-1.5">
           {chips.map((chip) => (
             <button
@@ -114,24 +114,25 @@ export function AICopilotDrawer({
               disabled={loading}
               className="btn-studio btn-secondary btn-pill px-2.5 py-1 text-[10px]"
             >
-              <Wand2 className="w-2.5 h-2.5 text-cyan-400" />
+              <Wand2 className="w-2.5 h-2.5 text-[#F04B5B]" />
               {chip}
             </button>
           ))}
         </div>
 
-        <div className="flex gap-1.5">
+        <div className="flex items-center gap-2">
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
             placeholder={`Ask AI on ${activePage}...`}
-            className="flex-1 studio-input rounded-lg px-3 py-1.5 text-xs text-zinc-100"
+            className="flex-1 studio-input !rounded-full px-3.5 py-1.5 text-xs text-zinc-100"
           />
           <button
             onClick={() => handleSend()}
             disabled={loading || !input.trim()}
-            className="btn-studio btn-ai px-3 py-1.5 text-xs"
+            className="lg-circle-btn w-8 h-8 !bg-gradient-to-b from-[#F04B5B] to-[#DC2626] !border-white/25 text-white disabled:opacity-35 cursor-pointer shrink-0"
+            title="Send"
           >
             <Send className="w-3.5 h-3.5" />
           </button>

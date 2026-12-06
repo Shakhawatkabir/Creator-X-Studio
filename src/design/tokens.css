@@ -1,86 +1,89 @@
 /* ============================================================================
  * Creator X Studio — Liquid Glass Dark Design Tokens
- * Inspired by Apple iOS 26 / macOS Tahoe Smoked Liquid Glass over OLED Black
+ * DaVinci Resolve Studio Charcoal Black + Crimson Accent + Apple Liquid Glass
  * ============================================================================ */
 
 :root {
-  /* Core OLED / Obsidian Black Canvas */
-  --lg-bg-void: #030305;
-  --lg-bg-canvas: #06070a;
-  --lg-bg-elevated: #0c0d11;
+  /* Core DaVinci Obsidian & Matte Graphite Canvas (zero blue tint) */
+  --lg-bg-void: #08090b;
+  --lg-bg-canvas: #0d0e11;
+  --lg-bg-elevated: #141519;
 
-  /* Smoked Translucent Glass Surfaces */
-  --lg-glass-1: rgba(20, 21, 26, 0.56);
-  --lg-glass-2: rgba(30, 32, 39, 0.54);
-  --lg-glass-3: rgba(46, 49, 58, 0.52);
-  --lg-glass-capsule: rgba(24, 25, 30, 0.64);
+  /* Smoked Translucent Dark Glass Surfaces */
+  --lg-glass-1: rgba(20, 21, 25, 0.68);
+  --lg-glass-2: rgba(28, 30, 35, 0.64);
+  --lg-glass-3: rgba(40, 42, 49, 0.60);
+  --lg-glass-capsule: rgba(22, 23, 28, 0.76);
   --lg-glass-active: rgba(255, 255, 255, 0.14);
   --lg-glass-hover: rgba(255, 255, 255, 0.085);
 
-  /* Specular Rim & Optical Borders */
+  /* Specular Rim & Carved Optical Borders */
   --lg-border-subtle: rgba(255, 255, 255, 0.09);
-  --lg-border-glass: rgba(255, 255, 255, 0.15);
-  --lg-border-specular: rgba(255, 255, 255, 0.28);
-  --lg-inset-top: rgba(255, 255, 255, 0.24);
-  --lg-inset-bottom: rgba(255, 255, 255, 0.05);
+  --lg-border-glass: rgba(255, 255, 255, 0.14);
+  --lg-border-specular: rgba(255, 255, 255, 0.26);
+  --lg-inset-top: rgba(255, 255, 255, 0.20);
+  --lg-inset-bottom: rgba(255, 255, 255, 0.04);
 
-  /* Typography & Ink */
-  --lg-text-primary: #f5f7fa;
-  --lg-text-secondary: #a1a7b3;
-  --lg-text-muted: #6c727e;
+  /* Typography & Neutral Silver Ink */
+  --lg-text-primary: #f2f4f7;
+  --lg-text-secondary: #9ca3af;
+  --lg-text-muted: #6b7280;
 
-  /* Apple Semantic Accents */
-  --lg-accent-crimson: #f04b5b;
+  /* DaVinci Resolve & Apple Semantic Accents */
+  --lg-accent-crimson: #ef4444;
+  --lg-accent-coral: #f04b5b;
   --lg-accent-red: #ff453a;
-  --lg-accent-blue: #0a84ff;
-  --lg-accent-green: #30d158;
-  --lg-accent-amber: #ff9f0a;
+  --lg-accent-green: #22c55e;
+  --lg-accent-amber: #f59e0b;
 
-  /* Radii & Shapes (Carved Squircles & Full Capsules) */
+  /* Carved Squircles & Smooth Pill Capsules */
   --lg-radius-pill: 9999px;
-  --lg-radius-xl: 22px;
-  --lg-radius-lg: 16px;
+  --lg-radius-xl: 20px;
+  --lg-radius-lg: 15px;
   --lg-radius-md: 12px;
-  --lg-radius-sm: 9px;
+  --lg-radius-sm: 8px;
 
-  /* Blur & Optical Shadows */
-  --lg-blur-heavy: blur(32px) saturate(185%);
-  --lg-blur-medium: blur(22px) saturate(160%);
-  --lg-blur-light: blur(14px) saturate(140%);
-  --lg-shadow-float: 0 24px 60px -16px rgba(0, 0, 0, 0.92), 0 8px 24px -8px rgba(0, 0, 0, 0.65);
-  --lg-shadow-bubble: inset 0 1px 1px rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(255, 255, 255, 0.08), 0 8px 20px -6px rgba(0, 0, 0, 0.68);
+  /* Frosted Blur & Carved Shadows */
+  --lg-blur-heavy: blur(30px) saturate(165%);
+  --lg-blur-medium: blur(22px) saturate(150%);
+  --lg-blur-light: blur(14px) saturate(135%);
+  --lg-shadow-float: 0 24px 60px -16px rgba(0, 0, 0, 0.92), 0 8px 24px -8px rgba(0, 0, 0, 0.72);
+  --lg-shadow-bubble:
+    inset 0 1px 1px rgba(255, 255, 255, 0.30),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 8px 20px -6px rgba(0, 0, 0, 0.72);
 
   /* Pop-Pop Tactile Spring Curves */
-  --lg-spring-pop: cubic-bezier(0.22, 1.38, 0.36, 1);
+  --lg-spring-pop: cubic-bezier(0.22, 1.4, 0.36, 1);
   --lg-ease-smooth: cubic-bezier(0.2, 0.75, 0.25, 1);
 
-  /* Compatibility mappings for existing Resolve & Studio tokens */
-  --cx-bg: #030305;
-  --cx-bg-2: #08090c;
-  --cx-surface: rgba(20, 21, 26, 0.68);
-  --cx-surface-2: rgba(32, 34, 41, 0.62);
+  /* Compatibility mappings for existing Resolve & Studio CSS variables */
+  --cx-bg: #08090b;
+  --cx-bg-2: #0e0f13;
+  --cx-surface: rgba(20, 21, 25, 0.72);
+  --cx-surface-2: rgba(31, 33, 39, 0.68);
   --cx-border: rgba(255, 255, 255, 0.11);
   --cx-border-strong: rgba(255, 255, 255, 0.22);
-  --cx-text: #f5f7fa;
-  --cx-muted: #a1a7b3;
-  --cx-primary: #f04b5b;
-  --cx-primary-2: #ff6961;
-  --cx-cyan: #64b5ff;
-  --cx-success: #30d158;
-  --cx-danger: #ff453a;
-  --cx-amber: #ff9f0a;
+  --cx-text: #f2f4f7;
+  --cx-muted: #9ca3af;
+  --cx-primary: #ef4444;
+  --cx-primary-2: #f87171;
+  --cx-cyan: #d4d4d8;
+  --cx-success: #22c55e;
+  --cx-danger: #ef4444;
+  --cx-amber: #f59e0b;
 
-  --resolve-bg: #050608;
-  --resolve-panel: #0e0f13;
-  --resolve-panel-alt: #13151a;
-  --resolve-header: #0b0c10;
-  --resolve-surface: #1b1d24;
-  --resolve-menu: #12141a;
-  --resolve-input: #08090c;
+  --resolve-bg: #090a0d;
+  --resolve-panel: #121317;
+  --resolve-panel-alt: #181a20;
+  --resolve-header: #0f1014;
+  --resolve-surface: #202229;
+  --resolve-menu: #15161b;
+  --resolve-input: #0a0b0e;
   --resolve-border: rgba(255, 255, 255, 0.11);
   --resolve-border-strong: rgba(255, 255, 255, 0.22);
-  --resolve-red: #f04b5b;
-  --resolve-red-hi: #ff6b78;
-  --resolve-amber: #ff9f0a;
-  --resolve-cyan: #64b5ff;
+  --resolve-red: #ef4444;
+  --resolve-red-hi: #f87171;
+  --resolve-amber: #f59e0b;
+  --resolve-cyan: #d4d4d8;
 }

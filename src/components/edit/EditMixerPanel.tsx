@@ -55,7 +55,7 @@ export function EditMixerPanel({
   return (
     <aside
       style={{ height: `${height}px` }}
-      className="w-[300px] shrink-0 bg-[#121825] border-l border-[#223052] flex flex-col overflow-hidden text-[10px] select-none relative"
+      className="w-[300px] shrink-0 bg-[#121825] border-l border-[#282B33] flex flex-col overflow-hidden text-[10px] select-none relative"
     >
       {/* Resolve 21 Mixer Header */}
       <div className="resolve-panel-header px-2.5 py-1 flex items-center justify-between text-[10px] border-b border-[#1B2544]">
@@ -104,7 +104,7 @@ export function EditMixerPanel({
       )}
 
       {/* Channel Strips + Bus 1 Master */}
-      <div className="flex-1 p-1.5 flex gap-1 overflow-x-auto bg-[#0E121C]">
+      <div className="flex-1 p-1.5 flex gap-1 overflow-x-auto bg-[#0F1014]">
         {AUDIO_TRACKS.map((tr) => {
           const clips = project.audioClips.filter((c) => c.type === tr.type);
           const avgVol = clips.length
@@ -134,7 +134,7 @@ export function EditMixerPanel({
                     className={`px-1 rounded-xs border cursor-pointer ${
                       hasFx
                         ? 'border-amber-400/50 bg-amber-400/15 text-amber-300'
-                        : 'border-transparent bg-[#0E121C] text-zinc-500 hover:text-zinc-200'
+                        : 'border-transparent bg-[#0F1014] text-zinc-500 hover:text-zinc-200'
                     }`}
                   >
                     FX
@@ -163,7 +163,7 @@ export function EditMixerPanel({
                     className={`px-1 rounded-xs border cursor-pointer ${
                       hasDyn
                         ? 'border-emerald-400/50 bg-emerald-400/15 text-emerald-300'
-                        : 'border-transparent bg-[#0E121C] text-zinc-500 hover:text-zinc-200'
+                        : 'border-transparent bg-[#0F1014] text-zinc-500 hover:text-zinc-200'
                     }`}
                   >
                     DY
@@ -189,7 +189,7 @@ export function EditMixerPanel({
                     className={`px-1 rounded-xs border cursor-pointer ${
                       hasEq
                         ? 'border-cyan-400/50 bg-cyan-400/15 text-cyan-300'
-                        : 'border-transparent bg-[#0E121C] text-zinc-500 hover:text-zinc-200'
+                        : 'border-transparent bg-[#0F1014] text-zinc-500 hover:text-zinc-200'
                     }`}
                   >
                     EQ
@@ -205,10 +205,10 @@ export function EditMixerPanel({
                   }}
                   onDoubleClick={() => setTrackPan((p) => ({ ...p, [tr.id]: 0 }))}
                   title={`Pan: ${pan === 0 ? 'Center' : pan < 0 ? `${Math.abs(pan)}L` : `${pan}R`} (Click to Pan, Double-Click Center)`}
-                  className="mx-auto w-12 h-6 rounded-xs bg-[#0B0E15] border border-[#212C44] relative cursor-ew-resize overflow-hidden"
+                  className="mx-auto w-12 h-6 rounded-xs bg-[#0B0E15] border border-[#20222A] relative cursor-ew-resize overflow-hidden"
                 >
-                  <div className="absolute inset-y-0 left-1/2 w-px bg-[#212C44]" />
-                  <div className="absolute inset-x-0 top-1/2 h-px bg-[#212C44]" />
+                  <div className="absolute inset-y-0 left-1/2 w-px bg-[#20222A]" />
+                  <div className="absolute inset-x-0 top-1/2 h-px bg-[#20222A]" />
                   <span
                     style={{ left: `${50 + pan * 0.42}%` }}
                     className="w-1.5 h-1.5 rounded-full bg-cyan-400 absolute top-1/2 -translate-x-1/2 -translate-y-1/2 shadow"
@@ -224,7 +224,7 @@ export function EditMixerPanel({
                     className={`flex-1 py-0.5 rounded-xs font-bold text-[8px] cursor-pointer border ${
                       st.solo
                         ? 'bg-amber-400 border-amber-300 text-zinc-950'
-                        : 'bg-[#0E121C] border-[#1B2544] text-zinc-400 hover:text-white'
+                        : 'bg-[#0F1014] border-[#1B2544] text-zinc-400 hover:text-white'
                     }`}
                     title={`Solo ${tr.id}`}
                   >
@@ -235,7 +235,7 @@ export function EditMixerPanel({
                     className={`flex-1 py-0.5 rounded-xs font-bold text-[8px] cursor-pointer border ${
                       st.muted
                         ? 'bg-[#F87171] border-[#FCA5A5] text-white'
-                        : 'bg-[#0E121C] border-[#1B2544] text-zinc-400 hover:text-white'
+                        : 'bg-[#0F1014] border-[#1B2544] text-zinc-400 hover:text-white'
                     }`}
                     title={`Mute ${tr.id}`}
                   >
@@ -282,7 +282,7 @@ export function EditMixerPanel({
         })}
 
         {/* Bus 1 Master Strip */}
-        <div className="w-[66px] shrink-0 bg-[#111724] border border-[#F87171]/50 rounded-xs flex flex-col justify-between p-1">
+        <div className="w-[66px] shrink-0 bg-[#121418] border border-[#F87171]/50 rounded-xs flex flex-col justify-between p-1">
           <div className="text-center space-y-1">
             <div className="font-mono font-bold text-[10px] text-[#FCA5A5] border-b border-[#3A242B] pb-0.5">
               Bus 1
@@ -300,7 +300,7 @@ export function EditMixerPanel({
               className={`w-full py-0.5 rounded-xs font-bold text-[8px] border flex items-center justify-center gap-1 cursor-pointer ${
                 dimAudio
                   ? 'bg-amber-400 border-amber-300 text-zinc-950'
-                  : 'bg-[#0E121C] border-[#3A242B] text-zinc-300 hover:text-white'
+                  : 'bg-[#0F1014] border-[#3A242B] text-zinc-300 hover:text-white'
               }`}
               title="DIM Master Monitor (-15 dB)"
             >

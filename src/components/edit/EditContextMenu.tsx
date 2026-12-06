@@ -111,7 +111,7 @@ export function EditContextMenu({
             <Copy className="w-3.5 h-3.5" /> Duplicate Clip
           </button>
 
-          <div className="my-1 border-t border-[#223052]" />
+          <div className="my-1 border-t border-[#282B33]" />
 
           <button
             onClick={() => {
@@ -148,7 +148,7 @@ export function EditContextMenu({
             <Diamond className="w-3.5 h-3.5 text-amber-400" /> Add Keyframe at Playhead
           </button>
 
-          <div className="my-1 border-t border-[#223052]" />
+          <div className="my-1 border-t border-[#282B33]" />
 
           <div className="px-3 py-1 flex items-center justify-between gap-1 text-[10px] text-zinc-400">
             <span className="flex items-center gap-1.5"><Gauge className="w-3 h-3" /> Speed</span>
@@ -204,7 +204,7 @@ export function EditContextMenu({
             <Palette className="w-3.5 h-3.5 text-cyan-400" /> Grade in Color Page
           </button>
 
-          <div className="my-1 border-t border-[#223052]" />
+          <div className="my-1 border-t border-[#282B33]" />
 
           <button
             onClick={() => {
@@ -264,7 +264,7 @@ export function EditContextMenu({
           >
             <Diamond className="w-3.5 h-3.5 text-amber-400" /> Auto-Duck Music Under VO
           </button>
-          <div className="my-1 border-t border-[#223052]" />
+          <div className="my-1 border-t border-[#282B33]" />
           <button
             onClick={() => {
               onDeleteAudio(target.audioId);

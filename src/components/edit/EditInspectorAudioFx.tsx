@@ -40,7 +40,7 @@ export function EditInspectorAudioTab({
   return (
     <div className="space-y-2 text-[10px]">
       {/* Volume */}
-      <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+      <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
         <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ResolveToggle
@@ -73,7 +73,7 @@ export function EditInspectorAudioTab({
       </div>
 
       {/* Pan */}
-      <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+      <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
         <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ResolveToggle
@@ -105,7 +105,7 @@ export function EditInspectorAudioTab({
       </div>
 
       {/* AI Voice Isolation */}
-      <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+      <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
         <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ResolveToggle
@@ -134,7 +134,7 @@ export function EditInspectorAudioTab({
       </div>
 
       {/* AI Dialogue Leveler */}
-      <div className="rounded border border-[#223052] bg-[#0A1124] px-2.5 py-1.5 flex items-center justify-between">
+      <div className="rounded border border-[#282B33] bg-[#0A1124] px-2.5 py-1.5 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <ResolveToggle
             checked={Boolean(afx.dialogueLeveler)}
@@ -146,7 +146,7 @@ export function EditInspectorAudioTab({
       </div>
 
       {/* AI Music Remixer */}
-      <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+      <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
         <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ResolveToggle
@@ -187,7 +187,7 @@ export function EditInspectorAudioTab({
       </div>
 
       {/* Pitch (Semi Tones + Cents) */}
-      <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+      <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
         <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ResolveToggle
@@ -217,7 +217,7 @@ export function EditInspectorAudioTab({
       </div>
 
       {/* Equalizer with Interactive SVG Frequency Graph (Screenshot 6!) */}
-      <div className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+      <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
         <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ResolveToggle
@@ -238,10 +238,10 @@ export function EditInspectorAudioTab({
           <div className="h-24 bg-[#0D1019] border border-[#1F293F] rounded p-1.5 flex flex-col">
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full flex-1">
               {[20, 50, 80].map((y) => (
-                <line key={y} x1={0} y1={y} x2={100} y2={y} stroke="#1E273C" strokeWidth="0.7" />
+                <line key={y} x1={0} y1={y} x2={100} y2={y} stroke="#22242B" strokeWidth="0.7" />
               ))}
               {[25, 50, 75].map((x) => (
-                <line key={x} x1={x} y1={0} x2={x} y2={100} stroke="#1E273C" strokeWidth="0.7" />
+                <line key={x} x1={x} y1={0} x2={x} y2={100} stroke="#22242B" strokeWidth="0.7" />
               ))}
               <path
                 d={eqPath}
@@ -284,7 +284,7 @@ export function EditInspectorAudioTab({
       </div>
 
       {/* Voiceover / SFX Cues */}
-      <div className="rounded border border-[#223052] bg-[#0A1124] p-2.5 space-y-2">
+      <div className="rounded border border-[#282B33] bg-[#0A1124] p-2.5 space-y-2">
         <label className="block space-y-1">
           <span className="text-zinc-400">Voiceover / Subtitle Line</span>
           <textarea
@@ -370,7 +370,7 @@ export function EditInspectorEffectsTab({
               key={id}
               onClick={() => setFxTab(id)}
               className={`py-1 rounded-xs cursor-pointer transition-colors ${
-                fxTab === id ? 'bg-[#1E273C] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
+                fxTab === id ? 'bg-[#22242B] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               {lbl} {count > 0 ? `(${count})` : ''}
@@ -381,7 +381,7 @@ export function EditInspectorEffectsTab({
 
       {/* Applied Effect Cards */}
       {filtered.length === 0 ? (
-        <div className="p-3 rounded border border-dashed border-[#25304A] bg-[#0F141F] text-center space-y-2">
+        <div className="p-3 rounded border border-dashed border-[#23262E] bg-[#111216] text-center space-y-2">
           <div className="text-zinc-400">
             No {fxTab === 'fusion' ? 'Fusion' : fxTab === 'openfx' ? 'Open FX' : 'Audio FX'} on S{scene.order}
           </div>
@@ -403,7 +403,7 @@ export function EditInspectorEffectsTab({
         filtered.map((fx) => {
           const def = RESOLVE_FX_CATALOG.find((d) => d.fxId === fx.fxId);
           return (
-            <div key={fx.id} className="rounded border border-[#223052] bg-[#0A1124] overflow-hidden">
+            <div key={fx.id} className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
               {/* Effect Card Header */}
               <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between gap-1">
                 <div className="flex items-center gap-2 min-w-0">
@@ -456,7 +456,7 @@ export function EditInspectorEffectsTab({
                     </button>
                   </div>
 
-                  <div className="text-[10px] font-semibold text-zinc-300 pt-1 border-t border-[#1D263C]">
+                  <div className="text-[10px] font-semibold text-zinc-300 pt-1 border-t border-[#1E2027]">
                     Duplicates
                   </div>
                   <label className="block space-y-0.5">
