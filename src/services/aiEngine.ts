@@ -494,6 +494,7 @@ export function formatGenerationError(err: unknown): FormattedGenerationError {
 
 const POLLINATIONS_COOLDOWN_MS = 45_000;
 let lastPollinationsRequestAt = 0;
+let openrouterImageSkipUntil = 0;
 
 export function resetPollinationsCooldownForTests() {
   lastPollinationsRequestAt = 0;
@@ -728,6 +729,50 @@ export async function generateAIImage(
       } catch {
         // non-fatal if VL rate-limited
       }
+    }
+  }
+
+  // 1.5 Optional OpenRouter Image Generation (watermark-free when credits/key allow; 5-min cooldown on 402/403)
+  const { key: orImageKey } = resolveOpenRouterKey(settings);
+  if (orImageKey && Date.now() >= openrouterImageSkipUntil) {
+    try {
+      const orImagePrompt = negativePrompt
+        ? `${conditionedPrompt}. Avoid: ${negativePrompt}`
+        : conditionedPrompt;
+      const orRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        signal: options.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${orImageKey}`,
+          'X-Title': 'Creator X Studio Image Generation',
+        },
+        body: JSON.stringify({
+          model: 'google/gemini-3.1-flash-lite-image',
+          modalities: ['image', 'text'],
+          messages: [{ role: 'user', content: orImagePrompt }],
+        }),
+      });
+      if (orRes.status === 402 || orRes.status === 403) {
+        openrouterImageSkipUntil = Date.now() + 5 * 60_000;
+      } else if (orRes.ok) {
+        const orJson = await orRes.json();
+        const imageUrl = orJson?.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+        if (
+          typeof imageUrl === 'string' &&
+          (imageUrl.startsWith('data:image/') || imageUrl.startsWith('https://'))
+        ) {
+          return {
+            imageUrl,
+            modelUsed: 'OpenRouter (Nano Banana 2 Lite)',
+            seedUsed: seed,
+            width,
+            height,
+          };
+        }
+      }
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') throw err;
     }
   }
 

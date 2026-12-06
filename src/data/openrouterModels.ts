@@ -66,6 +66,13 @@ export const OPENROUTER_FREE_MODELS: OpenRouterModelInfo[] = [
     bestFor: ['chat', 'story'],
   },
   {
+    id: '~recursive/flint-latest:free',
+    name: 'Recursive Flint Latest (Free)',
+    contextK: 262,
+    specialty: 'Latest creative writing, story beats & brainstorming',
+    bestFor: ['story', 'chat'],
+  },
+  {
     id: 'recursive/flint-v1.1:free',
     name: 'Recursive Flint 1.1 (Free)',
     contextK: 262,
@@ -97,10 +104,10 @@ export const OPENROUTER_FREE_MODELS: OpenRouterModelInfo[] = [
 
 export const DEFAULT_OPENROUTER_TASK_MODELS: Record<AITaskKind, string> = {
   story: 'nvidia/nemotron-3-ultra-550b-a55b:free',
-  storyboard: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+  storyboard: 'google/gemma-4-31b-it:free',
   visual: 'nvidia/nemotron-3.5-super-vl:free',
-  reasoning: 'nvidia/nemotron-3-ultra-550b-a55b:free',
-  chat: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+  reasoning: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+  chat: 'nvidia/nemotron-3.5-lightning:free',
 };
 
 export const TASK_ROUTING_META: {
@@ -113,7 +120,7 @@ export const TASK_ROUTING_META: {
     key: 'story',
     label: 'Story, Script & Brainstorm',
     desc: 'Best for creative plots, screenplays, Expand/Shorten rewrites',
-    fallbacks: ['google/gemma-4-31b-it:free', 'recursive/flint-v1.1:free', 'openrouter/free'],
+    fallbacks: ['google/gemma-4-31b-it:free', '~recursive/flint-latest:free', 'recursive/flint-v1.1:free', 'openrouter/free'],
   },
   {
     key: 'storyboard',
@@ -131,7 +138,7 @@ export const TASK_ROUTING_META: {
     key: 'reasoning',
     label: 'Continuity & Plot Reasoning',
     desc: 'Best for consistency checks, pacing & narrative logic',
-    fallbacks: ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'particle-ai/particle-1:free', 'openrouter/free'],
+    fallbacks: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'particle-ai/particle-1:free', 'openrouter/free'],
   },
   {
     key: 'chat',

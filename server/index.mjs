@@ -173,7 +173,7 @@ let openrouterDailyCooldown = { keyHash: '', until: 0 };
 async function executeUnifiedServerAI({ prompt, system, models, overrideApiKey }) {
   const started = Date.now();
   const candidates = Array.from(
-    new Set(['nvidia/nemotron-3-ultra-550b-a55b:free', ...models, 'openrouter/free'])
+    new Set([...models, 'nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter/free'])
   ).filter((m) => isAllowedAgentModel(m));
 
   const apiKey =

@@ -97,7 +97,7 @@ export default async function handler(req, res) {
   // 1. Official @openrouter/sdk streaming execution with reasoning token tracking
   if (orKey) {
     const candidates = Array.from(
-      new Set(['nvidia/nemotron-3-ultra-550b-a55b:free', ...requestedModels, 'openrouter/free'])
+      new Set([...requestedModels, 'nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter/free'])
     ).filter(isAllowedModel);
 
     for (let i = 0; i < candidates.length; i++) {
