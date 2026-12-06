@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 688" fill="none">
+  <defs>
+    <linearGradient id="bgBase" x1="0" y1="0" x2="1280" y2="688" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#111216" />
+      <stop offset="0.48" stop-color="#181920" />
+      <stop offset="1" stop-color="#1F1915" />
+    </linearGradient>
+    <radialGradient id="studioGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(880 180) rotate(130) scale(520 340)">
+      <stop offset="0" stop-color="#F59E0B" stop-opacity="0.22" />
+      <stop offset="0.45" stop-color="#F04B5B" stop-opacity="0.12" />
+      <stop offset="1" stop-color="#111216" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="walnutDesk" x1="460" y1="360" x2="1280" y2="688" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4A3424" />
+      <stop offset="0.55" stop-color="#3A281B" />
+      <stop offset="1" stop-color="#261911" />
+    </linearGradient>
+    <linearGradient id="screenBg" x1="560" y1="150" x2="900" y2="410" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0D1017" />
+      <stop offset="1" stop-color="#161822" />
+    </linearGradient>
+    <linearGradient id="laptopDeck" x1="510" y1="395" x2="970" y2="540" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3B3D45" />
+      <stop offset="1" stop-color="#22242A" />
+    </linearGradient>
+    <radialGradient id="bokehWarm" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FBBF24" stop-opacity="0.28" />
+      <stop offset="1" stop-color="#FBBF24" stop-opacity="0" />
+    </radialGradient>
+    <filter id="softBlur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="14" />
+    </filter>
+    <filter id="dropShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#000000" flood-opacity="0.65" />
+    </filter>
+  </defs>
+
+  <!-- Studio Obsidian Backdrop -->
+  <rect width="1280" height="688" fill="url(#bgBase)" />
+  <rect width="1280" height="688" fill="url(#studioGlow)" />
+
+  <!-- Subtle Geometric Diagonal Sheen (DaVinci Splash Aesthetic) -->
+  <polygon points="0,0 590,0 320,688 0,688" fill="#0E0F13" opacity="0.85" />
+  <polygon points="320,0 640,0 410,688 180,688" fill="#171920" opacity="0.35" />
+
+  <!-- Edit Suite Window / Ambient Studio Bokeh in Right Background -->
+  <g filter="url(#softBlur)" opacity="0.72">
+    <circle cx="910" cy="110" r="64" fill="url(#bokehWarm)" />
+    <circle cx="1055" cy="86" r="46" fill="url(#bokehWarm)" />
+    <circle cx="755" cy="145" r="52" fill="#38BDF8" fill-opacity="0.14" />
+    <rect x="960" y="34" width="210" height="160" rx="8" fill="#29241E" fill-opacity="0.42" />
+  </g>
+
+  <!-- Angled Walnut Post-Production Desk -->
+  <polygon points="410,688 730,275 1280,195 1280,688" fill="url(#walnutDesk)" />
+  <g opacity="0.18" stroke="#8C6446" stroke-width="1.5">
+    <line x1="480" y1="670" x2="1280" y2="335" />
+    <line x1="560" y1="688" x2="1280" y2="395" />
+    <line x1="650" y1="688" x2="1280" y2="458" />
+    <line x1="450" y1="615" x2="1280" y2="270" />
+  </g>
+
+  <!-- Studio Drink Glass & Coffee Cup on Desk -->
+  <g transform="translate(880 185)" opacity="0.86">
+    <ellipse cx="44" cy="48" rx="36" ry="16" fill="#18120E" fill-opacity="0.65" />
+    <ellipse cx="42" cy="44" rx="34" ry="14" fill="#52463E" stroke="#7A6B60" stroke-width="1" />
+    <ellipse cx="42" cy="36" rx="22" ry="11" fill="#3E271E" />
+    <ellipse cx="42" cy="31" rx="20" ry="8.5" fill="#7D5338" />
+    <ellipse cx="42" cy="31" rx="13" ry="5" fill="#B58360" fill-opacity="0.55" />
+  </g>
+
+  <!-- Sleek Pro Editing Laptop (Tilted Perspective) -->
+  <g filter="url(#dropShadow)">
+    <!-- Display Bezel -->
+    <polygon points="565,248 806,120 854,335 612,482" fill="#1A1C22" stroke="#525663" stroke-width="2" />
+    <!-- Active NLE Display Inside Laptop -->
+    <polygon points="577,255 798,136 840,326 618,465" fill="url(#screenBg)" />
+
+    <!-- Top Viewer Monitor Frames -->
+    <g transform="matrix(0.88 -0.47 0.21 0.94 585 262)">
+      <!-- Left Media Bin Grid -->
+      <rect x="6" y="8" width="76" height="92" rx="3" fill="#181B24" stroke="#2D313F" stroke-width="1" />
+      <rect x="11" y="14" width="30" height="19" rx="2" fill="#1E3A5F" />
+      <rect x="46" y="14" width="30" height="19" rx="2" fill="#4C1D2F" />
+      <rect x="11" y="38" width="30" height="19" rx="2" fill="#24473A" />
+      <rect x="46" y="38" width="30" height="19" rx="2" fill="#5C3D1E" />
+      <rect x="11" y="62" width="30" height="19" rx="2" fill="#2A3142" />
+      <rect x="46" y="62" width="30" height="19" rx="2" fill="#3A2848" />
+
+      <!-- Center Program Video Preview -->
+      <rect x="88" y="8" width="136" height="92" rx="3" fill="#0B131E" stroke="#334155" stroke-width="1" />
+      <rect x="93" y="13" width="126" height="72" rx="2" fill="#11273A" />
+      <path d="M93 66 Q128 45 162 58 T219 52 L219 85 L93 85 Z" fill="#1F5E5B" opacity="0.85" />
+      <circle cx="192" cy="30" r="10" fill="#F59E0B" fill-opacity="0.7" />
+
+      <!-- Color & Scopes Mini Panel -->
+      <rect x="230" y="8" width="22" height="92" rx="2" fill="#141720" />
+      <rect x="234" y="18" width="4" height="62" rx="2" fill="#22C55E" opacity="0.75" />
+      <rect x="241" y="26" width="4" height="54" rx="2" fill="#F59E0B" opacity="0.75" />
+
+      <!-- Multi-Track NLE Timeline -->
+      <rect x="6" y="108" width="246" height="84" rx="3" fill="#11131A" stroke="#292D3A" stroke-width="1" />
+      <rect x="12" y="117" width="66" height="13" rx="2" fill="#0EA5E9" fill-opacity="0.82" />
+      <rect x="82" y="117" width="96" height="13" rx="2" fill="#F04B5B" fill-opacity="0.82" />
+      <rect x="182" y="117" width="60" height="13" rx="2" fill="#38BDF8" fill-opacity="0.72" />
+      <rect x="12" y="135" width="110" height="13" rx="2" fill="#14B8A6" fill-opacity="0.78" />
+      <rect x="128" y="135" width="84" height="13" rx="2" fill="#F59E0B" fill-opacity="0.76" />
+      <rect x="12" y="155" width="218" height="14" rx="2" fill="#22C55E" fill-opacity="0.74" />
+      <rect x="12" y="173" width="160" height="12" rx="2" fill="#10B981" fill-opacity="0.6" />
+      <!-- Red Playhead -->
+      <line x1="124" y1="110" x2="124" y2="190" stroke="#F04B5B" stroke-width="2" />
+      <polygon points="119,109 129,109 124,116" fill="#F04B5B" />
+    </g>
+
+    <!-- Laptop Aluminum Keyboard Deck -->
+    <polygon points="612,482 854,335 1030,425 776,596" fill="url(#laptopDeck)" stroke="#555863" stroke-width="1.5" />
+    <polygon points="658,476 848,362 938,408 744,530" fill="#181A20" opacity="0.92" />
+    <polygon points="755,535 848,476 908,506 814,568" fill="#2A2C33" stroke="#454852" stroke-width="1" />
+  </g>
+
+  <!-- Compact Matte-Black Cinema Camera Body on Desk -->
+  <g transform="translate(490 486)" filter="url(#dropShadow)">
+    <rect x="28" y="34" width="154" height="106" rx="14" fill="#18191E" stroke="#3B3E47" stroke-width="1.8" />
+    <rect x="44" y="54" width="120" height="66" rx="5" fill="#0B0D12" stroke="#2D323E" stroke-width="1.2" />
+    <!-- Camera Rear Monitoring Bars -->
+    <rect x="52" y="64" width="54" height="28" rx="2" fill="#132A38" />
+    <rect x="52" y="96" width="102" height="14" rx="2" fill="#18202C" />
+    <circle cx="150" cy="70" r="3" fill="#EF4444" />
+    <!-- Prime Cine Lens Barrel -->
+    <path d="M58 34 L72 2 L126 2 L140 34 Z" fill="#121318" stroke="#363944" stroke-width="1.5" />
+    <line x1="65" y1="18" x2="133" y2="18" stroke="#4B4F5C" stroke-width="1.5" />
+    <circle cx="99" cy="14" r="14" fill="#090B10" stroke="#262A34" stroke-width="2" />
+  </g>
+
+  <!-- Wireless Studio Mouse -->
+  <g transform="translate(895 318) rotate(-28)" filter="url(#dropShadow)">
+    <rect x="0" y="0" width="46" height="76" rx="23" fill="#2A2D35" stroke="#4D5260" stroke-width="1.4" />
+    <line x1="23" y1="6" x2="23" y2="24" stroke="#181A20" stroke-width="2" />
+  </g>
+
+  <!-- Tactile Speed Editor Controller Console with Precision Jog Wheel -->
+  <g transform="translate(838 416)" filter="url(#dropShadow)">
+    <polygon points="0,78 178,0 326,86 148,176" fill="#1B1D23" stroke="#464954" stroke-width="2" />
+    <!-- Keycaps Grid -->
+    <g fill="#2C2F39" stroke="#3F4452" stroke-width="1">
+      <polygon points="38,76 62,65 76,73 52,85" />
+      <polygon points="68,62 92,51 106,59 82,71" />
+      <polygon points="98,48 122,37 136,45 112,57" />
+      <polygon points="58,89 82,78 96,86 72,98" fill="#F04B5B" fill-opacity="0.8" />
+      <polygon points="88,75 112,64 126,72 102,84" />
+      <polygon points="118,61 142,50 156,58 132,70" fill="#F59E0B" fill-opacity="0.75" />
+      <polygon points="78,102 102,91 116,99 92,111" />
+      <polygon points="108,88 132,77 146,85 122,97" />
+      <polygon points="138,74 162,63 176,71 152,83" />
+      <polygon points="98,116 122,105 136,113 112,125" />
+      <polygon points="128,102 152,91 166,99 142,111" />
+    </g>
+    <!-- Metal Search Dial / Jog Wheel -->
+    <ellipse cx="222" cy="84" rx="44" ry="28" fill="#101216" stroke="#5C6272" stroke-width="2.5" />
+    <ellipse cx="222" cy="81" rx="34" ry="21" fill="#2A2D36" stroke="#717788" stroke-width="1.2" />
+    <circle cx="234" cy="77" r="6" fill="#14161B" stroke="#525766" stroke-width="1.2" />
+  </g>
+</svg>

@@ -85,6 +85,12 @@ import {
   formatGenerationError,
   resetPollinationsCooldownForTests,
 } from '../src/services/aiEngine';
+import {
+  APP_DISPLAY_VERSION,
+  APP_SEMVER,
+  SPLASH_BOOT_PHASES,
+  isNewerVersion,
+} from '../src/utils/updaterUtils';
 import type { StudioProject } from '../src/types/studio';
 
 function makeValidProject(overrides: Partial<StudioProject> = {}): StudioProject {
@@ -1341,4 +1347,30 @@ test('19. BottomDock 3-light traffic workflow tracks Red, Yellow, Green across a
       useStudioStore.getState().switchProject(prevActive.id);
     }
   }
+});
+
+test('20. Startup splash boot phases and Software Update semver comparison', () => {
+  assert.ok(APP_DISPLAY_VERSION.length > 0);
+  assert.ok(APP_SEMVER.length > 0);
+  assert.ok(SPLASH_BOOT_PHASES.length >= 4);
+  for (const phase of SPLASH_BOOT_PHASES) {
+    assert.ok(phase.trim().length >= 8, `Splash phase "${phase}" too short`);
+  }
+
+  // Newer versions
+  assert.equal(isNewerVersion('0.1.0', '0.2.0'), true);
+  assert.equal(isNewerVersion('0.1.0', 'v1.0.0'), true);
+  assert.equal(isNewerVersion('0.1.0', '0.1.1'), true);
+  assert.equal(isNewerVersion('1.2.0', '2.0.0-beta.1'), true);
+
+  // Equal or older versions
+  assert.equal(isNewerVersion('0.1.0', '0.1.0'), false);
+  assert.equal(isNewerVersion('0.1.0', 'v0.1.0'), false);
+  assert.equal(isNewerVersion('0.2.0', '0.1.9'), false);
+  assert.equal(isNewerVersion('1.0.0', '0.9.9'), false);
+
+  // Malformed inputs safely return false
+  assert.equal(isNewerVersion('0.1.0', ''), false);
+  assert.equal(isNewerVersion('0.1.0', 'invalid'), false);
+  assert.equal(isNewerVersion('', '0.2.0'), false);
 });

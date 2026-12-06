@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Download, Loader2, RefreshCw, X } from 'lucide-react';
 import { TopBar } from './components/layout/TopBar';
 import { BottomDock } from './components/layout/BottomDock';
@@ -7,6 +7,7 @@ import { ProjectSettingsModal } from './components/layout/ProjectSettingsModal';
 import { ProjectManagerModal } from './components/layout/ProjectManagerModal';
 import { CommandPaletteModal } from './components/layout/CommandPaletteModal';
 import { DesktopUpdaterBanner } from './components/layout/DesktopUpdaterBanner';
+import { SplashScreen } from './components/layout/SplashScreen';
 import { AgentControlCenterModal } from './components/workforce/AgentControlCenterModal';
 import { AICopilotDrawer } from './components/layout/AICopilotDrawer';
 import { AIChatBar } from './components/layout/AIChatBar';
@@ -83,7 +84,13 @@ export function App() {
     hydrateProjectMediaUrls,
   } = useStudioStore();
 
+  const [splashVisible, setSplashVisible] = useState(true);
   const [projectsOpen, setProjectsOpen] = useState(!uiPreferences.reloadLastProjectOnStartup);
+
+  const handleSplashComplete = useCallback(() => {
+    setSplashVisible(false);
+    setProjectsOpen(true);
+  }, []);
   const [projectSettingsOpen, setProjectSettingsOpen] = useState(false);
   const [prefTab, setPrefTab] = useState<'system' | 'user'>('system');
   const [prefSection, setPrefSection] = useState<string | undefined>(undefined);
@@ -620,6 +627,7 @@ export function App() {
           />
           <AgentControlCenterModal />
           <DesktopUpdaterBanner />
+          {splashVisible && <SplashScreen onComplete={handleSplashComplete} />}
         </div>
       </div>
     </StudioErrorBoundary>
