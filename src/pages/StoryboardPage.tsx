@@ -35,6 +35,7 @@ import { evaluateStageValidation } from '../services/approvalEngine';
 import { persistImageSourceToVault } from '../utils/mediaDb';
 import { exportStoryboardCsv } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
 import type { SceneItem } from '../types/studio';
 
@@ -420,61 +421,61 @@ export function StoryboardPage() {
 
   return (
     <div className="flex flex-col h-full w-full bg-transparent text-[#F4F4F5] overflow-hidden select-none">
-      {/* SUB-HEADER */}
-      <header className="h-12 shrink-0 border-b border-white/[0.06] bg-[#121212]/40 backdrop-blur-2xl px-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      {/* SUB-HEADER (Responsive Wrap, Larger Icons, Crisp Corners) */}
+      <header className="min-h-[50px] py-1.5 shrink-0 border-b border-white/[0.06] bg-[#121212]/40 backdrop-blur-2xl px-4 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <button
             onClick={() => setLeftOpen((v) => !v)}
             title="Toggle Scene Navigator"
-            className={`p-1.5 rounded border transition-colors ${
+            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
               leftOpen
                 ? 'border-[#292929] bg-[#222222] text-[#F4F4F5]'
                 : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
             }`}
           >
-            <PanelLeft className="w-4 h-4" />
+            <PanelLeft className="w-[18px] h-[18px]" />
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-full bg-[#F04B5B]/15 border border-[#F04B5B]/35 text-[#FCA5A5]">
+            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-md bg-[#F04B5B]/15 border border-[#F04B5B]/35 text-[#FCA5A5] shrink-0">
               03
             </span>
             <h1 className="text-[15px] font-semibold cx-hero-title truncate">Board</h1>
-            <span className="text-[#292929]">/</span>
-            <span className="text-[12px] text-[#A1A1AA] truncate max-w-[200px]">{project.title}</span>
+            <span className="text-white/25">/</span>
+            <span className="text-[12px] text-[#A1A1AA] truncate max-w-[180px]">{project.title}</span>
           </div>
           <span
-            className={`hidden sm:inline-flex items-center gap-1 text-[11px] ${
+            className={`hidden sm:inline-flex items-center gap-1 text-[11px] shrink-0 ${
               saveState === 'error' ? 'text-[#F87171]' : 'text-[#34D399]'
             }`}
           >
-            <CheckCircle2 className="w-3.5 h-3.5" />
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
             {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save Failed' : 'Saved'}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {notice && (
-            <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded bg-[#222222] border border-[#292929] text-[#FCA5A5]">
-              {notice}
+            <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-md bg-[#222222] border border-[#292929] text-[#FCA5A5] max-w-[260px] truncate">
+              <span className="truncate">{notice}</span>
             </span>
           )}
           <button
             onClick={() => exportStoryboardCsv(project)}
-            className="h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5"
+            className="h-8 px-3 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <Download className="w-4 h-4 text-[#A1A1AA]" />
             <span>CSV</span>
           </button>
           <button
             onClick={handleGenerateMissingFrames}
             disabled={batchGenerating}
             title="Auto-generate the storyboard frame-by-frame from the story + Idea camera angles"
-            className="h-8 px-3 rounded-full border border-[#FCA5A5]/40 bg-[#F04B5B]/15 hover:bg-[#F04B5B]/25 text-[12px] font-medium text-[#FCA5A5] inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="h-8 px-3 rounded-lg border border-[#FCA5A5]/40 bg-[#F04B5B]/15 hover:bg-[#F04B5B]/25 text-[12px] font-medium text-[#FCA5A5] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
           >
             {batchGenerating ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-4 h-4" />
             )}
             <span>{batchGenerating ? 'Building Board...' : 'Auto-Generate Board'}</span>
           </button>
@@ -491,21 +492,21 @@ export function StoryboardPage() {
                 `${project.scenes.length} storyboard shots & camera angles approved for Image Studio`
               );
             }}
-            className="cx-btn-primary h-8 px-3.5 text-[12px]"
+            className="cx-btn-primary h-8 px-3.5 text-[12px] inline-flex items-center gap-1.5"
           >
             <span>Approve &amp; Open Images</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="w-4 h-4" />
           </button>
           <button
             onClick={() => setRightOpen((v) => !v)}
             title="Toggle Shot Inspector"
-            className={`p-1.5 rounded border transition-colors ${
+            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
               rightOpen
                 ? 'border-[#292929] bg-[#222222] text-[#F4F4F5]'
                 : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
             }`}
           >
-            <PanelRight className="w-4 h-4" />
+            <PanelRight className="w-[18px] h-[18px]" />
           </button>
         </div>
       </header>
@@ -1301,59 +1302,117 @@ export function StoryboardPage() {
                   </div>
                   <div className="space-y-1">
                     <label className="text-[11px] text-[#A1A1AA]">Location</label>
+                    <QuickOptionSelect
+                      placeholder="Pick Location Preset..."
+                      options={[
+                        'Rainy Dhaka rooftop overlooking neon skyline',
+                        'Wet neon cyberpunk back-alley at midnight',
+                        'Sunlit wooden café interior by rain window',
+                        'Sleek minimalist glass corridor with soft bounce',
+                        'Empty concrete metro station platform',
+                      ]}
+                      onPick={(val) => updateScene(selectedScene.id, { location: val })}
+                      className="w-full h-7 text-[11px]"
+                    />
                     <input
                       value={selectedScene.location ?? ''}
                       onChange={(e) => updateScene(selectedScene.id, { location: e.target.value })}
                       placeholder="e.g. Rainy Dhaka rooftop..."
-                      className="w-full h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
+                      className="w-full h-8 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
                     />
                   </div>
                   <div className="space-y-1">
                     <label className="text-[11px] font-medium text-[#A1A1AA]">Lighting</label>
+                    <QuickOptionSelect
+                      placeholder="Pick Lighting Rig..."
+                      options={[
+                        'Cyan & crimson neon rim light with wet pavement reflection',
+                        'Warm golden hour backlight with soft volumetric bounce',
+                        'Moody low-key chiaroscuro single key light',
+                        'Soft overcast natural diffused daylight',
+                        'Clean commercial 3-point softbox key & hair rim',
+                      ]}
+                      onPick={(val) => updateScene(selectedScene.id, { lighting: val })}
+                      className="w-full h-7 text-[11px]"
+                    />
                     <input
                       value={selectedScene.lighting}
                       onChange={(e) => updateScene(selectedScene.id, { lighting: e.target.value })}
-                      className="w-full h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
+                      className="w-full h-8 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
                       <label className="text-[11px] text-[#A1A1AA]">Lens &amp; Composition</label>
+                      <QuickOptionSelect
+                        placeholder="Lens..."
+                        options={[
+                          '24mm wide symmetrical architectural depth',
+                          '35mm anamorphic rule-of-thirds',
+                          '50mm natural eye-line over-shoulder',
+                          '85mm f/1.4 shallow portrait bokeh',
+                        ]}
+                        onPick={(val) => updateScene(selectedScene.id, { lensComposition: val })}
+                        className="w-full h-7 text-[11px]"
+                      />
                       <input
                         value={selectedScene.lensComposition ?? ''}
                         onChange={(e) => updateScene(selectedScene.id, { lensComposition: e.target.value })}
                         placeholder="35mm anamorphic, rule of thirds"
-                        className="w-full h-8 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
+                        className="w-full h-8 px-2 rounded-lg bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
                       />
                     </div>
                     <div className="space-y-1">
                       <label className="text-[11px] text-[#A1A1AA]">Atmosphere</label>
+                      <QuickOptionSelect
+                        placeholder="Atmosphere..."
+                        options={[
+                          'Rain mist & neon haze',
+                          'Warm dusty sunbeams',
+                          'Crisp studio air',
+                          'Dense smoky fog',
+                        ]}
+                        onPick={(val) => updateScene(selectedScene.id, { atmosphere: val })}
+                        className="w-full h-7 text-[11px]"
+                      />
                       <input
                         value={selectedScene.atmosphere ?? ''}
                         onChange={(e) => updateScene(selectedScene.id, { atmosphere: e.target.value })}
                         placeholder="Rain mist, neon haze"
-                        className="w-full h-8 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
+                        className="w-full h-8 px-2 rounded-lg bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
                       />
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
                       <label className="text-[11px] text-[#A1A1AA]">Narrative Purpose</label>
+                      <QuickOptionSelect
+                        placeholder="Beat..."
+                        options={[
+                          'Establish world & stakes',
+                          'Inciting discovery / turn',
+                          'Escalating tension beat',
+                          'Emotional climax & reveal',
+                          'Lingering resolution image',
+                        ]}
+                        onPick={(val) => updateScene(selectedScene.id, { narrativePurpose: val })}
+                        className="w-full h-7 text-[11px]"
+                      />
                       <input
                         value={selectedScene.narrativePurpose ?? ''}
                         onChange={(e) => updateScene(selectedScene.id, { narrativePurpose: e.target.value })}
                         placeholder="Establish stakes / turning point"
-                        className="w-full h-8 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
+                        className="w-full h-8 px-2 rounded-lg bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
                       />
                     </div>
-                    <div className="space-y-1">
+                    <div className="space-y-1 flex flex-col justify-end">
                       <label className="text-[11px] text-[#A1A1AA]">Transition</label>
                       <select
                         value={selectedScene.transition}
                         onChange={(e) =>
                           updateScene(selectedScene.id, { transition: e.target.value as SceneItem['transition'] })
                         }
-                        className="w-full h-8 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
+                        className="w-full h-8 px-2 rounded-lg bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
                       >
                         <option value="cut">Hard Cut</option>
                         <option value="crossfade">Crossfade</option>
@@ -1396,18 +1455,34 @@ export function StoryboardPage() {
                     className="w-full h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
                   />
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      value={selectedScene.musicMood}
-                      onChange={(e) => updateScene(selectedScene.id, { musicMood: e.target.value })}
-                      placeholder="Music cue..."
-                      className="h-8 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
-                    />
-                    <input
-                      value={selectedScene.sfxCues}
-                      onChange={(e) => updateScene(selectedScene.id, { sfxCues: e.target.value })}
-                      placeholder="SFX cues..."
-                      className="h-8 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
-                    />
+                    <div className="space-y-1">
+                      <QuickOptionSelect
+                        placeholder="Music Cue..."
+                        options={['Dark Synth Pulse 95BPM', 'Uplifting Piano Strings', 'Silent Ambient Room', 'Dramatic Trailer Percussion']}
+                        onPick={(val) => updateScene(selectedScene.id, { musicMood: val })}
+                        className="w-full h-7 text-[11px]"
+                      />
+                      <input
+                        value={selectedScene.musicMood}
+                        onChange={(e) => updateScene(selectedScene.id, { musicMood: e.target.value })}
+                        placeholder="Music cue..."
+                        className="w-full h-8 px-2 rounded-lg bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <QuickOptionSelect
+                        placeholder="SFX Cues..."
+                        options={['Heavy rain & distant thunder', 'Footsteps on wet concrete + coat rustle', 'Sub-bass impact + crisp shutter click', 'Distant city traffic hum & soft wind']}
+                        onPick={(val) => updateScene(selectedScene.id, { sfxCues: val })}
+                        className="w-full h-7 text-[11px]"
+                      />
+                      <input
+                        value={selectedScene.sfxCues}
+                        onChange={(e) => updateScene(selectedScene.id, { sfxCues: e.target.value })}
+                        placeholder="SFX cues..."
+                        className="w-full h-8 px-2 rounded-lg bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
+                      />
+                    </div>
                   </div>
                 </div>
 

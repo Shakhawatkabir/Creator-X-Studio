@@ -1,6 +1,8 @@
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIImage } from './aiEngine';
 import { runStudioAgent } from './agentOrchestrator';
+import { generateFullFlowPipeline, refineRawIdeaText } from './flowPipeline';
+import { evaluateStageValidation } from './approvalEngine';
 import { persistImageSourceToVault } from '../utils/mediaDb';
 import {
   exportAllPromptsTxt,
@@ -11,23 +13,205 @@ import {
   exportStoryboardCsv,
   exportSubtitlesSrt,
 } from '../utils/exporters';
-import type { StudioPageId } from '../types/studio';
+import type { PreProdStageId, SceneItem, StudioPageId } from '../types/studio';
 
 export const PAGE_AI_CHIPS: Record<StudioPageId, string[]> = {
-  brainstorm: ['Brainstorm 3 viral hooks', 'Add a plot twist scene'],
-  storyboard: ['Add new action scene', 'Export all prompts'],
-  characters: ['Add a new villain character', 'Export character bible'],
-  images: ['Generate start frame', 'Generate end frame'],
-  video: ['Set transition to whip-pan', 'Set clip to 6 seconds'],
-  edit: ['Split selected clip', 'Add new scene', 'Set crossfade'],
-  color: ['Teal & Orange', 'Cyberpunk Neon', 'Kodak Film', 'Reset Color'],
-  audio: ['Add rain SFX', 'Add cinematic music', 'Add boom SFX'],
-  deliver: ['Export story', 'Export subtitles', 'Export prompts', 'Export JSON'],
+  brainstorm: ['Auto-refine current idea', 'Build full production blueprint', 'Approve Idea & open Cast'],
+  characters: ['Add a new lead hero character', 'Add a new villain character', 'Approve Cast & open Board'],
+  storyboard: ['Add new action scene', 'Set camera to Low Angle', 'Approve Board & open Image'],
+  images: ['Generate start frame', 'Generate end frame', 'Approve Image & open Video'],
+  video: ['Set transition to whip-pan', 'Set clip to 6 seconds', 'Approve Video & open Edit'],
+  edit: ['Split selected clip', 'Add new action scene', 'Set transition to crossfade'],
+  color: ['Apply Teal & Orange grade', 'Apply Cyberpunk Neon grade', 'Apply Kodak Film LUT', 'Reset Color grade'],
+  audio: ['Add rain SFX', 'Add cinematic music score', 'Add boom SFX'],
+  deliver: ['Export story markdown', 'Export subtitles SRT', 'Export all prompts TXT', 'Export project JSON'],
 };
+
+export interface AiCommandGroup {
+  group: string;
+  options: { label: string; command: string }[];
+}
+
+export const AI_CONTROL_GROUPS: AiCommandGroup[] = [
+  {
+    group: 'Workflow & Stage Automation',
+    options: [
+      { label: 'Auto-Refine Current Idea (Spell & Grammar)', command: 'Auto-refine current idea' },
+      { label: 'Build Complete Production Blueprint & Scenes', command: 'Build full production blueprint' },
+      { label: 'Complete & Approve Active Stage -> Next', command: 'Approve current stage and advance' },
+      { label: 'Open Next Stage Workspace', command: 'Go to next stage' },
+    ],
+  },
+  {
+    group: 'Scene, Camera & Timeline Control',
+    options: [
+      { label: 'Add New Action Scene to Timeline', command: 'Add new action scene' },
+      { label: 'Split Selected Scene into Two Clips', command: 'Split selected clip' },
+      { label: 'Set Camera Angle -> Low Angle Hero', command: 'Set camera angle to Low Angle' },
+      { label: 'Set Camera Angle -> Bird\'s Eye Overhead', command: 'Set camera angle to Bird\'s Eye' },
+      { label: 'Set Camera Move -> Slow Push-In', command: 'Set camera movement to Slow Push-In' },
+      { label: 'Set Clip Duration -> 6 Seconds', command: 'Set clip to 6 seconds' },
+      { label: 'Set Transition -> Whip Pan', command: 'Set transition to whip-pan' },
+      { label: 'Set Transition -> Crossfade', command: 'Set transition to crossfade' },
+    ],
+  },
+  {
+    group: 'Cast & Visual Generation',
+    options: [
+      { label: 'Create New Lead Character Profile', command: 'Add a new lead hero character' },
+      { label: 'Create New Antagonist Character', command: 'Add a new villain character' },
+      { label: 'Generate Active Scene Start Frame (A)', command: 'Generate start frame' },
+      { label: 'Generate Active Scene End Frame (B)', command: 'Generate end frame' },
+    ],
+  },
+  {
+    group: 'Color Grading & Audio Console',
+    options: [
+      { label: 'Apply Teal & Orange Cinema LUT', command: 'Apply Teal & Orange grade' },
+      { label: 'Apply Cyberpunk Neon Grade', command: 'Apply Cyberpunk Neon grade' },
+      { label: 'Apply Kodak 2383 Film Grade', command: 'Apply Kodak Film LUT' },
+      { label: 'Apply Noir B&W Monochrome Grade', command: 'Apply Noir B&W grade' },
+      { label: 'Reset Color Grade to Neutral', command: 'Reset Color grade' },
+      { label: 'Add Monsoon Rain SFX Track', command: 'Add rain SFX' },
+      { label: 'Add Cinematic Sub-Bass Boom SFX', command: 'Add boom SFX' },
+      { label: 'Add Cinematic Background Score', command: 'Add cinematic music score' },
+    ],
+  },
+  {
+    group: 'UI Navigation & Preferences',
+    options: [
+      { label: 'Go to 01 · Idea Studio', command: 'Go to brainstorm' },
+      { label: 'Go to 02 · Cast Studio', command: 'Go to characters' },
+      { label: 'Go to 03 · Storyboard', command: 'Go to storyboard' },
+      { label: 'Go to 04 · Image Studio', command: 'Go to images' },
+      { label: 'Go to 05 · Video Studio', command: 'Go to video' },
+      { label: 'Go to 06 · Edit Timeline', command: 'Go to edit' },
+      { label: 'Go to 07 · Color Page', command: 'Go to color' },
+      { label: 'Go to 08 · Fairlight Audio', command: 'Go to audio' },
+      { label: 'Go to 09 · Deliver & Export', command: 'Go to deliver' },
+      { label: 'Open Studio Preferences Window', command: 'Open settings' },
+      { label: 'Toggle Neutral Gray Viewer Background', command: 'Toggle gray viewer background' },
+      { label: 'Toggle Safe Area Viewer Guides', command: 'Toggle safe area guides' },
+    ],
+  },
+  {
+    group: 'Quick Exports',
+    options: [
+      { label: 'Export Idea & Breakdown (.md)', command: 'Export story markdown' },
+      { label: 'Export All AI Prompts (.txt)', command: 'Export all prompts TXT' },
+      { label: 'Export Subtitles (.srt)', command: 'Export subtitles SRT' },
+      { label: 'Export Full Studio Backup (.json)', command: 'Export project JSON' },
+    ],
+  },
+];
+
+interface DirectiveAction {
+  type:
+    | 'navigate'
+    | 'update_scene'
+    | 'color_grade'
+    | 'update_meta'
+    | 'toggle_pref'
+    | 'open_settings'
+    | 'add_scene'
+    | 'add_character'
+    | 'approve_stage';
+  page?: StudioPageId;
+  title?: string;
+  genre?: string;
+  durationSec?: number;
+  cameraAngle?: string;
+  cameraMove?: string;
+  lighting?: string;
+  transition?: SceneItem['transition'];
+  preset?: string;
+  name?: string;
+  role?: string;
+  prefKey?: 'grayViewerBackground' | 'showSafeAreaGuides' | 'showSubtitleRegions' | 'showPlayheadShadow';
+}
+
+const PREPROD_NEXT: Record<PreProdStageId, { next: StudioPageId; label: string }> = {
+  brainstorm: { next: 'characters', label: '02 · Cast' },
+  characters: { next: 'storyboard', label: '03 · Board' },
+  storyboard: { next: 'images', label: '04 · Image' },
+  images: { next: 'video', label: '05 · Video' },
+  video: { next: 'edit', label: '06 · Edit' },
+};
+
+function applyStructuredDirectives(
+  rawText: string,
+  executedActions: string[]
+): { cleanedText: string } {
+  const regex = /\[\[ACTION:(\{[\s\S]*?\})\]\]/g;
+  let cleaned = rawText;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(rawText)) !== null) {
+    cleaned = cleaned.replace(match[0], '');
+    try {
+      const cmd = JSON.parse(match[1]) as DirectiveAction;
+      const store = useStudioStore.getState();
+      const activeScene =
+        store.project.scenes.find((s) => s.id === store.selectedSceneId) ?? store.project.scenes[0];
+
+      if (cmd.type === 'navigate' && cmd.page) {
+        store.setActivePage(cmd.page);
+        executedActions.push(`Switched UI -> ${cmd.page}`);
+      } else if (cmd.type === 'open_settings') {
+        store.setSettingsOpen(true);
+        executedActions.push('Opened Studio Preferences');
+      } else if (cmd.type === 'update_scene' && activeScene) {
+        const patch: Partial<SceneItem> = {};
+        if (cmd.cameraAngle) patch.cameraAngle = cmd.cameraAngle;
+        if (cmd.cameraMove) patch.cameraMove = cmd.cameraMove;
+        if (cmd.lighting) patch.lighting = cmd.lighting;
+        if (cmd.transition) patch.transition = cmd.transition;
+        if (typeof cmd.durationSec === 'number') {
+          patch.durationSec = Math.max(1, Math.min(60, cmd.durationSec));
+        }
+        if (Object.keys(patch).length > 0) {
+          store.updateScene(activeScene.id, patch);
+          executedActions.push(`Updated Scene ${activeScene.order}: ${Object.keys(patch).join(', ')}`);
+        }
+      } else if (cmd.type === 'update_meta') {
+        const patch: { title?: string; genre?: string } = {};
+        if (cmd.title) patch.title = cmd.title;
+        if (cmd.genre) patch.genre = cmd.genre;
+        if (Object.keys(patch).length > 0) {
+          store.updateProjectMeta(patch);
+          executedActions.push(`Updated Project: ${Object.keys(patch).join(', ')}`);
+        }
+      } else if (cmd.type === 'add_scene') {
+        store.addScene({ title: cmd.title || `Scene ${store.project.scenes.length + 1}` });
+        executedActions.push('Added new Scene');
+      } else if (cmd.type === 'add_character') {
+        store.addCharacter({ name: cmd.name || `Character ${store.project.characters.length + 1}`, role: cmd.role || 'Supporting' });
+        executedActions.push(`Added Cast: ${cmd.name || 'Character'}`);
+      } else if (cmd.type === 'toggle_pref' && cmd.prefKey) {
+        const curVal = Boolean(store.uiPreferences[cmd.prefKey]);
+        store.updateUIPreferences({ [cmd.prefKey]: !curVal });
+        executedActions.push(`Toggled ${cmd.prefKey} -> ${!curVal ? 'ON' : 'OFF'}`);
+      } else if (cmd.type === 'approve_stage' && cmd.page && cmd.page in PREPROD_NEXT) {
+        const stage = cmd.page as PreProdStageId;
+        const rep = evaluateStageValidation(store.project, stage);
+        if (rep.signal !== 'RED') {
+          store.setStageApproval(stage, true, 'Approved via AI Director command');
+          store.setActivePage(PREPROD_NEXT[stage].next);
+          executedActions.push(`Approved ${stage} & opened ${PREPROD_NEXT[stage].label}`);
+        }
+      }
+    } catch {
+      // Ignore malformed AI action directives safely
+    }
+  }
+
+  return { cleanedText: cleaned.trim() };
+}
 
 /**
  * Unified AI Director command processor usable from BOTH the Always-On AI Chat Bar
  * and the expandable AI Chat History Drawer across all 9 pages.
+ * Tracks every executed UI action into `aiControlStatus` for clear live user visibility.
  */
 export async function runStudioAICommand(rawInput: string): Promise<string> {
   const text = rawInput.trim();
@@ -48,6 +232,13 @@ export async function runStudioAICommand(rawInput: string): Promise<string> {
     resetColorGrade,
     addAudioClip,
     setActivePage,
+    updateProjectMeta,
+    updateUIPreferences,
+    setSettingsOpen,
+    applyGeneratedPipeline,
+    setStageApproval,
+    handoffToPage,
+    setAiControlStatus,
   } = state;
 
   const activeScene =
@@ -55,261 +246,513 @@ export async function runStudioAICommand(rawInput: string): Promise<string> {
 
   addChatMessage({ role: 'user', content: `[${activePage.toUpperCase()}] ${text}` });
 
+  const executedActions: string[] = [];
+  setAiControlStatus({
+    busy: true,
+    activeTask: text,
+    activeAgent: 'AI UI Director',
+    currentStep: `Inspecting "${activePage}" workspace & executing command...`,
+    lastCommand: text,
+    executedActions: [],
+  });
+
   const q = text.toLowerCase();
   let instantReply: string | null = null;
 
-  // 1. Live Color Grading commands
-  if (q.includes('teal') || q.includes('orange')) {
-    updateColorGrade({
-      preset: 'Teal & Orange',
-      exposure: 4,
-      contrast: 18,
-      saturation: 14,
-      temperature: 14,
-      tint: -8,
-      vignette: 20,
-    });
-    instantReply = 'Applied Teal & Orange cinema LUT grade.';
-  } else if (q.includes('cyberpunk') || q.includes('neon')) {
-    updateColorGrade({
-      preset: 'Cyberpunk Neon',
-      exposure: 3,
-      contrast: 24,
-      saturation: 32,
-      temperature: -18,
-      tint: 18,
-      vignette: 28,
-    });
-    instantReply = 'Applied Cyberpunk Neon look with cool shadows & vivid saturation.';
-  } else if (q.includes('noir') || q.includes('b&w') || q.includes('black and white') || q.includes('sada kalo')) {
-    updateColorGrade({
-      preset: 'Noir B&W',
-      exposure: 0,
-      contrast: 32,
-      saturation: -100,
-      temperature: 0,
-      tint: 0,
-      vignette: 35,
-    });
-    instantReply = 'Applied Noir B&W high-contrast monochrome grade.';
-  } else if (q.includes('sunset') || q.includes('warm') || q.includes('golden')) {
-    updateColorGrade({
-      preset: 'Warm Sunset',
-      exposure: 6,
-      contrast: 10,
-      saturation: 18,
-      temperature: 28,
-      tint: 6,
-      vignette: 14,
-    });
-    instantReply = 'Applied Warm Sunset golden-hour grade.';
-  } else if (q.includes('kodak') || q.includes('film')) {
-    updateColorGrade({
-      preset: 'Film Kodak 2383',
-      exposure: 2,
-      contrast: 16,
-      saturation: 8,
-      temperature: 10,
-      tint: 4,
-      vignette: 18,
-    });
-    instantReply = 'Applied Film Kodak 2383 print emulation LUT.';
-  } else if (q.includes('brighter') || q.includes('alo barao') || q.includes('exposure up')) {
-    updateColorGrade({ exposure: Math.min(60, project.colorGrade.exposure + 12) });
-    instantReply = `Increased exposure to ${Math.min(60, project.colorGrade.exposure + 12)}.`;
-  } else if (q.includes('darker') || q.includes('alo komao')) {
-    updateColorGrade({ exposure: Math.max(-60, project.colorGrade.exposure - 12) });
-    instantReply = `Lowered exposure to ${Math.max(-60, project.colorGrade.exposure - 12)}.`;
-  } else if (q.includes('more contrast')) {
-    updateColorGrade({ contrast: Math.min(60, project.colorGrade.contrast + 14) });
-    instantReply = `Increased contrast to ${Math.min(60, project.colorGrade.contrast + 14)}.`;
-  } else if (q.includes('reset') && (q.includes('color') || q.includes('grade') || q.includes('lut'))) {
-    resetColorGrade();
-    instantReply = 'Reset Color Wheels, LUTs & sliders back to Neutral.';
-  }
-
-  // 2. Live Image Generation from chat
-  else if (q.includes('generate start frame') && activeScene) {
-    const prompt = activeScene.startFrame.prompt || activeScene.visualPrompt || activeScene.description;
-    const gen = await generateAIImage(prompt, { aspectRatio: project.aspectRatio }, engineSettings);
-    const { mediaId, url } = await persistImageSourceToVault(gen.imageUrl, `scene-${activeScene.order}-start.png`);
-    updateScene(activeScene.id, {
-      startFrame: {
-        ...activeScene.startFrame,
-        imageUrl: url,
-        mediaId,
-        upscaledUrl: undefined,
-        upscaledMediaId: undefined,
-        status: 'ready',
-      },
-    });
-    instantReply = `Generated Start Frame for Scene ${activeScene.order}: ${activeScene.title}!`;
-  } else if (q.includes('generate end frame') && activeScene) {
-    const prompt = activeScene.endFrame.prompt || activeScene.visualPrompt || activeScene.description;
-    const gen = await generateAIImage(prompt, { aspectRatio: project.aspectRatio }, engineSettings);
-    const { mediaId, url } = await persistImageSourceToVault(gen.imageUrl, `scene-${activeScene.order}-end.png`);
-    updateScene(activeScene.id, {
-      endFrame: {
-        ...activeScene.endFrame,
-        imageUrl: url,
-        mediaId,
-        upscaledUrl: undefined,
-        upscaledMediaId: undefined,
-        status: 'ready',
-      },
-    });
-    instantReply = `Generated End Frame for Scene ${activeScene.order}: ${activeScene.title}!`;
-  }
-
-  // 3. Timeline & Scene commands
-  else if (q.includes('split') && activeScene) {
-    const half = Math.max(1, Math.floor(activeScene.durationSec / 2));
-    updateScene(activeScene.id, { durationSec: half });
-    duplicateScene(activeScene.id);
-    instantReply = `Split Scene ${activeScene.order} ("${activeScene.title}") into two clips.`;
-  } else if ((q.includes('add') || q.includes('new') || q.includes('notun') || q.includes('banao')) && q.includes('scene')) {
-    addScene({ title: `Scene ${project.scenes.length + 1}`, description: text });
-    instantReply = `Added Scene ${project.scenes.length + 1} to Storyboard & Edit Timeline.`;
-  } else if (q.includes('crossfade') && activeScene) {
-    updateScene(activeScene.id, { transition: 'crossfade' });
-    instantReply = `Set Scene ${activeScene.order} transition to Cross Dissolve.`;
-  } else if (q.includes('whip') && activeScene) {
-    updateScene(activeScene.id, { transition: 'whip-pan' });
-    instantReply = `Set Scene ${activeScene.order} transition to Whip Pan.`;
-  } else if (q.includes('fade black') && activeScene) {
-    updateScene(activeScene.id, { transition: 'fade-black' });
-    instantReply = `Set Scene ${activeScene.order} transition to Dip to Black.`;
-  } else if (/\b(\d+)\s*(sec|second|s)\b/.test(q) && activeScene) {
-    const match = q.match(/\b(\d+)\s*(sec|second|s)\b/);
-    const secs = Math.max(1, Math.min(60, Number(match?.[1] || 5)));
-    updateScene(activeScene.id, { durationSec: secs });
-    instantReply = `Updated Scene ${activeScene.order} duration to ${secs}s.`;
-  }
-
-  // 4. Characters
-  else if ((q.includes('add') || q.includes('new') || q.includes('create')) && (q.includes('character') || q.includes('villain') || q.includes('hero'))) {
-    const role = q.includes('villain') ? 'Antagonist' : 'Lead';
-    addCharacter({
-      name: q.includes('villain') ? 'Vex (Antagonist)' : `Character ${project.characters.length + 1}`,
-      role,
-      appearance: `Cinematic character inspired by: ${text}`,
-    });
-    instantReply = `Created new ${role} character with locked consistency seed.`;
-  }
-
-  // 5. Audio / Fairlight
-  else if (q.includes('rain') && (q.includes('sfx') || q.includes('sound') || q.includes('add'))) {
-    addAudioClip({
-      name: 'SFX — Monsoon Rain Bed',
-      type: 'sfx',
-      promptOrText: 'Heavy tropical monsoon rain on concrete rooftop with distant thunder',
-      startTimeSec: 0,
-      durationSec: 12,
-      volume: 65,
-      muted: false,
-      solo: false,
-    });
-    instantReply = 'Added Monsoon Rain Bed SFX track to Fairlight Console & Timeline.';
-  } else if (q.includes('boom') && (q.includes('sfx') || q.includes('add'))) {
-    addAudioClip({
-      name: 'SFX — Cinematic Sub-Bass Boom',
-      type: 'sfx',
-      promptOrText: 'Deep cinema trailer bass drop impact',
-      startTimeSec: 0,
-      durationSec: 3,
-      volume: 82,
-      muted: false,
-      solo: false,
-    });
-    instantReply = 'Added Cinematic Sub-Bass Boom SFX track to Fairlight Console.';
-  } else if ((q.includes('add') || q.includes('create')) && q.includes('music')) {
-    addAudioClip({
-      name: `Music — ${project.genre} Score`,
-      type: 'music',
-      promptOrText: `Cinematic ${project.genre} score: ${text}`,
-      startTimeSec: 0,
-      durationSec: 15,
-      volume: 70,
-      muted: false,
-      solo: false,
-    });
-    instantReply = `Added ${project.genre} Music track to Fairlight Console & Timeline.`;
-  }
-
-  // 6. Exports
-  else if (q.includes('export') && (q.includes('subtitle') || q.includes('srt'))) {
-    exportSubtitlesSrt(project);
-    instantReply = 'Exported Subtitles (.srt)!';
-  } else if (q.includes('export') && q.includes('prompt')) {
-    exportAllPromptsTxt(project);
-    instantReply = 'Exported Master AI Prompt Pack (.txt)!';
-  } else if (q.includes('export') && (q.includes('story') || q.includes('script'))) {
-    exportIdeaAndStoryMarkdown(project);
-    instantReply = 'Exported Story & Storyboard Breakdown (.md)!';
-  } else if (q.includes('export') && q.includes('csv')) {
-    exportStoryboardCsv(project);
-    instantReply = 'Exported Storyboard Sheet (.csv)!';
-  } else if (q.includes('export') && q.includes('character')) {
-    exportCharacterBibleJson(project);
-    instantReply = 'Exported Character Bible (.json)!';
-  } else if (q.includes('export') && (q.includes('lut') || q.includes('color'))) {
-    exportColorPresetJson(project);
-    instantReply = 'Exported Color Grading LUT Preset (.json)!';
-  } else if (q.includes('export') && q.includes('json')) {
-    exportFullProjectJson(project);
-    instantReply = 'Exported Full Studio Project Backup (.json)!';
-  }
-
-  // 7. Page Navigation
-  else if (q.startsWith('go to ') || q.startsWith('open ')) {
-    if (q.includes('brainstorm')) { setActivePage('brainstorm'); instantReply = 'Switched to Brainstorm page.'; }
-    else if (q.includes('storyboard')) { setActivePage('storyboard'); instantReply = 'Switched to Storyboard page.'; }
-    else if (q.includes('character')) { setActivePage('characters'); instantReply = 'Switched to Characters page.'; }
-    else if (q.includes('image')) { setActivePage('images'); instantReply = 'Switched to Image Studio.'; }
-    else if (q.includes('video')) { setActivePage('video'); instantReply = 'Switched to Video Studio.'; }
-    else if (q.includes('edit')) { setActivePage('edit'); instantReply = 'Switched to Edit page.'; }
-    else if (q.includes('color')) { setActivePage('color'); instantReply = 'Switched to Color page.'; }
-    else if (q.includes('audio') || q.includes('fairlight')) { setActivePage('audio'); instantReply = 'Switched to Fairlight Audio page.'; }
-    else if (q.includes('deliver') || q.includes('export')) { setActivePage('deliver'); instantReply = 'Switched to Deliver page.'; }
-  }
-
-  if (instantReply) {
-    addChatMessage({ role: 'assistant', content: `⚡ ${instantReply}` });
-    return `⚡ ${instantReply}`;
-  }
-
-  // Fallback to specialized active-page AI Agent + canonical skill (@openrouter/sdk + resilient fallbacks)
-  const PAGE_AGENT_MAP: Record<StudioPageId, { agentId: Parameters<typeof runStudioAgent>[0]['agentId']; skill: string }> = {
-    brainstorm: { agentId: 'story-architect', skill: 'idea-development' },
-    characters: { agentId: 'character-designer', skill: 'character-bible' },
-    storyboard: { agentId: 'director-shot', skill: 'storyboard-planning' },
-    images: { agentId: 'visual-prompt', skill: 'image-prompt-engineering' },
-    video: { agentId: 'motion-audio', skill: 'motion-prompt-engineering' },
-    edit: { agentId: 'director-shot', skill: 'shot-composition' },
-    color: { agentId: 'visual-prompt', skill: 'visual-style-consistency' },
-    audio: { agentId: 'sfx-designer', skill: 'sound-design' },
-    deliver: { agentId: 'project-organizer', skill: 'project-organization' },
-  };
-  const routed = PAGE_AGENT_MAP[activePage] ?? { agentId: 'quick-assist', skill: 'idea-development' };
-
   try {
+    // 1. Live Color Grading commands
+    if (q.includes('teal') || q.includes('orange')) {
+      updateColorGrade({
+        preset: 'Teal & Orange',
+        exposure: 4,
+        contrast: 18,
+        saturation: 14,
+        temperature: 14,
+        tint: -8,
+        vignette: 20,
+      });
+      executedActions.push('Applied Teal & Orange LUT');
+      instantReply = 'Applied Teal & Orange cinema LUT grade across viewer & timeline.';
+    } else if (q.includes('cyberpunk') || q.includes('neon')) {
+      updateColorGrade({
+        preset: 'Cyberpunk Neon',
+        exposure: 3,
+        contrast: 24,
+        saturation: 32,
+        temperature: -18,
+        tint: 18,
+        vignette: 28,
+      });
+      executedActions.push('Applied Cyberpunk Neon Grade');
+      instantReply = 'Applied Cyberpunk Neon look with cool shadows & vivid saturation.';
+    } else if (q.includes('noir') || q.includes('b&w') || q.includes('black and white') || q.includes('sada kalo')) {
+      updateColorGrade({
+        preset: 'Noir B&W',
+        exposure: 0,
+        contrast: 32,
+        saturation: -100,
+        temperature: 0,
+        tint: 0,
+        vignette: 35,
+      });
+      executedActions.push('Applied Noir B&W Grade');
+      instantReply = 'Applied Noir B&W high-contrast monochrome grade.';
+    } else if (q.includes('sunset') || q.includes('warm') || q.includes('golden')) {
+      updateColorGrade({
+        preset: 'Warm Sunset',
+        exposure: 6,
+        contrast: 10,
+        saturation: 18,
+        temperature: 28,
+        tint: 6,
+        vignette: 14,
+      });
+      executedActions.push('Applied Warm Sunset Grade');
+      instantReply = 'Applied Warm Sunset golden-hour grade.';
+    } else if (q.includes('kodak') || q.includes('film lut') || q.includes('film grade')) {
+      updateColorGrade({
+        preset: 'Film Kodak 2383',
+        exposure: 2,
+        contrast: 16,
+        saturation: 8,
+        temperature: 10,
+        tint: 4,
+        vignette: 18,
+      });
+      executedActions.push('Applied Film Kodak 2383 LUT');
+      instantReply = 'Applied Film Kodak 2383 print emulation LUT.';
+    } else if (q.includes('brighter') || q.includes('alo barao') || q.includes('exposure up')) {
+      const nextExp = Math.min(60, project.colorGrade.exposure + 12);
+      updateColorGrade({ exposure: nextExp });
+      executedActions.push(`Exposure -> ${nextExp}`);
+      instantReply = `Increased exposure to ${nextExp}.`;
+    } else if (q.includes('darker') || q.includes('alo komao')) {
+      const nextExp = Math.max(-60, project.colorGrade.exposure - 12);
+      updateColorGrade({ exposure: nextExp });
+      executedActions.push(`Exposure -> ${nextExp}`);
+      instantReply = `Lowered exposure to ${nextExp}.`;
+    } else if (q.includes('more contrast')) {
+      const nextCon = Math.min(60, project.colorGrade.contrast + 14);
+      updateColorGrade({ contrast: nextCon });
+      executedActions.push(`Contrast -> ${nextCon}`);
+      instantReply = `Increased contrast to ${nextCon}.`;
+    } else if (q.includes('reset') && (q.includes('color') || q.includes('grade') || q.includes('lut'))) {
+      resetColorGrade();
+      executedActions.push('Reset Color Grade -> Neutral');
+      instantReply = 'Reset Color Wheels, LUTs & sliders back to Neutral.';
+    }
+
+    // 2. Automated Idea Refinement & Full Production Blueprint
+    else if (q.includes('auto-refine') || q.includes('refine current idea') || q.includes('fix idea')) {
+      const source =
+        project.originalIdea?.trim() ||
+        project.ideaNotes?.trim() ||
+        project.logline?.trim() ||
+        'A lone cyberpunk courier crosses a rain-slicked neon metropolis to deliver an encrypted drive before sunrise.';
+      setAiControlStatus({
+        activeAgent: 'Story & Grammar AI',
+        currentStep: 'Refining raw idea & preserving original wording...',
+      });
+      const refined = await refineRawIdeaText(source, engineSettings);
+      updateProjectMeta({
+        originalIdea: project.originalIdea || refined.originalIdea,
+        ideaNotes: refined.refinedIdea,
+      });
+      executedActions.push(`Refined Idea (${refined.languageDetected})`);
+      executedActions.push(`Planned ${refined.suggestedSceneCount} scenes / ${refined.suggestedShotCount} shots`);
+      instantReply = `Refined Idea (${refined.languageDetected}): "${refined.refinedIdea.slice(0, 140)}..." — Original preserved cleanly.`;
+    } else if (q.includes('full production blueprint') || q.includes('build blueprint')) {
+      const ideaText =
+        project.ideaNotes?.trim() ||
+        project.originalIdea?.trim() ||
+        project.logline?.trim() ||
+        'Neon rain courier thriller with emotional twist.';
+      setAiControlStatus({
+        activeAgent: 'Principal Blueprint Architect',
+        currentStep: 'Planning scenes, camera angles, cast roles & runtime...',
+      });
+      const out = await generateFullFlowPipeline(
+        {
+          idea: ideaText,
+          originalIdea: project.originalIdea || ideaText,
+          sceneCount: 'auto',
+          characterCount: 'auto',
+          targetDurationSec: project.creativeBrief?.targetDurationSec ?? 60,
+          stylePreset: project.creativeBrief?.styleRef || 'Cinematic anamorphic film look',
+          aspectRatio: project.aspectRatio,
+          fps: project.fps,
+          tone: project.creativeBrief?.toneTags.join(', ') || 'Cinematic',
+          audience: project.creativeBrief?.audience,
+          platform: project.creativeBrief?.platform,
+          language: project.creativeBrief?.language,
+        },
+        engineSettings
+      );
+      applyGeneratedPipeline({
+        title: out.title,
+        logline: out.logline,
+        genre: out.genre,
+        aspectRatio: project.aspectRatio,
+        ideaNotes: out.productionBlueprint?.refinedIdea || ideaText,
+        originalIdea: project.originalIdea || ideaText,
+        storyScript: out.storyScript,
+        characters: out.characters,
+        scenes: out.scenes,
+        audioClips: project.audioClips,
+        productionBlueprint: out.productionBlueprint,
+        sceneAppearances: out.sceneAppearances,
+      });
+      executedActions.push(`Generated "${out.title}" Blueprint`);
+      executedActions.push(`Created ${out.scenes.length} Scenes & ${out.characters.length} Cast`);
+      instantReply = `Built Complete Blueprint: "${out.title}" (${out.scenes.length} shots, ${out.characters.length} cast roles).`;
+    }
+
+    // 3. Stage Approval & Workflow Advancement via AI
+    else if (q.includes('approve') && (q.includes('stage') || q.includes('idea') || q.includes('cast') || q.includes('board') || q.includes('image') || q.includes('video'))) {
+      const stageId: PreProdStageId =
+        q.includes('idea') ? 'brainstorm'
+        : q.includes('cast') ? 'characters'
+        : q.includes('board') ? 'storyboard'
+        : q.includes('image') ? 'images'
+        : q.includes('video') ? 'video'
+        : activePage in PREPROD_NEXT
+          ? (activePage as PreProdStageId)
+          : 'brainstorm';
+      const rep = evaluateStageValidation(useStudioStore.getState().project, stageId);
+      if (rep.signal === 'RED' && rep.blockers.length > 0) {
+        executedActions.push(`Checked ${stageId}: ${rep.blockers.length} blocker(s)`);
+        instantReply = `Cannot approve ${stageId} yet: ${rep.blockers[0].title}. ${rep.blockers[0].recommendedAction}`;
+      } else {
+        const dest = PREPROD_NEXT[stageId];
+        setStageApproval(stageId, true, `Validated (${rep.score}%) & Approved by AI UI Control`);
+        handoffToPage(dest.next, `Stage ${stageId} approved via AI Director`);
+        executedActions.push(`Approved ${stageId} Stage`);
+        executedActions.push(`Unlocked & Opened ${dest.label}`);
+        instantReply = `Approved ${stageId} (${rep.score}%) and opened ${dest.label}!`;
+      }
+    }
+
+    // 4. Live Image Generation from chat
+    else if (q.includes('generate start frame') && activeScene) {
+      setAiControlStatus({
+        activeAgent: 'Visual Frame AI',
+        currentStep: `Rendering Scene ${activeScene.order} Start Frame...`,
+      });
+      const prompt = activeScene.startFrame.prompt || activeScene.visualPrompt || activeScene.description;
+      const gen = await generateAIImage(prompt, { aspectRatio: project.aspectRatio }, engineSettings);
+      const { mediaId, url } = await persistImageSourceToVault(gen.imageUrl, `scene-${activeScene.order}-start.png`);
+      updateScene(activeScene.id, {
+        startFrame: {
+          ...activeScene.startFrame,
+          imageUrl: url,
+          mediaId,
+          upscaledUrl: undefined,
+          upscaledMediaId: undefined,
+          status: 'ready',
+        },
+      });
+      executedActions.push(`Generated Scene ${activeScene.order} Start Frame`);
+      instantReply = `Generated Start Frame for Scene ${activeScene.order}: ${activeScene.title}!`;
+    } else if (q.includes('generate end frame') && activeScene) {
+      setAiControlStatus({
+        activeAgent: 'Visual Frame AI',
+        currentStep: `Rendering Scene ${activeScene.order} End Frame...`,
+      });
+      const prompt = activeScene.endFrame.prompt || activeScene.visualPrompt || activeScene.description;
+      const gen = await generateAIImage(prompt, { aspectRatio: project.aspectRatio }, engineSettings);
+      const { mediaId, url } = await persistImageSourceToVault(gen.imageUrl, `scene-${activeScene.order}-end.png`);
+      updateScene(activeScene.id, {
+        endFrame: {
+          ...activeScene.endFrame,
+          imageUrl: url,
+          mediaId,
+          upscaledUrl: undefined,
+          upscaledMediaId: undefined,
+          status: 'ready',
+        },
+      });
+      executedActions.push(`Generated Scene ${activeScene.order} End Frame`);
+      instantReply = `Generated End Frame for Scene ${activeScene.order}: ${activeScene.title}!`;
+    }
+
+    // 5. Timeline, Camera Angle, Camera Move & Scene commands
+    else if (q.includes('camera angle') && activeScene) {
+      const angle =
+        q.includes('low') ? 'Low Angle'
+        : q.includes('high') ? 'High Angle'
+        : q.includes('bird') ? "Bird's Eye"
+        : q.includes('dutch') ? 'Dutch Tilt'
+        : 'Eye-Level';
+      updateScene(activeScene.id, { cameraAngle: angle });
+      executedActions.push(`Scene ${activeScene.order} Angle -> ${angle}`);
+      instantReply = `Updated Scene ${activeScene.order} camera angle to ${angle}.`;
+    } else if (q.includes('camera move') && activeScene) {
+      const move =
+        q.includes('push') ? 'Slow Push-In'
+        : q.includes('orbit') ? '360° Orbit'
+        : q.includes('dolly') ? 'Dolly Pull-Out'
+        : q.includes('track') ? 'Tracking Pan'
+        : 'Static Tripod';
+      updateScene(activeScene.id, { cameraMove: move });
+      executedActions.push(`Scene ${activeScene.order} Move -> ${move}`);
+      instantReply = `Updated Scene ${activeScene.order} camera movement to ${move}.`;
+    } else if (q.includes('split') && activeScene) {
+      const half = Math.max(1, Math.floor(activeScene.durationSec / 2));
+      updateScene(activeScene.id, { durationSec: half });
+      duplicateScene(activeScene.id);
+      executedActions.push(`Split Scene ${activeScene.order} (${half}s x 2)`);
+      instantReply = `Split Scene ${activeScene.order} ("${activeScene.title}") into two clips.`;
+    } else if ((q.includes('add') || q.includes('new') || q.includes('notun') || q.includes('banao')) && q.includes('scene')) {
+      addScene({ title: `Scene ${project.scenes.length + 1}`, description: text });
+      executedActions.push(`Added Scene ${project.scenes.length + 1}`);
+      instantReply = `Added Scene ${project.scenes.length + 1} to Storyboard & Edit Timeline.`;
+    } else if (q.includes('crossfade') && activeScene) {
+      updateScene(activeScene.id, { transition: 'crossfade' });
+      executedActions.push(`Scene ${activeScene.order} Transition -> Crossfade`);
+      instantReply = `Set Scene ${activeScene.order} transition to Cross Dissolve.`;
+    } else if (q.includes('whip') && activeScene) {
+      updateScene(activeScene.id, { transition: 'whip-pan' });
+      executedActions.push(`Scene ${activeScene.order} Transition -> Whip Pan`);
+      instantReply = `Set Scene ${activeScene.order} transition to Whip Pan.`;
+    } else if (q.includes('fade black') && activeScene) {
+      updateScene(activeScene.id, { transition: 'fade-black' });
+      executedActions.push(`Scene ${activeScene.order} Transition -> Fade Black`);
+      instantReply = `Set Scene ${activeScene.order} transition to Dip to Black.`;
+    } else if (/\b(\d+)\s*(sec|second|s)\b/.test(q) && activeScene) {
+      const match = q.match(/\b(\d+)\s*(sec|second|s)\b/);
+      const secs = Math.max(1, Math.min(60, Number(match?.[1] || 5)));
+      updateScene(activeScene.id, { durationSec: secs });
+      executedActions.push(`Scene ${activeScene.order} Duration -> ${secs}s`);
+      instantReply = `Updated Scene ${activeScene.order} duration to ${secs}s.`;
+    }
+
+    // 6. Characters
+    else if ((q.includes('add') || q.includes('new') || q.includes('create')) && (q.includes('character') || q.includes('villain') || q.includes('hero') || q.includes('lead'))) {
+      const role = q.includes('villain') ? 'Antagonist' : 'Protagonist';
+      const name = q.includes('villain') ? 'Vex (Antagonist)' : `Lead Character ${project.characters.length + 1}`;
+      addCharacter({
+        name,
+        role,
+        appearance: `Cinematic character profile: ${text}`,
+      });
+      executedActions.push(`Created ${name} (${role})`);
+      instantReply = `Created new ${role} character with locked consistency seed.`;
+    }
+
+    // 7. Audio / Fairlight
+    else if (q.includes('rain') && (q.includes('sfx') || q.includes('sound') || q.includes('add'))) {
+      addAudioClip({
+        name: 'SFX — Monsoon Rain Bed',
+        type: 'sfx',
+        promptOrText: 'Heavy tropical monsoon rain on concrete rooftop with distant thunder',
+        startTimeSec: 0,
+        durationSec: 12,
+        volume: 65,
+        muted: false,
+        solo: false,
+      });
+      executedActions.push('Added Monsoon Rain SFX Track');
+      instantReply = 'Added Monsoon Rain Bed SFX track to Fairlight Console & Timeline.';
+    } else if (q.includes('boom') && (q.includes('sfx') || q.includes('add'))) {
+      addAudioClip({
+        name: 'SFX — Cinematic Sub-Bass Boom',
+        type: 'sfx',
+        promptOrText: 'Deep cinema trailer bass drop impact',
+        startTimeSec: 0,
+        durationSec: 3,
+        volume: 82,
+        muted: false,
+        solo: false,
+      });
+      executedActions.push('Added Sub-Bass Boom SFX Track');
+      instantReply = 'Added Cinematic Sub-Bass Boom SFX track to Fairlight Console.';
+    } else if ((q.includes('add') || q.includes('create')) && q.includes('music')) {
+      addAudioClip({
+        name: `Music — ${project.genre} Score`,
+        type: 'music',
+        promptOrText: `Cinematic ${project.genre} score: ${text}`,
+        startTimeSec: 0,
+        durationSec: 15,
+        volume: 70,
+        muted: false,
+        solo: false,
+      });
+      executedActions.push(`Added ${project.genre} Music Track`);
+      instantReply = `Added ${project.genre} Music track to Fairlight Console & Timeline.`;
+    }
+
+    // 8. UI Preferences & Settings Modal Control
+    else if (q.includes('open settings') || q.includes('open preferences')) {
+      setSettingsOpen(true);
+      executedActions.push('Opened Studio Preferences');
+      instantReply = 'Opened System & User Preferences window.';
+    } else if (q.includes('gray viewer')) {
+      const next = !state.uiPreferences.grayViewerBackground;
+      updateUIPreferences({ grayViewerBackground: next });
+      executedActions.push(`Gray Viewer BG -> ${next ? 'ON' : 'OFF'}`);
+      instantReply = `Turned neutral gray viewer background ${next ? 'ON' : 'OFF'}.`;
+    } else if (q.includes('safe area')) {
+      const next = !state.uiPreferences.showSafeAreaGuides;
+      updateUIPreferences({ showSafeAreaGuides: next });
+      executedActions.push(`Safe Area Guides -> ${next ? 'ON' : 'OFF'}`);
+      instantReply = `Turned Viewer Safe Area guides ${next ? 'ON' : 'OFF'}.`;
+    }
+
+    // 9. Exports
+    else if (q.includes('export') && (q.includes('subtitle') || q.includes('srt'))) {
+      exportSubtitlesSrt(project);
+      executedActions.push('Exported Subtitles (.srt)');
+      instantReply = 'Exported Subtitles (.srt)!';
+    } else if (q.includes('export') && q.includes('prompt')) {
+      exportAllPromptsTxt(project);
+      executedActions.push('Exported Prompt Pack (.txt)');
+      instantReply = 'Exported Master AI Prompt Pack (.txt)!';
+    } else if (q.includes('export') && (q.includes('story') || q.includes('script') || q.includes('markdown'))) {
+      exportIdeaAndStoryMarkdown(project);
+      executedActions.push('Exported Story Markdown (.md)');
+      instantReply = 'Exported Story & Storyboard Breakdown (.md)!';
+    } else if (q.includes('export') && q.includes('csv')) {
+      exportStoryboardCsv(project);
+      executedActions.push('Exported Storyboard Sheet (.csv)');
+      instantReply = 'Exported Storyboard Sheet (.csv)!';
+    } else if (q.includes('export') && q.includes('character')) {
+      exportCharacterBibleJson(project);
+      executedActions.push('Exported Character Bible (.json)');
+      instantReply = 'Exported Character Bible (.json)!';
+    } else if (q.includes('export') && (q.includes('lut') || q.includes('color'))) {
+      exportColorPresetJson(project);
+      executedActions.push('Exported Color LUT (.json)');
+      instantReply = 'Exported Color Grading LUT Preset (.json)!';
+    } else if (q.includes('export') && q.includes('json')) {
+      exportFullProjectJson(project);
+      executedActions.push('Exported Project Backup (.json)');
+      instantReply = 'Exported Full Studio Project Backup (.json)!';
+    }
+
+    // 10. Page Navigation
+    else if (q.startsWith('go to ') || q.startsWith('open ')) {
+      if (q.includes('next stage') && activePage in PREPROD_NEXT) {
+        const dest = PREPROD_NEXT[activePage as PreProdStageId];
+        setActivePage(dest.next);
+        executedActions.push(`Opened ${dest.label}`);
+        instantReply = `Switched workspace to ${dest.label}.`;
+      } else if (q.includes('brainstorm') || q.includes('idea')) {
+        setActivePage('brainstorm');
+        executedActions.push('Opened 01 · Idea');
+        instantReply = 'Switched to 01 · Idea Studio.';
+      } else if (q.includes('storyboard') || q.includes('board')) {
+        setActivePage('storyboard');
+        executedActions.push('Opened 03 · Board');
+        instantReply = 'Switched to 03 · Storyboard page.';
+      } else if (q.includes('character') || q.includes('cast')) {
+        setActivePage('characters');
+        executedActions.push('Opened 02 · Cast');
+        instantReply = 'Switched to 02 · Cast Studio.';
+      } else if (q.includes('image')) {
+        setActivePage('images');
+        executedActions.push('Opened 04 · Image');
+        instantReply = 'Switched to 04 · Image Studio.';
+      } else if (q.includes('video')) {
+        setActivePage('video');
+        executedActions.push('Opened 05 · Video');
+        instantReply = 'Switched to 05 · Video Studio.';
+      } else if (q.includes('edit')) {
+        setActivePage('edit');
+        executedActions.push('Opened 06 · Edit');
+        instantReply = 'Switched to 06 · Edit page.';
+      } else if (q.includes('color')) {
+        setActivePage('color');
+        executedActions.push('Opened 07 · Color');
+        instantReply = 'Switched to 07 · Color page.';
+      } else if (q.includes('audio') || q.includes('fairlight')) {
+        setActivePage('audio');
+        executedActions.push('Opened 08 · Audio');
+        instantReply = 'Switched to 08 · Fairlight Audio page.';
+      } else if (q.includes('deliver') || q.includes('export')) {
+        setActivePage('deliver');
+        executedActions.push('Opened 09 · Export');
+        instantReply = 'Switched to 09 · Deliver page.';
+      }
+    }
+
+    if (instantReply) {
+      addChatMessage({ role: 'assistant', content: `⚡ ${instantReply}` });
+      setAiControlStatus({
+        busy: false,
+        activeTask: null,
+        activeAgent: 'AI UI Director',
+        currentStep: null,
+        lastSummary: instantReply,
+        executedActions,
+        canUndo: useStudioStore.getState().past.length > 0,
+      });
+      return `⚡ ${instantReply}`;
+    }
+
+    // Fallback to specialized active-page AI Agent with live UI-Action Directive support!
+    const PAGE_AGENT_MAP: Record<StudioPageId, { agentId: Parameters<typeof runStudioAgent>[0]['agentId']; skill: string }> = {
+      brainstorm: { agentId: 'story-architect', skill: 'idea-development' },
+      characters: { agentId: 'character-designer', skill: 'character-bible' },
+      storyboard: { agentId: 'director-shot', skill: 'storyboard-planning' },
+      images: { agentId: 'visual-prompt', skill: 'image-prompt-engineering' },
+      video: { agentId: 'motion-audio', skill: 'motion-prompt-engineering' },
+      edit: { agentId: 'director-shot', skill: 'shot-composition' },
+      color: { agentId: 'visual-prompt', skill: 'visual-style-consistency' },
+      audio: { agentId: 'sfx-designer', skill: 'sound-design' },
+      deliver: { agentId: 'project-organizer', skill: 'project-organization' },
+    };
+    const routed = PAGE_AGENT_MAP[activePage] ?? { agentId: 'quick-assist', skill: 'idea-development' };
+
+    setAiControlStatus({
+      activeAgent: routed.agentId,
+      currentStep: `Consulting ${routed.agentId} for "${activePage}" UI task...`,
+    });
+
     const agentRes = await runStudioAgent({
       agentId: routed.agentId,
       skill: routed.skill,
       prompt: text,
-      systemOverride: `You are the built-in AI Studio Copilot inside Creator X Studio (${routed.agentId}).
+      systemOverride: `You are the built-in AI Studio UI Controller & Creative Director (${routed.agentId}).
 Active Page: "${activePage}".
 Project: "${project.title}" (${project.genre}, ${project.aspectRatio}, ${project.scenes.length} scenes).
-Selected Scene: ${activeScene ? `Scene ${activeScene.order}: "${activeScene.title}" (${activeScene.durationSec}s)` : 'None'}.
-Give concise, actionable, creative guidance in the same language the user used (English or Bengali/Banglish).`,
+Selected Scene: ${activeScene ? `Scene ${activeScene.order}: "${activeScene.title}" (${activeScene.durationSec}s, Angle: ${activeScene.cameraAngle || 'Eye-Level'})` : 'None'}.
+You CAN directly control the Studio UI by outputting zero or more compact JSON action tags at the end of your reply:
+- [[ACTION:{"type":"update_scene","cameraAngle":"Low Angle","cameraMove":"Slow Push-In","durationSec":6,"transition":"crossfade"}]]
+- [[ACTION:{"type":"navigate","page":"storyboard"}]]
+- [[ACTION:{"type":"update_meta","title":"New Title","genre":"Sci-Fi Thriller"}]]
+- [[ACTION:{"type":"add_scene","title":"Rain Chase"}]]
+- [[ACTION:{"type":"add_character","name":"Maya","role":"Detective"}]]
+- [[ACTION:{"type":"open_settings"}]]
+Give a concise answer in the same language the user used (English or Bengali/Banglish), plus any UI action tags you actually intend to perform.`,
       settings: engineSettings,
       sceneCount: project.scenes.length,
     });
-    addChatMessage({ role: 'assistant', content: agentRes.text });
-    return agentRes.text;
+
+    const { cleanedText } = applyStructuredDirectives(agentRes.text, executedActions);
+    const finalMsg = cleanedText || (executedActions.length > 0 ? executedActions.join(' · ') : agentRes.text);
+    addChatMessage({ role: 'assistant', content: finalMsg });
+    setAiControlStatus({
+      busy: false,
+      activeTask: null,
+      activeAgent: agentRes.agentName,
+      currentStep: null,
+      lastSummary: finalMsg,
+      executedActions,
+      canUndo: executedActions.length > 0 && useStudioStore.getState().past.length > 0,
+    });
+    return finalMsg;
   } catch (err) {
     const msg = `AI Engine notice: ${err instanceof Error ? err.message : 'Unable to reach AI engine.'}`;
     addChatMessage({ role: 'assistant', content: msg });
+    setAiControlStatus({
+      busy: false,
+      activeTask: null,
+      activeAgent: 'AI UI Director',
+      currentStep: null,
+      lastSummary: msg,
+      executedActions,
+      canUndo: false,
+    });
     return msg;
   }
 }

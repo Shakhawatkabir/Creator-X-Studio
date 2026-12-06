@@ -9,6 +9,7 @@ import {
 import type {
   AgentPowerTier,
   AgentRunLog,
+  AiControlStatus,
   AudioClipItem,
   AudioVersionItem,
   BlueprintChangeRequest,
@@ -37,6 +38,7 @@ import type {
   StudioProject,
   SubtitleCue,
   SubtitleStyle,
+  SystemPreferences,
   TimelineMarker,
   TrackId,
   TrackStateItem,
@@ -356,14 +358,100 @@ const defaultEngineSettings: EngineSettings = {
   huggingfaceToken: '',
 };
 
-const defaultUIPreferences: UIPreferences = {
+export const defaultSystemPreferences: SystemPreferences = {
+  systemMemoryGb: 32,
+  limitMemoryPct: 75,
+  limitFusionCachePct: 55,
+  gpuProcessingAuto: true,
+  gpuProcessingMode: 'Vulkan',
+  useNeuralEngine: true,
+  gpuSelectionAuto: false,
+  selectedGpuIndices: [0],
+  mediaStoragePath: 'IndexedDB://CreatorX_MediaVault',
+  autoCleanCache: false,
+  hardwareDecode: true,
+  gpuDecodeH264Hevc: true,
+  preserve10BitPipeline: true,
+  proxyResolution: 'full',
+  audioSampleRate: 48000,
+  audioBufferSize: 512,
+  audioOutputDevice: 'Default System Output',
+  videoMonitorBitDepth: '10-bit',
+  enabledVideoPlugins: [
+    'Resolve FX Color & Film',
+    'ComfyUI Flux/XL Bridge',
+    'Upscayl Vulkan x4',
+    'Wan 2.2 / LTX Motion',
+    'LUT 3D Cube Processor',
+  ],
+  enabledAudioPlugins: [
+    'Fairlight Dynamics Compressor',
+    'Parametric 6-Band EQ',
+    'De-Esser / Limiter',
+    'Kokoro & System TTS',
+    'Web Audio Foley Synth',
+  ],
+  controlPanelProfile: 'Standard',
+  jogWheelSensitivity: 1.0,
+  artistName: 'Creator X Studio',
+  autoSaveIntervalMin: 3,
+  createBackupSnapshots: true,
+  defaultProjectFps: 24,
+  maxConcurrentAgents: 2,
+  renderPriority: 'normal',
+  autoRetryFailedJobs: true,
+  bridgePollSec: 15,
+  youtubeHandle: '',
+  vimeoHandle: '',
+  frameIoWorkspace: '',
+  enableExperimentalShaders: false,
+  strictLoopbackBridge: true,
+};
+
+export const defaultUIPreferences: UIPreferences = {
+  language: 'English',
   reloadLastProjectOnStartup: false,
-  grayViewerBackground: false,
+  optimizeVerticalLayout: true,
+  showFocusIndicators: false,
+  showFontPreviews: true,
+  grayUiBackground: false,
+  grayViewerBackground: true,
+  resizeToSquarePixels: true,
+  showOriginalMediaAspect: true,
+  delayViewerDisplay: false,
+  viewerDelayFrames: 0,
+  singleFieldWhenPaused: false,
+  stopOnDroppedFrame: false,
+  stopRenderOnError: true,
+  showPlayheadShadow: false,
+  twoDTimelineScrolling: true,
+  timelineSortOrder: 'recentlyUsed',
+  uiScale: 'auto',
   showSafeAreaGuides: false,
-  showFocusIndicators: true,
   alwaysShowAiBar: true,
   showSubtitleRegions: true,
-  uiScale: 'auto',
+  spellingDictionary: 'en-US',
+  autoSpellCheck: true,
+  liveSave: true,
+  backupRevisionsLimit: 10,
+  renderCacheMode: 'smart',
+  backgroundCacheRender: true,
+  defaultSceneDurationSec: 5,
+  defaultTransition: 'crossfade',
+  rippleEditDefault: false,
+  colorScience: 'DaVinci YRGB',
+  timelineColorSpace: 'Rec.709',
+  colorWheelSensitivity: 1.0,
+  defaultAudioFormat: 'stereo',
+  defaultCrossfadeMs: 60,
+  defaultLoudnessLufs: -14,
+  autoDuckMusicOnVo: true,
+  showAllFramesScrub: true,
+  audioScrubbing: true,
+  mouseWheelZoomsTimeline: false,
+  metadataAuthor: '',
+  metadataCopyright: '',
+  metadataCameraPreset: 'ARRI Alexa 35 / 35mm Anamorphic',
 };
 
 function stripVolatileOrBase64Url(url?: string): string | undefined {
@@ -645,11 +733,13 @@ interface StudioState {
   handoffContext: HandoffContext | null;
   generationTasks: GenerationTaskItem[];
   agentRunLogs: AgentRunLog[];
+  aiControlStatus: AiControlStatus;
   projects: StudioProject[];
   project: StudioProject;
   past: StudioProject[];
   future: StudioProject[];
   engineSettings: EngineSettings;
+  systemPreferences: SystemPreferences;
   uiPreferences: UIPreferences;
 
   setActivePage: (page: StudioPageId) => void;
@@ -813,7 +903,16 @@ interface StudioState {
   deleteAudioClip: (id: string) => void;
 
   updateEngineSettings: (patch: Partial<EngineSettings>) => void;
+  setAiControlStatus: (patch: Partial<AiControlStatus>) => void;
+  clearAiControlStatus: () => void;
+  updateSystemPreferences: (patch: Partial<SystemPreferences>) => void;
   updateUIPreferences: (patch: Partial<UIPreferences>) => void;
+  replaceAllPreferences: (payload: {
+    engineSettings: EngineSettings;
+    systemPreferences: SystemPreferences;
+    uiPreferences: UIPreferences;
+  }) => void;
+  resetAllPreferences: () => void;
   autoColorBalance: () => void;
   importProjectJson: (project: StudioProject) => void;
   resetToStarterProject: () => void;
@@ -833,11 +932,23 @@ export const useStudioStore = create<StudioState>()(
       handoffContext: null,
       generationTasks: [],
       agentRunLogs: [],
+      aiControlStatus: {
+        busy: false,
+        activeTask: null,
+        activeAgent: null,
+        currentStep: null,
+        lastCommand: null,
+        lastSummary: null,
+        executedActions: [],
+        canUndo: false,
+        updatedAt: 0,
+      },
       projects: initialProjects,
       project: starterProject,
       past: [],
       future: [],
       engineSettings: defaultEngineSettings,
+      systemPreferences: defaultSystemPreferences,
       uiPreferences: defaultUIPreferences,
 
       setActivePage: (page) => set({ activePage: page }),
@@ -1843,6 +1954,8 @@ export const useStudioStore = create<StudioState>()(
       addScene: (partial) =>
         set((state) => {
           const nextOrder = state.project.scenes.length + 1;
+          const defaultDur = Math.max(1, state.uiPreferences?.defaultSceneDurationSec ?? 5);
+          const defaultTr = state.uiPreferences?.defaultTransition ?? 'crossfade';
           const newScene: SceneItem = {
             id: uid('scene'),
             order: nextOrder,
@@ -1851,7 +1964,7 @@ export const useStudioStore = create<StudioState>()(
             visualPrompt: partial?.visualPrompt ?? '',
             cameraMove: partial?.cameraMove ?? 'Static / Subtle push-in',
             lighting: partial?.lighting ?? 'Cinematic natural lighting',
-            durationSec: partial?.durationSec ?? 5,
+            durationSec: partial?.durationSec ?? defaultDur,
             characterIds: partial?.characterIds ?? [],
             dialogue: partial?.dialogue ?? '',
             voiceoverText: partial?.voiceoverText ?? '',
@@ -1860,9 +1973,9 @@ export const useStudioStore = create<StudioState>()(
             startFrame: partial?.startFrame ?? { prompt: '', status: 'idle' },
             endFrame: partial?.endFrame ?? { prompt: '', status: 'idle' },
             videoStatus: 'idle',
-            transition: partial?.transition ?? 'cut',
+            transition: partial?.transition ?? defaultTr,
             trimStartSec: 0,
-            trimEndSec: partial?.durationSec ?? 5,
+            trimEndSec: partial?.durationSec ?? defaultDur,
             colorTag: partial?.colorTag ?? 'default',
           };
           const updated = {
@@ -2804,10 +2917,53 @@ export const useStudioStore = create<StudioState>()(
           engineSettings: { ...state.engineSettings, ...patch },
         })),
 
+      updateSystemPreferences: (patch) =>
+        set((state) => ({
+          systemPreferences: { ...state.systemPreferences, ...patch },
+        })),
+
+      setAiControlStatus: (patch) =>
+        set((state) => ({
+          aiControlStatus: {
+            ...state.aiControlStatus,
+            ...patch,
+            updatedAt: Date.now(),
+          },
+        })),
+
+      clearAiControlStatus: () =>
+        set({
+          aiControlStatus: {
+            busy: false,
+            activeTask: null,
+            activeAgent: null,
+            currentStep: null,
+            lastCommand: null,
+            lastSummary: null,
+            executedActions: [],
+            canUndo: false,
+            updatedAt: Date.now(),
+          },
+        }),
+
       updateUIPreferences: (patch) =>
         set((state) => ({
           uiPreferences: { ...state.uiPreferences, ...patch },
         })),
+
+      replaceAllPreferences: (payload) =>
+        set({
+          engineSettings: payload.engineSettings,
+          systemPreferences: payload.systemPreferences,
+          uiPreferences: payload.uiPreferences,
+        }),
+
+      resetAllPreferences: () =>
+        set({
+          engineSettings: defaultEngineSettings,
+          systemPreferences: defaultSystemPreferences,
+          uiPreferences: defaultUIPreferences,
+        }),
 
       autoColorBalance: () =>
         set((state) => {
@@ -2878,6 +3034,7 @@ export const useStudioStore = create<StudioState>()(
           groqApiKey: '',
           huggingfaceToken: '',
         },
+        systemPreferences: state.systemPreferences,
         uiPreferences: state.uiPreferences,
         activePage: state.activePage,
       }),
@@ -2901,6 +3058,9 @@ export const useStudioStore = create<StudioState>()(
         return {
           ...currentState,
           ...restPersisted,
+          engineSettings: { ...defaultEngineSettings, ...(p.engineSettings ?? {}) },
+          systemPreferences: { ...defaultSystemPreferences, ...(p.systemPreferences ?? {}) },
+          uiPreferences: { ...defaultUIPreferences, ...(p.uiPreferences ?? {}) },
           projects: migratedProjects,
           project: activeProject,
           selectedSceneId: activeProject.scenes[0]?.id ?? null,

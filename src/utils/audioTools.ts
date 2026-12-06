@@ -1,8 +1,19 @@
 import type { AudioClipItem, StudioProject, VolumeKeyframe } from '../types/studio';
+import { useStudioStore } from '../store/useStudioStore';
 
 export type SfxPresetId = 'rain' | 'boom' | 'click' | 'whoosh' | 'drone';
 
 let sharedAudioCtx: AudioContext | null = null;
+
+export function getPreferredAudioSampleRate(): 44100 | 48000 | 96000 {
+  try {
+    const rate = useStudioStore.getState()?.systemPreferences?.audioSampleRate;
+    if (rate === 44100 || rate === 48000 || rate === 96000) return rate;
+  } catch {
+    // ignore in isolated contexts
+  }
+  return 48000;
+}
 
 export function getSharedAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -11,7 +22,12 @@ export function getSharedAudioContext(): AudioContext | null {
     (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   if (!AudioCtx) return null;
   if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
-    sharedAudioCtx = new AudioCtx();
+    const preferredRate = getPreferredAudioSampleRate();
+    try {
+      sharedAudioCtx = new AudioCtx({ sampleRate: preferredRate });
+    } catch {
+      sharedAudioCtx = new AudioCtx();
+    }
   }
   if (sharedAudioCtx.state === 'suspended') {
     sharedAudioCtx.resume().catch(() => {});
@@ -326,8 +342,11 @@ export function connectFairlightChain(
  * Renders the full project Fairlight mix (A1..An with EQ, Compressor, Limiter, Fade In/Out)
  * offline into a broadcast-grade 48kHz Stereo WAV Master Blob for Deliver Audio-Only export!
  */
-export async function renderMasterAudioToWavBlob(project: StudioProject): Promise<Blob> {
-  const sampleRate = 48000;
+export async function renderMasterAudioToWavBlob(
+  project: StudioProject,
+  explicitSampleRate?: 44100 | 48000 | 96000
+): Promise<Blob> {
+  const sampleRate = explicitSampleRate ?? getPreferredAudioSampleRate();
   const totalSec = Math.max(
     1,
     project.scenes.reduce((acc, s) => acc + s.durationSec, 0),

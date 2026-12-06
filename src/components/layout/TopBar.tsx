@@ -682,19 +682,19 @@ export function TopBar({
                     openMenuFromButton(menuName, e.currentTarget);
                   }
                 }}
-                className={`px-3 py-1.5 rounded-full flex items-center gap-2 text-[11.5px] transition-all cursor-pointer shrink-0 ${isOpen
+                className={`px-3 py-1.5 rounded-lg flex items-center gap-2 text-[12px] transition-all cursor-pointer shrink-0 ${isOpen
                     ? 'bg-white/[0.15] text-white ring-1 ring-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]'
                     : isBrand
                       ? 'text-white font-bold hover:bg-white/[0.08]'
-                      : 'text-white/75 hover:bg-white/[0.08] hover:text-white'
+                      : 'text-white/80 hover:bg-white/[0.08] hover:text-white'
                   } ${!isBrand && menuName !== 'File' && menuName !== 'Edit' && menuName !== 'Help' ? 'hidden md:inline-flex' : ''}`}
               >
                 {isBrand && (
-                  <span className="relative w-6 h-6 rounded-full bg-gradient-to-b from-[#F04B5B] to-[#DC2626] border border-white/25 flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_14px_rgba(239,68,68,0.5)] shrink-0">
-                    <Sparkles className="w-3 h-3 text-white" />
+                  <span className="relative w-7 h-7 rounded-lg bg-gradient-to-b from-[#F04B5B] to-[#DC2626] border border-white/25 flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_14px_rgba(239,68,68,0.5)] shrink-0">
+                    <Sparkles className="w-4 h-4 text-white" />
                   </span>
                 )}
-                <span className={isBrand ? 'tracking-tight' : ''}>{menuName}</span>
+                <span className={isBrand ? 'tracking-tight whitespace-nowrap' : 'whitespace-nowrap'}>{menuName}</span>
               </button>
             );
           })}
@@ -704,18 +704,18 @@ export function TopBar({
           <button
             onClick={undo}
             disabled={past.length === 0}
-            className="lg-circle-btn w-8 h-8 text-white/75 hover:text-white disabled:opacity-30 cursor-pointer shrink-0"
+            className="lg-circle-btn w-9 h-9 text-white/80 hover:text-white disabled:opacity-30 cursor-pointer shrink-0"
             title={`Undo (Ctrl+Z) — ${past.length}`}
           >
-            <Undo2 className="w-3.5 h-3.5" />
+            <Undo2 className="w-[18px] h-[18px]" />
           </button>
           <button
             onClick={redo}
             disabled={future.length === 0}
-            className="lg-circle-btn w-8 h-8 text-white/75 hover:text-white disabled:opacity-30 cursor-pointer shrink-0"
+            className="lg-circle-btn w-9 h-9 text-white/80 hover:text-white disabled:opacity-30 cursor-pointer shrink-0"
             title={`Redo (Ctrl+Y) — ${future.length}`}
           >
-            <Redo2 className="w-3.5 h-3.5" />
+            <Redo2 className="w-[18px] h-[18px]" />
           </button>
         </div>
 
@@ -724,15 +724,15 @@ export function TopBar({
           <input
             value={project.title}
             onChange={(e) => updateProjectMeta({ title: e.target.value })}
-            className="bg-transparent text-xs font-semibold text-white/95 focus:outline-none focus:bg-white/[0.07] px-3 py-1 rounded-full border border-transparent focus:border-[#F04B5B]/60 w-40 2xl:w-52 truncate text-center transition-all"
+            className="bg-transparent text-xs font-semibold text-white/95 focus:outline-none focus:bg-white/[0.07] px-3 py-1 rounded-lg border border-transparent focus:border-[#F04B5B]/60 w-40 2xl:w-52 truncate text-center transition-all"
             title="Click to rename project"
           />
-          <div className="flex items-center gap-2 bg-white/[0.05] border border-white/12 rounded-full px-3.5 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] shrink-0">
+          <div className="flex items-center gap-2 bg-white/[0.05] border border-white/12 rounded-lg px-3.5 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] shrink-0">
             <span className="resolve-timecode text-[11px] font-semibold text-white">
               {formatTimecode(playheadSec, project.fps)}
             </span>
             <span className="h-2.5 w-px bg-white/15" />
-            <span className="text-[10px] text-white/55">
+            <span className="text-[10.5px] text-white/65 whitespace-nowrap">
               {project.aspectRatio} • {project.fps}p
             </span>
           </div>
@@ -742,54 +742,54 @@ export function TopBar({
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={onToggleAiChat}
-            className={`px-3.5 h-8 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${aiChatOpen
+            className={`px-3.5 h-9 rounded-lg text-[12px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${aiChatOpen
                 ? 'bg-gradient-to-b from-[#F04B5B] to-[#DC2626] text-white border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_6px_18px_-6px_rgba(239,68,68,0.75)]'
-                : 'lg-glass-soft text-white/85 hover:text-white'
+                : 'lg-glass-soft text-white/90 hover:text-white'
               }`}
             title="Toggle AI Director Panel (Ctrl+J)"
           >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline font-semibold">AI</span>
+            <Sparkles className="w-[18px] h-[18px] text-[#FCA5A5]" />
+            <span className="hidden sm:inline font-semibold">AI Panel</span>
           </button>
 
           <button
             onClick={onOpenCommand}
-            className="hidden md:inline-flex items-center gap-1 h-8 px-3 rounded-full lg-glass-soft text-[10.5px] text-white/75 hover:text-white cursor-pointer"
+            className="hidden md:inline-flex items-center gap-1.5 h-9 px-3 rounded-lg lg-glass-soft text-[11px] text-white/80 hover:text-white cursor-pointer"
             title="Command Palette (Ctrl+K)"
           >
-            <Command className="w-3.5 h-3.5 text-white/60" />
+            <Command className="w-4 h-4 text-white/70" />
             <span>⌘K</span>
           </button>
 
           <button
             onClick={() => setSettingsOpen(true)}
-            className={`lg-circle-btn w-8 h-8 cursor-pointer ${localBridgeOnline
+            className={`lg-circle-btn w-9 h-9 cursor-pointer ${localBridgeOnline
                 ? '!bg-[#22C55E]/15 !border-[#22C55E]/45 text-[#22C55E] shadow-[0_0_16px_-4px_rgba(34,197,94,0.65)]'
-                : 'text-white/65 hover:text-white'
+                : 'text-white/75 hover:text-white'
               }`}
             title="Local AI Bridge & System Preferences (Ctrl+,)"
           >
             {localBridgeOnline ? (
-              <Wifi className="w-3.5 h-3.5 text-[#22C55E]" />
+              <Wifi className="w-[18px] h-[18px] text-[#22C55E]" />
             ) : (
-              <WifiOff className="w-3.5 h-3.5 text-white/45" />
+              <WifiOff className="w-[18px] h-[18px] text-white/55" />
             )}
           </button>
 
           <input ref={fileRef} type="file" accept=".json" onChange={handleImportFile} className="hidden" />
           <button
             onClick={() => fileRef.current?.click()}
-            className="lg-circle-btn w-8 h-8 text-white/70 hover:text-white cursor-pointer"
+            className="lg-circle-btn w-9 h-9 text-white/80 hover:text-white cursor-pointer"
             title="Import Project JSON"
           >
-            <Upload className="w-3.5 h-3.5" />
+            <Upload className="w-[18px] h-[18px]" />
           </button>
           <button
             onClick={() => exportFullProjectJson(project)}
-            className="lg-circle-btn w-8 h-8 text-white/70 hover:text-white cursor-pointer"
+            className="lg-circle-btn w-9 h-9 text-white/80 hover:text-white cursor-pointer"
             title="Export Project JSON (Ctrl+E)"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="w-[18px] h-[18px]" />
           </button>
         </div>
       </header>
@@ -799,18 +799,18 @@ export function TopBar({
         <div
           ref={dropdownRef}
           style={{ left: `${menuPos.left}px`, top: `${menuPos.top}px` }}
-          className="fixed min-w-[248px] max-h-[82vh] overflow-y-auto resolve-menu-dropdown rounded-xl py-1.5 z-[100] select-none"
+          className="fixed min-w-[260px] max-h-[82vh] overflow-y-auto resolve-menu-dropdown rounded-lg py-1.5 z-[100] select-none"
         >
           {openMenu === 'Help' && (
             <div className="px-2.5 pb-2 mb-1.5 border-b border-white/10">
               <div className="relative">
-                <Search className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
+                <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
                 <input
                   autoFocus
                   value={helpQuery}
                   onChange={(e) => setHelpQuery(e.target.value)}
                   placeholder="Search any command..."
-                  className="w-full bg-white/[0.06] border border-white/15 rounded-full pl-6 pr-2.5 py-1.5 text-[11px] text-white placeholder:text-white/40 focus:outline-none focus:border-[#F04B5B]/70"
+                  className="w-full bg-white/[0.06] border border-white/15 rounded-lg pl-8 pr-2.5 py-1.5 text-[11px] text-white placeholder:text-white/40 focus:outline-none focus:border-[#F04B5B]/70"
                 />
               </div>
               {helpMatches.length > 0 && (
@@ -822,14 +822,14 @@ export function TopBar({
                         m.action();
                         setOpenMenu(null);
                       }}
-                      className="w-full px-2.5 py-1.5 text-left text-[11px] hover:bg-white/[0.09] text-zinc-100 flex items-center justify-between rounded-lg cursor-pointer"
+                      className="w-full px-2.5 py-1.5 text-left text-[11px] hover:bg-white/[0.09] text-zinc-100 flex items-center justify-between rounded-md cursor-pointer"
                     >
                       <span className="truncate">
-                        <span className="-zinc- mr-1">{m.menu} ›</span>
+                        <span className="text-zinc-400 mr-1">{m.menu} ›</span>
                         {m.label}
                       </span>
                       {m.shortcut && (
-                        <span className="text-[10px] -zinc- font-mono ml-2">
+                        <span className="text-[10px] text-zinc-400 font-mono ml-2">
                           {m.shortcut}
                         </span>
                       )}
@@ -852,16 +852,16 @@ export function TopBar({
                   entry.action?.();
                   setOpenMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-left text-[11px] flex items-center justify-between gap-4 hover:bg-[#F04B5B]/12 disabled:opacity-35 disabled:hover:bg-transparent -zinc- hover:text-white cursor-pointer"
+                className="w-full px-3 py-1.5 text-left text-[11.5px] flex items-center justify-between gap-4 hover:bg-[#F04B5B]/15 disabled:opacity-35 disabled:hover:bg-transparent text-zinc-200 hover:text-white cursor-pointer"
               >
                 <span className="flex items-center gap-2 truncate">
-                  <span className="w-3 flex items-center justify-center shrink-0">
-                    {entry.checked && <Check className="w-3 h-3 text-zinc-100" />}
+                  <span className="w-4 flex items-center justify-center shrink-0">
+                    {entry.checked && <Check className="w-4 h-4 text-[#22C55E]" />}
                   </span>
                   <span className="truncate">{entry.label}</span>
                 </span>
                 {entry.shortcut && (
-                  <span className="text-[10px] -zinc- font-mono shrink-0">
+                  <span className="text-[10px] text-zinc-400 font-mono shrink-0">
                     {entry.shortcut}
                   </span>
                 )}

@@ -41,6 +41,7 @@ import {
 import { persistImageSourceToVault } from '../utils/mediaDb';
 import { exportAllPromptsTxt, exportIdeaAndStoryMarkdown } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
 import { ProductionBlueprintWorkspace } from '../components/idea/ProductionBlueprintWorkspace';
 import type { CreativeBrief, StudioProject } from '../types/studio';
 
@@ -757,32 +758,32 @@ export function BrainstormPage() {
 
   return (
     <div className="flex flex-col h-full w-full bg-transparent text-[#F4F4F5] overflow-hidden select-none">
-      {/* SUB-HEADER — Apple Frosted Glass Shell */}
-      <header className="h-12 shrink-0 border-b border-white/[0.06] bg-[#121212]/40 backdrop-blur-2xl px-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      {/* SUB-HEADER — Responsive Frosted Glass Shell (Zero Clipping) */}
+      <header className="min-h-[50px] py-1.5 shrink-0 border-b border-white/[0.06] bg-[#121212]/40 backdrop-blur-2xl px-4 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <button
             onClick={() => setLeftOpen((v) => !v)}
             title="Toggle Left Navigator"
-            className={`p-1.5 rounded-lg border transition-colors ${
+            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
               leftOpen
                 ? 'border-white/15 bg-white/[0.08] text-[#F4F4F5]'
                 : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
             }`}
           >
-            <PanelLeft className="w-4 h-4" />
+            <PanelLeft className="w-[18px] h-[18px]" />
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#F04B5B]/15 border border-[#F04B5B]/35 text-[#FCA5A5]">
+            <span className="text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#F04B5B]/15 border border-[#F04B5B]/35 text-[#FCA5A5] shrink-0">
               01
             </span>
             <h1 className="text-[15px] font-semibold cx-hero-title truncate">Idea Studio</h1>
-            <span className="text-white/20">/</span>
-            <span className="text-[12px] text-[#A1A1AA] truncate max-w-[200px]">{project.title}</span>
+            <span className="text-white/25">/</span>
+            <span className="text-[12px] text-[#A1A1AA] truncate max-w-[180px]">{project.title}</span>
           </div>
           {/* Live Validation Pill */}
           <span
             title={stageValidation.blockers[0]?.title || stageValidation.warnings[0]?.title || 'Ready for Approval'}
-            className={`hidden md:inline-flex items-center gap-1.5 text-[10px] font-mono px-2.5 py-0.5 rounded-full border ${
+            className={`hidden md:inline-flex items-center gap-1.5 text-[10.5px] font-mono px-2.5 py-1 rounded-md border shrink-0 ${
               stageValidation.signal === 'APPROVED'
                 ? 'border-[#34D399]/40 bg-[#34D399]/10 text-[#34D399]'
                 : stageValidation.signal === 'GREEN'
@@ -792,59 +793,59 @@ export function BrainstormPage() {
                 : 'border-[#F87171]/40 bg-[#F87171]/10 text-[#FCA5A5]'
             }`}
           >
-            <ShieldCheck className="w-3 h-3" />
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
             {stageValidation.signal} · {stageValidation.score}%
           </span>
           <span
-            className={`hidden sm:inline-flex items-center gap-1 text-[11px] ${
+            className={`hidden sm:inline-flex items-center gap-1 text-[11px] shrink-0 ${
               saveState === 'error' ? 'text-[#FCA5A5]' : 'text-[#34D399]'
             }`}
           >
-            <CheckCircle2 className="w-3.5 h-3.5" />
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
             {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save Failed' : 'Saved'}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {statusNotice && (
-            <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded bg-[#222222] border border-[#292929] text-[#FCA5A5]">
-              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-              {statusNotice}
+            <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-md bg-[#222222] border border-[#292929] text-[#FCA5A5] max-w-[260px] truncate">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span className="truncate">{statusNotice}</span>
             </span>
           )}
           <button
             onClick={() => exportIdeaAndStoryMarkdown(project)}
-            className="h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5"
+            className="h-8 px-3 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
             title="Export Idea & Story Markdown"
           >
-            <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <Download className="w-4 h-4 text-[#A1A1AA]" />
             <span>MD</span>
           </button>
           <button
             onClick={() => exportAllPromptsTxt(project)}
-            className="h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5"
+            className="h-8 px-3 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
             title="Export Prompts TXT"
           >
-            <FileText className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <FileText className="w-4 h-4 text-[#A1A1AA]" />
             <span>TXT</span>
           </button>
           <button
             onClick={handleApproveAndOpenCast}
-            className="cx-btn-primary h-8 px-3.5 text-[12px]"
+            className="cx-btn-primary h-8 px-3.5 text-[12px] inline-flex items-center gap-1.5"
           >
             <span>Approve Idea &amp; Open Cast</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="w-4 h-4" />
           </button>
           <button
             onClick={() => setRightOpen((v) => !v)}
             title="Toggle Brief Inspector"
-            className={`p-1.5 rounded border transition-colors ${
+            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
               rightOpen
                 ? 'border-[#292929] bg-[#222222] text-[#F4F4F5]'
                 : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
             }`}
           >
-            <PanelRight className="w-4 h-4" />
+            <PanelRight className="w-[18px] h-[18px]" />
           </button>
         </div>
       </header>
@@ -992,8 +993,8 @@ export function BrainstormPage() {
         {/* MAIN CANVAS: 6 Spec Tabs (Idea Input | Production Blueprint | Brief | Story | Script | Cuts) */}
         <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#121212] overflow-hidden">
           {/* Tab Bar */}
-          <div className="h-11 shrink-0 border-b border-white/[0.06] bg-[#121212]/35 backdrop-blur-xl px-3 flex items-center justify-between">
-            <div className="flex items-center gap-1 h-full overflow-x-auto">
+          <div className="min-h-[44px] py-1 shrink-0 border-b border-white/[0.06] bg-[#121212]/35 backdrop-blur-xl px-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
                   { id: 'idea', label: '1. Idea Input & Refine' },
@@ -1009,7 +1010,7 @@ export function BrainstormPage() {
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`h-7 px-3.5 rounded-full text-[12px] font-medium border transition-all whitespace-nowrap cursor-pointer ${
+                    className={`h-8 px-3 rounded-lg text-[12px] font-medium border transition-all whitespace-nowrap cursor-pointer ${
                       active
                         ? 'border-[#F04B5B]/50 bg-gradient-to-r from-[#F04B5B]/26 to-[#DC2626]/20 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
                         : 'border-transparent text-[#A1A1AA] hover:text-white hover:bg-white/[0.06]'
@@ -1155,17 +1156,46 @@ export function BrainstormPage() {
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-[#171717]/90 backdrop-blur-xl border border-white/[0.08] space-y-3">
+                <div className="p-4 rounded-xl bg-[#171717]/90 backdrop-blur-xl border border-white/[0.08] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <label className="text-[11px] font-semibold text-[#F4F4F5] uppercase tracking-wider">
-                        Step 1 · Original Idea Canvas (Bangla, English, Mixed, Casual Notes, Typos Accepted)
+                    <div className="min-w-0">
+                      <label className="text-[11px] font-semibold text-[#F4F4F5] uppercase tracking-wider block">
+                        Step 1 · Original Idea Canvas (Click Preset Dropdown or Type Naturally)
                       </label>
                       <p className="text-[11px] text-[#A1A1AA]">
-                        Your original text is preserved permanently. AI corrects spelling/grammar in-language without translating unless you ask.
+                        Pick a quick story concept from the dropdown or type raw notes — AI refines grammar &amp; plans all scenes automatically.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                      <QuickOptionSelect
+                        placeholder="✨ Click Starter Concept..."
+                        options={[
+                          ...TEMPLATE_LIBRARY.map((t) => ({
+                            label: `${t.name} (${t.genre} · ${t.durationSec}s)`,
+                            value: `${t.id}:::${t.idea}`,
+                          })),
+                          {
+                            label: 'Bangla Rain Noir Courier Thriller',
+                            value: 'bangla_courier:::Ekta bristy veja rate ekjon courier neon sohor par hoye ekta encrypted drive pouchate jacche, kintu pichone chaya chase korche.',
+                          },
+                          {
+                            label: 'Bengali Emotional Homecoming Short Film',
+                            value: 'bangla_home:::Bochor por gram er barite fire asha ekjon chitroshilpir golpo, purono chithir moddhe lukiye thaka rahosyo.',
+                          },
+                        ]}
+                        onPick={(picked) => {
+                          const [tplId, ideaText] = picked.split(':::');
+                          const matchedTpl = TEMPLATE_LIBRARY.find((t) => t.id === tplId);
+                          if (matchedTpl) {
+                            applyTemplateNow(matchedTpl, 'replace');
+                            setRawInputDraft(matchedTpl.idea);
+                          } else if (ideaText) {
+                            setRawInputDraft(ideaText);
+                            updateProjectMeta({ originalIdea: ideaText, ideaNotes: ideaText });
+                          }
+                        }}
+                        className="max-w-[230px]"
+                      />
                       <label className="text-[11px] text-[#A1A1AA] inline-flex items-center gap-1.5 cursor-pointer select-none">
                         <input
                           type="checkbox"
@@ -1188,18 +1218,18 @@ export function BrainstormPage() {
                       />
                       <button
                         onClick={() => attachRef.current?.click()}
-                        className="h-8 px-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[#F4F4F5] text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+                        className="h-8 px-3 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[#F4F4F5] text-[11.5px] inline-flex items-center gap-1.5 cursor-pointer"
                         title="Attach reference moodboard or document"
                       >
-                        <ImagePlus className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                        <ImagePlus className="w-4 h-4 text-[#A1A1AA]" />
                         <span>Attach Ref ({(project.ideaReferenceAttachments ?? []).length})</span>
                       </button>
                       <button
                         onClick={() => void handleRefineRawIdea(false)}
                         disabled={stageGenerating !== null || buildingPipeline}
-                        className="h-8 px-3.5 rounded-full bg-[#F04B5B]/20 hover:bg-[#F04B5B]/30 border border-[#F04B5B]/45 text-[#FCA5A5] text-[11px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        className="h-8 px-3.5 rounded-lg bg-[#F04B5B]/20 hover:bg-[#F04B5B]/30 border border-[#F04B5B]/45 text-[#FCA5A5] text-[11.5px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                       >
-                        {stageGenerating === 'refine' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
+                        {stageGenerating === 'refine' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
                         <span>{stageGenerating === 'refine' ? 'Analyzing & Refining...' : 'AI Fix & Refine Idea'}</span>
                       </button>
                     </div>
@@ -1387,21 +1417,21 @@ export function BrainstormPage() {
                       <button
                         onClick={() => void handleGenerateScriptAndScenes()}
                         disabled={buildingPipeline || stageGenerating !== null}
-                        className="h-7 px-3 rounded-full bg-[#F04B5B] hover:bg-[#DC2626] text-[11px] font-medium text-white inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        className="h-8 px-3.5 rounded-lg bg-[#F04B5B] hover:bg-[#DC2626] text-[11.5px] font-medium text-white inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                       >
                         {buildingPipeline ? (
-                          <Loader2 className="w-3 h-3 animate-spin" />
+                          <Loader2 className="w-4 h-4 animate-spin" />
                         ) : (
-                          <Sparkles className="w-3 h-3" />
+                          <Sparkles className="w-4 h-4" />
                         )}
                         <span>{project.scenes.length > 0 ? 'Re-plan Blueprint' : 'Generate Blueprint'}</span>
                       </button>
                       <button
                         onClick={() => setActiveTab('blueprint')}
-                        className="h-7 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-[#F4F4F5] inline-flex items-center gap-1 cursor-pointer"
+                        className="h-8 px-3 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <span>Edit 12-Section Blueprint</span>
-                        <ArrowRight className="w-3 h-3" />
+                        <ArrowRight className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
@@ -1600,43 +1630,93 @@ export function BrainstormPage() {
                       <label className="text-[11px] font-medium text-[#A1A1AA] uppercase tracking-wider">
                         Target Audience
                       </label>
+                      <QuickOptionSelect
+                        placeholder="Quick Pick Audience..."
+                        options={[
+                          'General digital & cinema audience',
+                          'Gen-Z Shorts & YouTube creators',
+                          'Bangladeshi drama & thriller viewers',
+                          'Brand executives & product buyers',
+                          'Global film festival & indie audience',
+                        ]}
+                        onPick={(val) => updateBrief({ audience: val })}
+                        className="w-full"
+                      />
                       <input
                         value={brief.audience}
                         onChange={(e) => updateBrief({ audience: e.target.value })}
-                        className="w-full h-9 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                        className="w-full h-9 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                       />
                     </div>
                     <div className="space-y-1.5">
                       <label className="text-[11px] font-medium text-[#A1A1AA] uppercase tracking-wider">
                         Delivery Platform
                       </label>
+                      <QuickOptionSelect
+                        placeholder="Quick Pick Platform..."
+                        options={[
+                          'YouTube (16:9)',
+                          'Reels / TikTok / YouTube Shorts (9:16)',
+                          'Cinema Scope Feature (2.39:1)',
+                          'Instagram Feed / Square (1:1)',
+                          'TV Commercial / Broadcast',
+                        ]}
+                        onPick={(val) => updateBrief({ platform: val })}
+                        className="w-full"
+                      />
                       <input
                         value={brief.platform}
                         onChange={(e) => updateBrief({ platform: e.target.value })}
-                        className="w-full h-9 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                        className="w-full h-9 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                       />
                     </div>
                     <div className="space-y-1.5">
                       <label className="text-[11px] font-medium text-[#A1A1AA] uppercase tracking-wider">
                         Language
                       </label>
+                      <QuickOptionSelect
+                        placeholder="Quick Pick Language..."
+                        options={[
+                          'English / Bengali',
+                          'Bengali (বাংলা)',
+                          'Banglish (Mixed Natural)',
+                          'English',
+                          'Bengali Audio + English Subtitles',
+                        ]}
+                        onPick={(val) => updateBrief({ language: val })}
+                        className="w-full"
+                      />
                       <input
                         value={brief.language}
                         onChange={(e) => updateBrief({ language: e.target.value })}
-                        className="w-full h-9 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                        className="w-full h-9 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                       />
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-medium text-[#A1A1AA] uppercase tracking-wider">
-                      Visual Style Reference &amp; Lens Direction
-                    </label>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-[11px] font-medium text-[#A1A1AA] uppercase tracking-wider">
+                        Visual Style Reference &amp; Lens Direction
+                      </label>
+                      <QuickOptionSelect
+                        placeholder="Pick Style Preset..."
+                        options={[
+                          '35mm anamorphic lens, natural contrast, grounded textures',
+                          'Cyberpunk neon noir, rain reflections, deep cyan & crimson rim light',
+                          'Bright minimalist commercial studio lighting, shallow f/1.4 DOF',
+                          'Warm golden hour naturalism, Kodak 2383 film grain',
+                          'Stylized high-contrast anime feature film aesthetic',
+                        ]}
+                        onPick={(val) => updateBrief({ styleRef: val })}
+                        className="max-w-[260px]"
+                      />
+                    </div>
                     <textarea
                       value={brief.styleRef}
                       onChange={(e) => updateBrief({ styleRef: e.target.value })}
                       rows={2}
-                      className="w-full p-2.5 rounded bg-[#222222] border border-[#292929] text-[13px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                      className="w-full p-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[13px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                     />
                   </div>
 
@@ -1645,12 +1725,25 @@ export function BrainstormPage() {
                       <label className="text-[11px] font-medium text-[#A1A1AA] uppercase tracking-wider">
                         Subgenre &amp; Narrative Structure
                       </label>
+                      <QuickOptionSelect
+                        placeholder="Pick Subgenre Preset..."
+                        options={[
+                          'Cyberpunk Noir Thriller',
+                          'Emotional Family Drama',
+                          'Sci-Fi Mystery',
+                          'High-Energy Product Ad',
+                          'Artisan Documentary',
+                          'Supernatural Suspense',
+                        ]}
+                        onPick={(val) => updateBrief({ subgenre: val })}
+                        className="w-full"
+                      />
                       <div className="grid grid-cols-2 gap-2">
                         <input
                           value={brief.subgenre ?? ''}
                           onChange={(e) => updateBrief({ subgenre: e.target.value })}
                           placeholder="Subgenre (e.g. Cyberpunk Noir)"
-                          className="h-9 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
+                          className="h-9 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
                         />
                         <select
                           value={brief.narrativeStructure ?? 'three-act'}
@@ -1659,7 +1752,7 @@ export function BrainstormPage() {
                               narrativeStructure: e.target.value as CreativeBrief['narrativeStructure'],
                             })
                           }
-                          className="h-9 px-2 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
+                          className="h-9 px-2 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
                         >
                           <option value="three-act">3-Act Feature Arc</option>
                           <option value="heros-journey">Hero&apos;s Journey</option>
@@ -1672,11 +1765,23 @@ export function BrainstormPage() {
                       <label className="text-[11px] font-medium text-[#A1A1AA] uppercase tracking-wider">
                         Cinematic References (Films / DP Style)
                       </label>
+                      <QuickOptionSelect
+                        placeholder="Pick Cinematic Reference..."
+                        options={[
+                          'Blade Runner 2049, Roger Deakins neon silhouette lighting',
+                          'In the Mood for Love, warm tungsten atmospheric framing',
+                          'Dune, minimal architectural scale & golden volumetric light',
+                          'Satyajit Ray, grounded human realism & natural window light',
+                          'Modern Apple Keynote, sleek macro lighting & crisp slow motion',
+                        ]}
+                        onPick={(val) => updateBrief({ cinematicRefs: val })}
+                        className="w-full"
+                      />
                       <input
                         value={brief.cinematicRefs ?? ''}
                         onChange={(e) => updateBrief({ cinematicRefs: e.target.value })}
                         placeholder="e.g. Blade Runner 2049, Roger Deakins neon silhouette lighting"
-                        className="w-full h-9 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
+                        className="w-full h-9 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
                       />
                     </div>
                   </div>
@@ -1686,33 +1791,66 @@ export function BrainstormPage() {
                       <label className="text-[11px] font-medium text-[#A1A1AA] uppercase tracking-wider">
                         Voiceover / Narration Plan
                       </label>
+                      <QuickOptionSelect
+                        placeholder="Pick VO Style..."
+                        options={[
+                          'Intimate first-person warm baritone narration',
+                          'Crisp documentary storyteller voiceover',
+                          'Energetic commercial hook narration (zero lag)',
+                          'Dialogue-driven scenes (no external narrator)',
+                        ]}
+                        onPick={(val) => updateBrief({ narrationDirection: val })}
+                        className="w-full"
+                      />
                       <input
                         value={brief.narrationDirection ?? ''}
                         onChange={(e) => updateBrief({ narrationDirection: e.target.value })}
                         placeholder="Intimate first-person baritone..."
-                        className="w-full h-9 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
+                        className="w-full h-9 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
                       />
                     </div>
                     <div className="space-y-1.5">
                       <label className="text-[11px] font-medium text-[#A1A1AA] uppercase tracking-wider">
                         Initial Music Direction
                       </label>
+                      <QuickOptionSelect
+                        placeholder="Pick Music Vibe..."
+                        options={[
+                          '95 BPM dark analog synth pad + subtle pulse',
+                          'Uplifting piano & soft orchestral strings',
+                          'Punchy electronic percussion commercial beat (122 BPM)',
+                          'Ambient acoustic guitar & emotional cello motif',
+                        ]}
+                        onPick={(val) => updateBrief({ musicDirection: val })}
+                        className="w-full"
+                      />
                       <input
                         value={brief.musicDirection ?? ''}
                         onChange={(e) => updateBrief({ musicDirection: e.target.value })}
                         placeholder="95 BPM dark analog synth pad..."
-                        className="w-full h-9 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
+                        className="w-full h-9 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
                       />
                     </div>
                     <div className="space-y-1.5">
                       <label className="text-[11px] font-medium text-[#A1A1AA] uppercase tracking-wider">
                         Sound Design Requirements
                       </label>
+                      <QuickOptionSelect
+                        placeholder="Pick SFX Preset..."
+                        options={[
+                          'Heavy rain ambience, wet footsteps, distant thunder, sub boom',
+                          'Clean studio Foley, crisp UI whooshes & risers',
+                          'Quiet wind rustle, clock ticking & natural room tone',
+                          'Urban city night traffic, metro pass-by & neon hum',
+                        ]}
+                        onPick={(val) => updateBrief({ soundDesignDirection: val })}
+                        className="w-full"
+                      />
                       <input
                         value={brief.soundDesignDirection ?? ''}
                         onChange={(e) => updateBrief({ soundDesignDirection: e.target.value })}
                         placeholder="Heavy rain, wet footsteps, sub boom..."
-                        className="w-full h-9 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
+                        className="w-full h-9 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
                       />
                     </div>
                   </div>

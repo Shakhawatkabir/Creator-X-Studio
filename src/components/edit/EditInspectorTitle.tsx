@@ -8,6 +8,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { OverlayClipItem } from '../../types/studio';
+import { useStudioStore } from '../../store/useStudioStore';
 
 const FONT_FAMILIES = [
   'Open Sans',
@@ -78,6 +79,7 @@ export function EditInspectorTitle({
   onDelete: () => void;
 }) {
   const [subTab, setSubTab] = useState<'title' | 'settings'>('title');
+  const showFontPreviews = useStudioStore((s) => s.uiPreferences.showFontPreviews);
   const isTitle = overlay.kind === 'title' || overlay.kind === 'lower-third';
 
   const shadow = overlay.dropShadow ?? {
@@ -205,10 +207,17 @@ export function EditInspectorTitle({
                     <select
                       value={overlay.fontFamily || 'Open Sans'}
                       onChange={(e) => onUpdate({ fontFamily: e.target.value })}
+                      style={showFontPreviews ? { fontFamily: overlay.fontFamily || 'Open Sans' } : undefined}
                       className="col-span-8 studio-input rounded px-2 py-1 text-zinc-100"
                     >
                       {FONT_FAMILIES.map((f) => (
-                        <option key={f} value={f}>{f}</option>
+                        <option
+                          key={f}
+                          value={f}
+                          style={showFontPreviews ? { fontFamily: f } : undefined}
+                        >
+                          {f}
+                        </option>
                       ))}
                     </select>
                   </div>

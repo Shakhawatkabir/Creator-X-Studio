@@ -88,6 +88,7 @@ export function EditTimeline({
     addAudioClip,
     updateAudioClip,
     updateTrackState,
+    uiPreferences,
   } = useStudioStore();
 
   const [drag, setDrag] = useState<DragState | null>(null);
@@ -426,9 +427,11 @@ export function EditTimeline({
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
       onWheel={(e) => {
-        if ((e.altKey || e.ctrlKey || e.metaKey) && onZoomTimeline) {
+        if ((e.altKey || e.ctrlKey || e.metaKey || uiPreferences.mouseWheelZoomsTimeline) && onZoomTimeline && !e.shiftKey) {
           e.preventDefault();
           onZoomTimeline(e.deltaY < 0 ? 6 : -6);
+        } else if (uiPreferences.twoDTimelineScrolling && e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          e.currentTarget.scrollLeft += e.deltaY;
         }
       }}
       className="bg-[#171717] overflow-auto relative shrink-0 select-none"
@@ -890,7 +893,9 @@ export function EditTimeline({
           {/* Iconic DaVinci Resolve Red Playhead */}
           <div
             style={{ left: `${playheadSec * pxPerSec}px` }}
-            className="pointer-events-none absolute top-0 bottom-0 w-px bg-[#F87171] z-30"
+            className={`pointer-events-none absolute top-0 bottom-0 w-px bg-[#F87171] z-30 ${
+              uiPreferences.showPlayheadShadow ? 'shadow-[0_0_14px_2px_rgba(239,68,68,0.85)]' : ''
+            }`}
           >
             <div className="w-2.5 h-3 -ml-[4.5px] bg-[#F87171] rounded-b-xs shadow" />
           </div>

@@ -169,7 +169,7 @@ export function ProjectManagerModal({
       <header className="h-14 lg-glass-soft border-b border-white/[0.08] px-5 flex items-center justify-between gap-4 shrink-0">
         {/* Brand + Local Badge */}
         <div className="flex items-center gap-3 shrink-0">
-          <div className="w-8 h-8 rounded-full bg-gradient-to-b from-white/15 to-white/[0.04] border border-white/20 flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]">
+          <div className="w-9 h-9 rounded-lg bg-gradient-to-b from-white/15 to-white/[0.04] border border-white/20 flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]">
             <span className="relative flex items-center justify-center w-4 h-4">
               <span className="w-2 h-2 rounded-full bg-[#EF4444] absolute top-0 left-1 shadow-[0_0_8px_#EF4444]" />
               <span className="w-2 h-2 rounded-full bg-[#22C55E] absolute bottom-0 left-0 shadow-[0_0_8px_#22C55E]" />
@@ -179,11 +179,11 @@ export function ProjectManagerModal({
           <div>
             <div className="flex items-center gap-2">
               <span className="text-sm font-bold tracking-tight text-white">Creator X Studio</span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#22C55E]/10 border border-[#22C55E]/30 text-[9px] font-mono text-[#22C55E]">
-                <HardDrive className="w-2.5 h-2.5" /> LOCAL STUDIO
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#22C55E]/10 border border-[#22C55E]/30 text-[10px] font-mono text-[#22C55E]">
+                <HardDrive className="w-3.5 h-3.5" /> LOCAL STUDIO
               </span>
             </div>
-            <div className="text-[10px] text-white/45">
+            <div className="text-[10.5px] text-white/55">
               {projects.length} local project{projects.length === 1 ? '' : 's'} saved on this device
             </div>
           </div>
@@ -191,19 +191,19 @@ export function ProjectManagerModal({
 
         {/* Center Search Input */}
         <div className="relative flex-1 max-w-md hidden md:block">
-          <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-white/40" />
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-white/45" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search projects by title, genre or aspect ratio..."
-            className="w-full studio-input !rounded-full pl-9 pr-8 py-1.5 text-xs text-zinc-100 placeholder:text-white/40"
+            className="w-full studio-input rounded-lg pl-9 pr-8 py-1.5 text-xs text-zinc-100 placeholder:text-white/40"
           />
           {search && (
             <button
               onClick={() => setSearch('')}
-              className="lg-circle-btn w-5 h-5 absolute right-2 top-1/2 -translate-y-1/2 text-white/50 hover:text-white cursor-pointer"
+              className="lg-circle-btn w-6 h-6 absolute right-2 top-1/2 -translate-y-1/2 text-white/60 hover:text-white cursor-pointer"
             >
-              <X className="w-3 h-3" />
+              <X className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
@@ -219,27 +219,27 @@ export function ProjectManagerModal({
           />
           <button
             onClick={() => fileRef.current?.click()}
-            className="btn-studio btn-secondary btn-pill px-3.5 py-1.5 text-xs"
+            className="btn-studio btn-secondary px-3.5 py-1.5 text-xs"
             title="Import .cxstudio Package or .cxproj.json Backup"
           >
-            <Upload className="w-3.5 h-3.5 text-[#F04B5B]" />
+            <Upload className="w-4 h-4 text-[#F04B5B]" />
             <span className="hidden sm:inline">Import .cxstudio</span>
           </button>
 
           <button
             onClick={() => setCreatingNew((v) => !v)}
-            className="btn-studio btn-primary btn-pill px-4 py-1.5 text-xs shadow-lg shadow-rose-950/40"
+            className="btn-studio btn-primary px-4 py-1.5 text-xs shadow-lg shadow-rose-950/40"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-4 h-4" />
             New Project
           </button>
 
           <button
             onClick={onClose}
-            className="p-2 rounded-full bg-[#222222] hover:bg-[#292929] border border-[#323232] text-zinc-400 hover:text-white transition-colors cursor-pointer"
+            className="p-2 rounded-lg bg-[#222222] hover:bg-[#292929] border border-[#323232] text-zinc-300 hover:text-white transition-colors cursor-pointer"
             title="Close Project Hub (Esc)"
           >
-            <X className="w-4 h-4" />
+            <X className="w-[18px] h-[18px]" />
           </button>
         </div>
       </header>

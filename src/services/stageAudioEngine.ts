@@ -2,6 +2,7 @@ import { bridgeFetch } from '../utils/bridgeClient';
 import {
   audioBufferToWavBlob,
   extractPeaksFromAudioBuffer,
+  getPreferredAudioSampleRate,
   synthesizeProceduralSfxBuffer,
   type SfxPresetId,
 } from '../utils/audioTools';
@@ -83,7 +84,7 @@ export async function generateStageVoiceover(params: {
     1.5,
     Math.min(30, Math.max(params.targetDurationSec, words.length / (2.4 * rate)))
   );
-  const sampleRate = 44100;
+  const sampleRate = getPreferredAudioSampleRate();
   const offline = new OfflineAudioContext(1, Math.floor(estDuration * sampleRate), sampleRate);
 
   const isFemale = /female|soprano|alto|aria|maya|warm woman/i.test(params.voiceProfile || '');
@@ -138,7 +139,7 @@ export async function generateStageMusicTrack(params: {
 }): Promise<GeneratedAudioResult> {
   const dur = Math.max(3, Math.min(30, params.durationSec ?? 10));
   const bpm = Math.max(60, Math.min(170, params.bpm ?? 95));
-  const sampleRate = 44100;
+  const sampleRate = getPreferredAudioSampleRate();
   const offline = new OfflineAudioContext(2, Math.floor(dur * sampleRate), sampleRate);
 
   const isDarkMinor = /dark|noir|tension|cyberpunk|thriller|minor|sad|suspense/i.test(params.prompt);

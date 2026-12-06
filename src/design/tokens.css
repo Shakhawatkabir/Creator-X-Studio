@@ -36,12 +36,12 @@
   --lg-accent-green: #22c55e;
   --lg-accent-amber: #f59e0b;
 
-  /* Carved Squircles & Smooth Pill Capsules */
-  --lg-radius-pill: 9999px;
-  --lg-radius-xl: 18px;
-  --lg-radius-lg: 14px;
-  --lg-radius-md: 11px;
-  --lg-radius-sm: 8px;
+  /* Subtle Technical Squircles & Sharp Pro-Studio Corners */
+  --lg-radius-pill: 8px;
+  --lg-radius-xl: 10px;
+  --lg-radius-lg: 8px;
+  --lg-radius-md: 6px;
+  --lg-radius-sm: 5px;
 
   /* Frosted Blur & Carved Optical Shadows */
   --lg-blur-heavy: blur(28px) saturate(140%);

@@ -32,6 +32,7 @@ import { evaluateStageValidation } from '../services/approvalEngine';
 import { runPromptDoctorRepair, validatePromptRequest } from '../services/promptDoctor';
 import { persistImageSourceToVault } from '../utils/mediaDb';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
 import type { FrameVersionItem, SceneItem, StudioProject } from '../types/studio';
 
@@ -558,52 +559,52 @@ export function ImageStudioPage() {
 
   return (
     <div className="flex flex-col h-full w-full bg-transparent text-[#F4F4F5] overflow-hidden select-none">
-      {/* SUB-HEADER */}
-      <header className="h-12 shrink-0 border-b border-[#292929] bg-[#1C1C1C] px-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      {/* SUB-HEADER (Responsive Wrap, Larger Icons, Crisp Corners) */}
+      <header className="min-h-[50px] py-1.5 shrink-0 border-b border-[#292929] bg-[#1C1C1C] px-4 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <button
             onClick={() => setLeftOpen((v) => !v)}
             title="Toggle Asset Library"
-            className={`p-1.5 rounded border transition-colors ${
+            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
               leftOpen
                 ? 'border-[#292929] bg-[#222222] text-[#F4F4F5]'
                 : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
             }`}
           >
-            <PanelLeft className="w-4 h-4" />
+            <PanelLeft className="w-[18px] h-[18px]" />
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#222222] border border-[#292929] text-[#A1A1AA]">
+            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-md bg-[#222222] border border-[#292929] text-[#A1A1AA] shrink-0">
               04
             </span>
-            <h1 className="text-[14px] font-semibold text-[#F4F4F5] truncate">Image</h1>
-            <span className="text-[#292929]">/</span>
-            <span className="text-[12px] text-[#A1A1AA] truncate max-w-[200px]">
+            <h1 className="text-[15px] font-semibold text-[#F4F4F5] truncate">Image</h1>
+            <span className="text-[#323232]">/</span>
+            <span className="text-[12px] text-[#A1A1AA] truncate max-w-[180px]">
               {project.title}
             </span>
           </div>
           <span
-            className={`hidden sm:inline-flex items-center gap-1 text-[11px] ${
+            className={`hidden sm:inline-flex items-center gap-1 text-[11px] shrink-0 ${
               saveState === 'error' ? 'text-[#F87171]' : 'text-[#34D399]'
             }`}
           >
-            <CheckCircle2 className="w-3.5 h-3.5" />
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
             {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save Failed' : 'Saved'}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {notice && (
-            <span className="hidden lg:inline-flex text-[11px] px-2.5 py-1 rounded bg-[#222222] border border-[#292929] text-[#FCA5A5]">
+            <span className="hidden lg:inline-flex text-[11px] px-2.5 py-1 rounded-md bg-[#222222] border border-[#292929] text-[#FCA5A5] max-w-[260px] truncate">
               {notice}
             </span>
           )}
           <button
             onClick={() => void handleBatchRenderMissing()}
             disabled={batchBusy || generating}
-            className="h-8 px-2.5 rounded border border-[#292929] bg-[#222222] hover:bg-[#292929] text-[11px] text-[#F4F4F5] inline-flex items-center gap-1.5 disabled:opacity-45"
+            className="h-8 px-3 rounded-lg border border-[#292929] bg-[#222222] hover:bg-[#292929] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
           >
-            {batchBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />}
+            {batchBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 text-[#F04B5B]" />}
             <span>{batchBusy ? 'Batching...' : 'Batch Missing'}</span>
           </button>
           <button
@@ -621,21 +622,21 @@ export function ImageStudioPage() {
                   : 'Approved keyframes unlocked in Video & Sound'
               );
             }}
-            className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
+            className="h-8 px-3.5 rounded-lg bg-[#F04B5B] hover:bg-[#DC2626] text-[12px] font-medium text-white inline-flex items-center gap-1.5 cursor-pointer"
           >
             <span>Approve &amp; Open Video</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="w-4 h-4" />
           </button>
           <button
             onClick={() => setRightOpen((v) => !v)}
             title="Toggle Generation Panel"
-            className={`p-1.5 rounded border transition-colors ${
+            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
               rightOpen
                 ? 'border-[#292929] bg-[#222222] text-[#F4F4F5]'
                 : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
             }`}
           >
-            <PanelRight className="w-4 h-4" />
+            <PanelRight className="w-[18px] h-[18px]" />
           </button>
         </div>
       </header>
@@ -1251,6 +1252,48 @@ export function ImageStudioPage() {
                   )}
                 </div>
 
+                {/* Click-First Prompt Style & Lighting Enhancer Dropdowns */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  <QuickOptionSelect
+                    placeholder="+ Lighting / Mood..."
+                    mode="append"
+                    currentValue={promptText}
+                    options={[
+                      'dramatic rim lighting with soft volumetric fog',
+                      'golden hour warm backlight & clean film bounce',
+                      'neon cyan & crimson wet street reflections',
+                      'soft moody chiaroscuro window key light',
+                      'crisp commercial three-point softbox lighting',
+                    ]}
+                    onPick={(nextVal) => {
+                      setPromptText(nextVal);
+                      updateScene(selectedScene.id, {
+                        [activeSlot]: { ...selectedScene[activeSlot], prompt: nextVal },
+                      });
+                    }}
+                    className="h-7 text-[11px]"
+                  />
+                  <QuickOptionSelect
+                    placeholder="+ Camera / Film Look..."
+                    mode="append"
+                    currentValue={promptText}
+                    options={[
+                      'shot on 35mm anamorphic lens, shallow depth of field',
+                      '85mm f/1.4 crisp eye focus portrait bokeh',
+                      '24mm wide establishing shot, architectural depth',
+                      'Kodak 2383 cinema film grain, photoreal 8k RAW',
+                      'clean high-detail studio look, zero text or artifacts',
+                    ]}
+                    onPick={(nextVal) => {
+                      setPromptText(nextVal);
+                      updateScene(selectedScene.id, {
+                        [activeSlot]: { ...selectedScene[activeSlot], prompt: nextVal },
+                      });
+                    }}
+                    className="h-7 text-[11px]"
+                  />
+                </div>
+
                 {/* Editable Prompt + Live Pre-Flight Prompt Doctor Validation */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
@@ -1260,9 +1303,9 @@ export function ImageStudioPage() {
                     <button
                       onClick={() => void handleQuickPromptDoctor()}
                       disabled={fixingPrompt}
-                      className="text-[10px] text-[#FCA5A5] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      className="text-[10.5px] text-[#FCA5A5] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                     >
-                      {fixingPrompt ? <Loader2 className="w-2.5 h-2.5 animate-spin" /> : <Wand2 className="w-2.5 h-2.5" />}
+                      {fixingPrompt ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
                       <span>Auto-Fix Prompt</span>
                     </button>
                   </div>
@@ -1275,7 +1318,7 @@ export function ImageStudioPage() {
                       });
                     }}
                     rows={4}
-                    className="w-full p-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                    className="w-full p-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                   />
                   {validatePromptRequest({
                     prompt: promptText,
@@ -1298,12 +1341,24 @@ export function ImageStudioPage() {
 
                 {/* Negative Prompt */}
                 <div className="space-y-1">
-                  <label className="text-[11px] text-[#A1A1AA]">Negative Prompt</label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[11px] text-[#A1A1AA]">Negative Prompt</label>
+                    <QuickOptionSelect
+                      placeholder="Preset Negative..."
+                      options={[
+                        'blurry, watermark, text overlay, extra limbs, distorted face, low-res',
+                        'plastic skin, oversaturated, CGI look, harsh clipping, noise',
+                        'anime artifacts, broken hands, asymmetric eyes, frame border',
+                      ]}
+                      onPick={setNegativePrompt}
+                      className="h-7 text-[11px] max-w-[160px]"
+                    />
+                  </div>
                   <textarea
                     value={negativePrompt}
                     onChange={(e) => setNegativePrompt(e.target.value)}
                     rows={2}
-                    className="w-full p-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#A1A1AA] focus:outline-none focus:border-[#F04B5B]"
+                    className="w-full p-2 rounded-lg bg-[#222222] border border-[#292929] text-[11px] text-[#A1A1AA] focus:outline-none focus:border-[#F04B5B]"
                   />
                 </div>
 

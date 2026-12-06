@@ -61,6 +61,7 @@ export function EditLeftPanel({
     addMediaAsset,
     deleteMarker,
     updateTrackState,
+    uiPreferences,
   } = useStudioStore();
 
   const handleImportLocalMedia = async (files: FileList | null) => {
@@ -205,6 +206,14 @@ export function EditLeftPanel({
                   if (smartBin === 'fx') return (scene.effects?.length ?? 0) > 0;
                   if (smartBin === 'video') return Boolean(scene.videoUrl);
                   return true;
+                })
+                .slice()
+                .sort((a, b) => {
+                  const ord = uiPreferences.timelineSortOrder;
+                  if (ord === 'alphabetical') return a.scene.title.localeCompare(b.scene.title);
+                  if (ord === 'duration') return b.scene.durationSec - a.scene.durationSec;
+                  if (ord === 'recentlyUsed') return (b.scene.id === selectedSceneId ? 1 : 0) - (a.scene.id === selectedSceneId ? 1 : 0);
+                  return a.scene.order - b.scene.order;
                 })
                 .map(({ scene, start }) => {
                   const thumb = scene.startFrame.upscaledUrl || scene.startFrame.imageUrl;

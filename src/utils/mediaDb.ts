@@ -242,6 +242,45 @@ export async function getMediaStorageStats(): Promise<{ count: number; totalByte
   }
 }
 
+export function clearMediaObjectUrlCache(): number {
+  let cleared = 0;
+  for (const [id, url] of liveUrlCache.entries()) {
+    if ((urlRefCounts.get(id) ?? 0) <= 0) {
+      URL.revokeObjectURL(url);
+      liveUrlCache.delete(id);
+      cleared++;
+    }
+  }
+  return cleared;
+}
+
+export async function purgeUnusedMedia(
+  referencedIds: Set<string>
+): Promise<{ deletedCount: number; freedBytes: number }> {
+  try {
+    const db = await openMediaDb();
+    const records = await new Promise<StoredMediaRecord[]>((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).getAll();
+      req.onsuccess = () => resolve((req.result as StoredMediaRecord[]) || []);
+      req.onerror = () => resolve([]);
+    });
+
+    let deletedCount = 0;
+    let freedBytes = 0;
+    for (const rec of records) {
+      if (!referencedIds.has(rec.id)) {
+        await deleteMediaBlob(rec.id);
+        deletedCount++;
+        freedBytes += rec.size || rec.blob?.size || 0;
+      }
+    }
+    return { deletedCount, freedBytes };
+  } catch {
+    return { deletedCount: 0, freedBytes: 0 };
+  }
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;

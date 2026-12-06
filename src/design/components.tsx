@@ -47,7 +47,7 @@ export function GlassCircleButton({
   disabled?: boolean;
 }) {
   const dims =
-    size === 'sm' ? 'w-7 h-7' : size === 'lg' ? 'w-10 h-10' : 'w-8 h-8';
+    size === 'sm' ? 'w-8 h-8' : size === 'lg' ? 'w-11 h-11' : 'w-9 h-9';
   return (
     <button
       type="button"
@@ -127,7 +127,7 @@ export function GlassBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-medium backdrop-blur-md ${toneCls} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border text-[11px] font-medium backdrop-blur-md ${toneCls} ${className}`}
     >
       {children}
     </span>

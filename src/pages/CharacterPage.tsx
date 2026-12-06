@@ -38,6 +38,7 @@ import { runPromptDoctorRepair, validatePromptRequest } from '../services/prompt
 import { persistImageSourceToVault } from '../utils/mediaDb';
 import { exportCharacterBibleJson } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
 import { SceneAppearancesGallery } from '../components/cast/SceneAppearancesGallery';
 import type { CharacterProfile } from '../types/studio';
@@ -642,33 +643,33 @@ export function CharacterPage() {
 
   return (
     <div className="flex flex-col h-full w-full bg-transparent text-[#F4F4F5] overflow-hidden select-none">
-      {/* SUB-HEADER */}
-      <header className="h-12 shrink-0 border-b border-white/[0.06] bg-[#121212]/40 backdrop-blur-2xl px-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      {/* SUB-HEADER (Responsive Wrap, Larger Icons, Crisp Corners) */}
+      <header className="min-h-[50px] py-1.5 shrink-0 border-b border-white/[0.06] bg-[#121212]/40 backdrop-blur-2xl px-4 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <button
             onClick={() => setLeftOpen((v) => !v)}
             title="Toggle Character Library"
-            className={`p-1.5 rounded border transition-colors ${
+            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
               leftOpen
                 ? 'border-[#292929] bg-[#222222] text-[#F4F4F5]'
                 : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
             }`}
           >
-            <PanelLeft className="w-4 h-4" />
+            <PanelLeft className="w-[18px] h-[18px]" />
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-full bg-[#F04B5B]/15 border border-[#F04B5B]/35 text-[#FCA5A5]">
+            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-md bg-[#F04B5B]/15 border border-[#F04B5B]/35 text-[#FCA5A5] shrink-0">
               02
             </span>
             <h1 className="text-[15px] font-semibold cx-hero-title truncate">Cast Studio</h1>
-            <span className="text-white/20">/</span>
+            <span className="text-white/25">/</span>
             <span className="text-[12px] text-[#A1A1AA] truncate max-w-[180px]">
               {project.title}
             </span>
           </div>
           <span
             title={stageValidation.blockers[0]?.title || stageValidation.warnings[0]?.title || 'CAST ready'}
-            className={`hidden md:inline-flex items-center gap-1.5 text-[10px] font-mono px-2.5 py-0.5 rounded-full border ${
+            className={`hidden md:inline-flex items-center gap-1.5 text-[10.5px] font-mono px-2.5 py-1 rounded-md border shrink-0 ${
               stageValidation.signal === 'APPROVED' || stageValidation.signal === 'GREEN'
                 ? 'border-[#34D399]/40 bg-[#34D399]/10 text-[#34D399]'
                 : stageValidation.signal === 'AMBER'
@@ -676,30 +677,30 @@ export function CharacterPage() {
                 : 'border-[#F87171]/40 bg-[#F87171]/10 text-[#FCA5A5]'
             }`}
           >
-            <ShieldCheck className="w-3 h-3" />
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
             {stageValidation.signal} · {stageValidation.score}%
           </span>
           <span
-            className={`hidden sm:inline-flex items-center gap-1 text-[11px] ${
+            className={`hidden sm:inline-flex items-center gap-1 text-[11px] shrink-0 ${
               saveState === 'error' ? 'text-[#F87171]' : 'text-[#34D399]'
             }`}
           >
-            <CheckCircle2 className="w-3.5 h-3.5" />
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
             {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save Failed' : 'Saved'}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {notice && (
-            <span className="hidden lg:inline-flex text-[11px] px-2.5 py-1 rounded bg-[#222222] border border-[#292929] text-[#FCA5A5]">
+            <span className="hidden lg:inline-flex text-[11px] px-2.5 py-1 rounded-md bg-[#222222] border border-[#292929] text-[#FCA5A5] max-w-[260px] truncate">
               {notice}
             </span>
           )}
           <button
             onClick={() => exportCharacterBibleJson(project)}
-            className="h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5"
+            className="h-8 px-3 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <Download className="w-4 h-4 text-[#A1A1AA]" />
             <span>Bible JSON</span>
           </button>
           <button
@@ -731,21 +732,21 @@ export function CharacterPage() {
                 handoffToPage('storyboard', 'Cast & Scene Prep approved & synced to Board');
               }
             }}
-            className="cx-btn-primary h-8 px-3.5 text-[12px]"
+            className="cx-btn-primary h-8 px-3.5 text-[12px] inline-flex items-center gap-1.5"
           >
             <span>Approve Cast &amp; Open Board</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="w-4 h-4" />
           </button>
           <button
             onClick={() => setRightOpen((v) => !v)}
             title="Toggle Identity Inspector"
-            className={`p-1.5 rounded border transition-colors ${
+            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
               rightOpen
                 ? 'border-[#292929] bg-[#222222] text-[#F4F4F5]'
                 : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
             }`}
           >
-            <PanelRight className="w-4 h-4" />
+            <PanelRight className="w-[18px] h-[18px]" />
           </button>
         </div>
       </header>
@@ -1021,28 +1022,52 @@ export function CharacterPage() {
                           )}
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="text-[10px] uppercase tracking-wider text-[#A1A1AA]">Environment &amp; Props Styling</label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className="space-y-1">
+                            <label className="text-[10px] uppercase tracking-wider text-[#A1A1AA] block">Environment &amp; Props Styling</label>
+                            <QuickOptionSelect
+                              placeholder="Pick Location..."
+                              options={[
+                                'Rain-slicked neon cyber alley',
+                                'Old Dhaka rooftop overlooking city lights',
+                                'Warm sunlit minimalist cafe interior',
+                                'High-tech laboratory with holographic screens',
+                                'Misty dense monsoon forest path',
+                                'Minimalist cyclorama studio stage',
+                              ]}
+                              onPick={(val) => updateScene(sc.id, { location: val })}
+                              className="w-full h-7 text-[11px]"
+                            />
                             <input
                               value={sc.location ?? ''}
                               onChange={(e) => updateScene(sc.id, { location: e.target.value })}
                               placeholder="Wet neon alley, Rooftop..."
-                              className="mt-1 w-full h-7 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                              className="w-full h-7 px-2 rounded-md bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                             />
                           </div>
-                          <div>
-                            <label className="text-[10px] uppercase tracking-wider text-[#A1A1AA]">Foreground / Bg Details</label>
+                          <div className="space-y-1">
+                            <label className="text-[10px] uppercase tracking-wider text-[#A1A1AA] block">Foreground / Bg Details</label>
+                            <QuickOptionSelect
+                              placeholder="Pick Props / Depth..."
+                              options={[
+                                'Wet cobblestones, flickering neon signage, shallow steam',
+                                'Foreground wooden desk, warm bokeh lamps behind',
+                                'Concrete railing, distant skyscraper bokeh',
+                                'Glass reflections, rain droplets on lens',
+                              ]}
+                              onPick={(val) => updateScene(sc.id, { environmentDetails: val })}
+                              className="w-full h-7 text-[11px]"
+                            />
                             <input
                               value={sc.environmentDetails ?? ''}
                               onChange={(e) => updateScene(sc.id, { environmentDetails: e.target.value })}
                               placeholder="Wet cobblestones, distant billboards..."
-                              className="mt-1 w-full h-7 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                              className="w-full h-7 px-2 rounded-md bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                             />
                           </div>
                           <div>
                             <label className="text-[10px] uppercase tracking-wider text-[#FCA5A5]">IDEA Camera Lock (Angle / Framing)</label>
-                            <div className="mt-1 h-7 px-2 rounded bg-[#121212] border border-white/10 text-[11px] font-mono text-[#FCA5A5] flex items-center justify-between gap-1">
+                            <div className="mt-1 h-7 px-2 rounded-md bg-[#121212] border border-white/10 text-[11px] font-mono text-[#FCA5A5] flex items-center justify-between gap-1">
                               <span className="truncate">{sc.shotType || 'Medium'} · {sc.cameraAngle || 'Eye-Level'}</span>
                               <button
                                 onClick={() => {
@@ -1057,19 +1082,30 @@ export function CharacterPage() {
                                   flash(`Sent camera change request for S${sc.order} to Stage 01 IDEA.`);
                                 }}
                                 title="Send Change Request to IDEA instead of mutating camera plan directly"
-                                className="text-[9px] text-amber-300 hover:underline shrink-0 cursor-pointer"
+                                className="text-[10px] text-amber-300 hover:underline shrink-0 cursor-pointer"
                               >
                                 Req Change
                               </button>
                             </div>
                           </div>
-                          <div>
-                            <label className="text-[10px] uppercase tracking-wider text-[#A1A1AA]">Character Blocking / Pose</label>
+                          <div className="space-y-1">
+                            <label className="text-[10px] uppercase tracking-wider text-[#A1A1AA] block">Character Blocking / Pose</label>
+                            <QuickOptionSelect
+                              placeholder="Pick Blocking Pose..."
+                              options={[
+                                'Standing foreground-left looking right toward city horizon',
+                                'Center frame slow walk toward camera with determined gaze',
+                                'Over-shoulder dialogue stance facing table lamp',
+                                'Seated low angle leaning forward in tense focus',
+                              ]}
+                              onPick={(val) => updateScene(sc.id, { characterBlocking: val })}
+                              className="w-full h-7 text-[11px]"
+                            />
                             <input
                               value={sc.characterBlocking ?? ''}
                               onChange={(e) => updateScene(sc.id, { characterBlocking: e.target.value })}
                               placeholder="Hero foreground-left looking right..."
-                              className="mt-1 w-full h-7 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                              className="w-full h-7 px-2 rounded-md bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                             />
                           </div>
                         </div>
@@ -1525,32 +1561,52 @@ export function CharacterPage() {
                 </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-3 space-y-3.5 select-text">
+              <div className="flex-1 overflow-y-auto p-3 space-y-3 select-text">
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <label className="text-[11px] text-[#A1A1AA]">Name</label>
                     <input
                       value={selectedChar.name}
                       onChange={(e) => updateCharacter(selectedChar.id, { name: e.target.value })}
-                      className="w-full h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                      className="w-full h-8 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                     />
                   </div>
                   <div className="space-y-1">
                     <label className="text-[11px] text-[#A1A1AA]">Age</label>
+                    <QuickOptionSelect
+                      placeholder="Pick Age..."
+                      options={['8', '16', '22', '28', '35', '45', '60']}
+                      onPick={(val) => updateCharacter(selectedChar.id, { age: val })}
+                      className="w-full h-7 text-[11px]"
+                    />
                     <input
                       value={selectedChar.age}
                       onChange={(e) => updateCharacter(selectedChar.id, { age: e.target.value })}
-                      className="w-full h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                      className="w-full h-8 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1">
                   <label className="text-[11px] text-[#A1A1AA]">Role / Archetype</label>
+                  <QuickOptionSelect
+                    placeholder="Pick Character Role..."
+                    options={[
+                      'Protagonist / Hero',
+                      'Antagonist / Villain',
+                      'Mentor / Veteran',
+                      'Investigator / Courier',
+                      'Tech Specialist / Hacker',
+                      'Supporting Ally',
+                      'Narrator / Host',
+                    ]}
+                    onPick={(val) => updateCharacter(selectedChar.id, { role: val })}
+                    className="w-full"
+                  />
                   <input
                     value={selectedChar.role}
                     onChange={(e) => updateCharacter(selectedChar.id, { role: e.target.value })}
-                    className="w-full h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                    className="w-full h-8 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                   />
                 </div>
 
@@ -1562,64 +1618,129 @@ export function CharacterPage() {
                       updateCharacter(selectedChar.id, { appearance: e.target.value })
                     }
                     rows={2}
-                    className="w-full p-2 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                    className="w-full p-2 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                   />
                 </div>
 
-                {/* Structured Character Bible Details */}
+                {/* Structured Character Bible Details with Click-First Dropdowns */}
                 <div className="grid grid-cols-2 gap-2">
-                  <input
-                    value={selectedChar.facialTraits ?? ''}
-                    onChange={(e) => updateCharacter(selectedChar.id, { facialTraits: e.target.value })}
-                    placeholder="Facial features (jaw, eyes, scar)"
-                    className="h-7 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
+                  <div className="space-y-1">
+                    <QuickOptionSelect
+                      placeholder="Facial Traits..."
+                      options={['Sharp jawline, intense dark eyes', 'Warm expressive eyes, soft features', 'Weathered stubble, subtle brow scar', 'Clean symmetrical features']}
+                      onPick={(val) => updateCharacter(selectedChar.id, { facialTraits: val })}
+                      className="w-full h-7 text-[11px]"
+                    />
+                    <input
+                      value={selectedChar.facialTraits ?? ''}
+                      onChange={(e) => updateCharacter(selectedChar.id, { facialTraits: e.target.value })}
+                      placeholder="Facial features"
+                      className="w-full h-7 px-2 rounded-md bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <QuickOptionSelect
+                      placeholder="Hairstyle..."
+                      options={['Textured messy black undercut', 'Sleek shoulder-length dark hair', 'Classic side-parted wavy brown', 'Short tactical buzzcut', 'Silver-streaked swept back']}
+                      onPick={(val) => updateCharacter(selectedChar.id, { hairstyle: val })}
+                      className="w-full h-7 text-[11px]"
+                    />
+                    <input
+                      value={selectedChar.hairstyle ?? ''}
+                      onChange={(e) => updateCharacter(selectedChar.id, { hairstyle: e.target.value })}
+                      placeholder="Hairstyle & color"
+                      className="w-full h-7 px-2 rounded-md bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <QuickOptionSelect
+                      placeholder="Skin Tone..."
+                      options={['Warm South Asian brown tone', 'Medium olive warm complexion', 'Deep rich melanin complexion', 'Fair natural porcelain tone']}
+                      onPick={(val) => updateCharacter(selectedChar.id, { skinTone: val })}
+                      className="w-full h-7 text-[11px]"
+                    />
+                    <input
+                      value={selectedChar.skinTone ?? ''}
+                      onChange={(e) => updateCharacter(selectedChar.id, { skinTone: e.target.value })}
+                      placeholder="Skin tone"
+                      className="w-full h-7 px-2 rounded-md bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <QuickOptionSelect
+                      placeholder="Build & Height..."
+                      options={['Lean athletic 5\'10" posture', 'Slim graceful 5\'6" silhouette', 'Broad-shouldered muscular 6\'1"', 'Average natural build 5\'8"']}
+                      onPick={(val) => updateCharacter(selectedChar.id, { bodyProportions: val })}
+                      className="w-full h-7 text-[11px]"
+                    />
+                    <input
+                      value={selectedChar.bodyProportions ?? ''}
+                      onChange={(e) => updateCharacter(selectedChar.id, { bodyProportions: e.target.value })}
+                      placeholder="Body build"
+                      className="w-full h-7 px-2 rounded-md bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <QuickOptionSelect
+                    placeholder="Pick Expression Guidelines..."
+                    options={['Calm, stoic focus with subtle intensity', 'Warm approachable smile & sparkling eyes', 'Guarded, suspicious squint', 'Relentless fierce determination']}
+                    onPick={(val) => updateCharacter(selectedChar.id, { expressionGuidelines: val })}
+                    className="w-full h-7 text-[11px]"
                   />
                   <input
-                    value={selectedChar.hairstyle ?? ''}
-                    onChange={(e) => updateCharacter(selectedChar.id, { hairstyle: e.target.value })}
-                    placeholder="Hairstyle & hair color"
-                    className="h-7 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
-                  />
-                  <input
-                    value={selectedChar.skinTone ?? ''}
-                    onChange={(e) => updateCharacter(selectedChar.id, { skinTone: e.target.value })}
-                    placeholder="Skin tone / complexion"
-                    className="h-7 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
-                  />
-                  <input
-                    value={selectedChar.bodyProportions ?? ''}
-                    onChange={(e) => updateCharacter(selectedChar.id, { bodyProportions: e.target.value })}
-                    placeholder="Body build & height"
-                    className="h-7 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
+                    value={selectedChar.expressionGuidelines ?? ''}
+                    onChange={(e) =>
+                      updateCharacter(selectedChar.id, { expressionGuidelines: e.target.value })
+                    }
+                    placeholder="Expression guidelines (calm, fierce, stoic gaze...)"
+                    className="w-full h-7 px-2.5 rounded-md bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
                   />
                 </div>
-                <input
-                  value={selectedChar.expressionGuidelines ?? ''}
-                  onChange={(e) =>
-                    updateCharacter(selectedChar.id, { expressionGuidelines: e.target.value })
-                  }
-                  placeholder="Expression guidelines (calm, fierce, stoic gaze...)"
-                  className="w-full h-7 px-2.5 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
-                />
 
                 <div className="space-y-1">
-                  <label className="text-[11px] text-[#A1A1AA]">Primary Wardrobe</label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[11px] text-[#A1A1AA]">Primary Wardrobe</label>
+                    <QuickOptionSelect
+                      placeholder="Pick Wardrobe..."
+                      options={[
+                        'Matte dark waterproof trench coat with crimson tech stitching',
+                        'Tailored charcoal blazer over crisp black turtleneck',
+                        'Traditional embroidered cotton panjabi / sari in jewel tone',
+                        'Tactical sci-fi flight jacket with weathered patches',
+                        'Minimalist oversized streetwear hoodie & cargo pants',
+                      ]}
+                      onPick={(val) => updateCharacter(selectedChar.id, { outfit: val })}
+                      className="max-w-[175px] h-7 text-[11px]"
+                    />
+                  </div>
                   <textarea
                     value={selectedChar.outfit}
                     onChange={(e) => updateCharacter(selectedChar.id, { outfit: e.target.value })}
                     rows={2}
-                    className="w-full p-2 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                    className="w-full p-2 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] text-[#A1A1AA]">Voice Style & Delivery Notes</label>
+                  <label className="text-[11px] text-[#A1A1AA]">Voice Style &amp; Delivery Notes</label>
+                  <QuickOptionSelect
+                    placeholder="Pick Voice Delivery..."
+                    options={[
+                      'Deep calm baritone, measured noir cadence',
+                      'Warm articulate female narrator',
+                      'Crisp confident commercial host',
+                      'Expressive Bengali conversational tone',
+                    ]}
+                    onPick={(val) => updateCharacter(selectedChar.id, { voiceStyle: val })}
+                    className="w-full h-7 text-[11px]"
+                  />
                   <input
                     value={selectedChar.voiceStyle}
                     onChange={(e) =>
                       updateCharacter(selectedChar.id, { voiceStyle: e.target.value })
                     }
-                    className="w-full h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                    className="w-full h-8 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                   />
                 </div>
 

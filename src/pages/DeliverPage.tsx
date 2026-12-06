@@ -76,6 +76,7 @@ function toTc(sec: number, fps: number) {
 export function DeliverPage() {
   const {
     project,
+    systemPreferences,
     uiPreferences,
     engineSettings,
     localBridgeOnline,
@@ -140,6 +141,7 @@ export function DeliverPage() {
 
   const [queue, setQueue] = useState<RenderJob[]>([]);
   const [rendering, setRendering] = useState(false);
+  const [renderError, setRenderError] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
   const [bypassPreviewGrade, setBypassPreviewGrade] = useState(false);
@@ -259,8 +261,9 @@ export function DeliverPage() {
     if (audioOnlyBusy) return;
     setAudioOnlyBusy(true);
     try {
-      const wavBlob = await renderMasterAudioToWavBlob(project);
-      triggerBlobDownload(wavBlob, `${fileName || 'master'}-48khz-master.wav`);
+      const rate = systemPreferences.audioSampleRate || 48000;
+      const wavBlob = await renderMasterAudioToWavBlob(project, rate);
+      triggerBlobDownload(wavBlob, `${fileName || 'master'}-${Math.round(rate / 1000)}khz-master.wav`);
     } finally {
       setAudioOnlyBusy(false);
     }
@@ -326,6 +329,7 @@ export function DeliverPage() {
   const handleRenderAll = async () => {
     if (rendering || queue.length === 0) return;
     setRendering(true);
+    setRenderError(null);
     for (const job of queue) {
       if (job.status === 'done') continue;
       const startedAt = performance.now();
@@ -346,10 +350,10 @@ export function DeliverPage() {
       };
 
       try {
-        // Audio-Only 48kHz Stereo WAV Master Render
+        // Audio-Only Stereo WAV Master Render
         if (!job.exportVideo && job.exportAudio) {
           updateJobProgress(30);
-          const wavBlob = await renderMasterAudioToWavBlob(project);
+          const wavBlob = await renderMasterAudioToWavBlob(project, systemPreferences.audioSampleRate || 48000);
           updateJobProgress(95);
           triggerBlobDownload(wavBlob, `${baseName}.wav`);
         } else if (job.mode === 'individual') {
@@ -387,10 +391,16 @@ export function DeliverPage() {
         setQueue((prev) =>
           prev.map((j) => (j.id === job.id ? { ...j, progress: 100, status: 'done', etaSec: 0 } : j))
         );
-      } catch {
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : 'Frame or clip processing failed.';
         setQueue((prev) =>
           prev.map((j) => (j.id === job.id ? { ...j, status: 'queued', progress: 0, etaSec: undefined } : j))
         );
+        if (uiPreferences.stopRenderOnError) {
+          setRenderError(`Stopped render on "${job.fileName}": ${errMsg}`);
+          break;
+        }
+        setRenderError(`Skipped error on "${job.fileName}": ${errMsg}`);
       }
     }
     setRendering(false);
@@ -1008,6 +1018,18 @@ export function DeliverPage() {
           <div className="resolve-panel-header px-3 py-1.5 text-[11px] font-semibold text-zinc-200">
             Render Queue
           </div>
+          {renderError && (
+            <div className="mx-2.5 mt-2 px-2.5 py-1.5 rounded border border-rose-500/40 bg-rose-500/10 text-[10px] text-rose-200 flex items-center justify-between gap-2">
+              <span className="truncate" title={renderError}>{renderError}</span>
+              <button
+                type="button"
+                onClick={() => setRenderError(null)}
+                className="text-rose-300 hover:text-white shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
 
           <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
             {queue.length === 0 ? (

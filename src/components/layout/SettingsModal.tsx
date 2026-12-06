@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, RefreshCw, Search, X, XCircle } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import {
@@ -24,8 +24,47 @@ import {
   runStudioSkill,
 } from '../../services/agentOrchestrator';
 import { STUDIO_SKILLS } from '../../services/skillRegistry';
-import type { AgentPowerTier, StudioAgentId } from '../../types/studio';
-import { RESOLVE_SHORTCUTS, type ResolveShortcutEntry } from '../../data/resolveShortcuts';
+import type {
+  AgentPowerTier,
+  EngineSettings,
+  StudioAgentId,
+  SystemPreferences,
+  UIPreferences,
+} from '../../types/studio';
+import type { ResolveShortcutEntry } from '../../data/resolveShortcuts';
+import { SystemPrefsSections, type SystemSectionId } from './settings/SystemPrefsSections';
+import { UserPrefsSections, type UserSectionId } from './settings/UserPrefsSections';
+
+const SYSTEM_SECTIONS: { id: SystemSectionId; label: string; keywords: string }[] = [
+  { id: 'agents', label: 'AI Agents & Power', keywords: 'ai agents skills subagent power tier' },
+  { id: 'cloud', label: 'OpenRouter & Keys', keywords: 'openrouter api key models routing gemini groq' },
+  { id: 'engines', label: 'Local AI Engines', keywords: 'bridge ollama comfyui upscayl ffmpeg' },
+  { id: 'memory', label: 'Memory and GPU', keywords: 'memory ram gpu vram opencl cuda vulkan intel arc' },
+  { id: 'storage', label: 'Media Storage', keywords: 'storage disk vault indexeddb proxy scratch' },
+  { id: 'decode', label: 'Decode Options', keywords: 'decode codec hardware acceleration raw frames' },
+  { id: 'io', label: 'Video and Audio I/O', keywords: 'speaker monitor sample rate khz buffer bit depth asio' },
+  { id: 'vplugins', label: 'Video Plugins', keywords: 'video plugins fx lut openfx' },
+  { id: 'aplugins', label: 'Audio Plugins', keywords: 'audio plugins vst fairlight eq compressor' },
+  { id: 'sys_panels', label: 'Control Panels', keywords: 'midi speed editor control panel sensitivity' },
+  { id: 'general', label: 'General', keywords: 'general bridge poll updates analytics' },
+  { id: 'tasks', label: 'Background Tasks', keywords: 'background tasks concurrency parallel queue workers' },
+  { id: 'accounts', label: 'Internet Accounts', keywords: 'internet accounts youtube vimeo frame.io cloud' },
+  { id: 'advanced', label: 'Advanced', keywords: 'advanced diagnostics loopback security reset preferences' },
+];
+
+const USER_SECTIONS: { id: UserSectionId; label: string; keywords: string }[] = [
+  { id: 'ui', label: 'UI Settings', keywords: 'ui language startup vertical focus font gray viewer square aspect delay playhead 2d scroll scale' },
+  { id: 'lang', label: 'Language and Spelling', keywords: 'language spelling dictionary spell check bengali english' },
+  { id: 'save', label: 'Project Save and Load', keywords: 'save load live save backup autosave revisions' },
+  { id: 'cache', label: 'Cache Management', keywords: 'cache management proxy render background clean purge' },
+  { id: 'editing', label: 'Editing', keywords: 'editing duration transition ripple wheel zoom timeline' },
+  { id: 'color', label: 'Color', keywords: 'color science davinci yrgb aces gamut wheel sensitivity' },
+  { id: 'fairlight', label: 'Fairlight', keywords: 'fairlight audio format wav crossfade loudness lufs auto duck' },
+  { id: 'playback', label: 'Playback Settings', keywords: 'playback dropped frame scrub audio pause' },
+  { id: 'usr_panels', label: 'Control Panels', keywords: 'control panels jog scrub contrast sensitivity' },
+  { id: 'metadata', label: 'Metadata', keywords: 'metadata author copyright camera preset export' },
+  { id: 'shortcuts', label: 'Keyboard Shortcuts', keywords: 'keyboard shortcuts keymap hotkeys resolve' },
+];
 
 function detectWebGlGpu(): string {
   try {
@@ -56,8 +95,9 @@ export function SettingsModal({
     setSettingsOpen,
     engineSettings,
     updateEngineSettings,
+    systemPreferences,
     uiPreferences,
-    updateUIPreferences,
+    replaceAllPreferences,
     setLocalBridgeOnline,
     agentRunLogs,
     clearAgentLogs,
@@ -67,13 +107,13 @@ export function SettingsModal({
   } = useStudioStore();
 
   const [topTab, setTopTab] = useState<'system' | 'user'>(initialTab);
-  const [sysSection, setSysSection] = useState<'hardware' | 'engines' | 'agents' | 'cloud'>('agents');
+  const [sysSection, setSysSection] = useState<SystemSectionId>('agents');
   const [testingAgentId, setTestingAgentId] = useState<StudioAgentId | null>(null);
   const [testingAllAgents, setTestingAllAgents] = useState(false);
   const [testingSkillId, setTestingSkillId] = useState<string | null>(null);
   const [agentTestResult, setAgentTestResult] = useState<string | null>(null);
   const [showSkillRegistry, setShowSkillRegistry] = useState(false);
-  const [userSection, setUserSection] = useState<'ui' | 'shortcuts'>('ui');
+  const [userSection, setUserSection] = useState<UserSectionId>('ui');
   const [search, setSearch] = useState('');
   const [shortcutPage, setShortcutPage] = useState<'All' | ResolveShortcutEntry['page']>('All');
   const [checking, setChecking] = useState(false);
@@ -82,8 +122,11 @@ export function SettingsModal({
   const [orStatus, setOrStatus] = useState<OpenRouterKeyStatus | null>(null);
   const [orSyncing, setOrSyncing] = useState(false);
   const [freeModels, setFreeModels] = useState<OpenRouterModelInfo[]>(OPENROUTER_FREE_MODELS);
-  const [memLimit, setMemLimit] = useState(75);
-  const [gpuAuto, setGpuAuto] = useState(true);
+  const snapshotRef = useRef<{
+    eng: EngineSettings;
+    sys: SystemPreferences;
+    ui: UIPreferences;
+  } | null>(null);
 
   const gpuName = useMemo(() => (typeof window !== 'undefined' ? detectWebGlGpu() : 'GPU'), []);
   const cpuCores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 8 : 8;
@@ -93,19 +136,63 @@ export function SettingsModal({
       : 16;
 
   useEffect(() => {
-    if (!settingsOpen) return;
+    if (!settingsOpen) {
+      snapshotRef.current = null;
+      return;
+    }
+    if (!snapshotRef.current) {
+      snapshotRef.current = {
+        eng: { ...useStudioStore.getState().engineSettings },
+        sys: { ...useStudioStore.getState().systemPreferences },
+        ui: { ...useStudioStore.getState().uiPreferences },
+      };
+    }
     setTopTab(initialTab);
     if (initialSection === 'shortcuts') {
       setTopTab('user');
       setUserSection('shortcuts');
-    } else if (initialSection === 'hardware') {
+    } else if (initialSection === 'hardware' || initialSection === 'memory') {
       setTopTab('system');
-      setSysSection('engines');
+      setSysSection('memory');
+    } else if (initialSection && SYSTEM_SECTIONS.some((s) => s.id === initialSection)) {
+      setTopTab('system');
+      setSysSection(initialSection as SystemSectionId);
+    } else if (initialSection && USER_SECTIONS.some((u) => u.id === initialSection)) {
+      setTopTab('user');
+      setUserSection(initialSection as UserSectionId);
     }
     void testOpenRouterConnection(engineSettings).then(setOrStatus).catch(() => {});
   }, [settingsOpen, initialTab, initialSection]);
 
   if (!settingsOpen) return null;
+
+  const handleCancel = () => {
+    if (snapshotRef.current) {
+      replaceAllPreferences({
+        engineSettings: snapshotRef.current.eng,
+        systemPreferences: snapshotRef.current.sys,
+        uiPreferences: snapshotRef.current.ui,
+      });
+    }
+    snapshotRef.current = null;
+    setSettingsOpen(false);
+  };
+
+  const handleSave = () => {
+    snapshotRef.current = null;
+    setSettingsOpen(false);
+  };
+
+  const filteredSysSections = SYSTEM_SECTIONS.filter((item) =>
+    !search.trim() || `${item.label} ${item.keywords}`.toLowerCase().includes(search.toLowerCase())
+  );
+  const filteredUserSections = USER_SECTIONS.filter((item) =>
+    !search.trim() || `${item.label} ${item.keywords}`.toLowerCase().includes(search.toLowerCase())
+  );
+  const activeTitle =
+    topTab === 'system'
+      ? SYSTEM_SECTIONS.find((s) => s.id === sysSection)?.label ?? 'System Preferences'
+      : USER_SECTIONS.find((u) => u.id === userSection)?.label ?? 'User Preferences';
 
   const handleTestBridge = async () => {
     setChecking(true);
@@ -224,53 +311,41 @@ export function SettingsModal({
 
   return (
     <div
-      onClick={() => setSettingsOpen(false)}
+      onClick={handleCancel}
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xl flex items-center justify-center p-4 select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl h-[580px] max-h-[88vh] lg-glass rounded-3xl shadow-2xl flex flex-col overflow-hidden text-xs"
+        className="w-full max-w-5xl h-[650px] max-h-[90vh] lg-glass rounded-xl shadow-2xl flex flex-col overflow-hidden text-xs"
       >
         {/* Title Bar */}
         <div className="h-11 bg-black/45 border-b border-white/[0.08] px-5 flex items-center justify-between shrink-0">
-          <span className="font-semibold text-white">
-            {topTab === 'system'
-              ? sysSection === 'hardware'
-                ? 'Memory and GPU'
-                : sysSection === 'engines'
-                  ? 'Local AI Engines & Bridge'
-                  : sysSection === 'agents'
-                    ? 'AI Agents & Power Control'
-                    : 'Cloud API Keys'
-              : userSection === 'ui'
-                ? 'UI Settings'
-                : 'Keyboard Shortcuts'}
-          </span>
+          <span className="font-semibold text-white">{activeTitle}</span>
           <button
-            onClick={() => setSettingsOpen(false)}
-            className="lg-circle-btn w-7 h-7 text-white/65 hover:text-white cursor-pointer"
+            onClick={handleCancel}
+            className="lg-circle-btn w-8 h-8 text-white/75 hover:text-white cursor-pointer"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Centered System | User Liquid Glass Capsule Toggle */}
         <div className="py-2.5 bg-white/[0.02] flex justify-center border-b border-white/[0.08] shrink-0">
-          <div className="inline-flex rounded-full p-1 border border-white/15 bg-white/[0.05] shadow-inner">
+          <div className="inline-flex rounded-lg p-1 border border-white/15 bg-white/[0.05] shadow-inner gap-1">
             <button
               onClick={() => setTopTab('system')}
-              className={`px-9 py-1.5 rounded-full text-xs transition-all cursor-pointer ${topTab === 'system'
+              className={`px-9 py-1.5 rounded-md text-xs transition-all cursor-pointer ${topTab === 'system'
                   ? 'lg-glass-pill-active text-white font-semibold'
-                  : 'text-white/55 hover:text-white'
+                  : 'text-white/60 hover:text-white'
                 }`}
             >
               System
             </button>
             <button
               onClick={() => setTopTab('user')}
-              className={`px-9 py-1.5 rounded-full text-xs transition-all cursor-pointer ${topTab === 'user'
+              className={`px-9 py-1.5 rounded-md text-xs transition-all cursor-pointer ${topTab === 'user'
                   ? 'lg-glass-pill-active text-white font-semibold'
-                  : 'text-white/55 hover:text-white'
+                  : 'text-white/60 hover:text-white'
                 }`}
             >
               User
@@ -281,135 +356,82 @@ export function SettingsModal({
         {/* Body */}
         <div className="flex-1 flex min-h-0 overflow-hidden">
           {/* Left Category Sidebar */}
-          <aside className="w-52 shrink-0 bg-black/35 border-r border-white/[0.08] p-3 space-y-3">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
+          <aside className="w-56 shrink-0 bg-black/35 border-r border-white/[0.08] p-3 flex flex-col gap-3 overflow-hidden">
+            <div className="relative shrink-0">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-white/45" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search"
-                className="w-full studio-input !rounded-full px-3 pl-8 py-1.5 text-xs text-zinc-200"
+                className="w-full studio-input rounded-lg px-3 pl-9 py-1.5 text-xs text-zinc-200"
               />
             </div>
 
-            {topTab === 'system' ? (
-              <div className="space-y-0.5">
-                {(
-                  [
-                    ['agents', 'AI Agents & Power'],
-                    ['cloud', 'OpenRouter & Keys'],
-                    ['engines', 'Local AI Engines'],
-                    ['hardware', 'Memory and GPU'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    onClick={() => setSysSection(id)}
-                    className={`w-full text-right px-3.5 py-2 rounded-full transition-all cursor-pointer ${sysSection === id
-                        ? 'lg-glass-pill-active text-white font-semibold border-r-2 !border-r-[#F04B5B]'
-                        : 'text-white/55 hover:text-white hover:bg-white/[0.06]'
-                      }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-1">
-                {(
-                  [
-                    ['ui', 'UI Settings'],
-                    ['shortcuts', 'Keyboard Shortcuts'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    onClick={() => setUserSection(id)}
-                    className={`w-full text-right px-3.5 py-2 rounded-full transition-all cursor-pointer ${userSection === id
-                        ? 'lg-glass-pill-active text-white font-semibold border-r-2 !border-r-[#F04B5B]'
-                        : 'text-white/55 hover:text-white hover:bg-white/[0.06]'
-                      }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
+            <div className="flex-1 overflow-y-auto pr-0.5 space-y-0.5">
+              {topTab === 'system' ? (
+                <>
+                  {filteredSysSections.map((item, idx) => (
+                    <div key={item.id}>
+                      {idx === 3 && !search.trim() && (
+                        <div className="my-1.5 border-t border-white/[0.08]" />
+                      )}
+                      <button
+                        onClick={() => setSysSection(item.id)}
+                        className={`w-full text-right px-3.5 py-2 rounded-lg transition-all cursor-pointer ${
+                          sysSection === item.id
+                            ? 'lg-glass-pill-active text-white font-semibold border-r-2 !border-r-[#F04B5B]'
+                            : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    </div>
+                  ))}
+                  {filteredSysSections.length === 0 && (
+                    <div className="px-3 py-4 text-center text-[11px] text-zinc-500">
+                      No matching System categories
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  {filteredUserSections.map((item, idx) => (
+                    <div key={item.id}>
+                      {idx === 10 && !search.trim() && (
+                        <div className="my-1.5 border-t border-white/[0.08]" />
+                      )}
+                      <button
+                        onClick={() => setUserSection(item.id)}
+                        className={`w-full text-right px-3.5 py-2 rounded-lg transition-all cursor-pointer ${
+                          userSection === item.id
+                            ? 'lg-glass-pill-active text-white font-semibold border-r-2 !border-r-[#F04B5B]'
+                            : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    </div>
+                  ))}
+                  {filteredUserSections.length === 0 && (
+                    <div className="px-3 py-4 text-center text-[11px] text-zinc-500">
+                      No matching User categories
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           </aside>
 
           {/* Right Panel Content */}
           <section className="flex-1 overflow-y-auto p-5 bg-white/[0.015] space-y-4">
-            {topTab === 'system' && sysSection === 'hardware' && (
-              <>
-                <div className="space-y-2">
-                  <div className="font-semibold text-zinc-200">Memory Configuration</div>
-                  <div className="p-4 rounded border border-[#292929] bg-[#1C1C1C] space-y-3">
-                    <div className="grid grid-cols-12 items-center gap-3">
-                      <span className="col-span-5 text-right text-zinc-400">Detected System Info</span>
-                      <span className="col-span-7 text-zinc-200 font-mono">
-                        ~{deviceMem}+ GB RAM • {cpuCores} CPU Threads
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-12 items-center gap-3">
-                      <span className="col-span-5 text-right text-zinc-400">
-                        Limit Studio memory usage to
-                      </span>
-                      <div className="col-span-7 flex items-center gap-3">
-                        <input
-                          type="range"
-                          min={25}
-                          max={95}
-                          value={memLimit}
-                          onChange={(e) => setMemLimit(Number(e.target.value))}
-                          className="flex-1"
-                        />
-                        <span className="w-12 font-mono text-zinc-300">{memLimit}%</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="font-semibold text-zinc-200">GPU Configuration (Vulkan / WebGL)</div>
-                  <div className="p-4 rounded border border-[#292929] bg-[#1C1C1C] space-y-3">
-                    <div className="grid grid-cols-12 items-center gap-3">
-                      <span className="col-span-5 text-right text-zinc-400">GPU processing mode</span>
-                      <label className="col-span-7 flex items-center gap-2 text-zinc-200 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={gpuAuto}
-                          onChange={(e) => setGpuAuto(e.target.checked)}
-                          className="resolve-check"
-                        />
-                        Auto (Vulkan for Upscayl-NCNN / OpenCL / WebGL)
-                      </label>
-                    </div>
-
-                    <div className="rounded border border-[#323232] overflow-hidden">
-                      <table className="w-full text-left text-[11px]">
-                        <thead className="bg-[#1C1C1C] text-zinc-400 border-b border-[#292929]">
-                          <tr>
-                            <th className="p-2 w-8">✓</th>
-                            <th className="p-2">Detected GPU Adapter</th>
-                            <th className="p-2 w-28">Type</th>
-                            <th className="p-2 w-32">Details</th>
-                          </tr>
-                        </thead>
-                        <tbody className="bg-[#171717] text-zinc-200">
-                          <tr>
-                            <td className="p-2">
-                              <input type="checkbox" checked readOnly className="resolve-check" />
-                            </td>
-                            <td className="p-2 font-mono text-[10px]">{gpuName}</td>
-                            <td className="p-2 text-zinc-400">Hardware</td>
-                            <td className="p-2 text-emerald-400">Main Display GPU</td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </div>
-              </>
+            {topTab === 'system' && sysSection !== 'engines' && sysSection !== 'agents' && sysSection !== 'cloud' && (
+              <SystemPrefsSections
+                section={sysSection}
+                gpuName={gpuName}
+                cpuCores={cpuCores}
+                deviceMem={deviceMem}
+                onJumpToCloud={() => setSysSection('cloud')}
+              />
             )}
 
             {topTab === 'system' && sysSection === 'engines' && (
@@ -916,100 +938,13 @@ export function SettingsModal({
               </div>
             )}
 
-            {topTab === 'user' && userSection === 'ui' && (
-              <div className="space-y-2">
-                <div className="font-semibold text-zinc-200">Workspace Options</div>
-                <div className="p-4 rounded border border-[#292929] bg-[#1C1C1C] space-y-3">
-                  {(
-                    [
-                      ['reloadLastProjectOnStartup', 'Reload last working project on startup (skip Project Manager)'],
-                      ['grayViewerBackground', 'Use neutral gray background in viewers (Colorist Reference)'],
-                      ['showSafeAreaGuides', 'Show Safe Area guides in viewers (Action Safe / Title Safe)'],
-                      ['showSubtitleRegions', 'Show subtitle regions in viewers'],
-                      ['showFocusIndicators', 'Show focus indicators in the user interface'],
-                      ['alwaysShowAiBar', 'Always show bottom AI Chat Bar across all pages'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <label key={key} className="flex items-center gap-2.5 text-zinc-200 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={uiPreferences[key]}
-                        onChange={(e) => updateUIPreferences({ [key]: e.target.checked })}
-                        className="resolve-check"
-                      />
-                      <span>{label}</span>
-                    </label>
-                  ))}
-
-                  <div className="grid grid-cols-12 items-center gap-3 pt-2 border-t border-[#222222]">
-                    <span className="col-span-4 text-right text-zinc-400">UI Display Scale</span>
-                    <select
-                      value={uiPreferences.uiScale}
-                      onChange={(e) =>
-                        updateUIPreferences({
-                          uiScale: e.target.value as typeof uiPreferences.uiScale,
-                        })
-                      }
-                      className="col-span-4 studio-input rounded px-2.5 py-1 text-zinc-100"
-                    >
-                      <option value="compact">Compact</option>
-                      <option value="auto">Auto</option>
-                      <option value="comfortable">Comfortable</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {topTab === 'user' && userSection === 'shortcuts' && (
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {(['All', 'Global', 'Edit', 'Color', 'Fairlight', 'Deliver'] as const).map((pg) => (
-                    <button
-                      key={pg}
-                      onClick={() => setShortcutPage(pg)}
-                      className={`btn-studio btn-pill px-2.5 py-0.5 text-[10px] ${shortcutPage === pg ? 'btn-primary' : 'btn-secondary'
-                        }`}
-                    >
-                      {pg}
-                    </button>
-                  ))}
-                  <span className="ml-auto text-[10px] text-zinc-500">
-                    Synced with DaVinci Resolve Keys.txt
-                  </span>
-                </div>
-
-                <div className="rounded border border-[#292929] overflow-hidden">
-                  <table className="w-full text-left text-[11px]">
-                    <thead className="bg-[#1C1C1C] text-zinc-400 border-b border-[#292929]">
-                      <tr>
-                        <th className="p-2 w-20">Page</th>
-                        <th className="p-2 w-52">Shortcut</th>
-                        <th className="p-2">DaVinci Resolve / Creator X Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#222222] bg-[#1C1C1C]">
-                      {RESOLVE_SHORTCUTS.filter(
-                        (s) =>
-                          (shortcutPage === 'All' || s.page === shortcutPage) &&
-                          `${s.page} ${s.key} ${s.action} ${s.resolveId}`
-                            .toLowerCase()
-                            .includes(search.toLowerCase())
-                      ).map((s) => (
-                        <tr key={`${s.page}_${s.key}`} className="hover:bg-white/[0.02]">
-                          <td className="p-2">
-                            <span className="px-1.5 py-0.5 rounded bg-[#222222] text-[9px] font-mono text-cyan-300">
-                              {s.page}
-                            </span>
-                          </td>
-                          <td className="p-2 font-mono text-[#FCA5A5] font-semibold">{s.key}</td>
-                          <td className="p-2 text-zinc-200">{s.action}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+            {topTab === 'user' && (
+              <UserPrefsSections
+                section={userSection}
+                search={search}
+                shortcutPage={shortcutPage}
+                onChangeShortcutPage={setShortcutPage}
+              />
             )}
           </section>
         </div>
@@ -1017,13 +952,13 @@ export function SettingsModal({
         {/* Bottom Footer (Cancel + Iconic Resolve 21 Coral-Outlined Save) */}
         <footer className="h-12 bg-[#1C1C1C] border-t border-[#292929] px-4 flex items-center justify-end gap-2.5 shrink-0">
           <button
-            onClick={() => setSettingsOpen(false)}
+            onClick={handleCancel}
             className="btn-studio btn-secondary btn-pill px-6 py-1.5 text-xs"
           >
             Cancel
           </button>
           <button
-            onClick={() => setSettingsOpen(false)}
+            onClick={handleSave}
             className="btn-studio btn-resolve-save px-7 py-1.5 text-xs"
           >
             Save

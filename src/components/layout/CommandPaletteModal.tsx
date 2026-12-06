@@ -64,10 +64,10 @@ export function CommandPaletteModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg lg-glass rounded-3xl shadow-2xl overflow-hidden"
+        className="w-full max-w-lg lg-glass rounded-xl shadow-2xl overflow-hidden"
       >
         <div className="px-4 py-3 border-b border-white/[0.08] flex items-center gap-2.5">
-          <Search className="w-4 h-4 text-white/55" />
+          <Search className="w-[18px] h-[18px] text-white/60 shrink-0" />
           <input
             autoFocus
             value={query}
@@ -77,9 +77,9 @@ export function CommandPaletteModal({
           />
           <button
             onClick={onClose}
-            className="lg-circle-btn w-7 h-7 text-white/60 hover:text-white cursor-pointer"
+            className="lg-circle-btn w-8 h-8 text-white/70 hover:text-white cursor-pointer"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
         <div className="max-h-72 overflow-y-auto p-2 space-y-1">
@@ -90,11 +90,11 @@ export function CommandPaletteModal({
                 item.run();
                 onClose();
               }}
-              className="w-full px-3.5 py-2.5 rounded-2xl text-left text-xs flex items-center justify-between hover:bg-white/[0.09] border border-transparent hover:border-white/10 text-zinc-100 cursor-pointer transition-all"
+              className="w-full px-3.5 py-2.5 rounded-lg text-left text-xs flex items-center justify-between hover:bg-white/[0.09] border border-transparent hover:border-white/10 text-zinc-100 cursor-pointer transition-all"
             >
               <span>{item.label}</span>
-              <span className="text-[10px] text-white/45 flex items-center gap-1">
-                {item.category} <ArrowRight className="w-3 h-3 text-[#F04B5B]" />
+              <span className="text-[11px] text-white/55 flex items-center gap-1.5">
+                {item.category} <ArrowRight className="w-4 h-4 text-[#F04B5B]" />
               </span>
             </button>
           ))}

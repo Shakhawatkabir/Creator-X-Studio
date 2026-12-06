@@ -1,5 +1,29 @@
 import type { ColorGradeSettings, StudioProject } from '../types/studio';
+import { useStudioStore } from '../store/useStudioStore';
 import { generateCubeLutString } from './lutCube';
+
+export interface ExportMetadataOverrides {
+  author?: string;
+  copyright?: string;
+  cameraPreset?: string;
+}
+
+function resolveExportMetadata(overrides?: ExportMetadataOverrides): ExportMetadataOverrides {
+  if (overrides) return overrides;
+  try {
+    const ui = useStudioStore.getState()?.uiPreferences;
+    if (ui) {
+      return {
+        author: ui.metadataAuthor?.trim() || undefined,
+        copyright: ui.metadataCopyright?.trim() || undefined,
+        cameraPreset: ui.metadataCameraPreset?.trim() || undefined,
+      };
+    }
+  } catch {
+    // ignore in isolated runtime contexts
+  }
+  return {};
+}
 
 function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type: mime });
@@ -19,19 +43,53 @@ const slugify = (text: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '') || 'creator-x-project';
 
-export function exportFullProjectJson(project: StudioProject) {
+export function buildFullProjectExportPayload(
+  project: StudioProject,
+  metadata?: ExportMetadataOverrides
+) {
+  const meta = resolveExportMetadata(metadata);
+  const hasMeta = Boolean(meta.author || meta.copyright || meta.cameraPreset);
+  return {
+    ...project,
+    ...(hasMeta
+      ? {
+          exportMetadata: {
+            ...(meta.author ? { author: meta.author } : {}),
+            ...(meta.copyright ? { copyright: meta.copyright } : {}),
+            ...(meta.cameraPreset ? { cameraPreset: meta.cameraPreset } : {}),
+            exportedAt: new Date().toISOString(),
+          },
+        }
+      : {}),
+  };
+}
+
+export function exportFullProjectJson(
+  project: StudioProject,
+  metadata?: ExportMetadataOverrides
+) {
   downloadTextFile(
     `${slugify(project.title)}-project.json`,
-    JSON.stringify(project, null, 2),
+    JSON.stringify(buildFullProjectExportPayload(project, metadata), null, 2),
     'application/json'
   );
 }
 
-export function exportIdeaAndStoryMarkdown(project: StudioProject) {
-  const md = [
+export function buildIdeaAndStoryMarkdown(
+  project: StudioProject,
+  metadata?: ExportMetadataOverrides
+): string {
+  const meta = resolveExportMetadata(metadata);
+  const metaBits: string[] = [];
+  if (meta.author) metaBits.push(`**Author:** ${meta.author}`);
+  if (meta.copyright) metaBits.push(`**Copyright:** ${meta.copyright}`);
+  if (meta.cameraPreset) metaBits.push(`**Camera Profile:** ${meta.cameraPreset}`);
+
+  return [
     `# ${project.title}`,
     '',
     `**Genre:** ${project.genre} | **Aspect Ratio:** ${project.aspectRatio} | **FPS:** ${project.fps}`,
+    ...(metaBits.length > 0 ? [metaBits.join(' | ')] : []),
     '',
     `## Logline`,
     project.logline,
@@ -58,7 +116,13 @@ export function exportIdeaAndStoryMarkdown(project: StudioProject) {
       '',
     ]),
   ].join('\n');
+}
 
+export function exportIdeaAndStoryMarkdown(
+  project: StudioProject,
+  metadata?: ExportMetadataOverrides
+) {
+  const md = buildIdeaAndStoryMarkdown(project, metadata);
   downloadTextFile(`${slugify(project.title)}-story-storyboard.md`, md, 'text/markdown');
 }
 

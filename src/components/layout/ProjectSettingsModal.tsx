@@ -87,7 +87,7 @@ export function ProjectSettingsModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl h-[560px] max-h-[88vh] lg-glass rounded-3xl shadow-2xl flex flex-col overflow-hidden text-xs"
+        className="w-full max-w-4xl h-[560px] max-h-[88vh] lg-glass rounded-xl shadow-2xl flex flex-col overflow-hidden text-xs"
       >
         {/* Title Bar */}
         <div className="h-11 bg-black/45 border-b border-white/[0.08] px-5 flex items-center justify-between shrink-0">
@@ -96,9 +96,9 @@ export function ProjectSettingsModal({
           </span>
           <button
             onClick={onClose}
-            className="lg-circle-btn w-7 h-7 text-white/65 hover:text-white cursor-pointer"
+            className="lg-circle-btn w-8 h-8 text-white/75 hover:text-white cursor-pointer"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -106,12 +106,12 @@ export function ProjectSettingsModal({
         <div className="flex-1 flex min-h-0 overflow-hidden">
           <aside className="w-52 shrink-0 bg-black/35 border-r border-white/[0.08] p-3 flex flex-col gap-3">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-white/45" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search"
-                className="w-full studio-input !rounded-full px-3 pl-8 py-1.5 text-xs text-zinc-200"
+                className="w-full studio-input rounded-lg px-3 pl-9 py-1.5 text-xs text-zinc-200"
               />
             </div>
 
@@ -120,9 +120,9 @@ export function ProjectSettingsModal({
                 <button
                   key={c.id}
                   onClick={() => setCat(c.id)}
-                  className={`w-full text-right px-3.5 py-2 rounded-full text-xs transition-all cursor-pointer ${cat === c.id
+                  className={`w-full text-right px-3.5 py-2 rounded-lg text-xs transition-all cursor-pointer ${cat === c.id
                       ? 'lg-glass-pill-active text-white font-semibold border-r-2 !border-r-[#F04B5B]'
-                      : 'text-white/55 hover:text-white hover:bg-white/[0.06]'
+                      : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
                     }`}
                 >
                   {c.label}

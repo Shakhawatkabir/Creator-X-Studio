@@ -33,6 +33,7 @@ import { runStudioAgent } from '../services/agentOrchestrator';
 import { evaluateStageValidation } from '../services/approvalEngine';
 import { saveMediaBlob } from '../utils/mediaDb';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
 import type { AudioClipItem, SceneItem, VideoVersionItem } from '../types/studio';
 
@@ -713,33 +714,33 @@ export function VideoStudioPage() {
 
   return (
     <div className="flex flex-col h-full w-full bg-transparent text-[#F4F4F5] overflow-hidden select-none">
-      {/* SUB-HEADER */}
-      <header className="h-12 shrink-0 border-b border-[#292929] bg-[#1C1C1C] px-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      {/* SUB-HEADER (Responsive Flex-Wrap — All 5 Tabs Never Disappear or Overlap) */}
+      <header className="min-h-[50px] py-1.5 shrink-0 border-b border-[#292929] bg-[#1C1C1C] px-4 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <button
             onClick={() => setLeftOpen((v) => !v)}
             title="Toggle Source Panel"
-            className={`p-1.5 rounded border transition-colors ${
+            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
               leftOpen
                 ? 'border-[#292929] bg-[#222222] text-[#F4F4F5]'
                 : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
             }`}
           >
-            <PanelLeft className="w-4 h-4" />
+            <PanelLeft className="w-[18px] h-[18px]" />
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#222222] border border-[#292929] text-[#A1A1AA]">
+            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-md bg-[#222222] border border-[#292929] text-[#A1A1AA] shrink-0">
               05
             </span>
-            <h1 className="text-[14px] font-semibold text-[#F4F4F5] truncate">Video &amp; Sound</h1>
-            <span className="text-[#292929]">/</span>
+            <h1 className="text-[15px] font-semibold text-[#F4F4F5] truncate">Video &amp; Sound</h1>
+            <span className="text-[#323232]">/</span>
             <span className="text-[12px] text-[#A1A1AA] truncate max-w-[160px]">
               {project.title}
             </span>
           </div>
 
-          {/* Stage 05 Contextual Sections (Part 2): Video · Voiceover · Music · Sound Effects · Continuity & Preview */}
-          <div className="hidden xl:flex items-center gap-1 ml-2 bg-[#171717] border border-[#292929] rounded-full p-0.5">
+          {/* Stage 05 Contextual Sections (Always Visible, Wrapped Cleanly on Narrow Screens) */}
+          <div className="flex flex-wrap items-center gap-1 bg-[#171717] border border-[#292929] rounded-lg p-1">
             {(
               [
                 ['video', 'Video'],
@@ -752,7 +753,7 @@ export function VideoStudioPage() {
               <button
                 key={id}
                 onClick={() => setStageSection(id)}
-                className={`h-7 px-2.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
+                className={`h-7 px-3 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   stageSection === id
                     ? 'bg-[#F04B5B] text-white'
                     : 'text-[#A1A1AA] hover:text-white'
@@ -763,38 +764,38 @@ export function VideoStudioPage() {
             ))}
           </div>
           <span
-            className={`hidden sm:inline-flex items-center gap-1 text-[11px] ${
+            className={`hidden sm:inline-flex items-center gap-1 text-[11px] shrink-0 ${
               saveState === 'error' ? 'text-[#F87171]' : 'text-[#34D399]'
             }`}
           >
-            <CheckCircle2 className="w-3.5 h-3.5" />
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
             {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save Failed' : 'Saved'}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {notice && (
-            <span className="hidden lg:inline-flex text-[11px] px-2.5 py-1 rounded bg-[#222222] border border-[#292929] text-[#FCA5A5]">
+            <span className="hidden lg:inline-flex text-[11px] px-2.5 py-1 rounded-md bg-[#222222] border border-[#292929] text-[#FCA5A5] max-w-[260px] truncate">
               {notice}
             </span>
           )}
           <button
             onClick={() => setShowEditHandoff((v) => !v)}
-            className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
+            className="h-8 px-3.5 rounded-lg bg-[#F04B5B] hover:bg-[#DC2626] text-[12px] font-medium text-white inline-flex items-center gap-1.5 cursor-pointer"
           >
             <span>Send Approved Clips to Edit</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="w-4 h-4" />
           </button>
           <button
             onClick={() => setRightOpen((v) => !v)}
             title="Toggle Video Settings"
-            className={`p-1.5 rounded border transition-colors ${
+            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
               rightOpen
                 ? 'border-[#292929] bg-[#222222] text-[#F4F4F5]'
                 : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
             }`}
           >
-            <PanelRight className="w-4 h-4" />
+            <PanelRight className="w-[18px] h-[18px]" />
           </button>
         </div>
       </header>
@@ -1875,19 +1876,42 @@ export function VideoStudioPage() {
                   </div>
                   <div className="space-y-1">
                     <label className="text-[11px] text-[#A1A1AA]">Subject Action</label>
+                    <QuickOptionSelect
+                      placeholder="Pick Subject Motion..."
+                      options={[
+                        'Subtle breathing, natural blink & slow head turn toward camera',
+                        'Walking purposefully forward through light mist & rain',
+                        'Raising object slowly into warm key light',
+                        'Running dynamically across street corner looking back',
+                        'Intense focused expression, shoulders rising slightly',
+                      ]}
+                      onPick={setSubjectAction}
+                      className="w-full h-7 text-[11px]"
+                    />
                     <textarea
                       value={subjectAction}
                       onChange={(e) => setSubjectAction(e.target.value)}
                       rows={2}
-                      className="w-full p-2 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                      className="w-full p-2 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                     />
                   </div>
                   <div className="space-y-1">
                     <label className="text-[11px] text-[#A1A1AA]">Environment Motion</label>
+                    <QuickOptionSelect
+                      placeholder="Pick Environment Motion..."
+                      options={[
+                        'Falling raindrops catching neon highlights & gentle street puddles',
+                        'Drifting atmospheric haze & subtle backlit dust motes',
+                        'Gentle breeze rippling fabric coat and foliage',
+                        'Crisp studio calm, subtle soft specular light shimmer',
+                      ]}
+                      onPick={setEnvMotion}
+                      className="w-full h-7 text-[11px]"
+                    />
                     <input
                       value={envMotion}
                       onChange={(e) => setEnvMotion(e.target.value)}
-                      className="w-full h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
+                      className="w-full h-8 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1897,7 +1921,7 @@ export function VideoStudioPage() {
                       onChange={(e) =>
                         updateScene(selectedScene.id, { cameraMove: e.target.value })
                       }
-                      className="w-full h-8 px-2 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
+                      className="w-full h-8 px-2 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
                     >
                       {!CAMERA_MOVES.includes(selectedScene.cameraMove) && (
                         <option value={selectedScene.cameraMove}>{selectedScene.cameraMove}</option>
@@ -1911,28 +1935,58 @@ export function VideoStudioPage() {
                   </div>
                   <div className="space-y-1">
                     <label className="text-[11px] text-[#A1A1AA]">What Must Stay Fixed</label>
+                    <QuickOptionSelect
+                      placeholder="Pick Identity Anchor..."
+                      options={[
+                        'Character face likeness, wardrobe coat & background geometry locked',
+                        'Zero morphing on logo/product geometry and hand anatomy',
+                        'Consistent neon rim color and warm skin tone across frames',
+                      ]}
+                      onPick={setFixedElements}
+                      className="w-full h-7 text-[11px]"
+                    />
                     <input
                       value={fixedElements}
                       onChange={(e) => setFixedElements(e.target.value)}
                       placeholder="Face identity, outfit, background..."
-                      className="w-full h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
+                      className="w-full h-8 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
                     />
                   </div>
                   <div className="space-y-1">
                     <label className="text-[11px] text-[#A1A1AA]">Target End State</label>
+                    <QuickOptionSelect
+                      placeholder="Pick End Frame Settlement..."
+                      options={[
+                        'Camera settles smoothly into tight medium closeup on eyes',
+                        'Hero exits frame right leaving atmospheric street lighting',
+                        'Crisp balanced composition holding eyes on rule-of-thirds line',
+                      ]}
+                      onPick={setEndState}
+                      className="w-full h-7 text-[11px]"
+                    />
                     <input
                       value={endState}
                       onChange={(e) => setEndState(e.target.value)}
                       placeholder="Where subject/camera settles at clip end..."
-                      className="w-full h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
+                      className="w-full h-8 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
                     />
                   </div>
                   <div className="space-y-1">
                     <label className="text-[11px] text-[#A1A1AA]">Timing &amp; Pacing</label>
+                    <QuickOptionSelect
+                      placeholder="Pick Motion Timing..."
+                      options={[
+                        'Smooth 24fps cinema ease-in and gentle settle',
+                        'Crisp rhythmic commercial pace with sharp final beat',
+                        'Atmospheric 0.5x dreamy slow motion float',
+                      ]}
+                      onPick={setTimingNote}
+                      className="w-full h-7 text-[11px]"
+                    />
                     <input
                       value={timingNote}
                       onChange={(e) => setTimingNote(e.target.value)}
-                      className="w-full h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
+                      className="w-full h-8 px-2.5 rounded-lg bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
                     />
                   </div>
                 </div>

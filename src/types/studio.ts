@@ -920,14 +920,109 @@ export interface AudioClipItem {
   };
 }
 
+export interface SystemPreferences {
+  // Memory and GPU (Screenshot 1)
+  systemMemoryGb: number;
+  limitMemoryPct: number;
+  limitFusionCachePct: number;
+  gpuProcessingAuto: boolean;
+  gpuProcessingMode: 'OpenCL' | 'CUDA' | 'Vulkan' | 'Metal' | 'WebGL2';
+  useNeuralEngine: boolean;
+  gpuSelectionAuto: boolean;
+  selectedGpuIndices: number[];
+  // Media Storage
+  mediaStoragePath: string;
+  autoCleanCache: boolean;
+  // Decode Options
+  hardwareDecode: boolean;
+  gpuDecodeH264Hevc: boolean;
+  preserve10BitPipeline: boolean;
+  proxyResolution: 'full' | 'half' | 'quarter';
+  // Video & Audio I/O
+  audioSampleRate: 44100 | 48000 | 96000;
+  audioBufferSize: 256 | 512 | 1024 | 2048;
+  audioOutputDevice: string;
+  videoMonitorBitDepth: '8-bit' | '10-bit';
+  // Video & Audio Plugins
+  enabledVideoPlugins: string[];
+  enabledAudioPlugins: string[];
+  // Control Panels
+  controlPanelProfile: 'Standard' | 'Speed Editor' | 'Micro Panel' | 'Custom MIDI';
+  jogWheelSensitivity: number;
+  // General
+  artistName: string;
+  autoSaveIntervalMin: 0 | 1 | 3 | 5 | 10;
+  createBackupSnapshots: boolean;
+  defaultProjectFps: 24 | 30 | 60;
+  // Background Tasks
+  maxConcurrentAgents: number;
+  renderPriority: 'low' | 'normal' | 'high';
+  autoRetryFailedJobs: boolean;
+  bridgePollSec: 0 | 5 | 15 | 30;
+  // Internet Accounts (non-secret metadata handles)
+  youtubeHandle: string;
+  vimeoHandle: string;
+  frameIoWorkspace: string;
+  // Advanced
+  enableExperimentalShaders: boolean;
+  strictLoopbackBridge: boolean;
+}
+
 export interface UIPreferences {
+  // Workspace UI Settings (Screenshot 2)
+  language: 'English' | 'Bengali' | 'Banglish';
   reloadLastProjectOnStartup: boolean;
-  grayViewerBackground: boolean;
-  showSafeAreaGuides: boolean;
+  optimizeVerticalLayout: boolean;
   showFocusIndicators: boolean;
+  showFontPreviews: boolean;
+  grayUiBackground: boolean;
+  grayViewerBackground: boolean;
+  resizeToSquarePixels: boolean;
+  showOriginalMediaAspect: boolean;
+  delayViewerDisplay: boolean;
+  viewerDelayFrames: number;
+  singleFieldWhenPaused: boolean;
+  stopOnDroppedFrame: boolean;
+  stopRenderOnError: boolean;
+  showPlayheadShadow: boolean;
+  twoDTimelineScrolling: boolean;
+  timelineSortOrder: 'recentlyUsed' | 'alphabetical' | 'duration' | 'order';
+  uiScale: 'compact' | 'auto' | 'comfortable';
+  // Studio Guides & AI Bar
+  showSafeAreaGuides: boolean;
   alwaysShowAiBar: boolean;
   showSubtitleRegions: boolean;
-  uiScale: 'compact' | 'auto' | 'comfortable';
+  // Language and Spelling
+  spellingDictionary: 'en-US' | 'en-GB' | 'bn-BD';
+  autoSpellCheck: boolean;
+  // Project Save and Load
+  liveSave: boolean;
+  backupRevisionsLimit: number;
+  // Cache Management
+  renderCacheMode: 'none' | 'smart' | 'user';
+  backgroundCacheRender: boolean;
+  // Editing
+  defaultSceneDurationSec: number;
+  defaultTransition: 'cut' | 'crossfade' | 'fade-black' | 'whip-pan';
+  rippleEditDefault: boolean;
+  // Color
+  colorScience: 'DaVinci YRGB' | 'DaVinci YRGB Color Managed' | 'ACEScct';
+  timelineColorSpace: 'Rec.709' | 'sRGB' | 'DCI-P3';
+  colorWheelSensitivity: number;
+  // Fairlight
+  defaultAudioFormat: 'stereo' | 'mono' | '5.1';
+  defaultCrossfadeMs: number;
+  defaultLoudnessLufs: -14 | -16 | -23;
+  autoDuckMusicOnVo: boolean;
+  // Playback Settings
+  showAllFramesScrub: boolean;
+  audioScrubbing: boolean;
+  // Control Panels (User)
+  mouseWheelZoomsTimeline: boolean;
+  // Metadata
+  metadataAuthor: string;
+  metadataCopyright: string;
+  metadataCameraPreset: string;
 }
 
 export interface EngineSettings {
@@ -998,4 +1093,16 @@ export interface StudioProject {
   problemSolverLogs?: ProblemSolverLog[];
   archived?: boolean;
   updatedAt: string;
+}
+
+export interface AiControlStatus {
+  busy: boolean;
+  activeTask: string | null;
+  activeAgent: string | null;
+  currentStep: string | null;
+  lastCommand: string | null;
+  lastSummary: string | null;
+  executedActions: string[];
+  canUndo: boolean;
+  updatedAt: number;
 }

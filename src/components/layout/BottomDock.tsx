@@ -179,23 +179,29 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
   };
 
   return (
-    <footer className="shrink-0 px-3 pb-3 pt-1.5 z-20 select-none">
-      <div className="mx-auto w-full max-w-[1260px] h-[64px] rounded-full lg-dock-capsule px-2.5 flex items-center justify-between gap-2">
-        {/* Far Left: Project Manager Home */}
+    <footer className="shrink-0 z-20 select-none border-t border-white/[0.08] lg-glass-soft">
+      <div className="w-full h-[60px] px-4 flex items-center justify-between gap-3">
+        {/* Far Left: Studio Emblem + Brand */}
         <button
           onClick={onOpenProjects}
-          className="h-12 px-3.5 rounded-full hover:bg-white/[0.08] border border-transparent hover:border-white/15 text-white/70 hover:text-white flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer shrink-0"
-          title="Projects (Switch or Create Projects)"
+          className="hidden sm:inline-flex items-center gap-2.5 px-3 py-1.5 rounded-lg hover:bg-white/[0.07] text-zinc-200 hover:text-white transition-all cursor-pointer shrink-0"
+          title="Creator X Studio — Switch or Manage Projects"
         >
-          <HomeProjectsIcon className="w-[20px] h-[20px]" />
-          <span className="text-[10px] font-medium leading-none tracking-wide">Home</span>
+          <span className="relative flex items-center justify-center w-5 h-5 shrink-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] absolute top-0 left-1.5 shadow-[0_0_6px_#EF4444]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E] absolute bottom-0.5 left-0 shadow-[0_0_6px_#22C55E]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-white/90 absolute bottom-0.5 right-0 shadow-[0_0_6px_rgba(255,255,255,0.6)]" />
+          </span>
+          <span className="text-[12px] font-semibold tracking-tight text-zinc-100 whitespace-nowrap">
+            Creator X Studio
+          </span>
         </button>
 
-        {/* Center: Studio Workflow Page Dock */}
+        {/* Center: Carved Studio Workflow Page Tabs (Zero Badge Overlap, Larger Clear Icons) */}
         <nav
           role="tablist"
           aria-label="Studio Workflow Dock"
-          className="flex items-center justify-center gap-1 overflow-x-auto h-full py-1.5"
+          className="flex items-stretch justify-center overflow-x-auto h-full mx-auto gap-0.5"
         >
           {DOCK_PAGES.map((page, idx) => {
             const Icon = page.icon;
@@ -240,66 +246,76 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
                         ? ' · STALE (Re-approve)'
                         : ''
                   }${count ? ` — ${count.tooltip}` : ''}`}
-                className={`relative h-[50px] min-w-[68px] px-3 rounded-full flex flex-col items-center justify-center gap-0.5 transition-all focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F04B5B]/60 ${lock.locked
-                    ? 'opacity-35 text-white/40 cursor-not-allowed'
+                className={`relative h-full min-w-[78px] sm:min-w-[88px] px-3 rounded-t-md flex flex-col items-center justify-center gap-1 transition-all focus:outline-none focus-visible:ring-1 focus-visible:ring-[#EF4444]/60 shrink-0 ${lock.locked
+                    ? 'opacity-40 text-zinc-500 cursor-not-allowed'
                     : isActive
-                      ? 'lg-glass-pill-active text-white cursor-pointer'
-                      : 'text-white/60 hover:text-white hover:bg-white/[0.07] cursor-pointer'
+                      ? 'bg-[#09090B]/95 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.10)] cursor-pointer'
+                      : 'text-zinc-400 hover:text-white hover:bg-white/[0.06] cursor-pointer'
                   }`}
               >
                 <div className="relative flex items-center justify-center">
                   <Icon
-                    className={`w-[20px] h-[20px] transition-transform ${isActive ? 'text-white scale-110 drop-shadow-[0_2px_10px_rgba(240,75,91,0.45)]' : 'text-white/65'
+                    className={`w-[22px] h-[22px] transition-transform ${isActive ? 'text-[#F04B5B] scale-105' : 'text-zinc-300'
                       }`}
                   />
                   {lock.locked ? (
-                    <Lock className="w-2.5 h-2.5 text-white/40 absolute -top-1 -left-2" />
+                    <Lock className="w-3 h-3 text-zinc-400 ml-1 shrink-0" />
                   ) : isStageApproved ? (
                     <span
                       title="Stage Approved"
-                      className="w-2 h-2 rounded-full bg-[#22C55E] border border-black/80 absolute -top-0.5 -left-1.5 shadow-[0_0_8px_rgba(34,197,94,0.85)]"
+                      className="w-2 h-2 rounded-full bg-[#22C55E] border border-black/80 ml-1.5 shrink-0 shadow-[0_0_7px_rgba(34,197,94,0.85)]"
                     />
                   ) : isStale ? (
                     <span
                       title="Upstream Modified — Needs Re-Approval"
-                      className="w-2 h-2 rounded-full bg-[#F59E0B] border border-black/80 absolute -top-0.5 -left-1.5"
+                      className="w-2 h-2 rounded-full bg-[#F59E0B] border border-black/80 ml-1.5 shrink-0"
                     />
                   ) : null}
+                </div>
+                <div className="flex items-center justify-center gap-1 leading-none">
+                  <span
+                    className={`text-[11px] font-medium tracking-wide whitespace-nowrap ${isActive ? 'text-white font-semibold' : 'text-zinc-300'
+                      }`}
+                  >
+                    {page.label}
+                  </span>
                   {count && (
                     <span
                       title={count.tooltip}
-                      className={`hidden xl:inline-flex items-center justify-center absolute -top-1.5 -right-3.5 text-[9px] font-mono px-1 min-w-[16px] h-[14px] rounded-full border ${isActive
-                          ? 'bg-[#F04B5B] border-white/40 text-white shadow-[0_0_8px_rgba(239,68,68,0.65)]'
-                          : 'bg-white/[0.08] border-white/15 text-white/65'
+                      className={`hidden xl:inline-flex items-center justify-center text-[9.5px] font-mono px-1.5 h-[15px] rounded-md border whitespace-nowrap ${isActive
+                          ? 'bg-[#F04B5B] border-white/30 text-white'
+                          : 'bg-white/[0.08] border-white/15 text-zinc-300'
                         }`}
                     >
                       {count.value}
                     </span>
                   )}
                 </div>
-                <span
-                  className={`text-[10px] font-medium leading-none tracking-wide ${isActive ? 'text-white' : 'text-white/60'
-                    }`}
-                >
-                  {page.label}
-                </span>
                 {isActive && (
-                  <span className="w-5 h-[2px] rounded-full bg-[#F04B5B] shadow-[0_0_8px_#F04B5B] mt-0.5" />
+                  <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#EF4444] shadow-[0_0_10px_rgba(239,68,68,0.85)]" />
                 )}
               </button>
             );
           })}
         </nav>
 
-        {/* Far Right: Studio Settings & Engines */}
-        <button
-          onClick={() => setSettingsOpen(true)}
-          className="h-12 px-3.5 rounded-full hover:bg-white/[0.08] border border-transparent hover:border-white/15 text-white/70 hover:text-white flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer shrink-0"
-          title="Studio Setup & AI Engines (Ctrl+,)"
-        >
-          <StudioSetupIcon className="w-[20px] h-[20px]" />
-          <span className="text-[10px] font-medium leading-none tracking-wide">Setup</span>
-        </button>
+        {/* Far Right: Home & Studio Settings Side-by-Side */}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={onOpenProjects}
+            className="lg-circle-btn w-9 h-9 text-zinc-200 hover:text-white cursor-pointer"
+            title="Home — Projects & Packages"
+          >
+            <HomeProjectsIcon className="w-[20px] h-[20px]" />
+          </button>
+          <button
+            onClick={() => setSettingsOpen(true)}
+            className="lg-circle-btn w-9 h-9 text-zinc-200 hover:text-white cursor-pointer"
+            title="Preferences & Studio Setup (Ctrl+,)"
+          >
+            <StudioSetupIcon className="w-[20px] h-[20px]" />
+          </button>
+        </div>
       </div>
     </footer>
   );

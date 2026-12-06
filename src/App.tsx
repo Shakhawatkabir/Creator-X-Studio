@@ -7,6 +7,7 @@ import { ProjectSettingsModal } from './components/layout/ProjectSettingsModal';
 import { ProjectManagerModal } from './components/layout/ProjectManagerModal';
 import { CommandPaletteModal } from './components/layout/CommandPaletteModal';
 import { AICopilotDrawer } from './components/layout/AICopilotDrawer';
+import { AIChatBar } from './components/layout/AIChatBar';
 import { ResizeHandle } from './components/ui/ResizeHandle';
 import { ProductionStageBar } from './components/ui/ProductionStageBar';
 import { HandoffBanner } from './components/ui/HandoffBanner';
@@ -64,6 +65,7 @@ export function App() {
     setSelectedSceneId,
     switchProject,
     engineSettings,
+    systemPreferences,
     uiPreferences,
     setSettingsOpen,
     setLocalBridgeOnline,
@@ -154,13 +156,42 @@ export function App() {
 
   useEffect(() => {
     let active = true;
-    checkLocalBridge(engineSettings).then((res) => {
-      if (active) setLocalBridgeOnline(res.online);
-    });
+    const poll = () => {
+      checkLocalBridge(engineSettings).then((res) => {
+        if (active) setLocalBridgeOnline(res.online);
+      });
+    };
+    poll();
+    const intervalSec = systemPreferences?.bridgePollSec ?? 15;
+    const timer = intervalSec > 0 ? window.setInterval(poll, intervalSec * 1000) : null;
     return () => {
       active = false;
+      if (timer) window.clearInterval(timer);
     };
-  }, [engineSettings.localBridgeUrl, setLocalBridgeOnline]);
+  }, [engineSettings.localBridgeUrl, systemPreferences?.bridgePollSec, setLocalBridgeOnline]);
+
+  // Apply root UI Display Scale & Document Lang attribute dynamically from User Preferences
+  useEffect(() => {
+    const scalePct =
+      uiPreferences.uiScale === 'compact'
+        ? '93%'
+        : uiPreferences.uiScale === 'comfortable'
+          ? '106%'
+          : '100%';
+    document.documentElement.style.fontSize = scalePct;
+    document.documentElement.lang =
+      uiPreferences.language === 'Bengali' ? 'bn' : 'en';
+  }, [uiPreferences.uiScale, uiPreferences.language]);
+
+  // Real background Auto-Save Snapshot timer driven by System -> General + User -> Project Save and Load
+  useEffect(() => {
+    const mins = systemPreferences?.autoSaveIntervalMin ?? 3;
+    if (!uiPreferences.liveSave || mins <= 0) return;
+    const timer = window.setInterval(() => {
+      retrySaveProject();
+    }, mins * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [systemPreferences?.autoSaveIntervalMin, uiPreferences.liveSave, retrySaveProject]);
 
   // Automatically re-hydrate persistent IndexedDB Image/Video/Audio Blobs AND migrate any legacy Base64 data: URLs into IndexedDB
   useEffect(() => {
@@ -463,7 +494,12 @@ export function App() {
 
   return (
     <StudioErrorBoundary>
-      <div className="h-screen w-screen flex flex-col studio-canvas text-zinc-100 overflow-hidden relative">
+      <div
+        className={`h-screen w-screen flex flex-col studio-canvas text-zinc-100 overflow-hidden relative ${
+          uiPreferences.showFocusIndicators ? 'cx-focus-indicators' : ''
+        } ${uiPreferences.grayUiBackground ? 'cx-gray-ui' : ''}`}
+        spellCheck={uiPreferences.autoSpellCheck}
+      >
         <div className="app-aurora" aria-hidden="true">
           <span
             className="orb"
@@ -523,24 +559,24 @@ export function App() {
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   onClick={retrySaveProject}
-                  className="h-7 px-2.5 rounded bg-[#292929] hover:bg-[#323232] border border-[#323232] text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                  className="h-8 px-3 rounded-lg bg-[#292929] hover:bg-[#323232] border border-[#323232] text-xs inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <RefreshCw className="w-3 h-3" />
+                  <RefreshCw className="w-4 h-4" />
                   Retry Save
                 </button>
                 <button
                   onClick={() => exportOrganizedProjectBundle(project)}
-                  className="h-7 px-2.5 rounded bg-[#4F8CFF] hover:bg-[#3B76E8] text-[11px] font-medium text-white inline-flex items-center gap-1 cursor-pointer"
+                  className="h-8 px-3 rounded-lg bg-[#F04B5B] hover:bg-[#DC2626] text-xs font-medium text-white inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Download className="w-3 h-3" />
+                  <Download className="w-4 h-4" />
                   Export Backup
                 </button>
                 <button
                   onClick={dismissSaveError}
                   aria-label="Dismiss storage error"
-                  className="p-1 text-[#A1A1AA] hover:text-white cursor-pointer"
+                  className="p-1.5 text-[#A1A1AA] hover:text-white cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -583,13 +619,20 @@ export function App() {
             )}
           </div>
 
-          <BottomDock onOpenProjects={() => setProjectsOpen(true)} />
+            {uiPreferences.alwaysShowAiBar && (
+              <AIChatBar
+                drawerOpen={aiChatOpen}
+                onToggleDrawer={() => setAiChatOpen((v) => !v)}
+              />
+            )}
 
-          {toastMsg && (
-            <div className="fixed top-14 right-4 z-[110] px-4 py-2.5 rounded-2xl lg-glass text-xs text-zinc-100 border-l-2 border-l-[#F04B5B] shadow-2xl cx-fade-up">
-              {toastMsg}
-            </div>
-          )}
+            <BottomDock onOpenProjects={() => setProjectsOpen(true)} />
+
+            {toastMsg && (
+              <div className="fixed top-14 right-4 z-[110] px-4 py-2.5 rounded-lg lg-glass text-xs text-zinc-100 border-l-2 border-l-[#F04B5B] shadow-2xl cx-fade-up">
+                {toastMsg}
+              </div>
+            )}
 
           <SettingsModal initialTab={prefTab} initialSection={prefSection} />
           <ProjectSettingsModal

@@ -137,6 +137,7 @@ export function AudioPage() {
     selectedSceneId,
     playheadSec,
     engineSettings,
+    uiPreferences,
     addAudioClip,
     updateAudioClip,
     deleteAudioClip,
@@ -150,7 +151,17 @@ export function AudioPage() {
   const [showMeters, setShowMeters] = useState(true);
   const [showChannelDsp, setShowChannelDsp] = useState(true);
   const [dimMonitor, setDimMonitor] = useState(false);
-  const [loudnessTarget, setLoudnessTarget] = useState<'-14' | '-23'>('-14');
+  const [loudnessTarget, setLoudnessTarget] = useState<'-14' | '-23'>(
+    uiPreferences.defaultLoudnessLufs <= -20 ? '-23' : '-14'
+  );
+  const defaultFadeSec = Math.max(
+    0,
+    Math.round(((uiPreferences.defaultCrossfadeMs || 0) / 1000) * 100) / 100
+  );
+
+  useEffect(() => {
+    setLoudnessTarget(uiPreferences.defaultLoudnessLufs <= -20 ? '-23' : '-14');
+  }, [uiPreferences.defaultLoudnessLufs]);
   const [liveShortTermLufs, setLiveShortTermLufs] = useState(-48);
   const [liveIntegratedLufs, setLiveIntegratedLufs] = useState(-14.6);
   const [liveTruePeak, setLiveTruePeak] = useState(-1.4);
@@ -368,6 +379,8 @@ export function AudioPage() {
       startTimeSec: 0,
       durationSec,
       volume: 82,
+      fadeInSec: defaultFadeSec,
+      fadeOutSec: defaultFadeSec,
       muted: false,
       solo: false,
     });
@@ -421,6 +434,7 @@ export function AudioPage() {
         const { mediaId, objectUrl } = await saveMediaBlob(blob, `${name}.webm`);
         const { peaks, durationSec } = await extractWaveformPeaksFromBlob(blob);
         addMediaAsset({ name: `${name}.webm`, kind: 'audio', url: objectUrl, mediaId, bin: 'Generated' });
+        const voStart = Math.round(playheadSec * 10) / 10;
         addAudioClip({
           name,
           type: 'voiceover',
@@ -428,12 +442,15 @@ export function AudioPage() {
           audioUrl: objectUrl,
           audioMediaId: mediaId,
           waveformPeaks: peaks,
-          startTimeSec: Math.round(playheadSec * 10) / 10,
+          startTimeSec: voStart,
           durationSec,
           volume: 94,
+          fadeInSec: defaultFadeSec,
+          fadeOutSec: defaultFadeSec,
           muted: false,
           solo: false,
         });
+        applyAutoDuckIfEnabled({ startTimeSec: voStart, durationSec });
         flash(`Recorded "${name}" (${durationSec}s) — ready for video export!`);
       };
 
@@ -466,6 +483,7 @@ export function AudioPage() {
       const { mediaId, objectUrl } = await saveMediaBlob(blob, `${name}.wav`);
       const { peaks, durationSec } = await extractWaveformPeaksFromBlob(blob);
       addMediaAsset({ name: `${name}.wav`, kind: 'audio', url: objectUrl, mediaId, bin: 'Generated' });
+      const voStart = Math.round(playheadSec * 10) / 10;
       addAudioClip({
         name,
         type: 'voiceover',
@@ -473,25 +491,33 @@ export function AudioPage() {
         audioUrl: objectUrl,
         audioMediaId: mediaId,
         waveformPeaks: peaks,
-        startTimeSec: Math.round(playheadSec * 10) / 10,
+        startTimeSec: voStart,
         durationSec,
         volume: 94,
+        fadeInSec: defaultFadeSec,
+        fadeOutSec: defaultFadeSec,
         muted: false,
         solo: false,
       });
+      applyAutoDuckIfEnabled({ startTimeSec: voStart, durationSec });
       flash(`Generated downloadable WAV voiceover (${durationSec}s) via Local TTS!`);
     } catch {
       // Fallback: still add browser VO clip and suggest starting bridge or mic recording
+      const voStart = Math.round(playheadSec * 10) / 10;
+      const voDur = Math.max(3, Math.round(voText.split(/\s+/).length * 0.45));
       addAudioClip({
         name: `VO — ${voText.slice(0, 20)}`,
         type: 'voiceover',
         promptOrText: voText,
-        startTimeSec: Math.round(playheadSec * 10) / 10,
-        durationSec: Math.max(3, Math.round(voText.split(/\s+/).length * 0.45)),
+        startTimeSec: voStart,
+        durationSec: voDur,
         volume: 90,
+        fadeInSec: defaultFadeSec,
+        fadeOutSec: defaultFadeSec,
         muted: false,
         solo: false,
       });
+      applyAutoDuckIfEnabled({ startTimeSec: voStart, durationSec: voDur });
       flash('Added Web VO cue (start `npm.cmd run bridge` or use Record Mic for real WAV export!).');
     } finally {
       setTtsLoading(false);
@@ -512,10 +538,36 @@ export function AudioPage() {
       startTimeSec: Math.round(playheadSec * 10) / 10,
       durationSec: sfx.dur,
       volume: 74,
+      fadeInSec: defaultFadeSec,
+      fadeOutSec: defaultFadeSec,
       muted: false,
       solo: false,
     });
     flash(`Synthesized real WAV "${sfx.name}" — auto-muxes in Deliver!`);
+  };
+
+  const applyAutoDuckIfEnabled = (newVo: { startTimeSec: number; durationSec: number }) => {
+    if (!uiPreferences.autoDuckMusicOnVo) return;
+    const allClips = useStudioStore.getState().project.audioClips;
+    const musClips = allClips.filter((c) => c.type === 'music');
+    if (musClips.length === 0) return;
+    const voClips = [
+      ...allClips.filter((c) => c.type === 'voiceover'),
+      {
+        id: 'vo_duck_preview',
+        name: 'VO',
+        type: 'voiceover' as const,
+        promptOrText: '',
+        startTimeSec: newVo.startTimeSec,
+        durationSec: newVo.durationSec,
+        volume: 94,
+        muted: false,
+        solo: false,
+      },
+    ];
+    for (const m of musClips) {
+      updateAudioClip(m.id, { volumeKeyframes: buildAutoDuckKeyframes(m, voClips, 24) });
+    }
   };
 
   // 1-Click Auto-Duck All Music Under Voiceover

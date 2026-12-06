@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { AI_CONTROL_GROUPS, runStudioAICommand } from '../src/services/aiStudioActions';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -20,7 +21,16 @@ import {
   refineRawIdeaText,
   synthesizeBlueprintFromLegacyProject,
 } from '../src/services/flowPipeline';
-import { sanitizeProjectForStorage, useStudioStore } from '../src/store/useStudioStore';
+import {
+  defaultSystemPreferences,
+  defaultUIPreferences,
+  sanitizeProjectForStorage,
+  useStudioStore,
+} from '../src/store/useStudioStore';
+import {
+  buildFullProjectExportPayload,
+  buildIdeaAndStoryMarkdown,
+} from '../src/utils/exporters';
 import {
   STUDIO_SKILLS,
   findAgentForSkill,
@@ -571,4 +581,110 @@ test('7. CAST works without BOARD, carries weather continuity, migrates legacy v
   });
   assert.equal(sanitized.sceneAppearances?.[0].previewUrl, undefined);
   assert.equal(sanitized.sceneAppearances?.[0].previewMediaId, 'm1');
+});
+
+test('8. Resolve System & User Preferences defaults, scene defaults, metadata export, snapshot rollback & reset', () => {
+  const store = useStudioStore.getState();
+
+  // Defaults cover all System & User Resolve sections cleanly
+  assert.equal(defaultSystemPreferences.limitMemoryPct, 75);
+  assert.equal(defaultSystemPreferences.audioSampleRate, 48000);
+  assert.equal(defaultSystemPreferences.maxConcurrentAgents, 2);
+  assert.equal(defaultUIPreferences.language, 'English');
+  assert.equal(defaultUIPreferences.twoDTimelineScrolling, true);
+  assert.equal(defaultUIPreferences.stopRenderOnError, true);
+
+  const initialSnapshot = {
+    engineSettings: { ...store.engineSettings },
+    systemPreferences: { ...store.systemPreferences },
+    uiPreferences: { ...store.uiPreferences },
+  };
+  const initialSceneCount = store.project.scenes.length;
+  let addedSceneId: string | undefined;
+
+  try {
+    // Update System + User preferences
+    store.updateSystemPreferences({
+      limitMemoryPct: 60,
+      maxConcurrentAgents: 4,
+      audioSampleRate: 96000,
+    });
+    store.updateUIPreferences({
+      defaultSceneDurationSec: 9,
+      defaultTransition: 'fade-black',
+      showPlayheadShadow: true,
+      metadataAuthor: 'Shakhawat Kabir',
+      metadataCopyright: '© 2026 Creator X Studio',
+      metadataCameraPreset: 'ACEScct 4K',
+    });
+
+    const updated = useStudioStore.getState();
+    assert.equal(updated.systemPreferences.limitMemoryPct, 60);
+    assert.equal(updated.systemPreferences.maxConcurrentAgents, 4);
+    assert.equal(updated.systemPreferences.audioSampleRate, 96000);
+    assert.equal(updated.uiPreferences.showPlayheadShadow, true);
+
+    // addScene() honors uiPreferences defaultSceneDurationSec & defaultTransition
+    updated.addScene();
+    const afterAdd = useStudioStore.getState();
+    assert.equal(afterAdd.project.scenes.length, initialSceneCount + 1);
+    const added = afterAdd.project.scenes[afterAdd.project.scenes.length - 1];
+    addedSceneId = added.id;
+    assert.equal(added.durationSec, 9);
+    assert.equal(added.transition, 'fade-black');
+
+    // Exporters inject configured User Metadata automatically
+    const md = buildIdeaAndStoryMarkdown(afterAdd.project);
+    assert.ok(md.includes('**Author:** Shakhawat Kabir'), 'Markdown export includes Metadata Author');
+    assert.ok(md.includes('**Copyright:** © 2026 Creator X Studio'), 'Markdown export includes Metadata Copyright');
+    const jsonPayload = buildFullProjectExportPayload(afterAdd.project);
+    assert.equal(jsonPayload.exportMetadata?.author, 'Shakhawat Kabir');
+    assert.equal(jsonPayload.exportMetadata?.cameraPreset, 'ACEScct 4K');
+
+    // Transactional rollback (Settings Modal Cancel)
+    updated.replaceAllPreferences(initialSnapshot);
+    const rolledBack = useStudioStore.getState();
+    assert.equal(rolledBack.systemPreferences.limitMemoryPct, initialSnapshot.systemPreferences.limitMemoryPct);
+    assert.equal(rolledBack.uiPreferences.defaultSceneDurationSec, initialSnapshot.uiPreferences.defaultSceneDurationSec);
+
+    // Reset restores factory defaults
+    rolledBack.updateUIPreferences({ language: 'Bengali', showPlayheadShadow: true });
+    useStudioStore.getState().resetAllPreferences();
+    assert.equal(useStudioStore.getState().uiPreferences.language, defaultUIPreferences.language);
+    assert.equal(useStudioStore.getState().uiPreferences.showPlayheadShadow, defaultUIPreferences.showPlayheadShadow);
+  } finally {
+    if (addedSceneId) {
+      useStudioStore.getState().deleteScene(addedSceneId);
+    }
+    useStudioStore.getState().replaceAllPreferences(initialSnapshot);
+  }
+});
+
+test('9. AI UI Control executes dropdown commands & populates live aiControlStatus visibility', async () => {
+  const beforeGrade = useStudioStore.getState().project.colorGrade.preset;
+  const beforeGray = useStudioStore.getState().uiPreferences.grayViewerBackground;
+
+  assert.ok(AI_CONTROL_GROUPS.length >= 5, 'Click-first AI command catalog organized into categories');
+
+  try {
+    const replyColor = await runStudioAICommand('Apply Teal & Orange grade');
+    assert.ok(replyColor.includes('Teal & Orange'));
+    assert.equal(useStudioStore.getState().project.colorGrade.preset, 'Teal & Orange');
+    const st1 = useStudioStore.getState().aiControlStatus;
+    assert.equal(st1.busy, false);
+    assert.ok(st1.executedActions.some((a) => a.includes('Teal & Orange')));
+
+    const replyAngle = await runStudioAICommand('Set camera angle to Low Angle');
+    assert.ok(replyAngle.includes('Low Angle'));
+    const activeId = useStudioStore.getState().selectedSceneId;
+    const sc = useStudioStore.getState().project.scenes.find((s) => s.id === activeId);
+    assert.equal(sc?.cameraAngle, 'Low Angle');
+
+    await runStudioAICommand('Toggle gray viewer background');
+    assert.equal(useStudioStore.getState().uiPreferences.grayViewerBackground, !beforeGray);
+  } finally {
+    useStudioStore.getState().updateUIPreferences({ grayViewerBackground: beforeGray });
+    useStudioStore.getState().updateColorGrade({ preset: beforeGrade });
+    useStudioStore.getState().clearAiControlStatus();
+  }
 });

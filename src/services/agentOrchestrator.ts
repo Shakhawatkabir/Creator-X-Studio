@@ -658,14 +658,18 @@ export function resolveAgentPowerTier(
   return globalTier;
 }
 
-// Controlled concurrency queue + idempotency in-flight deduplication (Part 8 & Part 14)
-const MAX_CONCURRENT_AGENTS = 2;
+// Controlled concurrency queue + idempotency in-flight deduplication (honors System Background Tasks cap)
 let activeAgentCount = 0;
 const waitQueue: Array<() => void> = [];
 const inFlightRequests = new Map<string, Promise<RunAgentResult>>();
 
+function getMaxConcurrentAgents(): number {
+  const configured = useStudioStore.getState().systemPreferences?.maxConcurrentAgents ?? 2;
+  return Math.max(1, Math.min(6, Number(configured) || 2));
+}
+
 async function acquireConcurrencySlot(): Promise<void> {
-  if (activeAgentCount < MAX_CONCURRENT_AGENTS) {
+  if (activeAgentCount < getMaxConcurrentAgents()) {
     activeAgentCount += 1;
     return;
   }
