@@ -60,6 +60,7 @@ import {
 import {
   buildFullProjectExportPayload,
   buildIdeaAndStoryMarkdown,
+  buildIdeaAndStoryTxt,
 } from '../src/utils/exporters';
 import {
   STUDIO_SKILLS,
@@ -1378,4 +1379,73 @@ test('20. Startup splash boot phases and Software Update semver comparison', () 
   assert.equal(isNewerVersion('0.1.0', ''), false);
   assert.equal(isNewerVersion('0.1.0', 'invalid'), false);
   assert.equal(isNewerVersion('', '0.2.0'), false);
+});
+
+test('21. Idea Board same-project branching, resetIdeaWorkspace, and MD/TXT exports', () => {
+  const beforeProject = useStudioStore.getState().project;
+  try {
+    useStudioStore.getState().updateProjectMeta({
+      title: 'Coastal Signal — Feature',
+      logline: 'A sound archivist decodes a submerged analog beacon.',
+      ideaNotes: 'Three-act ocean mystery spanning lighthouse and harbor.',
+      storyScript: 'EXT. LIGHTHOUSE - DUSK. Waves hammer the slate rocks.',
+    });
+
+    const card = useStudioStore.getState().addIdeaBoardItem({
+      title: 'Alternate Sequel Hook',
+      format: 'Film Promo / Trailer',
+      logline: 'The beacon answers from beneath the ice shelf.',
+      ideaNotes: 'Teaser cut with deep sonar bass and satellite radar maps.',
+      targetDurationSec: 60,
+      estimatedScenes: 8,
+      status: 'spark',
+      tags: ['trailer', 'sci-fi'],
+    });
+    assert.ok(card.id.startsWith('idea_'));
+    assert.ok((useStudioStore.getState().project.ideaBoard ?? []).some((x) => x.id === card.id));
+
+    useStudioStore.getState().updateIdeaBoardItem(card.id, { status: 'active' });
+    assert.equal(
+      useStudioStore.getState().project.ideaBoard?.find((x) => x.id === card.id)?.status,
+      'active'
+    );
+
+    // Ensure 6+ scenes render Act groupings cleanly in both MD and TXT
+    const proj = useStudioStore.getState().project;
+    const sixScenes = Array.from({ length: 6 }, (_, i) => ({
+      ...beforeProject.scenes[0],
+      id: `sc_md_${i + 1}`,
+      order: i + 1,
+      title: `Beat ${i + 1}`,
+      description: `Action for beat ${i + 1}`,
+      durationSec: 10,
+    }));
+    const exportProj = { ...proj, scenes: sixScenes };
+    const md = buildIdeaAndStoryMarkdown(exportProj);
+    const txt = buildIdeaAndStoryTxt(exportProj);
+
+    assert.match(md, /Idea Board \/ Alternate Branches/);
+    assert.match(md, /Alternate Sequel Hook/);
+    assert.match(md, /Act I — Setup/);
+    assert.match(txt, /SAVED IDEA BOARD/);
+    assert.match(txt, /ACT I — SETUP/);
+    assert.match(txt, /ACT II — CONFRONTATION/);
+
+    // Reset keeping Idea Board saves snapshot and clears active canvas
+    useStudioStore.getState().resetIdeaWorkspace({ keepIdeaBoard: true });
+    const afterKeep = useStudioStore.getState().project;
+    assert.equal(afterKeep.ideaNotes, '');
+    assert.equal(afterKeep.storyScript, '');
+    assert.equal(afterKeep.scenes.length, 0);
+    assert.ok((afterKeep.ideaBoard ?? []).some((x) => x.id === card.id));
+    assert.ok((afterKeep.storyVersions ?? []).some((v) => v.label === 'Backup Before Reset'));
+
+    useStudioStore.getState().deleteIdeaBoardItem(card.id);
+    assert.equal(
+      (useStudioStore.getState().project.ideaBoard ?? []).some((x) => x.id === card.id),
+      false
+    );
+  } finally {
+    useStudioStore.getState().importProjectJson(beforeProject);
+  }
 });

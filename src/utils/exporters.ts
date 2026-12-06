@@ -1,4 +1,4 @@
-import type { ColorGradeSettings, StudioProject } from '../types/studio';
+import type { ColorGradeSettings, IdeaBoardItem, StudioProject } from '../types/studio';
 import { useStudioStore } from '../store/useStudioStore';
 import { generateCubeLutString } from './lutCube';
 
@@ -85,36 +85,72 @@ export function buildIdeaAndStoryMarkdown(
   if (meta.copyright) metaBits.push(`**Copyright:** ${meta.copyright}`);
   if (meta.cameraPreset) metaBits.push(`**Camera Profile:** ${meta.cameraPreset}`);
 
+  const brief = project.creativeBrief;
+  const board = project.ideaBoard ?? [];
+  const actSplit = Math.max(1, Math.ceil(project.scenes.length / 3));
+
   return [
     `# ${project.title}`,
     '',
-    `**Genre:** ${project.genre} | **Aspect Ratio:** ${project.aspectRatio} | **FPS:** ${project.fps}`,
+    `**Genre:** ${project.genre || 'Unset'} | **Aspect Ratio:** ${project.aspectRatio} | **FPS:** ${project.fps}`,
     ...(metaBits.length > 0 ? [metaBits.join(' | ')] : []),
     '',
+    ...(brief
+      ? [
+          `## Creative Brief`,
+          `- **Goal:** ${brief.goal}`,
+          `- **Audience:** ${brief.audience}`,
+          `- **Platform:** ${brief.platform}`,
+          `- **Language:** ${brief.language}`,
+          `- **Target Duration:** ${brief.targetDurationSec}s`,
+          `- **Tone:** ${brief.toneTags.join(', ')}`,
+          `- **Visual Direction:** ${brief.styleRef}`,
+          '',
+        ]
+      : []),
     `## Logline`,
-    project.logline,
+    project.logline || '—',
     '',
     `## Idea & Brainstorm Notes`,
-    project.ideaNotes,
+    project.ideaNotes || '—',
     '',
     `## Story / Script`,
-    project.storyScript,
+    project.storyScript || '—',
     '',
+    ...(board.length > 0
+      ? [
+          `## Idea Board / Alternate Branches (${board.length})`,
+          ...board.flatMap((b, i) => [
+            `### ${i + 1}. ${b.title} [${b.format} · ${b.status.toUpperCase()}]`,
+            `- **Logline:** ${b.logline || '—'}`,
+            `- **Notes:** ${b.ideaNotes || '—'}`,
+            ...(b.tags.length > 0 ? [`- **Tags:** ${b.tags.join(', ')}`] : []),
+            '',
+          ]),
+        ]
+      : []),
     `## Scene Breakdown (${project.scenes.length} Scenes)`,
-    ...project.scenes.flatMap((s) => [
-      `### Scene ${s.order}: ${s.title} (${s.durationSec}s)`,
-      `- **Description:** ${s.description}`,
-      `- **Camera:** ${s.cameraMove}`,
-      `- **Lighting:** ${s.lighting}`,
-      `- **Visual Prompt:** ${s.visualPrompt}`,
-      `- **Start Frame Prompt:** ${s.startFrame.prompt}`,
-      `- **End Frame Prompt:** ${s.endFrame.prompt}`,
-      `- **Voiceover:** ${s.voiceoverText || '—'}`,
-      `- **Dialogue:** ${s.dialogue || '—'}`,
-      `- **SFX Cues:** ${s.sfxCues || '—'}`,
-      `- **Music Mood:** ${s.musicMood || '—'}`,
-      '',
-    ]),
+    ...project.scenes.flatMap((s, idx) => {
+      const actHeader =
+        project.scenes.length >= 6 && idx % actSplit === 0
+          ? [`### Act ${idx === 0 ? 'I — Setup' : idx === actSplit ? 'II — Confrontation' : 'III — Resolution'}`, '']
+          : [];
+      return [
+        ...actHeader,
+        `#### Scene ${s.order}: ${s.title} (${s.durationSec}s)`,
+        `- **Description:** ${s.description}`,
+        `- **Camera:** ${s.cameraMove}`,
+        `- **Lighting:** ${s.lighting}`,
+        `- **Visual Prompt:** ${s.visualPrompt}`,
+        `- **Start Frame Prompt:** ${s.startFrame.prompt}`,
+        `- **End Frame Prompt:** ${s.endFrame.prompt}`,
+        `- **Voiceover:** ${s.voiceoverText || '—'}`,
+        `- **Dialogue:** ${s.dialogue || '—'}`,
+        `- **SFX Cues:** ${s.sfxCues || '—'}`,
+        `- **Music Mood:** ${s.musicMood || '—'}`,
+        '',
+      ];
+    }),
   ].join('\n');
 }
 
@@ -124,6 +160,121 @@ export function exportIdeaAndStoryMarkdown(
 ) {
   const md = buildIdeaAndStoryMarkdown(project, metadata);
   downloadTextFile(`${slugify(project.title)}-story-storyboard.md`, md, 'text/markdown');
+}
+
+export function buildIdeaAndStoryTxt(
+  project: StudioProject,
+  metadata?: ExportMetadataOverrides
+): string {
+  const meta = resolveExportMetadata(metadata);
+  const brief = project.creativeBrief;
+  const board = project.ideaBoard ?? [];
+  const totalSec = Math.round(project.scenes.reduce((a, s) => a + s.durationSec, 0));
+  const actSplit = Math.max(1, Math.ceil(project.scenes.length / 3));
+
+  const lines: string[] = [
+    '====================================================================',
+    `${project.title.toUpperCase()} — CREATOR X PRODUCTION PLAN`,
+    '====================================================================',
+    `Genre: ${project.genre || 'Unset'} | Format: ${project.aspectRatio} | FPS: ${project.fps} | Scenes: ${project.scenes.length} (${totalSec}s)`,
+  ];
+  if (meta.author || meta.copyright) {
+    lines.push(
+      [meta.author ? `Author: ${meta.author}` : '', meta.copyright ? `Copyright: ${meta.copyright}` : '']
+        .filter(Boolean)
+        .join(' | ')
+    );
+  }
+  lines.push('', '--- 1. LOGLINE ---', project.logline || '(Empty)', '');
+  lines.push('--- 2. IDEA & STORY NOTES ---', project.ideaNotes || '(Empty)', '');
+
+  if (brief) {
+    lines.push(
+      '--- 3. CREATIVE BRIEF ---',
+      `Goal: ${brief.goal}`,
+      `Audience: ${brief.audience} | Platform: ${brief.platform} | Language: ${brief.language}`,
+      `Target Runtime: ${brief.targetDurationSec}s | Tone: ${brief.toneTags.join(', ')}`,
+      `Visual Style: ${brief.styleRef}`,
+      ''
+    );
+  }
+
+  lines.push('--- 4. SCREENPLAY / VOICEOVER SCRIPT ---', project.storyScript || '(Empty)', '');
+
+  if (board.length > 0) {
+    lines.push(`--- 5. SAVED IDEA BOARD (${board.length}) ---`);
+    board.forEach((b, i) => {
+      lines.push(
+        `[${i + 1}] ${b.title} (${b.format} · ${b.status.toUpperCase()})`,
+        `    Logline: ${b.logline || '—'}`,
+        `    Notes: ${b.ideaNotes || '—'}`,
+        ''
+      );
+    });
+  }
+
+  lines.push(`--- 6. SCENE BREAKDOWN (${project.scenes.length} SCENES) ---`);
+  project.scenes.forEach((s, idx) => {
+    if (project.scenes.length >= 6 && idx % actSplit === 0) {
+      lines.push(
+        '',
+        `>> ACT ${idx === 0 ? 'I — SETUP' : idx === actSplit ? 'II — CONFRONTATION' : 'III — RESOLUTION'}`
+      );
+    }
+    lines.push(
+      `[S${String(s.order).padStart(2, '0')}] ${s.title} (${s.durationSec}s · ${s.cameraMove} · ${s.lighting})`,
+      `  Action: ${s.description}`,
+      `  Visual Prompt: ${s.visualPrompt}`,
+      `  Audio / VO: ${s.voiceoverText || s.dialogue || s.sfxCues || '—'}`,
+      ''
+    );
+  });
+
+  return lines.join('\n');
+}
+
+export function exportIdeaAndStoryTxt(
+  project: StudioProject,
+  metadata?: ExportMetadataOverrides
+) {
+  const txt = buildIdeaAndStoryTxt(project, metadata);
+  downloadTextFile(`${slugify(project.title)}-production-plan.txt`, txt);
+}
+
+export function exportIdeaBoardItemFile(item: IdeaBoardItem, format: 'md' | 'txt') {
+  const slug = slugify(item.title);
+  if (format === 'md') {
+    const md = [
+      `# ${item.title}`,
+      '',
+      `**Format:** ${item.format} | **Status:** ${item.status.toUpperCase()}${
+        item.targetDurationSec ? ` | **Runtime:** ${item.targetDurationSec}s` : ''
+      }`,
+      ...(item.tags.length > 0 ? [`**Tags:** ${item.tags.join(', ')}`] : []),
+      '',
+      '## Logline',
+      item.logline || '—',
+      '',
+      '## Idea Notes',
+      item.ideaNotes || '—',
+      ...(item.storyScript ? ['', '## Script Draft', item.storyScript] : []),
+    ].join('\n');
+    downloadTextFile(`${slug}-idea.md`, md, 'text/markdown');
+    return;
+  }
+  const txt = [
+    `=== ${item.title.toUpperCase()} ===`,
+    `Format: ${item.format} | Status: ${item.status.toUpperCase()}`,
+    `Tags: ${item.tags.join(', ') || 'None'}`,
+    '',
+    'LOGLINE:',
+    item.logline || '—',
+    '',
+    'IDEA NOTES:',
+    item.ideaNotes || '—',
+    ...(item.storyScript ? ['', 'SCRIPT DRAFT:', item.storyScript] : []),
+  ].join('\n');
+  downloadTextFile(`${slug}-idea.txt`, txt);
 }
 
 export function exportAllPromptsTxt(project: StudioProject) {

@@ -110,6 +110,7 @@ function createBlankProject(
     pixelAspectRatio: aspectRatio === '2.39:1' ? 'Cinemascope' : 'Square',
     originalIdea: cleanIdea,
     ideaNotes: cleanIdea,
+    ideaBoard: [],
     projectNotes: '',
     storyScript: '',
     chatHistory: [],
@@ -783,6 +784,15 @@ interface StudioState {
   saveStoryVersion: (label?: string, status?: 'draft' | 'approved') => void;
   restoreStoryVersion: (versionId: string) => void;
   setStoryVersionStatus: (versionId: string, status: 'draft' | 'approved') => void;
+  addIdeaBoardItem: (
+    item: Omit<import('../types/studio').IdeaBoardItem, 'id' | 'createdAt' | 'updatedAt'>
+  ) => import('../types/studio').IdeaBoardItem;
+  updateIdeaBoardItem: (
+    id: string,
+    patch: Partial<import('../types/studio').IdeaBoardItem>
+  ) => void;
+  deleteIdeaBoardItem: (id: string) => void;
+  resetIdeaWorkspace: (opts?: { keepIdeaBoard?: boolean }) => void;
   updateProductionBlueprint: (
     updater: Partial<ProductionBlueprint> | ((prev: ProductionBlueprint) => ProductionBlueprint),
     dirtyFieldLabel?: string
@@ -1311,6 +1321,108 @@ export const useStudioStore = create<StudioState>()(
           return {
             project: updated,
             projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      addIdeaBoardItem: (item) => {
+        const now = nowIso();
+        const created: import('../types/studio').IdeaBoardItem = {
+          ...item,
+          id: uid('idea'),
+          createdAt: now,
+          updatedAt: now,
+        };
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            ideaBoard: [created, ...(state.project.ideaBoard ?? [])],
+            updatedAt: now,
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return created;
+      },
+
+      updateIdeaBoardItem: (id, patch) =>
+        set((state) => {
+          const now = nowIso();
+          const updated: StudioProject = {
+            ...state.project,
+            ideaBoard: (state.project.ideaBoard ?? []).map((it) =>
+              it.id === id ? { ...it, ...patch, updatedAt: now } : it
+            ),
+            updatedAt: now,
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      deleteIdeaBoardItem: (id) =>
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            ideaBoard: (state.project.ideaBoard ?? []).filter((it) => it.id !== id),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      resetIdeaWorkspace: (opts) =>
+        set((state) => {
+          const keepBoard = opts?.keepIdeaBoard ?? true;
+          const prev = state.project;
+          const hasDraft = Boolean(
+            prev.ideaNotes.trim() || prev.storyScript.trim() || prev.logline.trim()
+          );
+          const nextVersions = hasDraft
+            ? [
+                {
+                  id: uid('sver'),
+                  versionNo: (prev.storyVersions ?? []).length + 1,
+                  label: 'Backup Before Reset',
+                  ideaNotes: prev.ideaNotes,
+                  logline: prev.logline,
+                  storyScript: prev.storyScript,
+                  creativeBrief: prev.creativeBrief ? { ...prev.creativeBrief } : undefined,
+                  status: 'draft' as const,
+                  createdAt: nowIso(),
+                },
+                ...(prev.storyVersions ?? []),
+              ]
+            : prev.storyVersions;
+          const updated: StudioProject = {
+            ...prev,
+            logline: '',
+            originalIdea: '',
+            ideaNotes: '',
+            storyScript: '',
+            creativeBrief: undefined,
+            productionBlueprint: undefined,
+            conceptVariations: [],
+            scenes: [],
+            stageApprovals: {},
+            ideaBoard: keepBoard ? prev.ideaBoard ?? [] : [],
+            storyVersions: nextVersions,
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, prev),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+            selectedSceneId: null,
           };
         }),
 

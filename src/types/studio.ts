@@ -1065,6 +1065,21 @@ export interface EngineSettings {
   huggingfaceToken: string;
 }
 
+export interface IdeaBoardItem {
+  id: string;
+  title: string;
+  format: string;
+  logline: string;
+  ideaNotes: string;
+  storyScript?: string;
+  targetDurationSec?: number;
+  estimatedScenes?: number;
+  status: 'spark' | 'developing' | 'active' | 'archived';
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface StudioProject {
   id: string;
   pipelineSchemaVersion?: number;
@@ -1075,6 +1090,7 @@ export interface StudioProject {
   fps: 24 | 30 | 60;
   originalIdea?: string;
   ideaNotes: string;
+  ideaBoard?: IdeaBoardItem[];
   ideaReferenceAttachments?: IdeaReferenceAttachment[];
   projectNotes?: string;
   timelineResolution?: string;

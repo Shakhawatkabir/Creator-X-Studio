@@ -6,28 +6,41 @@ import {
   ArrowRight,
   ArrowUp,
   BookOpen,
+  BookmarkPlus,
   Bot,
   CheckCircle2,
+  Clapperboard,
+  ClipboardList,
   Clock,
   Copy,
   Download,
   FileText,
   Film,
+  Globe,
   History,
   ImagePlus,
   Layers,
+  LayoutGrid,
+  Lightbulb,
   Loader2,
+  Megaphone,
+  Mic,
+  Music,
+  Palette,
   PanelLeft,
   PanelRight,
   Plus,
   RefreshCw,
   RotateCcw,
   Save,
+  Scissors,
   Search,
   Send,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Trash2,
+  User,
   Wand2,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
@@ -39,23 +52,29 @@ import {
   type IdeaRefinementResult,
 } from '../services/flowPipeline';
 import { persistImageSourceToVault } from '../utils/mediaDb';
-import { exportAllPromptsTxt, exportIdeaAndStoryMarkdown } from '../utils/exporters';
+import { exportIdeaAndStoryMarkdown, exportIdeaAndStoryTxt } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
 import { ProductionBlueprintWorkspace } from '../components/idea/ProductionBlueprintWorkspace';
 import { IdeaUploadExtractorCard } from '../components/idea/IdeaUploadExtractorCard';
-import type { CreativeBrief, StudioProject } from '../types/studio';
+import { IdeaBoardGallery } from '../components/idea/IdeaBoardGallery';
+import type { CreativeBrief, IdeaBoardItem, StudioProject } from '../types/studio';
 
-type MainTab = 'idea' | 'blueprint' | 'brief' | 'story' | 'script' | 'outline';
+type MainTab = 'idea' | 'board' | 'blueprint' | 'brief' | 'story' | 'script' | 'outline';
+type TemplateCategory = 'All' | 'Cinema' | 'Creator' | 'Commercial';
 
 const GENRE_OPTIONS = [
+  'Feature Movie',
   'Cinematic Realism',
+  'Film Promo / Trailer',
   'Sci-Fi Noir',
   '3D Animated Film',
-  'Commercial Ad',
   'Documentary',
-  'Thriller / Suspense',
+  'Talking Head / YouTube',
+  'Podcast / Interview',
+  'Commercial Ad',
   'Music Video',
+  'Social Reel / Shorts',
   'Brand Story',
 ];
 
@@ -70,12 +89,12 @@ const TONE_OPTIONS = [
   'Minimalist',
 ];
 
-const DURATION_PRESETS = [15, 30, 60, 90, 180];
+const DURATION_PRESETS = [30, 60, 90, 180, 600, 1800, 5400];
 
 const TEMPLATE_LIBRARY: {
   id: string;
   name: string;
-  category: string;
+  category: Exclude<TemplateCategory, 'All'>;
   durationSec: number;
   aspect: StudioProject['aspectRatio'];
   genre: string;
@@ -85,9 +104,21 @@ const TEMPLATE_LIBRARY: {
   idea: string;
 }[] = [
   {
+    id: 'tpl_feature_movie',
+    name: 'Feature Movie',
+    category: 'Cinema',
+    durationSec: 5400,
+    aspect: '2.39:1',
+    genre: 'Feature Movie',
+    toneTags: ['Cinematic', 'Emotional', 'Atmospheric'],
+    platform: 'Theatrical / OTT Streaming',
+    goal: 'Build a full 3-act feature arc with structured scenes, character arcs, and multi-location progression.',
+    idea: 'An estranged sound engineer uncovers an unreleased master tape hiding clues to a decades-old coastal mystery across a three-act journey.',
+  },
+  {
     id: 'tpl_short_film',
     name: 'Short Film',
-    category: 'Narrative',
+    category: 'Cinema',
     durationSec: 90,
     aspect: '16:9',
     genre: 'Sci-Fi Noir',
@@ -97,8 +128,104 @@ const TEMPLATE_LIBRARY: {
     idea: 'In a rain-drenched future city, a quiet archivist discovers an analog tape that reveals a forgotten promise before midnight.',
   },
   {
+    id: 'tpl_film_promo',
+    name: 'Film Promo / Trailer',
+    category: 'Cinema',
+    durationSec: 60,
+    aspect: '2.39:1',
+    genre: 'Film Promo / Trailer',
+    toneTags: ['Tense', 'Fast-Paced', 'Cinematic'],
+    platform: 'Theatrical / YouTube Premiere',
+    goal: 'Hook viewers fast with dramatic montages, percussive sound risers, stinger dialogue, and title cards.',
+    idea: 'High-impact teaser cuts opening on silence and breath, escalating through rhythmic chase frames into an explosive title reveal.',
+  },
+  {
+    id: 'tpl_animated_film',
+    name: 'Animated Film',
+    category: 'Cinema',
+    durationSec: 180,
+    aspect: '16:9',
+    genre: '3D Animated Film',
+    toneTags: ['Uplifting', 'Emotional', 'Cinematic'],
+    platform: 'YouTube / Family Festival',
+    goal: 'Craft expressive stylized worlds, whimsical lighting palettes, and clear character silhouettes.',
+    idea: 'A clockwork paperbird leaves an attic workshop to rescue lost lantern sparks floating above a painterly misty valley.',
+  },
+  {
+    id: 'tpl_documentary',
+    name: 'Documentary',
+    category: 'Cinema',
+    durationSec: 600,
+    aspect: '16:9',
+    genre: 'Documentary',
+    toneTags: ['Atmospheric', 'Emotional', 'Minimalist'],
+    platform: 'YouTube / Broadcast / OTT',
+    goal: 'Blend observational B-roll, archival stills, subject interviews, and grounded voiceover narration.',
+    idea: 'Intimate portrait following deep-sea cable divers and coastal communities preserving undersea fiber links.',
+  },
+  {
+    id: 'tpl_talking_head',
+    name: 'Talking Head / YouTube',
+    category: 'Creator',
+    durationSec: 480,
+    aspect: '16:9',
+    genre: 'Talking Head / YouTube',
+    toneTags: ['Minimalist', 'Uplifting'],
+    platform: 'YouTube (16:9)',
+    goal: 'Open with a sharp 5-second hook, pace presenter A-roll with dynamic B-roll cutaways and lower-thirds.',
+    idea: 'Direct-to-camera deep dive breaking down 5 practical cinematography lighting rules with live visual B-roll comparisons.',
+  },
+  {
+    id: 'tpl_explainer',
+    name: 'Explainer / Tutorial',
+    category: 'Creator',
+    durationSec: 120,
+    aspect: '16:9',
+    genre: 'Explainer / Tutorial',
+    toneTags: ['Uplifting', 'Minimalist'],
+    platform: 'Website / YouTube / LinkedIn',
+    goal: 'Clarify the core user pain point and demonstrate the solution in clear visual chapters.',
+    idea: 'A clean step-by-step visual walkthrough showing how creative teams turn rough notes into finished films inside a unified studio.',
+  },
+  {
+    id: 'tpl_social_reel',
+    name: 'Social Reel / Shorts',
+    category: 'Creator',
+    durationSec: 30,
+    aspect: '9:16',
+    genre: 'Social Reel / Shorts',
+    toneTags: ['Fast-Paced', 'Uplifting'],
+    platform: 'Instagram Reels / TikTok / Shorts',
+    goal: 'Immediate visual hook in frame 1 with punchy vertical framing and captions.',
+    idea: 'Three rapid-fire visual transformations from morning coffee steam to a bustling rooftop creative studio at golden hour.',
+  },
+  {
+    id: 'tpl_podcast',
+    name: 'Podcast / Interview',
+    category: 'Creator',
+    durationSec: 1200,
+    aspect: '16:9',
+    genre: 'Podcast / Interview',
+    toneTags: ['Minimalist', 'Emotional'],
+    platform: 'YouTube / Spotify Video',
+    goal: 'Multi-camera two-shot & closeup coverage with warm key lighting, chapter markers, and highlight clips.',
+    idea: 'Candid two-camera studio conversation with a veteran film composer unpacking iconic score breakdowns.',
+  },
+  {
+    id: 'tpl_music_video',
+    name: 'Music Video',
+    category: 'Commercial',
+    durationSec: 180,
+    aspect: '2.39:1',
+    genre: 'Music Video',
+    toneTags: ['Atmospheric', 'Noir', 'Cinematic'],
+    platform: 'YouTube / Vevo',
+    goal: 'Sync rhythmic visual motifs and dramatic lighting shifts to chorus drops.',
+    idea: 'A lone dancer moves through neon-lit empty transit stations as rain freezes mid-air on every beat drop.',
+  },
+  {
     id: 'tpl_ad',
-    name: 'Advertisement',
+    name: 'Commercial / Ad',
     category: 'Commercial',
     durationSec: 30,
     aspect: '16:9',
@@ -109,46 +236,10 @@ const TEMPLATE_LIBRARY: {
     idea: 'Macro studio shots of a precision matte-black titanium watch emerging from water droplets into warm tungsten key light.',
   },
   {
-    id: 'tpl_explainer',
-    name: 'Explainer',
-    category: 'Product',
-    durationSec: 60,
-    aspect: '16:9',
-    genre: 'Documentary',
-    toneTags: ['Uplifting', 'Minimalist'],
-    platform: 'Website / LinkedIn',
-    goal: 'Clarify the core user pain point and demonstrate the solution in 4 clear beats.',
-    idea: 'A clean visual walkthrough showing how creative teams turn rough notes into finished films inside a unified AI studio.',
-  },
-  {
-    id: 'tpl_music_video',
-    name: 'Music Video',
-    category: 'Visual Art',
-    durationSec: 180,
-    aspect: '2.39:1',
-    genre: 'Music Video',
-    toneTags: ['Atmospheric', 'Noir', 'Cinematic'],
-    platform: 'YouTube / Vevo',
-    goal: 'Sync rhythmic visual motifs and dramatic lighting shifts to chorus drops.',
-    idea: 'A lone dancer moves through neon-lit empty transit stations as rain freezes mid-air on every beat drop.',
-  },
-  {
-    id: 'tpl_social_reel',
-    name: 'Social Reel',
-    category: 'Short-Form',
-    durationSec: 15,
-    aspect: '9:16',
-    genre: 'Commercial Ad',
-    toneTags: ['Fast-Paced', 'Uplifting'],
-    platform: 'Instagram Reels / TikTok / Shorts',
-    goal: 'Immediate visual hook in frame 1 with punchy vertical framing and captions.',
-    idea: 'Three rapid-fire visual transformations from morning coffee steam to a bustling rooftop creative studio at golden hour.',
-  },
-  {
     id: 'tpl_brand_story',
     name: 'Brand Story',
-    category: 'Documentary',
-    durationSec: 60,
+    category: 'Commercial',
+    durationSec: 90,
     aspect: '16:9',
     genre: 'Brand Story',
     toneTags: ['Emotional', 'Cinematic', 'Uplifting'],
@@ -157,6 +248,32 @@ const TEMPLATE_LIBRARY: {
     idea: 'Behind the hands of independent artisans blending traditional craftsmanship with modern sustainable design.',
   },
 ];
+
+function renderTemplateIcon(id: string) {
+  switch (id) {
+    case 'tpl_feature_movie':
+      return <Clapperboard className="w-3.5 h-3.5 text-[#F04B5B] shrink-0" />;
+    case 'tpl_film_promo':
+      return <Megaphone className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
+    case 'tpl_animated_film':
+      return <Palette className="w-3.5 h-3.5 text-violet-400 shrink-0" />;
+    case 'tpl_documentary':
+      return <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
+    case 'tpl_talking_head':
+      return <User className="w-3.5 h-3.5 text-cyan-400 shrink-0" />;
+    case 'tpl_social_reel':
+      return <Smartphone className="w-3.5 h-3.5 text-pink-400 shrink-0" />;
+    case 'tpl_podcast':
+      return <Mic className="w-3.5 h-3.5 text-teal-400 shrink-0" />;
+    case 'tpl_music_video':
+      return <Music className="w-3.5 h-3.5 text-indigo-400 shrink-0" />;
+    case 'tpl_ad':
+    case 'tpl_brand_story':
+      return <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />;
+    default:
+      return <Film className="w-3.5 h-3.5 text-zinc-300 shrink-0" />;
+  }
+}
 
 const DEFAULT_BRIEF: CreativeBrief = {
   goal: 'Create a cohesive visual production ready for storyboard blocking.',
@@ -185,6 +302,8 @@ export function BrainstormPage() {
     saveStoryVersion,
     restoreStoryVersion,
     setStoryVersionStatus,
+    addIdeaBoardItem,
+    resetIdeaWorkspace,
     addGenerationTask,
     updateGenerationTask,
     setStageApproval,
@@ -203,6 +322,11 @@ export function BrainstormPage() {
 
   const [activeTab, setActiveTab] = useState<MainTab>('idea');
   const [navSearch, setNavSearch] = useState('');
+  const [templateCategory, setTemplateCategory] = useState<TemplateCategory>('All');
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [outlineSearch, setOutlineSearch] = useState('');
+  const [outlineActFilter, setOutlineActFilter] = useState<'all' | 'act1' | 'act2' | 'act3'>('all');
+  const [outlineCompact, setOutlineCompact] = useState(false);
   const [buildingPipeline, setBuildingPipeline] = useState(false);
   const [stageGenerating, setStageGenerating] = useState<'brief' | 'story' | 'script' | 'variations' | 'consistency' | 'refine' | null>(null);
   const [refineSuggestion, setRefineSuggestion] = useState<IdeaRefinementResult | null>(null);
@@ -267,14 +391,71 @@ export function BrainstormPage() {
 
   const filteredTemplates = useMemo(() => {
     const q = navSearch.trim().toLowerCase();
-    if (!q) return TEMPLATE_LIBRARY;
-    return TEMPLATE_LIBRARY.filter(
-      (t) =>
+    return TEMPLATE_LIBRARY.filter((t) => {
+      if (templateCategory !== 'All' && t.category !== templateCategory) return false;
+      if (!q) return true;
+      return (
         t.name.toLowerCase().includes(q) ||
         t.category.toLowerCase().includes(q) ||
-        t.genre.toLowerCase().includes(q)
+        t.genre.toLowerCase().includes(q) ||
+        t.goal.toLowerCase().includes(q)
+      );
+    });
+  }, [navSearch, templateCategory]);
+
+  const handleSaveCurrentToBoard = () => {
+    const notes = project.ideaNotes.trim() || rawInputDraft.trim();
+    if (!notes && !project.logline.trim() && !project.storyScript.trim()) {
+      flashNotice('Write an idea or story first before saving to the Idea Board.');
+      return;
+    }
+    const created = addIdeaBoardItem({
+      title: project.title.trim() || `Idea ${(project.ideaBoard ?? []).length + 1}`,
+      format: project.genre || brief.platform || 'Short Film',
+      logline: project.logline,
+      ideaNotes: notes,
+      storyScript: project.storyScript,
+      targetDurationSec: brief.targetDurationSec,
+      estimatedScenes: project.scenes.length || undefined,
+      status: 'developing',
+      tags: brief.toneTags,
+    });
+    flashNotice(`Saved "${created.title}" to Project Idea Board.`);
+  };
+
+  const handleLoadBoardItem = (item: IdeaBoardItem) => {
+    const activeNotes = project.ideaNotes.trim();
+    const alreadySaved = (project.ideaBoard ?? []).some(
+      (b) => b.id !== item.id && b.ideaNotes.trim() === activeNotes && activeNotes.length > 0
     );
-  }, [navSearch]);
+    if (activeNotes && !alreadySaved) {
+      addIdeaBoardItem({
+        title: `${project.title || 'Previous Idea'} (Auto-Saved)`,
+        format: project.genre || 'Short Film',
+        logline: project.logline,
+        ideaNotes: project.ideaNotes,
+        storyScript: project.storyScript,
+        targetDurationSec: brief.targetDurationSec,
+        estimatedScenes: project.scenes.length || undefined,
+        status: 'developing',
+        tags: brief.toneTags,
+      });
+    }
+    updateProjectMeta({
+      logline: item.logline || item.title,
+      ideaNotes: item.ideaNotes,
+      originalIdea: item.ideaNotes,
+      storyScript: item.storyScript ?? '',
+      genre: item.format || project.genre,
+      creativeBrief: {
+        ...brief,
+        targetDurationSec: item.targetDurationSec ?? brief.targetDurationSec,
+      },
+    });
+    setRawInputDraft(item.ideaNotes);
+    setActiveTab('idea');
+    flashNotice(`Loaded "${item.title}" onto active Idea canvas.`);
+  };
 
   const versions = project.storyVersions ?? [];
   const filteredVersions = useMemo(() => {
@@ -819,21 +1000,73 @@ export function BrainstormPage() {
             </span>
           )}
           <button
-            onClick={() => exportIdeaAndStoryMarkdown(project)}
-            className="h-8 px-3 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
-            title="Export Idea & Story Markdown"
+            onClick={handleSaveCurrentToBoard}
+            className="h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Save current idea to Project Idea Board"
           >
-            <Download className="w-4 h-4 text-[#A1A1AA]" />
-            <span>MD</span>
+            <BookmarkPlus className="w-3.5 h-3.5 text-amber-300" />
+            <span className="hidden xl:inline">Save to Board</span>
           </button>
           <button
-            onClick={() => exportAllPromptsTxt(project)}
-            className="h-8 px-3 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
-            title="Export Prompts TXT"
+            onClick={() => exportIdeaAndStoryMarkdown(project)}
+            className="h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Download full Idea, Story, Idea Board & Scenes as Markdown (.md)"
           >
-            <FileText className="w-4 h-4 text-[#A1A1AA]" />
-            <span>TXT</span>
+            <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span>.MD</span>
           </button>
+          <button
+            onClick={() => exportIdeaAndStoryTxt(project)}
+            className="h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Download organized Production Plan & Scenes as Plain Text (.txt)"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span>.TXT</span>
+          </button>
+          <div className="relative">
+            <button
+              onClick={() => setResetConfirmOpen((v) => !v)}
+              className="h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-rose-500/15 hover:border-rose-400/40 text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+              title="Reset Idea Canvas or Full Idea Workspace"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-[#FCA5A5]" />
+              <span className="hidden xl:inline">Reset</span>
+            </button>
+            {resetConfirmOpen && (
+              <div className="absolute right-0 top-10 z-50 w-64 p-3 rounded-xl bg-[#18191E] border border-white/15 shadow-2xl space-y-2 text-[11px]">
+                <p className="font-semibold text-white">Reset Idea Workspace?</p>
+                <p className="text-[#A1A1AA]">
+                  A snapshot backup is saved automatically in Version History.
+                </p>
+                <div className="flex flex-col gap-1.5 pt-1">
+                  <button
+                    onClick={() => {
+                      resetIdeaWorkspace({ keepIdeaBoard: true });
+                      setRawInputDraft('');
+                      setRefineSuggestion(null);
+                      setResetConfirmOpen(false);
+                      flashNotice('Active canvas reset — Idea Board & snapshot preserved.');
+                    }}
+                    className="w-full h-7 px-2.5 rounded-lg bg-[#222222] hover:bg-[#292929] border border-white/10 text-left text-[#F4F4F5] cursor-pointer"
+                  >
+                    Reset Active Draft (Keep Idea Board)
+                  </button>
+                  <button
+                    onClick={() => {
+                      resetIdeaWorkspace({ keepIdeaBoard: false });
+                      setRawInputDraft('');
+                      setRefineSuggestion(null);
+                      setResetConfirmOpen(false);
+                      flashNotice('Reset entire Idea workspace including Idea Board.');
+                    }}
+                    className="w-full h-7 px-2.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-left text-rose-200 cursor-pointer"
+                  >
+                    Reset Everything (Clear Idea Board too)
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
           <button
             onClick={handleApproveAndOpenCast}
             className="cx-btn-primary h-8 px-3.5 text-[12px] inline-flex items-center gap-1.5"
@@ -877,26 +1110,47 @@ export function BrainstormPage() {
               </div>
 
               <div className="flex-1 overflow-y-auto p-3 space-y-5">
-                {/* Template Library */}
+                {/* Template Library (12 Cinema, Creator & Commercial Formats) */}
                 <section>
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA] flex items-center gap-1.5">
                       <Layers className="w-3.5 h-3.5" />
-                      Template Library
+                      Formats &amp; Templates
                     </span>
                     <span className="text-[11px] text-[#A1A1AA]">{filteredTemplates.length}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1 mb-2.5">
+                    {(['All', 'Cinema', 'Creator', 'Commercial'] as const).map((cat) => (
+                      <button
+                        key={cat}
+                        onClick={() => setTemplateCategory(cat)}
+                        className={`px-2 py-0.5 rounded-full text-[10px] border cursor-pointer transition-colors ${
+                          templateCategory === cat
+                            ? 'bg-[#F04B5B]/20 border-[#F04B5B]/55 text-white font-medium'
+                            : 'bg-[#222222] border-white/[0.06] text-[#A1A1AA] hover:text-white'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
                   </div>
                   <div className="space-y-1.5">
                     {filteredTemplates.map((tpl) => (
                       <button
                         key={tpl.id}
                         onClick={() => handleApplyTemplate(tpl)}
-                        className="w-full text-left p-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] transition-colors"
+                        className="w-full text-left p-2.5 rounded-lg bg-[#222222] hover:bg-[#292929] border border-[#292929] transition-colors cursor-pointer"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[12px] font-medium text-[#F4F4F5]">{tpl.name}</span>
-                          <span className="text-[10px] font-mono text-[#A1A1AA]">
-                            {tpl.durationSec}s · {tpl.aspect}
+                          <span className="text-[12px] font-medium text-[#F4F4F5] inline-flex items-center gap-1.5 min-w-0">
+                            {renderTemplateIcon(tpl.id)}
+                            <span className="truncate">{tpl.name}</span>
+                          </span>
+                          <span className="text-[10px] font-mono text-[#A1A1AA] shrink-0">
+                            {tpl.durationSec >= 60
+                              ? `${Math.round(tpl.durationSec / 60)}m`
+                              : `${tpl.durationSec}s`}{' '}
+                            · {tpl.aspect}
                           </span>
                         </div>
                         <p className="text-[11px] text-[#A1A1AA] mt-1 line-clamp-2">{tpl.goal}</p>
@@ -997,31 +1251,42 @@ export function BrainstormPage() {
 
         {/* MAIN CANVAS: 6 Spec Tabs (Idea Input | Production Blueprint | Brief | Story | Script | Cuts) */}
         <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#121212] overflow-hidden">
-          {/* Tab Bar */}
+          {/* Simplified Clean Icon Tab Bar */}
           <div className="min-h-[44px] py-1 shrink-0 border-b border-white/[0.06] bg-[#121212]/35 backdrop-blur-xl px-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1">
               {(
                 [
-                  { id: 'idea', label: '1. Idea Input & Refine' },
-                  { id: 'blueprint', label: `2. Production Blueprint (${project.productionBlueprint?.scenePlans.length ?? project.scenes.length} Scenes · ${project.scenes.length} Shots)` },
-                  { id: 'brief', label: 'Creative Brief' },
-                  { id: 'story', label: 'Story' },
-                  { id: 'script', label: 'Script' },
-                  { id: 'outline', label: `Cuts (${project.scenes.length})` },
-                ] as { id: MainTab; label: string }[]
+                  { id: 'idea', label: 'Idea', icon: Lightbulb },
+                  {
+                    id: 'board',
+                    label: `Idea Board (${(project.ideaBoard ?? []).length})`,
+                    icon: LayoutGrid,
+                  },
+                  {
+                    id: 'blueprint',
+                    label: `Blueprint (${project.productionBlueprint?.scenePlans.length ?? project.scenes.length})`,
+                    icon: Layers,
+                  },
+                  { id: 'brief', label: 'Brief', icon: ClipboardList },
+                  { id: 'story', label: 'Story', icon: BookOpen },
+                  { id: 'script', label: 'Script', icon: FileText },
+                  { id: 'outline', label: `Cuts (${project.scenes.length})`, icon: Scissors },
+                ] as { id: MainTab; label: string; icon: typeof Lightbulb }[]
               ).map((tab) => {
                 const active = activeTab === tab.id;
+                const Icon = tab.icon;
                 return (
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`h-8 px-3 rounded-lg text-[12px] font-medium border transition-all whitespace-nowrap cursor-pointer ${
+                    className={`h-8 px-2.5 rounded-lg text-[12px] font-medium border transition-all whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
                       active
                         ? 'border-[#F04B5B]/50 bg-gradient-to-r from-[#F04B5B]/26 to-[#DC2626]/20 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
                         : 'border-transparent text-[#A1A1AA] hover:text-white hover:bg-white/[0.06]'
                     }`}
                   >
-                    {tab.label}
+                    <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#F04B5B]' : 'text-zinc-400'}`} />
+                    <span>{tab.label}</span>
                   </button>
                 );
               })}
@@ -1119,18 +1384,19 @@ export function BrainstormPage() {
                 </div>
 
                 {!project.ideaNotes.trim() && (
-                  <div className="p-4 rounded bg-[#1C1C1C] border border-dashed border-[#292929] space-y-2.5">
+                  <div className="p-4 rounded-xl bg-[#1C1C1C] border border-dashed border-[#292929] space-y-2.5">
                     <p className="text-[13px] font-medium text-[#F4F4F5]">
-                      Write your video idea in any language, or start from a starter template.
+                      Write your video idea in any language, or pick a production format:
                     </p>
-                    <div className="flex flex-wrap gap-2">
-                      {TEMPLATE_LIBRARY.slice(0, 4).map((tpl) => (
+                    <div className="flex flex-wrap gap-1.5">
+                      {TEMPLATE_LIBRARY.slice(0, 8).map((tpl) => (
                         <button
                           key={tpl.id}
                           onClick={() => applyTemplateNow(tpl, 'replace')}
-                          className="h-7 px-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[11px] text-[#F4F4F5]"
+                          className="h-7 px-2.5 rounded-lg bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[11px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
                         >
-                          {tpl.name} ({tpl.durationSec}s)
+                          {renderTemplateIcon(tpl.id)}
+                          <span>{tpl.name}</span>
                         </button>
                       ))}
                     </div>
@@ -1920,20 +2186,71 @@ export function BrainstormPage() {
               </div>
             )}
 
+            {activeTab === 'board' && (
+              <IdeaBoardGallery
+                formats={TEMPLATE_LIBRARY.map((t) => t.name)}
+                onSaveCurrentToBoard={handleSaveCurrentToBoard}
+                onLoadToCanvas={handleLoadBoardItem}
+                onNotify={flashNotice}
+              />
+            )}
+
             {activeTab === 'outline' && (
               <div className="max-w-5xl mx-auto space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-[12px] text-[#A1A1AA]">
                     {project.scenes.length} Scenes · {totalSceneDuration}s Total ·{' '}
                     <span className="text-[#34D399]">{approvedScenesCount} Approved</span>
                   </div>
-                  <button
-                    onClick={() => addScene()}
-                    className="h-8 px-3 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[12px] font-medium text-[#F4F4F5] inline-flex items-center gap-1.5"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Scene</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="relative">
+                      <Search className="w-3 h-3 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        value={outlineSearch}
+                        onChange={(e) => setOutlineSearch(e.target.value)}
+                        placeholder="Filter scenes..."
+                        className="h-8 w-40 pl-7 pr-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                      />
+                    </div>
+                    <select
+                      value={outlineActFilter}
+                      onChange={(e) =>
+                        setOutlineActFilter(e.target.value as 'all' | 'act1' | 'act2' | 'act3')
+                      }
+                      className="h-8 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5]"
+                    >
+                      <option value="all">All Acts</option>
+                      <option value="act1">Act I (Setup)</option>
+                      <option value="act2">Act II (Conflict)</option>
+                      <option value="act3">Act III (Climax)</option>
+                    </select>
+                    <button
+                      onClick={() => setOutlineCompact((v) => !v)}
+                      className={`h-8 px-2.5 rounded border text-[11px] cursor-pointer ${
+                        outlineCompact
+                          ? 'bg-[#F04B5B]/20 border-[#F04B5B]/50 text-white'
+                          : 'bg-[#222222] border-[#292929] text-[#A1A1AA] hover:text-white'
+                      }`}
+                    >
+                      {outlineCompact ? 'Compact List' : 'Detailed'}
+                    </button>
+                    <button
+                      onClick={() => {
+                        for (let i = 0; i < 5; i += 1) addScene();
+                        flashNotice('Added 5 new scenes for large-scale structuring.');
+                      }}
+                      className="h-8 px-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[11px] text-[#F4F4F5] cursor-pointer"
+                    >
+                      +5 Scenes
+                    </button>
+                    <button
+                      onClick={() => addScene()}
+                      className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-[12px] font-medium text-white inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Scene</span>
+                    </button>
+                  </div>
                 </div>
 
                 {project.scenes.length === 0 ? (
@@ -1941,140 +2258,157 @@ export function BrainstormPage() {
                     <Film className="w-6 h-6 text-[#A1A1AA] mx-auto" />
                     <p className="text-[13px] text-[#F4F4F5]">No scenes in outline yet</p>
                     <p className="text-[12px] text-[#A1A1AA]">
-                      Click "Generate Script & Scenes" or add a scene manually.
+                      Click &ldquo;Auto-Build Blueprint&rdquo; or add a scene (or batch +5 scenes) manually.
                     </p>
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
-                    {project.scenes.map((scene, idx) => {
-                      const status = scene.approvalStatus ?? 'draft';
-                      return (
-                        <div
-                          key={scene.id}
-                          className="p-3.5 rounded bg-[#1C1C1C] border border-[#292929] space-y-2.5"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 flex-1 min-w-0">
-                              <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#222222] border border-[#292929] text-[#A1A1AA]">
-                                S{String(idx + 1).padStart(2, '0')}
-                              </span>
-                              <input
-                                value={scene.title}
-                                onChange={(e) => updateScene(scene.id, { title: e.target.value })}
-                                className="flex-1 min-w-0 bg-transparent text-[13px] font-medium text-[#F4F4F5] focus:outline-none border-b border-transparent focus:border-[#F04B5B]"
-                              />
-                            </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <div className="flex items-center gap-1 bg-[#222222] border border-[#292929] rounded px-2 h-7">
-                                <Clock className="w-3 h-3 text-[#A1A1AA]" />
+                  <div className="space-y-2">
+                    {project.scenes
+                      .map((scene, idx) => ({ scene, idx }))
+                      .filter(({ scene, idx }) => {
+                        const actSize = Math.max(1, Math.ceil(project.scenes.length / 3));
+                        if (outlineActFilter === 'act1' && idx >= actSize) return false;
+                        if (outlineActFilter === 'act2' && (idx < actSize || idx >= actSize * 2)) return false;
+                        if (outlineActFilter === 'act3' && idx < actSize * 2) return false;
+                        const q = outlineSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          scene.title.toLowerCase().includes(q) ||
+                          scene.description.toLowerCase().includes(q) ||
+                          (scene.voiceoverText || '').toLowerCase().includes(q)
+                        );
+                      })
+                      .map(({ scene, idx }) => {
+                        const status = scene.approvalStatus ?? 'draft';
+                        return (
+                          <div
+                            key={scene.id}
+                            className={`${outlineCompact ? 'px-3 py-2' : 'p-3.5'} rounded bg-[#1C1C1C] border border-[#292929] space-y-2`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 flex-1 min-w-0">
+                                <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#222222] border border-[#292929] text-[#A1A1AA]">
+                                  S{String(idx + 1).padStart(2, '0')}
+                                </span>
                                 <input
-                                  type="number"
-                                  min={1}
-                                  max={60}
-                                  value={scene.durationSec}
-                                  onChange={(e) =>
+                                  value={scene.title}
+                                  onChange={(e) => updateScene(scene.id, { title: e.target.value })}
+                                  className="flex-1 min-w-0 bg-transparent text-[13px] font-medium text-[#F4F4F5] focus:outline-none border-b border-transparent focus:border-[#F04B5B]"
+                                />
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <div className="flex items-center gap-1 bg-[#222222] border border-[#292929] rounded px-2 h-7">
+                                  <Clock className="w-3 h-3 text-[#A1A1AA]" />
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    max={60}
+                                    value={scene.durationSec}
+                                    onChange={(e) =>
+                                      updateScene(scene.id, {
+                                        durationSec: Math.max(1, Number(e.target.value) || 4),
+                                      })
+                                    }
+                                    className="w-9 bg-transparent text-[11px] font-mono text-[#F4F4F5] focus:outline-none text-right"
+                                  />
+                                  <span className="text-[10px] text-[#A1A1AA]">s</span>
+                                </div>
+                                <button
+                                  onClick={() =>
                                     updateScene(scene.id, {
-                                      durationSec: Math.max(1, Number(e.target.value) || 4),
+                                      approvalStatus:
+                                        status === 'approved'
+                                          ? 'draft'
+                                          : status === 'in_review'
+                                          ? 'approved'
+                                          : 'in_review',
                                     })
                                   }
-                                  className="w-9 bg-transparent text-[11px] font-mono text-[#F4F4F5] focus:outline-none text-right"
-                                />
-                                <span className="text-[10px] text-[#A1A1AA]">s</span>
-                              </div>
-                              <button
-                                onClick={() =>
-                                  updateScene(scene.id, {
-                                    approvalStatus:
-                                      status === 'approved'
-                                        ? 'draft'
-                                        : status === 'in_review'
-                                        ? 'approved'
-                                        : 'in_review',
-                                  })
-                                }
-                                className={`h-7 px-2 rounded text-[11px] border inline-flex items-center gap-1 ${
-                                  status === 'approved'
-                                    ? 'border-[#34D399]/40 bg-[#34D399]/10 text-[#34D399]'
+                                  className={`h-7 px-2 rounded text-[11px] border inline-flex items-center gap-1 ${
+                                    status === 'approved'
+                                      ? 'border-[#34D399]/40 bg-[#34D399]/10 text-[#34D399]'
+                                      : status === 'in_review'
+                                      ? 'border-[#E7A33E]/40 bg-[#E7A33E]/10 text-[#E7A33E]'
+                                      : 'border-[#292929] bg-[#222222] text-[#A1A1AA]'
+                                  }`}
+                                >
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  {status === 'approved'
+                                    ? 'Approved'
                                     : status === 'in_review'
-                                    ? 'border-[#E7A33E]/40 bg-[#E7A33E]/10 text-[#E7A33E]'
-                                    : 'border-[#292929] bg-[#222222] text-[#A1A1AA]'
-                                }`}
-                              >
-                                <CheckCircle2 className="w-3 h-3" />
-                                {status === 'approved'
-                                  ? 'Approved'
-                                  : status === 'in_review'
-                                  ? 'In Review'
-                                  : 'Draft'}
-                              </button>
-                              <button
-                                disabled={idx === 0}
-                                onClick={() => reorderScenes(idx, idx - 1)}
-                                title="Move Up"
-                                className="p-1.5 rounded bg-[#222222] border border-[#292929] text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-30"
-                              >
-                                <ArrowUp className="w-3 h-3" />
-                              </button>
-                              <button
-                                disabled={idx === project.scenes.length - 1}
-                                onClick={() => reorderScenes(idx, idx + 1)}
-                                title="Move Down"
-                                className="p-1.5 rounded bg-[#222222] border border-[#292929] text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-30"
-                              >
-                                <ArrowDown className="w-3 h-3" />
-                              </button>
-                              <button
-                                onClick={() => duplicateScene(scene.id)}
-                                title="Duplicate Scene"
-                                className="p-1.5 rounded bg-[#222222] border border-[#292929] text-[#A1A1AA] hover:text-[#F4F4F5]"
-                              >
-                                <Copy className="w-3 h-3" />
-                              </button>
-                              {confirmDeleteSceneId === scene.id ? (
-                                <button
-                                  onClick={() => {
-                                    deleteScene(scene.id);
-                                    setConfirmDeleteSceneId(null);
-                                  }}
-                                  className="h-7 px-2 rounded bg-[#F87171] text-white text-[11px] font-medium"
-                                >
-                                  Confirm
+                                    ? 'In Review'
+                                    : 'Draft'}
                                 </button>
-                              ) : (
                                 <button
-                                  onClick={() => setConfirmDeleteSceneId(scene.id)}
-                                  title="Delete Scene"
-                                  className="p-1.5 rounded bg-[#222222] border border-[#292929] text-[#A1A1AA] hover:text-[#F87171]"
+                                  disabled={idx === 0}
+                                  onClick={() => reorderScenes(idx, idx - 1)}
+                                  title="Move Up"
+                                  className="p-1.5 rounded bg-[#222222] border border-[#292929] text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-30"
                                 >
-                                  <Trash2 className="w-3 h-3" />
+                                  <ArrowUp className="w-3 h-3" />
                                 </button>
-                              )}
+                                <button
+                                  disabled={idx === project.scenes.length - 1}
+                                  onClick={() => reorderScenes(idx, idx + 1)}
+                                  title="Move Down"
+                                  className="p-1.5 rounded bg-[#222222] border border-[#292929] text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-30"
+                                >
+                                  <ArrowDown className="w-3 h-3" />
+                                </button>
+                                <button
+                                  onClick={() => duplicateScene(scene.id)}
+                                  title="Duplicate Scene"
+                                  className="p-1.5 rounded bg-[#222222] border border-[#292929] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                                >
+                                  <Copy className="w-3 h-3" />
+                                </button>
+                                {confirmDeleteSceneId === scene.id ? (
+                                  <button
+                                    onClick={() => {
+                                      deleteScene(scene.id);
+                                      setConfirmDeleteSceneId(null);
+                                    }}
+                                    className="h-7 px-2 rounded bg-[#F87171] text-white text-[11px] font-medium"
+                                  >
+                                    Confirm
+                                  </button>
+                                ) : (
+                                  <button
+                                    onClick={() => setConfirmDeleteSceneId(scene.id)}
+                                    title="Delete Scene"
+                                    className="p-1.5 rounded bg-[#222222] border border-[#292929] text-[#A1A1AA] hover:text-[#F87171]"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
                             </div>
-                          </div>
 
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                            <textarea
-                              value={scene.description}
-                              onChange={(e) =>
-                                updateScene(scene.id, { description: e.target.value })
-                              }
-                              rows={2}
-                              placeholder="Visual action description..."
-                              className="w-full p-2 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] placeholder:text-[#A1A1AA]/50 focus:outline-none focus:border-[#F04B5B]"
-                            />
-                            <textarea
-                              value={scene.voiceoverText || scene.dialogue}
-                              onChange={(e) =>
-                                updateScene(scene.id, { voiceoverText: e.target.value })
-                              }
-                              rows={2}
-                              placeholder="Dialogue or voiceover beat..."
-                              className="w-full p-2 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] placeholder:text-[#A1A1AA]/50 focus:outline-none focus:border-[#F04B5B]"
-                            />
+                            {!outlineCompact && (
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                <textarea
+                                  value={scene.description}
+                                  onChange={(e) =>
+                                    updateScene(scene.id, { description: e.target.value })
+                                  }
+                                  rows={2}
+                                  placeholder="Visual action description..."
+                                  className="w-full p-2 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] placeholder:text-[#A1A1AA]/50 focus:outline-none focus:border-[#F04B5B]"
+                                />
+                                <textarea
+                                  value={scene.voiceoverText || scene.dialogue}
+                                  onChange={(e) =>
+                                    updateScene(scene.id, { voiceoverText: e.target.value })
+                                  }
+                                  rows={2}
+                                  placeholder="Dialogue or voiceover beat..."
+                                  className="w-full p-2 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] placeholder:text-[#A1A1AA]/50 focus:outline-none focus:border-[#F04B5B]"
+                                />
+                              </div>
+                            )}
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
                   </div>
                 )}
               </div>
