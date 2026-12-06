@@ -1,6 +1,11 @@
 import test from 'node:test';
 import { AI_CONTROL_GROUPS, runStudioAICommand } from '../src/services/aiStudioActions';
 import {
+  ALL_BUILT_IN_FREE_FONTS,
+  COMMON_SYSTEM_FONTS,
+  getMergedFontList,
+} from '../src/utils/studioFonts';
+import {
   UPSCAYL_MODELS,
   buildUpscaylCliArgs,
   sanitizeUpscaylGpuId,
@@ -879,4 +884,17 @@ test('13. Upscayl-NCNN registry, CLI argument builder & sanitization work cleanl
     '15',
     '-x',
   ]);
+});
+
+test('14. Built-in free Studio fonts include global Unicode families and merge OS fonts cleanly', () => {
+  assert.ok(ALL_BUILT_IN_FREE_FONTS.length >= 25, 'Expected comprehensive built-in free font library');
+  assert.ok(ALL_BUILT_IN_FREE_FONTS.includes('Inter'));
+  assert.ok(ALL_BUILT_IN_FREE_FONTS.includes('Bebas Neue'));
+  assert.ok(ALL_BUILT_IN_FREE_FONTS.includes('Noto Sans Bengali'));
+  assert.ok(ALL_BUILT_IN_FREE_FONTS.includes('Noto Sans Arabic'));
+  assert.ok(COMMON_SYSTEM_FONTS.includes('Segoe UI'));
+
+  const merged = getMergedFontList(['Inter', 'Custom OS Font', 'Times New Roman']);
+  assert.ok(merged.includes('Custom OS Font'));
+  assert.equal(merged.filter((f) => f === 'Inter').length, 1);
 });

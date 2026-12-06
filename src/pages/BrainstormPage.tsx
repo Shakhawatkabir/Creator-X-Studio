@@ -324,7 +324,7 @@ export function BrainstormPage() {
     if (stageGenerating || buildingPipeline) return;
     const baseIdea = project.ideaNotes.trim() || project.logline.trim();
     if (!baseIdea) {
-      flashNotice('আপনার ভিডিওর আইডিয়া লিখুন আগে (Enter an idea first).');
+      flashNotice('Enter your video idea first to continue.');
       return;
     }
     setStageGenerating(stage);
@@ -593,7 +593,7 @@ export function BrainstormPage() {
   const handleRefineRawIdea = async (generateAlternative = false) => {
     const raw = (rawInputDraft || project.originalIdea || project.ideaNotes || project.logline).trim();
     if (!raw || stageGenerating) {
-      flashNotice('আপনার raw আইডিয়া লিখুন আগে (Write a rough idea first).');
+      flashNotice('Write a rough idea first before refining.');
       return;
     }
     if (!project.originalIdea) {
@@ -1120,7 +1120,7 @@ export function BrainstormPage() {
                 {!project.ideaNotes.trim() && (
                   <div className="p-4 rounded bg-[#1C1C1C] border border-dashed border-[#292929] space-y-2.5">
                     <p className="text-[13px] font-medium text-[#F4F4F5]">
-                      আপনার ভিডিওর আইডিয়া লিখুন। চাইলে একটি starter template দিয়ে শুরু করুন।
+                      Write your video idea in any language, or start from a starter template.
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {TEMPLATE_LIBRARY.slice(0, 4).map((tpl) => (
@@ -1249,7 +1249,7 @@ export function BrainstormPage() {
                       });
                     }}
                     rows={5}
-                    placeholder="যেকোনো ভাষায় আপনার আইডিয়া লিখুন (e.g. 'ekta bristy veja rate ekjon courier neon sohor par hoye ekta drive pouchabe...') — AI ভুল ঠিক করে পুরো Production Blueprint সেট করবে..."
+                    placeholder="Write your idea in any language (English, Bengali, Hindi, Arabic, Japanese, etc.) — AI will refine it and build your complete Production Blueprint..."
                     className="w-full p-3.5 rounded-xl bg-[#121212] border border-white/10 text-[13px] leading-relaxed text-[#F4F4F5] placeholder:text-[#A1A1AA]/50 focus:outline-none focus:border-[#F04B5B] resize-y"
                   />
 
@@ -1682,7 +1682,7 @@ export function BrainstormPage() {
                         placeholder="Quick Pick Language..."
                         options={[
                           'English / Bengali',
-                          'Bengali (বাংলা)',
+                          'Bengali',
                           'Banglish (Mixed Natural)',
                           'English',
                           'Bengali Audio + English Subtitles',

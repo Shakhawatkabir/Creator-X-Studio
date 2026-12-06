@@ -9,18 +9,11 @@ import {
 } from 'lucide-react';
 import type { OverlayClipItem } from '../../types/studio';
 import { useStudioStore } from '../../store/useStudioStore';
-
-const FONT_FAMILIES = [
-  'Open Sans',
-  'Inter',
-  'Montserrat',
-  'Poppins',
-  'Playfair Display',
-  'Georgia',
-  'Impact',
-  'JetBrains Mono',
-  'Arial',
-];
+import {
+  BUILT_IN_FREE_FONT_GROUPS,
+  COMMON_SYSTEM_FONTS,
+  loadLocalSystemFonts,
+} from '../../utils/studioFonts';
 
 const FONT_FACES = [
   { label: 'Regular', weight: '400' },
@@ -79,7 +72,20 @@ export function EditInspectorTitle({
   onDelete: () => void;
 }) {
   const [subTab, setSubTab] = useState<'title' | 'settings'>('title');
+  const [osFonts, setOsFonts] = useState<string[]>([]);
+  const [loadingOsFonts, setLoadingOsFonts] = useState(false);
   const showFontPreviews = useStudioStore((s) => s.uiPreferences.showFontPreviews);
+
+  const handleLoadSystemFonts = async () => {
+    if (loadingOsFonts) return;
+    setLoadingOsFonts(true);
+    try {
+      const res = await loadLocalSystemFonts();
+      setOsFonts(res.fonts);
+    } finally {
+      setLoadingOsFonts(false);
+    }
+  };
   const isTitle = overlay.kind === 'title' || overlay.kind === 'lower-third';
 
   const shadow = overlay.dropShadow ?? {
@@ -204,22 +210,48 @@ export function EditInspectorTitle({
                   <div className="text-[11px] font-semibold text-zinc-200">Formatting</div>
                   <div className="grid grid-cols-12 items-center gap-1.5">
                     <span className="col-span-4 text-right text-zinc-400">Font</span>
-                    <select
-                      value={overlay.fontFamily || 'Open Sans'}
-                      onChange={(e) => onUpdate({ fontFamily: e.target.value })}
-                      style={showFontPreviews ? { fontFamily: overlay.fontFamily || 'Open Sans' } : undefined}
-                      className="col-span-8 studio-input rounded px-2 py-1 text-zinc-100"
-                    >
-                      {FONT_FAMILIES.map((f) => (
-                        <option
-                          key={f}
-                          value={f}
-                          style={showFontPreviews ? { fontFamily: f } : undefined}
-                        >
-                          {f}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="col-span-8 flex items-center gap-1">
+                      <select
+                        value={overlay.fontFamily || 'Inter'}
+                        onChange={(e) => onUpdate({ fontFamily: e.target.value })}
+                        style={showFontPreviews ? { fontFamily: overlay.fontFamily || 'Inter' } : undefined}
+                        className="flex-1 min-w-0 studio-input rounded px-2 py-1 text-zinc-100"
+                      >
+                        {BUILT_IN_FREE_FONT_GROUPS.map((grp) => (
+                          <optgroup key={grp.group} label={grp.group}>
+                            {grp.fonts.map((f) => (
+                              <option
+                                key={f}
+                                value={f}
+                                style={showFontPreviews ? { fontFamily: f } : undefined}
+                              >
+                                {f}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                        <optgroup label={osFonts.length > 0 ? `System Fonts (${osFonts.length})` : 'System Fonts'}>
+                          {(osFonts.length > 0 ? osFonts : COMMON_SYSTEM_FONTS).map((f) => (
+                            <option
+                              key={`sys_${f}`}
+                              value={f}
+                              style={showFontPreviews ? { fontFamily: f } : undefined}
+                            >
+                              {f}
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => void handleLoadSystemFonts()}
+                        disabled={loadingOsFonts}
+                        title="Load all fonts installed on your computer"
+                        className="px-2 py-1 rounded bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 text-[10px] text-zinc-200 shrink-0 cursor-pointer"
+                      >
+                        {loadingOsFonts ? '...' : osFonts.length > 0 ? `${osFonts.length}` : 'OS'}
+                      </button>
+                    </div>
                   </div>
                   <div className="grid grid-cols-12 items-center gap-1.5">
                     <span className="col-span-4 text-right text-zinc-400">Font Face</span>

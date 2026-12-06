@@ -100,7 +100,7 @@ export const DEFAULT_OPENROUTER_TASK_MODELS: Record<AITaskKind, string> = {
   storyboard: 'nvidia/nemotron-3-ultra-550b-a55b:free',
   visual: 'nvidia/nemotron-3.5-super-vl:free',
   reasoning: 'nvidia/nemotron-3-ultra-550b-a55b:free',
-  chat: 'nvidia/nemotron-3.5-lightning:free',
+  chat: 'nvidia/nemotron-3-ultra-550b-a55b:free',
 };
 
 export const TASK_ROUTING_META: {

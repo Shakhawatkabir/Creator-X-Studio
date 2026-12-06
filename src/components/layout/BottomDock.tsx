@@ -248,14 +248,14 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
               >
                 <div className="relative flex items-center justify-center">
                   <Icon
-                    className={`w-[22px] h-[22px] transition-transform ${
+                    className={`w-[21px] h-[21px] transition-transform ${
                       isActive ? 'text-[#F04B5B] scale-105' : 'text-zinc-300'
                     }`}
                   />
                   {isStageApproved ? (
                     <span
                       title="Stage Approved"
-                      className="w-2 h-2 rounded-full bg-[#22C55E] border border-black/80 ml-1.5 shrink-0 shadow-[0_0_7px_rgba(34,197,94,0.85)]"
+                      className="absolute -top-0.5 -right-1.5 w-1.5 h-1.5 rounded-full bg-[#22C55E] shadow-[0_0_5px_rgba(34,197,94,0.9)]"
                     />
                   ) : hasPendingStep ? (
                     <span
@@ -264,28 +264,18 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
                           ? 'Upstream Modified — Needs Re-Approval'
                           : `Important step pending: ${missingSteps[0]?.label}`
                       }
-                      className="w-2 h-2 rounded-full bg-[#F59E0B] border border-black/80 ml-1.5 shrink-0 shadow-[0_0_6px_rgba(245,158,11,0.8)]"
+                      className="absolute -top-0.5 -right-1.5 w-1.5 h-1.5 rounded-full bg-[#F59E0B] shadow-[0_0_5px_rgba(245,158,11,0.85)]"
                     />
                   ) : null}
                 </div>
-                <div className="flex items-center justify-center gap-1 leading-none">
+                <div className="flex items-center justify-center leading-none">
                   <span
-                    className={`text-[11px] font-medium tracking-wide whitespace-nowrap ${isActive ? 'text-white font-semibold' : 'text-zinc-300'
-                      }`}
+                    className={`text-[11px] font-medium tracking-wide whitespace-nowrap ${
+                      isActive ? 'text-white font-semibold' : 'text-zinc-300'
+                    }`}
                   >
                     {page.label}
                   </span>
-                  {count && (
-                    <span
-                      title={count.tooltip}
-                      className={`hidden xl:inline-flex items-center justify-center text-[9.5px] font-mono px-1.5 h-[15px] rounded-md border whitespace-nowrap ${isActive
-                          ? 'bg-[#F04B5B] border-white/30 text-white'
-                          : 'bg-white/[0.08] border-white/15 text-zinc-300'
-                        }`}
-                    >
-                      {count.value}
-                    </span>
-                  )}
                 </div>
                 {isActive && (
                   <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#EF4444] shadow-[0_0_10px_rgba(239,68,68,0.85)]" />

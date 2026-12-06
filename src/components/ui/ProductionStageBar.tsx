@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle,
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
@@ -81,10 +80,6 @@ export function ProductionStageBar() {
   const criticalCount = allWarnings.filter((w) => w.severity === 'critical').length;
   const warningCount = allWarnings.filter((w) => w.severity === 'warning').length;
 
-  const handleStageSelect = (stId: PreProdStageId) => {
-    setActivePage(stId);
-  };
-
   const handleApproveAndNext = () => {
     if (hasRedBlocker) {
       setDiagOpen(true);
@@ -157,80 +152,20 @@ export function ProductionStageBar() {
 
   return (
     <div className="relative shrink-0 lg-glass-soft border-b border-white/[0.08] px-4 py-2 flex flex-wrap items-center justify-between gap-2 select-none z-30">
-      {/* Left: 5-Stage Pipeline (All Unlocked — With Important-Step Signal Indicators) */}
-      <div className="flex items-center gap-1 overflow-x-auto min-w-0">
-        {STAGES.map((st, idx) => {
-          const isActive = st.id === activePage;
-          const report = reports[st.id];
-          const pendingEarlier = getMissingImportantSteps(project, st.id);
-          const stale = Boolean(project.stageApprovals?.[st.id]?.stale);
-
-          return (
-            <div key={st.id} className="flex items-center gap-1 shrink-0">
-              <button
-                onClick={() => handleStageSelect(st.id)}
-                title={`${st.num} ${st.label} [${report.state}] · Score ${report.score}%${
-                  pendingEarlier.length > 0
-                    ? ` · Important earlier step pending: ${pendingEarlier.map((m) => m.label).join(', ')}`
-                    : ''
-                }`}
-                className={`h-8 px-3 rounded-lg border text-[12px] font-medium inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
-                  isActive
-                    ? 'lg-glass-pill-active text-white'
-                    : report.signal === 'APPROVED'
-                      ? 'border-[#34D399]/30 bg-[#34D399]/8 text-[#6EE7B7] hover:bg-[#34D399]/14 hover:border-[#34D399]/45'
-                      : report.signal === 'RED'
-                        ? 'border-[#F87171]/30 bg-[#F87171]/8 text-rose-100/90 hover:bg-[#F87171]/14 hover:border-[#F87171]/45'
-                        : report.signal === 'AMBER'
-                          ? 'border-amber-400/30 bg-amber-400/8 text-amber-200 hover:bg-amber-400/14 hover:border-amber-400/45'
-                          : 'border-white/12 bg-white/[0.05] text-[#6EE7B7] hover:bg-white/[0.09]'
-                }`}
-              >
-                {report.signal === 'APPROVED' ? (
-                  <span className="w-2 h-2 rounded-full bg-[#34D399] shadow-[0_0_8px_#34D399] shrink-0" />
-                ) : report.signal === 'GREEN' ? (
-                  <span className="relative flex h-2 w-2 shrink-0">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#34D399] opacity-70" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[#34D399]" />
-                  </span>
-                ) : report.signal === 'AMBER' ? (
-                  <span className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.75)] shrink-0" />
-                ) : (
-                  <span className="w-2 h-2 rounded-full bg-[#F87171] shadow-[0_0_8px_#F87171] shrink-0" />
-                )}
-                <span className="font-mono text-[10.5px] opacity-65">{st.num}</span>
-                <span>{st.label}</span>
-                {stale && (
-                  <span className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">
-                    STALE
-                  </span>
-                )}
-              </button>
-              {idx < STAGES.length - 1 && (
-                <ArrowRight className="w-3.5 h-3.5 text-white/25 shrink-0" />
-              )}
-            </div>
-          );
-        })}
-
-        {/* Current Stage Blocker / Warning Pill — clickable to open Diagnostics */}
-        {currentReport.blockers.length > 0 ? (
-          <button
-            onClick={() => setDiagOpen((v) => !v)}
-            className="hidden lg:inline-flex items-center gap-1.5 ml-1.5 h-8 px-3 rounded-lg bg-[#F87171]/15 hover:bg-[#F87171]/25 border border-[#F87171]/40 text-[11.5px] text-[#FCA5A5] shrink-0 cursor-pointer"
-          >
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-[230px]">{currentReport.blockers[0].title}</span>
-          </button>
-        ) : currentReport.warnings.length > 0 ? (
-          <button
-            onClick={() => setDiagOpen((v) => !v)}
-            className="hidden lg:inline-flex items-center gap-1.5 ml-1.5 h-8 px-3 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-[11.5px] text-amber-300 shrink-0 cursor-pointer"
-          >
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-[220px]">{currentReport.warnings[0].title}</span>
-          </button>
-        ) : null}
+      {/* Left: Clean Active Stage Title (Bottom Dock handles workspace switching) */}
+      <div className="flex items-center gap-2 min-w-0">
+        <span className="inline-flex items-center gap-2 text-xs font-semibold text-white tracking-tight">
+          <span
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+              currentReport.signal === 'APPROVED' || currentReport.signal === 'GREEN'
+                ? 'bg-[#22C55E] shadow-[0_0_6px_rgba(34,197,94,0.8)]'
+                : currentReport.signal === 'AMBER'
+                  ? 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.8)]'
+                  : 'bg-[#F04B5B] shadow-[0_0_6px_rgba(240,75,91,0.8)]'
+            }`}
+          />
+          <span>{currentStage.label} Workspace</span>
+        </span>
       </div>
 
       {/* Right: Diagnostics + Agent Power + .cxstudio Export/Import + Explicit Approval Gate */}
