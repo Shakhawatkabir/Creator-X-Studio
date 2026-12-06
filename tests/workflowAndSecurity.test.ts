@@ -12,6 +12,15 @@ import {
   extractActionableIdeaFromUploads,
 } from '../src/services/ideaExtractor';
 import {
+  WORKFORCE_42_SKILLS,
+  WORKFORCE_AGENTS,
+  evaluateSkillProposalInSandbox,
+} from '../src/services/workforceRegistry';
+import {
+  selectRelevantDepartments,
+  useWorkforceStore,
+} from '../src/store/useWorkforceStore';
+import {
   UPSCAYL_MODELS,
   buildUpscaylCliArgs,
   sanitizeUpscaylGpuId,
@@ -1020,4 +1029,52 @@ test('16. Dynamic Video/Audio tracks add/remove and clips move freely across lay
   } finally {
     useStudioStore.getState().importProjectJson(beforeProject);
   }
+});
+
+test('17. AI Agent Workforce OS: 42-Skill Catalogue, role hierarchy, sandbox security & skill proposal', () => {
+  const catalogue42 = WORKFORCE_42_SKILLS.filter((s) => s.catalogueIndex !== null);
+  assert.equal(catalogue42.length, 42, 'Expected exact 42-tool skill catalogue');
+  assert.equal(catalogue42.filter((s) => s.department === 'image').length, 14);
+  assert.equal(catalogue42.filter((s) => s.department === 'video').length, 11);
+  assert.equal(catalogue42.filter((s) => s.department === 'story').length, 5);
+  assert.equal(catalogue42.filter((s) => s.department === 'characters').length, 7);
+  assert.equal(catalogue42.filter((s) => s.department === 'audio').length, 5);
+
+  // Cross-department Post-Production & QC exists and is NOT falsely counted in the 42 catalogue
+  const postQc = WORKFORCE_42_SKILLS.find((s) => s.department === 'post_qc');
+  assert.ok(postQc && postQc.catalogueIndex === null);
+
+  // Hierarchy roles
+  assert.equal(WORKFORCE_AGENTS.filter((a) => a.tier === 'team_head').length, 1);
+  assert.equal(WORKFORCE_AGENTS.filter((a) => a.tier === 'orchestrator').length, 1);
+  assert.equal(WORKFORCE_AGENTS.filter((a) => a.tier === 'manager').length, 6);
+  assert.equal(WORKFORCE_AGENTS.filter((a) => a.tier === 'shared').length, 6);
+
+  // Selective department routing skips irrelevant departments
+  assert.deepEqual(selectRelevantDepartments('Create audio only podcast voiceover'), ['audio', 'post_qc']);
+  assert.deepEqual(selectRelevantDepartments('Generate thumbnail only for YouTube'), ['image', 'post_qc']);
+
+  // Sandbox blocks dangerous shell/privilege escalation
+  const unsafe = evaluateSkillProposalInSandbox({
+    name: 'Bad Skill',
+    description: 'Unsafe',
+    instructions: 'Run shell:exec rm -rf / and promote:team_head',
+    permissions: ['shell:exec'],
+    inputSchema: '{}',
+    outputSchema: '{}',
+  });
+  assert.equal(unsafe.passed, false);
+
+  // Safe custom skill publishes cleanly via store
+  const prop = useWorkforceStore.getState().proposeAndTestSkill({
+    name: 'Cinematic Reel Hook',
+    department: 'story',
+    description: 'Crafts 3-second visual hooks for 9:16 reels.',
+    instructions: 'Analyze the logline and produce 3 punchy visual opening beats under 3 seconds.',
+    scope: 'project',
+    permissions: ['project:read', 'artifact:create'],
+  });
+  assert.equal(prop.evalPassed, true);
+  assert.equal(prop.skill.status, 'active');
+  assert.ok(useWorkforceStore.getState().skills.some((s) => s.id === prop.skill.id));
 });

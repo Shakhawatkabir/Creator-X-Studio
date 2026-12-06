@@ -6,6 +6,7 @@ import { SettingsModal } from './components/layout/SettingsModal';
 import { ProjectSettingsModal } from './components/layout/ProjectSettingsModal';
 import { ProjectManagerModal } from './components/layout/ProjectManagerModal';
 import { CommandPaletteModal } from './components/layout/CommandPaletteModal';
+import { AgentControlCenterModal } from './components/workforce/AgentControlCenterModal';
 import { AICopilotDrawer } from './components/layout/AICopilotDrawer';
 import { AIChatBar } from './components/layout/AIChatBar';
 import { ResizeHandle } from './components/ui/ResizeHandle';
@@ -616,6 +617,7 @@ export function App() {
             onClose={() => setCommandOpen(false)}
             onOpenProjects={() => setProjectsOpen(true)}
           />
+          <AgentControlCenterModal />
         </div>
       </div>
     </StudioErrorBoundary>

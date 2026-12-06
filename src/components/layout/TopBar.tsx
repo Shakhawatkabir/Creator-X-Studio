@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bot,
   Check,
   Command,
   Download,
@@ -12,6 +13,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { useWorkforceStore } from '../../store/useWorkforceStore';
 import { AppLogo } from '../ui/AppLogo';
 import {
   exportAllPromptsTxt,
@@ -97,6 +99,9 @@ export function TopBar({
   } = useStudioStore();
 
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const { setPanelOpen: setWorkforceOpen, runs: wfRuns, approvals: wfApprovals } = useWorkforceStore();
+  const activeWfCount = wfRuns.filter((r) => r.status === 'running' || r.status === 'awaiting_approval').length;
+  const pendingWfApprovals = wfApprovals.filter((a) => a.status === 'pending').length;
   const [menuPos, setMenuPos] = useState<{ left: number; top: number }>({ left: 8, top: 40 });
   const [helpQuery, setHelpQuery] = useState('');
   const headerRef = useRef<HTMLElement>(null);
@@ -747,6 +752,20 @@ export function TopBar({
           >
             <Sparkles className="w-[18px] h-[18px] text-[#FCA5A5]" />
             <span className="hidden sm:inline font-semibold">AI Panel</span>
+          </button>
+
+          <button
+            onClick={() => setWorkforceOpen(true)}
+            className="h-9 px-3 rounded-lg bg-[#F04B5B]/15 hover:bg-[#F04B5B]/25 border border-[#F04B5B]/45 text-white text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
+            title="Open Agent Control Center — AI Production Workforce OS"
+          >
+            <Bot className="w-4 h-4 text-[#F04B5B]" />
+            <span className="hidden sm:inline">Agents</span>
+            {(activeWfCount > 0 || pendingWfApprovals > 0) && (
+              <span className="px-1.5 py-0.5 rounded bg-[#F04B5B] text-white font-mono text-[10px] leading-none">
+                {pendingWfApprovals > 0 ? `${pendingWfApprovals}!` : activeWfCount}
+              </span>
+            )}
           </button>
 
           <button
