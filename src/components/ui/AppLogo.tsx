@@ -62,23 +62,13 @@ export function AppLogo({
   const beatCls = useLogoHeartbeatClass();
 
   return (
-    <span
-      role="img"
-      aria-label="Creator X Studio Logo"
-      style={{
-        width: size,
-        height: size,
-        borderRadius: Math.max(4, Math.round(size * 0.22)),
-      }}
-      className={`inline-flex items-center justify-center overflow-hidden shrink-0 bg-gradient-to-br from-[#1E1F24] to-[#0D0E12] border border-white/15 shadow-sm select-none ${className}`}
-    >
-      <img
-        src="./brand-logo.png"
-        alt="Creator X Studio"
-        draggable={false}
-        className={`w-[90%] h-[90%] object-contain select-none ${beatCls}`}
-      />
-    </span>
+    <img
+      src="./brand-logo.png"
+      alt="Creator X Studio Logo"
+      draggable={false}
+      style={{ width: size, height: size }}
+      className={`inline-block shrink-0 object-contain select-none ${beatCls} ${className}`}
+    />
   );
 }
 

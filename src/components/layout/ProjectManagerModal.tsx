@@ -24,7 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
-import { AppLogo, BrandWordmark } from '../ui/AppLogo';
+import { BrandWordmark } from '../ui/AppLogo';
 import { exportFullProjectJson } from '../../utils/exporters';
 import {
   exportNativeCxStudioPackage,
@@ -291,7 +291,6 @@ export function ProjectManagerModal({
         {/* Top Studio Home Header */}
         <header className="h-14 bg-black/55 border-b border-white/[0.08] px-5 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <AppLogo size={36} />
             <div className="min-w-0">
               <div className="text-sm font-semibold text-white tracking-tight truncate flex items-center gap-1.5">
                 <BrandWordmark markSize={25} />

@@ -1,6 +1,6 @@
 import { useMemo, type SVGProps } from 'react';
 import { useStudioStore } from '../../store/useStudioStore';
-import { AppLogo, BrandWordmark } from '../ui/AppLogo';
+import { BrandWordmark } from '../ui/AppLogo';
 import { evaluateAllDockTrafficLights } from '../../services/approvalEngine';
 import type { StudioPageId } from '../../types/studio';
 
@@ -192,9 +192,8 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
           className="hidden sm:inline-flex items-center gap-2 px-2 py-1 rounded-md hover:bg-white/[0.07] text-zinc-200 hover:text-white transition-all cursor-pointer shrink-0"
           title="Creator X Studio — Switch or Manage Projects"
         >
-          <AppLogo size={22} />
           <BrandWordmark
-            markSize={21}
+            markSize={20}
             className="text-[11px] font-semibold tracking-tight text-zinc-100"
           />
         </button>

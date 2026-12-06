@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { useWorkforceStore } from '../../store/useWorkforceStore';
-import { AppLogo, BrandWordmark } from '../ui/AppLogo';
+import { BrandWordmark } from '../ui/AppLogo';
 import {
   exportAllPromptsTxt,
   exportCmx3600Edl,
@@ -724,10 +724,7 @@ export function TopBar({
                   } ${!isBrand && menuName !== 'File' && menuName !== 'Edit' && menuName !== 'Help' ? 'hidden md:inline-flex' : ''}`}
                 >
                   {isBrand ? (
-                    <>
-                      <AppLogo size={22} />
-                      <BrandWordmark markSize={21} showStudio={false} />
-                    </>
+                    <BrandWordmark markSize={20} showStudio={false} />
                   ) : (
                     <span className="whitespace-nowrap">{menuName}</span>
                   )}
