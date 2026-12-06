@@ -49,7 +49,7 @@ function getAudioTrackIdx(c: AudioClipItem): number {
 }
 
 function getOverlayTrackIdx(ov: OverlayClipItem): number {
-  return Math.max(2, ov.trackIndex ?? 2);
+  return Math.max(1, ov.trackIndex ?? 2);
 }
 
 export function EditTimeline({
@@ -182,7 +182,7 @@ export function EditTimeline({
       const dropSec = getDropTimeSec(e);
 
       if (payload.dragType === 'v2-preset' && payload.preset) {
-        const targetTrackIdx = trackId.startsWith('V') ? Math.max(2, Number(trackId.slice(1)) || 2) : 2;
+        const targetTrackIdx = trackId.startsWith('V') ? Math.max(1, Number(trackId.slice(1)) || 1) : 2;
         const targetTrackId = `V${targetTrackIdx}` as TrackId;
         if (!getTrack(targetTrackId).locked) {
           const created = addOverlayClip({
@@ -313,8 +313,9 @@ export function EditTimeline({
       }
     } else if (drag.kind === 'v2-move') {
       const nextStart = applySnap(Math.max(0, drag.origStart + dxSec));
-      const rowDelta = Math.round((drag.startY - e.clientY) / 36);
-      const nextTrackIdx = Math.max(2, Math.min(videoTrackCount, drag.origTrackIdx + rowDelta));
+      const rowStep = drag.origTrackIdx === 1 ? Math.max(36, videoTrackHeight) : 36;
+      const rowDelta = Math.round((drag.startY - e.clientY) / rowStep);
+      const nextTrackIdx = Math.max(1, Math.min(videoTrackCount, drag.origTrackIdx + rowDelta));
       const destTrackId = `V${nextTrackIdx}` as TrackId;
       if (!getTrack(destTrackId).locked) {
         updateOverlayClip(drag.id, { startTimeSec: nextStart, trackIndex: nextTrackIdx });
@@ -485,6 +486,87 @@ export function EditTimeline({
             </div>
           );
         })}
+      </div>
+    );
+  };
+
+  const renderOverlayClipCard = (
+    ov: OverlayClipItem,
+    trackIdx: number,
+    trackSt: { locked: boolean; visible: boolean }
+  ) => {
+    const isSel = selectedOverlayId === ov.id;
+    return (
+      <div
+        key={ov.id}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.stopPropagation();
+          onSelectSubtitle(null);
+          onSelectOverlay(ov.id);
+          if (trackSt.locked) return;
+          if (toolMode === 'blade') {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const clickOffset = Math.round(((e.clientX - rect.left) / pxPerSec) * 10) / 10;
+            if (clickOffset >= 0.3 && clickOffset <= ov.durationSec - 0.3) {
+              const tailDur = Math.round((ov.durationSec - clickOffset) * 10) / 10;
+              updateOverlayClip(ov.id, { durationSec: clickOffset });
+              addOverlayClip({
+                ...ov,
+                trackIndex: trackIdx,
+                name: `${ov.name} (Cut)`,
+                startTimeSec: Math.round((ov.startTimeSec + clickOffset) * 10) / 10,
+                durationSec: tailDur,
+              });
+            }
+            return;
+          }
+          setDrag({
+            kind: 'v2-move',
+            id: ov.id,
+            startX: e.clientX,
+            startY: e.clientY,
+            origStart: ov.startTimeSec,
+            origTrackIdx: trackIdx,
+          });
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onOpenContextMenu({ kind: 'v2', overlayId: ov.id, x: e.clientX, y: e.clientY });
+        }}
+        style={{
+          left: `${ov.startTimeSec * pxPerSec}px`,
+          width: `${Math.max(46, ov.durationSec * pxPerSec - 2)}px`,
+        }}
+        className={`absolute top-1 bottom-1 z-10 rounded-xs border px-2 flex items-center gap-1 text-[10px] truncate select-none ${
+          trackSt.locked
+            ? 'cursor-not-allowed'
+            : toolMode === 'blade'
+              ? 'cursor-crosshair'
+              : 'cursor-grab active:cursor-grabbing'
+        } ${
+          isSel
+            ? 'bg-[#8C6496] border-[#FCA5A5] text-white shadow'
+            : 'bg-[#6E4F78] border-[#9670A3] text-purple-50 hover:border-purple-200'
+        }`}
+      >
+        <Zap className="w-2.5 h-2.5 shrink-0 opacity-80" />
+        <span className="truncate font-medium">
+          {ov.name} {ov.durationSec.toFixed(1)}s
+        </span>
+        {!trackSt.locked && (
+          <div
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              onSelectSubtitle(null);
+              onSelectOverlay(ov.id);
+              setDrag({ kind: 'v2-trim', id: ov.id, startX: e.clientX, origDur: ov.durationSec });
+            }}
+            className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize hover:bg-white/35"
+            title="Drag edge to trim clip duration"
+          />
+        )}
       </div>
     );
   };
@@ -832,7 +914,7 @@ export function EditTimeline({
             })}
           </div>
 
-          {/* DYNAMIC OVERLAY VIDEO TRACKS (Vn ... V2) — Freely drag clips horizontally & vertically across layers */}
+          {/* DYNAMIC VIDEO TRACKS (Vn ... V2) — Freely drag clips horizontally & vertically across all V1..Vn layers */}
           {overlayTrackIndices.map((vIdx) => {
             const vId = `V${vIdx}` as TrackId;
             const vSt = getTrack(vId);
@@ -847,87 +929,12 @@ export function EditTimeline({
                   !vSt.visible ? 'opacity-35' : ''
                 } ${dropTrackHighlight === vId ? 'bg-violet-500/15 ring-1 ring-inset ring-violet-400/60' : ''}`}
               >
-                {rowOverlays.map((ov: OverlayClipItem) => {
-                  const isSel = selectedOverlayId === ov.id;
-                  return (
-                    <div
-                      key={ov.id}
-                      onPointerDown={(e) => {
-                        if (e.button !== 0) return;
-                        e.stopPropagation();
-                        onSelectSubtitle(null);
-                        onSelectOverlay(ov.id);
-                        if (vSt.locked) return;
-                        if (toolMode === 'blade') {
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          const clickOffset = Math.round(((e.clientX - rect.left) / pxPerSec) * 10) / 10;
-                          if (clickOffset >= 0.3 && clickOffset <= ov.durationSec - 0.3) {
-                            const tailDur = Math.round((ov.durationSec - clickOffset) * 10) / 10;
-                            updateOverlayClip(ov.id, { durationSec: clickOffset });
-                            addOverlayClip({
-                              ...ov,
-                              trackIndex: vIdx,
-                              name: `${ov.name} (Cut)`,
-                              startTimeSec: Math.round((ov.startTimeSec + clickOffset) * 10) / 10,
-                              durationSec: tailDur,
-                            });
-                          }
-                          return;
-                        }
-                        setDrag({
-                          kind: 'v2-move',
-                          id: ov.id,
-                          startX: e.clientX,
-                          startY: e.clientY,
-                          origStart: ov.startTimeSec,
-                          origTrackIdx: vIdx,
-                        });
-                      }}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        onOpenContextMenu({ kind: 'v2', overlayId: ov.id, x: e.clientX, y: e.clientY });
-                      }}
-                      style={{
-                        left: `${ov.startTimeSec * pxPerSec}px`,
-                        width: `${Math.max(46, ov.durationSec * pxPerSec - 2)}px`,
-                      }}
-                      className={`absolute top-1 bottom-1 rounded-xs border px-2 flex items-center gap-1 text-[10px] truncate select-none ${
-                        vSt.locked
-                          ? 'cursor-not-allowed'
-                          : toolMode === 'blade'
-                            ? 'cursor-crosshair'
-                            : 'cursor-grab active:cursor-grabbing'
-                      } ${
-                        isSel
-                          ? 'bg-[#8C6496] border-[#FCA5A5] text-white shadow'
-                          : 'bg-[#6E4F78] border-[#9670A3] text-purple-50 hover:border-purple-200'
-                      }`}
-                    >
-                      <Zap className="w-2.5 h-2.5 shrink-0 opacity-80" />
-                      <span className="truncate font-medium">
-                        {ov.name} {ov.durationSec.toFixed(1)}s
-                      </span>
-                      {!vSt.locked && (
-                        <div
-                          onPointerDown={(e) => {
-                            e.stopPropagation();
-                            onSelectSubtitle(null);
-                            onSelectOverlay(ov.id);
-                            setDrag({ kind: 'v2-trim', id: ov.id, startX: e.clientX, origDur: ov.durationSec });
-                          }}
-                          className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize hover:bg-white/35"
-                          title="Drag edge to trim overlay duration"
-                        />
-                      )}
-                    </div>
-                  );
-                })}
+                {rowOverlays.map((ov: OverlayClipItem) => renderOverlayClipCard(ov, vIdx, vSt))}
               </div>
             );
           })}
 
-          {/* V1 MAIN VIDEO TRACK (Drag-Drop, Right-Click Menu, Trim, Dynamic Trim, Roll Edit, Blade Cut, Keyframe Diamonds) */}
+          {/* V1 MAIN VIDEO TRACK (Drag-Drop, Generators/Titles moved onto V1, Right-Click Menu, Trim, Blade Cut) */}
           <div
             style={{ height: `${videoTrackHeight}px` }}
             onDragOver={(e) => handleTrackDragOver('V1', e)}
@@ -937,6 +944,9 @@ export function EditTimeline({
               !v1State.visible ? 'opacity-35' : ''
             } ${dropTrackHighlight === 'V1' ? 'bg-cyan-500/15 ring-1 ring-inset ring-cyan-400/60' : ''}`}
           >
+            {overlays
+              .filter((ov) => getOverlayTrackIdx(ov) === 1)
+              .map((ov) => renderOverlayClipCard(ov, 1, v1State))}
             {sceneRanges.map(({ scene, start }, idx) => {
               const thumb = scene.startFrame.upscaledUrl || scene.startFrame.imageUrl;
               const tagCls = getClipColorClasses(scene.colorTag);

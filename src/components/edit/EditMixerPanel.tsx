@@ -1,16 +1,8 @@
 import { useState } from 'react';
 import { MoreHorizontal, Plus, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { AudioPanModal, DEFAULT_TRACK_PAN, type TrackPanSettings } from './AudioPanModal';
 import type { AudioClipItem, TrackId } from '../../types/studio';
-
-const TRACK_ACCENTS = [
-  'text-emerald-400',
-  'text-amber-400',
-  'text-cyan-400',
-  'text-violet-400',
-  'text-rose-400',
-  'text-sky-400',
-];
 
 function getAudioTrackIdx(c: AudioClipItem): number {
   return c.trackIndex ?? (c.type === 'voiceover' ? 1 : c.type === 'music' ? 2 : 3);
@@ -51,7 +43,9 @@ export function EditMixerPanel({
 }) {
   const { project, updateAudioClip, updateTrackState, addAudioTrack } = useStudioStore();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [trackPan, setTrackPan] = useState<Record<string, number>>({});
+  const [selectedTrackId, setSelectedTrackId] = useState<string>('A1');
+  const [trackPans, setTrackPans] = useState<Record<string, TrackPanSettings>>({});
+  const [panModalTrackId, setPanModalTrackId] = useState<string | null>(null);
 
   const audioTrackCount = Math.max(3, project.audioTrackCount ?? 3);
   const dynamicAudioTracks = Array.from({ length: audioTrackCount }, (_, i) => {
@@ -63,46 +57,44 @@ export function EditMixerPanel({
       shortName: id,
       trackTitle: `Audio ${idx}`,
       type: getDefaultAudioType(idx),
-      accentCls: TRACK_ACCENTS[i % TRACK_ACCENTS.length],
     };
   });
 
   const handleResetAllFaders = () => {
     project.audioClips.forEach((c) => updateAudioClip(c.id, { volume: 85, muted: false, solo: false }));
     dynamicAudioTracks.forEach((t) => updateTrackState(t.id, { muted: false, solo: false }));
-    setTrackPan({});
+    setTrackPans({});
     onChangeMonitorVol(85);
     setMenuOpen(false);
   };
 
   const resolvedWidth = width ?? Math.min(560, Math.max(240, (audioTrackCount + 1) * 76));
+  const panModalTrack = dynamicAudioTracks.find((t) => t.id === panModalTrackId) ?? null;
 
   return (
     <aside
       style={{ width: `${resolvedWidth}px`, height: `${height}px` }}
-      className="shrink-0 bg-[#1C1C1C] border-l border-[#292929] flex flex-col overflow-hidden text-[10px] select-none relative"
+      className="shrink-0 bg-[#1B1C20] border-l border-[#2C2D33] flex flex-col overflow-hidden text-[10px] select-none relative"
     >
-      {/* Resolve 21 Mixer Header */}
-      <div className="resolve-panel-header px-2.5 py-1 flex items-center justify-between text-[10px] border-b border-[#292929]">
-        <span className="font-semibold text-zinc-200 tracking-wide">
-          Mixer <span className="text-zinc-500 font-mono">({audioTrackCount} Trk)</span>
-        </span>
+      {/* Resolve Fairlight Mixer Header */}
+      <div className="h-7 px-2.5 bg-[#1B1C20] border-b border-[#2C2D33] flex items-center justify-between text-[11px] shrink-0">
+        <span className="font-semibold text-zinc-200 tracking-wide">Mixer</span>
         <div className="flex items-center gap-1">
           <button
             onClick={addAudioTrack}
-            className="btn-studio btn-ghost p-0.5 text-emerald-400 hover:text-emerald-300"
+            className="p-0.5 text-zinc-400 hover:text-emerald-300 cursor-pointer"
             title="Add Audio Track (syncs with Timeline & Mixer)"
           >
             <Plus className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => setMenuOpen((v) => !v)}
-            className="btn-studio btn-ghost p-0.5 text-zinc-400 hover:text-white"
+            className="p-0.5 text-zinc-400 hover:text-white cursor-pointer"
             title="Mixer Options (Reset Faders / Clear Solos)"
           >
             <MoreHorizontal className="w-3.5 h-3.5" />
           </button>
-          <button onClick={onClose} className="btn-studio btn-ghost p-0.5" title="Hide Mixer (Shift+5)">
+          <button onClick={onClose} className="p-0.5 text-zinc-400 hover:text-white cursor-pointer" title="Hide Mixer (Shift+5)">
             <X className="w-3 h-3" />
           </button>
         </div>
@@ -137,128 +129,144 @@ export function EditMixerPanel({
         </div>
       )}
 
-      {/* Channel Strips + Bus 1 Master */}
-      <div className="flex-1 p-1.5 flex gap-1 overflow-x-auto bg-[#171717]">
+      {/* Channel Strips (A1..An) + Bus1 Master */}
+      <div className="flex-1 flex divide-x divide-[#111216] overflow-x-auto bg-[#1D1E23]">
         {dynamicAudioTracks.map((tr) => {
           const clips = project.audioClips.filter((c) => getAudioTrackIdx(c) === tr.idx);
           const avgVol = clips.length
             ? Math.round(clips.reduce((a, c) => a + c.volume, 0) / clips.length)
             : 80;
           const st = project.trackStates?.[tr.id] ?? { locked: false, visible: true, muted: false, solo: false };
-          const hasEq = clips.some((c) => c.eq?.enabled);
+          const hasEq = clips.some((c) => c.eq?.enabled) || tr.idx <= 3;
           const hasDyn = clips.some((c) => c.dynamics?.compEnabled || c.dynamics?.limiterEnabled);
           const hasFx = clips.some((c) => c.fairlightFx?.dialogueLeveler || c.fairlightFx?.voiceIsolation);
-          const pan = trackPan[tr.id] ?? 0;
+          const pan = trackPans[tr.id] ?? DEFAULT_TRACK_PAN;
+          const isSelected = selectedTrackId === tr.id;
           const meterHeightPct = st.muted ? 2 : isPlaying ? Math.min(96, avgVol * 0.94) : Math.round(avgVol * 0.35);
 
           return (
             <div
               key={tr.id}
-              className="flex-1 min-w-[64px] bg-[#1C1C1C] border border-[#292929] rounded-xs flex flex-col justify-between p-1"
+              onClick={() => setSelectedTrackId(tr.id)}
+              className="flex-1 min-w-[66px] bg-[#1E1F24] flex flex-col justify-between pb-1.5"
             >
-              {/* Top: Track Name + Clickable FX | DY | EQ Status Badges */}
-              <div className="text-center space-y-1">
-                <div className={`font-mono font-bold text-[10px] border-b border-[#292929] pb-0.5 ${tr.accentCls}`}>
-                  {tr.shortName}
-                </div>
-                <div className="flex justify-center gap-0.5 text-[7px] font-mono">
-                  <button
-                    onClick={() => onInspectTrackAudio?.(tr.type, 'audio')}
-                    title="Inspect Voice Isolation / Fairlight FX"
-                    className={`px-1 rounded-xs border cursor-pointer ${
-                      hasFx
-                        ? 'border-amber-400/50 bg-amber-400/15 text-amber-300'
-                        : 'border-transparent bg-[#171717] text-zinc-500 hover:text-zinc-200'
-                    }`}
-                  >
-                    FX
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (clips[0]) {
-                        updateAudioClip(clips[0].id, {
-                          dynamics: {
-                            compEnabled: !hasDyn,
-                            thresholdDb: -18,
-                            ratio: 3,
-                            attackMs: 10,
-                            releaseMs: 120,
-                            gateEnabled: false,
-                            gateThresholdDb: -40,
-                            limiterEnabled: true,
-                            limiterCeilingDb: -1,
-                            ...(clips[0].dynamics ?? {}),
-                          },
-                        });
-                      }
-                      onInspectTrackAudio?.(tr.type, 'audio');
-                    }}
-                    title="Toggle Dynamics Compressor / Limiter"
-                    className={`px-1 rounded-xs border cursor-pointer ${
-                      hasDyn
-                        ? 'border-emerald-400/50 bg-emerald-400/15 text-emerald-300'
-                        : 'border-transparent bg-[#171717] text-zinc-500 hover:text-zinc-200'
-                    }`}
-                  >
-                    DY
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (clips[0]) {
-                        updateAudioClip(clips[0].id, {
-                          eq: {
-                            enabled: !hasEq,
-                            hpfEnabled: true,
-                            hpfHz: 90,
-                            lowMidDb: -2,
-                            presenceDb: 3,
-                            highShelfDb: 1.5,
-                            ...(clips[0].eq ?? {}),
-                          },
-                        });
-                      }
-                      onInspectTrackAudio?.(tr.type, 'audio');
-                    }}
-                    title="Toggle Parametric EQ"
-                    className={`px-1 rounded-xs border cursor-pointer ${
-                      hasEq
-                        ? 'border-cyan-400/50 bg-cyan-400/15 text-cyan-300'
-                        : 'border-transparent bg-[#171717] text-zinc-500 hover:text-zinc-200'
-                    }`}
-                  >
-                    EQ
-                  </button>
-                </div>
+              {/* Top Green Accent Bar + Track ID */}
+              <div className="border-t-2 border-[#4CA66B] bg-[#1A1B20] border-b border-[#111216] py-0.5 text-center text-[10px] font-medium text-zinc-200">
+                {tr.shortName}
+              </div>
 
-                {/* Mini 2D Panner Square (Click to pan L/C/R, Double-click to Center) */}
-                <div
-                  onClick={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const rel = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-                    setTrackPan((p) => ({ ...p, [tr.id]: Math.round(rel * 100) }));
-                  }}
-                  onDoubleClick={() => setTrackPan((p) => ({ ...p, [tr.id]: 0 }))}
-                  title={`Pan: ${pan === 0 ? 'Center' : pan < 0 ? `${Math.abs(pan)}L` : `${pan}R`} (Click to Pan, Double-Click Center)`}
-                  className="mx-auto w-12 h-6 rounded-xs bg-[#171717] border border-[#222222] relative cursor-ew-resize overflow-hidden"
+              {/* FX | DY | EQ Pills */}
+              <div className="px-1 py-1 border-b border-white/[0.06] flex justify-center gap-0.5 text-[8.5px] font-bold tracking-tight">
+                <button
+                  onClick={() => onInspectTrackAudio?.(tr.type, 'audio')}
+                  title="Inspect Fairlight FX / Voice Isolation"
+                  className={`px-1 py-0.5 rounded-[2px] cursor-pointer ${
+                    hasFx ? 'bg-amber-500/20 text-amber-300' : 'text-zinc-500 hover:text-zinc-200'
+                  }`}
                 >
-                  <div className="absolute inset-y-0 left-1/2 w-px bg-[#222222]" />
-                  <div className="absolute inset-x-0 top-1/2 h-px bg-[#222222]" />
+                  FX
+                </button>
+                <button
+                  onClick={() => {
+                    if (clips[0]) {
+                      updateAudioClip(clips[0].id, {
+                        dynamics: {
+                          compEnabled: !hasDyn,
+                          thresholdDb: -18,
+                          ratio: 3,
+                          attackMs: 10,
+                          releaseMs: 120,
+                          gateEnabled: false,
+                          gateThresholdDb: -40,
+                          limiterEnabled: true,
+                          limiterCeilingDb: -1,
+                          ...(clips[0].dynamics ?? {}),
+                        },
+                      });
+                    }
+                    onInspectTrackAudio?.(tr.type, 'audio');
+                  }}
+                  title="Toggle Dynamics Compressor"
+                  className={`px-1 py-0.5 rounded-[2px] cursor-pointer ${
+                    hasDyn ? 'bg-emerald-500/20 text-emerald-300' : 'text-zinc-500 hover:text-zinc-200'
+                  }`}
+                >
+                  DY
+                </button>
+                <button
+                  onClick={() => {
+                    if (clips[0]) {
+                      updateAudioClip(clips[0].id, {
+                        eq: {
+                          enabled: !hasEq,
+                          hpfEnabled: true,
+                          hpfHz: 90,
+                          lowMidDb: -2,
+                          presenceDb: 3,
+                          highShelfDb: 1.5,
+                          ...(clips[0].eq ?? {}),
+                        },
+                      });
+                    }
+                    onInspectTrackAudio?.(tr.type, 'audio');
+                  }}
+                  title="Toggle Parametric EQ"
+                  className={`px-1 py-0.5 rounded-[2px] cursor-pointer ${
+                    hasEq ? 'bg-[#123842] text-[#38BDF8]' : 'text-zinc-500 hover:text-zinc-200'
+                  }`}
+                >
+                  EQ
+                </button>
+              </div>
+
+              {/* Interactive Mini 2D Spatial Pan Pad (Click to open Audio Pan Popup) */}
+              <div className="py-1.5 px-1 border-b border-white/[0.06] flex flex-col items-center gap-1">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedTrackId(tr.id);
+                    setPanModalTrackId(tr.id);
+                  }}
+                  title={`Open Audio Pan Popup for ${tr.trackTitle}`}
+                  className="w-[46px] h-[46px] bg-[#1A1B20] border border-white/15 relative cursor-pointer overflow-hidden hover:border-cyan-400/55 transition-colors"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(to right, rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.06) 1px, transparent 1px)',
+                    backgroundSize: '25% 25%',
+                  }}
+                >
+                  <div className="absolute inset-y-0 left-1/2 w-px bg-white/15" />
+                  <div className="absolute inset-x-0 top-1/2 h-px bg-white/15" />
+                  <div className="absolute inset-[25%] border border-white/10" />
+                  <span className="w-1 h-1 rounded-full bg-[#84CC16] absolute top-[3px] left-[3px]" />
+                  <span className="w-1 h-1 rounded-full bg-[#84CC16] absolute top-[3px] right-[3px]" />
                   <span
-                    style={{ left: `${50 + pan * 0.42}%` }}
-                    className="w-1.5 h-1.5 rounded-full bg-cyan-400 absolute top-1/2 -translate-x-1/2 -translate-y-1/2 shadow"
+                    style={{
+                      left: `${50 + (pan.leftRight / 100) * 44}%`,
+                      top: `${50 - (pan.frontBack / 100) * 44}%`,
+                    }}
+                    className={`w-1.5 h-1.5 rounded-xs -translate-x-1/2 -translate-y-1/2 absolute ${
+                      pan.enabled ? 'bg-[#38BDF8]' : 'bg-zinc-500'
+                    }`}
                   />
+                </button>
+              </div>
+
+              {/* Track Name + Solo / Mute */}
+              <div className="py-1.5 px-1 border-b border-white/[0.06] space-y-1.5 text-center">
+                <div
+                  className={`text-[10px] font-medium truncate ${
+                    isSelected ? 'text-[#EAB308]' : 'text-zinc-200'
+                  }`}
+                >
+                  {tr.trackTitle}
                 </div>
-
-                <div className="text-[8px] text-amber-300/90 truncate">{tr.trackTitle}</div>
-
-                {/* Solo / Mute */}
-                <div className="flex gap-0.5">
+                <div className="flex justify-center gap-1">
                   <button
                     onClick={() => updateTrackState(tr.id, { solo: !st.solo })}
-                    className={`flex-1 py-0.5 rounded-xs font-bold text-[8px] cursor-pointer border ${
-                      st.solo
-                        ? 'bg-amber-400 border-amber-300 text-zinc-950'
-                        : 'bg-[#171717] border-[#292929] text-zinc-400 hover:text-white'
+                    className={`w-5 h-5 rounded-[4px] font-semibold text-[9px] cursor-pointer ${
+                      st.solo ? 'bg-amber-400 text-zinc-950' : 'bg-[#2C2D33] text-zinc-300 hover:bg-[#383A42]'
                     }`}
                     title={`Solo ${tr.id}`}
                   >
@@ -266,10 +274,8 @@ export function EditMixerPanel({
                   </button>
                   <button
                     onClick={() => updateTrackState(tr.id, { muted: !st.muted })}
-                    className={`flex-1 py-0.5 rounded-xs font-bold text-[8px] cursor-pointer border ${
-                      st.muted
-                        ? 'bg-[#F87171] border-[#FCA5A5] text-white'
-                        : 'bg-[#171717] border-[#292929] text-zinc-400 hover:text-white'
+                    className={`w-5 h-5 rounded-[4px] font-semibold text-[9px] cursor-pointer ${
+                      st.muted ? 'bg-[#EF4444] text-white' : 'bg-[#2C2D33] text-zinc-300 hover:bg-[#383A42]'
                     }`}
                     title={`Mute ${tr.id}`}
                   >
@@ -278,25 +284,11 @@ export function EditMixerPanel({
                 </div>
               </div>
 
-              {/* Calibrated dB Value */}
-              <div className="text-center font-mono text-[8px] text-zinc-300 bg-[#171717] border border-[#292929] py-0.5 rounded-xs my-1">
+              {/* Calibrated dB Value + Vertical Resolve Fader + dB Scale + Stereo Meter */}
+              <div className="px-1.5 pt-1 text-[9.5px] font-mono text-zinc-300">
                 {volumeToDbLabel(avgVol, st.muted)}
               </div>
-
-              {/* Meter Bar + Vertical Fader */}
-              <div className="flex-1 flex items-center justify-center gap-1.5 min-h-0 px-0.5">
-                <div className="flex flex-col justify-between h-full max-h-24 text-[6px] font-mono text-zinc-600 select-none">
-                  <span>0</span>
-                  <span>-10</span>
-                  <span>-25</span>
-                  <span>-50</span>
-                </div>
-                <div className="w-2 h-full max-h-24 bg-[#121212] border border-[#292929] rounded-xs overflow-hidden flex flex-col justify-end">
-                  <div
-                    style={{ height: `${meterHeightPct}%` }}
-                    className="w-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all duration-100"
-                  />
-                </div>
+              <div className="flex-1 flex items-center justify-center gap-1 min-h-0 px-1 pt-1">
                 <input
                   type="range"
                   min={0}
@@ -307,67 +299,90 @@ export function EditMixerPanel({
                     clips.forEach((c) => updateAudioClip(c.id, { volume: v }));
                   }}
                   title={`Track ${tr.id} Fader (${avgVol}%)`}
-                  className="h-full max-h-24 accent-zinc-300 cursor-ns-resize"
+                  className="h-full max-h-24 w-3 accent-zinc-300 cursor-ns-resize"
                   style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
                 />
+                <div className="flex flex-col justify-between h-full max-h-24 text-[7px] font-mono text-zinc-500 select-none leading-none">
+                  <span>0</span>
+                  <span>5</span>
+                  <span>10</span>
+                  <span>20</span>
+                  <span>40</span>
+                  <span>50</span>
+                </div>
+                <div className="flex gap-[1px] h-full max-h-24">
+                  <div className="w-[4px] h-full bg-[#121317] border border-black/60 flex flex-col justify-end overflow-hidden">
+                    <div
+                      style={{ height: `${meterHeightPct}%` }}
+                      className="w-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all duration-100"
+                    />
+                  </div>
+                  <div className="w-[4px] h-full bg-[#121317] border border-black/60 flex flex-col justify-end overflow-hidden">
+                    <div
+                      style={{ height: `${Math.max(2, meterHeightPct - 3)}%` }}
+                      className="w-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all duration-100"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
           );
         })}
 
-        {/* Bus 1 Master Strip */}
-        <div className="w-[66px] shrink-0 bg-[#171717] border border-[#F87171]/50 rounded-xs flex flex-col justify-between p-1">
-          <div className="text-center space-y-1">
-            <div className="font-mono font-bold text-[10px] text-[#FCA5A5] border-b border-[#3A242B] pb-0.5">
-              Bus 1
-            </div>
-            <div className="flex justify-center gap-0.5 text-[7px] font-mono">
-              <button
-                onClick={() => onInspectTrackAudio?.('voiceover', 'audio')}
-                className="px-1 rounded-xs bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 cursor-pointer"
-                title="Inspect Bus 1 Master Dynamics"
-              >
-                DY
-              </button>
-              <button
-                onClick={() => onInspectTrackAudio?.('voiceover', 'effects')}
-                className="px-1 rounded-xs bg-cyan-500/15 hover:bg-cyan-500/30 text-cyan-300 cursor-pointer"
-                title="Inspect Bus 1 Master EQ / FX"
-              >
-                EQ
-              </button>
-            </div>
-            <div className="mx-auto w-12 h-6 rounded-xs bg-[#171717] border border-[#3A242B] relative flex items-center justify-center">
-              <span className="text-[7px] font-mono text-rose-200/75">MAIN</span>
-            </div>
-            <div className="text-[8px] text-rose-200/80">Bus 1</div>
+        {/* Bus 1 Master Strip (Blue Top Accent Stripe matching Resolve) */}
+        <div className="w-[70px] shrink-0 bg-[#1B1C21] flex flex-col justify-between pb-1.5">
+          <div className="border-t-2 border-[#3B82F6] bg-[#18191E] border-b border-[#111216] py-0.5 text-center text-[10px] font-medium text-zinc-200">
+            Bus1
+          </div>
+          <div className="px-1 py-1 border-b border-white/[0.06] flex justify-center gap-1 text-[8.5px] font-bold">
+            <button
+              onClick={() => onInspectTrackAudio?.('voiceover', 'audio')}
+              className="px-1 py-0.5 rounded-[2px] text-zinc-400 hover:text-zinc-200 cursor-pointer"
+              title="Inspect Bus 1 Master Dynamics"
+            >
+              DY
+            </button>
+            <button
+              onClick={() => onInspectTrackAudio?.('voiceover', 'effects')}
+              className="px-1 py-0.5 rounded-[2px] bg-[#123842] text-[#38BDF8] cursor-pointer"
+              title="Inspect Bus 1 Master EQ"
+            >
+              EQ
+            </button>
+          </div>
+          <div className="py-1.5 px-1 border-b border-white/[0.06] h-[59px] flex items-center justify-center">
             <button
               onClick={() => onToggleDim?.()}
-              className={`w-full py-0.5 rounded-xs font-bold text-[8px] border flex items-center justify-center gap-1 cursor-pointer ${
+              className={`px-2 py-0.5 rounded-[4px] font-semibold text-[8.5px] border flex items-center gap-1 cursor-pointer ${
                 dimAudio
                   ? 'bg-amber-400 border-amber-300 text-zinc-950'
-                  : 'bg-[#171717] border-[#3A242B] text-zinc-300 hover:text-white'
+                  : 'bg-[#2C2D33] border-white/10 text-zinc-300 hover:text-white'
               }`}
               title="DIM Master Monitor (-15 dB)"
             >
               {dimAudio ? <VolumeX className="w-2.5 h-2.5" /> : <Volume2 className="w-2.5 h-2.5 text-emerald-400" />}
-              <span>{dimAudio ? 'DIM' : 'MON'}</span>
+              <span>{dimAudio ? 'DIM' : 'MAIN'}</span>
             </button>
           </div>
-
-          <div className="text-center font-mono text-[8px] text-rose-200 bg-[#171717] border border-[#3A242B] py-0.5 rounded-xs my-1">
-            {dimAudio ? 'DIM' : volumeToDbLabel(monitorVol, false)}
+          <div className="py-1.5 px-1 border-b border-white/[0.06] space-y-1.5 text-center">
+            <div className="text-[10px] font-medium text-zinc-200">Bus 1</div>
+            <div className="flex justify-center">
+              <button
+                onClick={() => onToggleDim?.()}
+                className={`w-5 h-5 rounded-[4px] font-semibold text-[9px] cursor-pointer ${
+                  dimAudio ? 'bg-[#EF4444] text-white' : 'bg-[#2C2D33] text-zinc-300 hover:bg-[#383A42]'
+                }`}
+                title="Mute / Dim Bus 1"
+              >
+                M
+              </button>
+            </div>
           </div>
 
-          <div className="flex-1 flex items-center justify-center gap-1.5 min-h-0 px-0.5">
-            <div className="w-2 h-full max-h-24 bg-[#121212] border border-[#3A242B] rounded-xs overflow-hidden flex flex-col justify-end">
-              <div
-                style={{
-                  height: `${dimAudio ? 15 : isPlaying ? Math.min(96, monitorVol * 0.94) : Math.round(monitorVol * 0.4)}%`,
-                }}
-                className="w-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all duration-100"
-              />
-            </div>
+          <div className="px-1.5 pt-1 text-[9.5px] font-mono text-zinc-300">
+            {dimAudio ? 'DIM' : volumeToDbLabel(monitorVol, false)}
+          </div>
+          <div className="flex-1 flex items-center justify-center gap-1 min-h-0 px-1 pt-1">
             <input
               type="range"
               min={0}
@@ -375,12 +390,63 @@ export function EditMixerPanel({
               value={monitorVol}
               onChange={(e) => onChangeMonitorVol(Number(e.target.value))}
               title={`Master Bus 1 Level (${monitorVol}%)`}
-              className="h-full max-h-24 accent-[#F87171] cursor-ns-resize"
+              className="h-full max-h-24 w-3 accent-zinc-300 cursor-ns-resize"
               style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
             />
+            <div className="flex flex-col justify-between h-full max-h-24 text-[7px] font-mono text-zinc-500 select-none leading-none">
+              <span>0</span>
+              <span>5</span>
+              <span>10</span>
+              <span>20</span>
+              <span>40</span>
+              <span>50</span>
+            </div>
+            <div className="flex gap-[1px] h-full max-h-24">
+              <div className="w-[4px] h-full bg-[#121317] border border-black/60 flex flex-col justify-end overflow-hidden">
+                <div
+                  style={{
+                    height: `${dimAudio ? 15 : isPlaying ? Math.min(96, monitorVol * 0.94) : Math.round(monitorVol * 0.4)}%`,
+                  }}
+                  className="w-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all duration-100"
+                />
+              </div>
+              <div className="w-[4px] h-full bg-[#121317] border border-black/60 flex flex-col justify-end overflow-hidden">
+                <div
+                  style={{
+                    height: `${dimAudio ? 12 : isPlaying ? Math.min(94, monitorVol * 0.9) : Math.round(monitorVol * 0.36)}%`,
+                  }}
+                  className="w-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all duration-100"
+                />
+              </div>
+            </div>
           </div>
         </div>
       </div>
+
+      {/* Audio Pan Interactive Popup Modal (Image 4) */}
+      {panModalTrack && (
+        <AudioPanModal
+          trackId={panModalTrack.id}
+          trackTitle={panModalTrack.trackTitle}
+          pan={trackPans[panModalTrack.id] ?? DEFAULT_TRACK_PAN}
+          onChange={(patch) =>
+            setTrackPans((prev) => ({
+              ...prev,
+              [panModalTrack.id]: {
+                ...(prev[panModalTrack.id] ?? DEFAULT_TRACK_PAN),
+                ...patch,
+              },
+            }))
+          }
+          onReset={() =>
+            setTrackPans((prev) => ({
+              ...prev,
+              [panModalTrack.id]: DEFAULT_TRACK_PAN,
+            }))
+          }
+          onClose={() => setPanModalTrackId(null)}
+        />
+      )}
     </aside>
   );
 }

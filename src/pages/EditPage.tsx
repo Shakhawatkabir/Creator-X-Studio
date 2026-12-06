@@ -11,6 +11,7 @@ import {
   Crop,
   Diamond,
   Download,
+  FileText,
   Film,
   Flag,
   Layers,
@@ -27,6 +28,7 @@ import {
   MousePointer2,
   MoveHorizontal,
   Music,
+  PanelRight,
   Pause,
   Play,
   PlusSquare,
@@ -35,7 +37,6 @@ import {
   Scissors,
   SkipBack,
   SkipForward,
-  Sliders,
   SlidersVertical,
   Sparkles,
   Square,
@@ -341,9 +342,13 @@ export function EditPage() {
   const v1Locked = project.trackStates?.V1?.locked ?? false;
   const a1Muted = project.trackStates?.A1?.muted ?? false;
 
-  const visibleOverlaysAtPlayhead = v2Visible
-    ? overlays.filter((o) => playheadSec >= o.startTimeSec && playheadSec <= o.startTimeSec + o.durationSec)
-    : [];
+  const visibleOverlaysAtPlayhead = overlays
+    .filter((o) => {
+      const trId = `V${Math.max(1, o.trackIndex ?? 2)}` as keyof NonNullable<typeof project.trackStates>;
+      const vis = project.trackStates?.[trId]?.visible ?? true;
+      return vis && playheadSec >= o.startTimeSec && playheadSec <= o.startTimeSec + o.durationSec;
+    })
+    .sort((a, b) => (a.trackIndex ?? 2) - (b.trackIndex ?? 2));
   const activeSubAtPlayhead = st1Visible
     ? subtitles.find((s) => playheadSec >= s.startTimeSec && playheadSec <= s.startTimeSec + s.durationSec)
     : undefined;
@@ -1049,8 +1054,8 @@ export function EditPage() {
   return (
     <div className="h-full flex bg-[#121212] overflow-hidden select-none">
       {/* LEFT VERTICAL STUDIO SIDEBAR RAIL (Media Pool | Effects | Index | Sound | Keyframes · Dual | Export | Mixer | Meta | Inspector) */}
-      <aside className="w-12 shrink-0 bg-[#141518] border-r border-white/[0.08] py-2 flex flex-col items-center justify-between gap-2 z-30 relative">
-        <div className="flex flex-col items-center gap-1.5 w-full px-1.5">
+      <aside className="w-11 shrink-0 bg-[#141518] border-r border-white/[0.08] py-1.5 flex flex-col items-center justify-between gap-1.5 z-30 relative overflow-y-auto overflow-x-hidden">
+        <div className="flex flex-col items-center gap-1 w-full px-1">
           {(
             [
               { id: 'media', label: 'Media Pool', icon: Layers },
@@ -1071,7 +1076,7 @@ export function EditPage() {
                   }
                 }}
                 title={label}
-                className={`relative w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+                className={`relative w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer shrink-0 ${
                   active
                     ? 'bg-[#F04B5B]/18 text-white border border-[#F04B5B]/50'
                     : 'text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-transparent'
@@ -1079,7 +1084,7 @@ export function EditPage() {
               >
                 <Icon className="w-4 h-4" />
                 {active && (
-                  <span className="absolute left-0 top-2 bottom-2 w-[2.5px] rounded-r bg-[#F04B5B]" />
+                  <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r bg-[#F04B5B]" />
                 )}
               </button>
             );
@@ -1087,7 +1092,7 @@ export function EditPage() {
           <button
             onClick={() => setShowKeyframes((v) => !v)}
             title="Keyframes — Toggle Interactive Transform Keyframes Strip"
-            className={`relative w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+            className={`relative w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer shrink-0 ${
               showKeyframes
                 ? 'bg-amber-500/20 text-amber-300 border border-amber-400/45'
                 : 'text-amber-400/80 hover:text-amber-300 hover:bg-white/[0.08] border border-transparent'
@@ -1097,13 +1102,13 @@ export function EditPage() {
           </button>
         </div>
 
-        <div className="w-6 h-px bg-white/10" />
+        <div className="w-5 h-px bg-white/10 shrink-0" />
 
-        <div className="flex flex-col items-center gap-1.5 w-full px-1.5">
+        <div className="flex flex-col items-center gap-1 w-full px-1">
           <button
             onClick={() => setDualViewer((v) => !v)}
             title="Toggle Dual Viewer (Source + Timeline)"
-            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer shrink-0 ${
               dualViewer
                 ? 'bg-white/[0.14] text-white border border-white/25'
                 : 'text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-transparent'
@@ -1114,7 +1119,7 @@ export function EditPage() {
           <button
             onClick={() => setQuickExportOpen((v) => !v)}
             title="Quick Export directly from Edit Page"
-            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer shrink-0 ${
               quickExportOpen
                 ? 'bg-[#F04B5B] text-white shadow-lg shadow-[#F04B5B]/30'
                 : 'text-zinc-300 hover:text-white hover:bg-white/[0.08] border border-transparent'
@@ -1125,7 +1130,7 @@ export function EditPage() {
           <button
             onClick={() => setShowMixer((v) => !v)}
             title="Toggle Edit Audio Mixer (Shift+5)"
-            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer shrink-0 ${
               showMixer
                 ? 'bg-[#F04B5B]/18 text-white border border-[#F04B5B]/50'
                 : 'text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-transparent'
@@ -1139,26 +1144,26 @@ export function EditPage() {
               setRequestedInspectorTab({ tab: 'file', nonce: Date.now() });
             }}
             title="Inspect Clip Metadata & File Properties"
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-transparent cursor-pointer transition-all"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-transparent cursor-pointer transition-all shrink-0"
           >
-            <Film className="w-4 h-4" />
+            <FileText className="w-4 h-4" />
           </button>
           <button
             onClick={() => setShowInspector((v) => !v)}
-            title="Toggle Inspector"
-            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+            title="Toggle Inspector Panel"
+            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer shrink-0 ${
               showInspector
                 ? 'bg-[#F04B5B]/18 text-white border border-[#F04B5B]/50'
                 : 'text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-transparent'
             }`}
           >
-            <Sliders className="w-4 h-4" />
+            <PanelRight className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Quick Export Popover docked cleanly to the right of the left rail */}
+        {/* Quick Export Popover docked cleanly outside the left rail (zero overlap) */}
         {quickExportOpen && (
-          <div className="absolute bottom-14 left-13 z-[115] w-64 rounded-lg resolve-menu-dropdown p-3 space-y-2 text-[11px] shadow-2xl">
+          <div className="fixed bottom-16 left-14 z-[150] w-64 rounded-lg resolve-menu-dropdown p-3 space-y-2 text-[11px] shadow-2xl">
             <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
               <span className="font-semibold text-white">Quick Export</span>
               <button onClick={() => setQuickExportOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
@@ -1556,7 +1561,7 @@ export function EditPage() {
                   }
                 }}
                 className={`relative shrink-0 overflow-hidden bg-black ${
-                  displayScene
+                  displayScene || visibleOverlaysAtPlayhead.length > 0
                     ? 'shadow-[0_0_0_1px_rgba(255,255,255,0.09),0_18px_48px_rgba(0,0,0,0.85)]'
                     : ''
                 } ${transformOverlay ? 'cursor-move' : ''}`}

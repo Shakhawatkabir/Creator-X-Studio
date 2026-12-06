@@ -1005,11 +1005,16 @@ test('16. Dynamic Video/Audio tracks add/remove and clips move freely across lay
     });
     assert.equal(ov.trackIndex, 4);
 
-    // Move freely to V3
+    // Move freely to V3 and down onto V1
     useStudioStore.getState().updateOverlayClip(ov.id, { trackIndex: 3 });
     assert.equal(
       useStudioStore.getState().project.overlayClips?.find((x) => x.id === ov.id)?.trackIndex,
       3
+    );
+    useStudioStore.getState().updateOverlayClip(ov.id, { trackIndex: 1 });
+    assert.equal(
+      useStudioStore.getState().project.overlayClips?.find((x) => x.id === ov.id)?.trackIndex,
+      1
     );
 
     useStudioStore.getState().addAudioClip({
