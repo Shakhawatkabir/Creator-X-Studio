@@ -28,6 +28,7 @@ import {
   upscaleImageLocal,
   type ImageReferenceInput,
 } from '../services/aiEngine';
+import { UPSCAYL_MODELS } from '../services/upscaylEngine';
 import { evaluateStageValidation } from '../services/approvalEngine';
 import { runPromptDoctorRepair, validatePromptRequest } from '../services/promptDoctor';
 import { persistImageSourceToVault } from '../utils/mediaDb';
@@ -469,10 +470,11 @@ export function ImageStudioPage() {
       promptSnapshot: selectedScene.title,
     });
     try {
+      const scale = engineSettings.upscaylScale ?? 4;
       const res = await upscaleImageLocal(currentUrl, engineSettings);
       const { mediaId, url } = await persistImageSourceToVault(
         res.upscaledUrl,
-        `scene-${selectedScene.order}-${activeSlot}-4x.png`
+        `scene-${selectedScene.order}-${activeSlot}-${scale}x.png`
       );
       updateScene(selectedScene.id, {
         [activeSlot]: {
@@ -486,12 +488,12 @@ export function ImageStudioPage() {
         url,
         mediaId,
         prompt: selectedScene[activeSlot].prompt,
-        model: res.engine || '4x Upscaler',
+        model: res.engine || `Upscayl ${scale}x`,
         source: 'upscaled',
       });
       updateGenerationTask(taskId, { status: 'completed' });
       setShowUpscaleCompare(true);
-      flash('4x Upscale complete! Toggle Before/After compare to inspect.');
+      flash(`${scale}x Upscale complete (${res.engine})! Toggle Before/After to inspect.`);
     } catch (err) {
       updateGenerationTask(taskId, {
         status: 'failed',
@@ -834,17 +836,45 @@ export function ImageStudioPage() {
                 <Upload className="w-3 h-3 text-[#A1A1AA]" />
                 Upload
               </button>
+              <select
+                value={engineSettings.upscaylModel}
+                onChange={(e) =>
+                  useStudioStore.getState().updateEngineSettings({ upscaylModel: e.target.value })
+                }
+                title="Upscayl-NCNN AI Model"
+                className="h-7 px-2 rounded-md bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5] max-w-[148px]"
+              >
+                {UPSCAYL_MODELS.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={engineSettings.upscaylScale ?? 4}
+                onChange={(e) =>
+                  useStudioStore.getState().updateEngineSettings({
+                    upscaylScale: Number(e.target.value) as 2 | 3 | 4,
+                  })
+                }
+                title="Upscayl Scale Factor"
+                className="h-7 px-1.5 rounded-md bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5] font-mono"
+              >
+                <option value={2}>2x</option>
+                <option value={3}>3x</option>
+                <option value={4}>4x</option>
+              </select>
               <button
                 onClick={handleUpscaleActive}
                 disabled={!activeAsset?.imageUrl || upscaling}
-                className="h-7 px-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[11px] text-[#F4F4F5] inline-flex items-center gap-1 disabled:opacity-40"
+                className="h-7 px-2.5 rounded-md bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[11px] text-[#F4F4F5] inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
               >
                 {upscaling ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <Wand2 className="w-3 h-3 text-[#A1A1AA]" />
+                  <Wand2 className="w-3.5 h-3.5 text-[#F04B5B]" />
                 )}
-                4x Upscale
+                {engineSettings.upscaylScale ?? 4}x Upscayl
               </button>
               {activeAsset?.upscaledUrl && activeAsset.imageUrl && (
                 <button

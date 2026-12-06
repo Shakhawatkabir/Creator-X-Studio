@@ -1,5 +1,11 @@
 import test from 'node:test';
 import { AI_CONTROL_GROUPS, runStudioAICommand } from '../src/services/aiStudioActions';
+import {
+  UPSCAYL_MODELS,
+  buildUpscaylCliArgs,
+  sanitizeUpscaylGpuId,
+  sanitizeUpscaylModel,
+} from '../src/services/upscaylEngine';
 import { removeKeyframeNear, upsertClipKeyframe } from '../src/utils/keyframes';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -826,4 +832,51 @@ test('12. New project starts completely blank with zero auto-written text, scene
       useStudioStore.getState().switchProject(prevActive.id);
     }
   }
+});
+
+test('13. Upscayl-NCNN registry, CLI argument builder & sanitization work cleanly', () => {
+  assert.ok(UPSCAYL_MODELS.length >= 8, 'Expected official Upscayl model presets');
+  assert.ok(UPSCAYL_MODELS.some((m) => m.id === 'upscayl-standard-4x'));
+  assert.ok(UPSCAYL_MODELS.some((m) => m.id === 'digital-art-4x'));
+
+  // Sanitization strips shell metacharacters
+  assert.equal(sanitizeUpscaylModel('upscayl-standard-4x; rm -rf /'), 'upscayl-standard-4xrm-rf');
+  assert.equal(sanitizeUpscaylGpuId('auto'), null);
+  assert.equal(sanitizeUpscaylGpuId('0,1'), '0,1');
+  assert.equal(sanitizeUpscaylGpuId('0;whoami'), null);
+
+  // Full CLI argument build matches official upscayl-ncnn flags
+  const args = buildUpscaylCliArgs({
+    inputPath: '/tmp/in.png',
+    outputPath: '/tmp/out.webp',
+    model: 'high-fidelity-4x',
+    modelsPath: '/opt/upscayl/models',
+    scale: 4,
+    format: 'webp',
+    tileSize: 256,
+    gpuId: '0',
+    compression: 15,
+    tta: true,
+  });
+  assert.deepEqual(args, [
+    '-i',
+    '/tmp/in.png',
+    '-o',
+    '/tmp/out.webp',
+    '-n',
+    'high-fidelity-4x',
+    '-s',
+    '4',
+    '-f',
+    'webp',
+    '-m',
+    '/opt/upscayl/models',
+    '-t',
+    '256',
+    '-g',
+    '0',
+    '-c',
+    '15',
+    '-x',
+  ]);
 });

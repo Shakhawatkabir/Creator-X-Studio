@@ -1,4 +1,5 @@
 import type { EngineSettings, SceneItem, StudioProject } from '../types/studio';
+import { upscaleImageCanvasFallback } from './upscaylEngine';
 import { bridgeFetch } from '../utils/bridgeClient';
 import { loadMediaBlob } from '../utils/mediaDb';
 import { renderAnimaticPreviewFallback } from '../utils/videoRenderer';
@@ -898,13 +899,48 @@ export async function generateAIVideo(
   };
 }
 
+export interface UpscaylStatusResult {
+  installed: boolean;
+  binaryPath: string | null;
+  modelsDir: string | null;
+  availableModels: string[];
+}
+
+export async function checkUpscaylStatus(
+  settings: EngineSettings
+): Promise<UpscaylStatusResult> {
+  try {
+    const qs = new URLSearchParams({
+      binaryPath: settings.upscaylBinaryPath || 'upscayl-bin',
+      modelsPath: settings.upscaylModelsPath || '',
+    });
+    const res = await bridgeFetch(settings.localBridgeUrl, `/api/upscayl/status?${qs.toString()}`);
+    if (!res.ok) return { installed: false, binaryPath: null, modelsDir: null, availableModels: [] };
+    return await res.json();
+  } catch {
+    return { installed: false, binaryPath: null, modelsDir: null, availableModels: [] };
+  }
+}
+
 /**
  * Upscales an image via Local Upscayl-NCNN Vulkan binary (via Bridge).
+ * Automatically falls back to progressive browser Canvas crisp upscaling if local upscayl-bin is offline.
  */
 export async function upscaleImageLocal(
   imageUrl: string,
-  settings: EngineSettings
+  settings: EngineSettings,
+  overrides?: {
+    model?: string;
+    scale?: 2 | 3 | 4;
+    format?: 'png' | 'jpg' | 'webp';
+    tta?: boolean;
+  }
 ): Promise<{ upscaledUrl: string; engine: string }> {
+  const model = overrides?.model ?? settings.upscaylModel ?? 'upscayl-standard-4x';
+  const scale = overrides?.scale ?? settings.upscaylScale ?? 4;
+  const format = overrides?.format ?? settings.upscaylFormat ?? 'png';
+  const tta = overrides?.tta ?? Boolean(settings.upscaylTta);
+
   let payloadUrl = imageUrl;
   if (imageUrl.startsWith('blob:')) {
     const blobRes = await fetch(imageUrl);
@@ -917,18 +953,42 @@ export async function upscaleImageLocal(
     });
   }
 
-  const res = await bridgeFetch(settings.localBridgeUrl, '/api/upscayl', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      imageUrl: payloadUrl,
-      binaryPath: settings.upscaylBinaryPath,
-      model: settings.upscaylModel,
-    }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || 'Local Upscayl-NCNN engine unavailable.');
+  try {
+    const res = await bridgeFetch(settings.localBridgeUrl, '/api/upscayl', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageUrl: payloadUrl,
+        binaryPath: settings.upscaylBinaryPath,
+        modelsPath: settings.upscaylModelsPath || '',
+        model,
+        scale,
+        format,
+        tileSize: settings.upscaylTileSize ?? 0,
+        gpuId: settings.upscaylGpuId || 'auto',
+        compression: settings.upscaylCompression ?? 0,
+        tta,
+      }),
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // Bridge offline or upscayl-bin not installed: proceed to crisp browser fallback below
   }
-  return await res.json();
+
+  if (typeof document !== 'undefined') {
+    const fallback = await upscaleImageCanvasFallback(payloadUrl, {
+      scale,
+      format,
+      compression: settings.upscaylCompression ?? 0,
+      model,
+    });
+    return {
+      upscaledUrl: fallback.upscaledUrl,
+      engine: fallback.engine,
+    };
+  }
+
+  throw new Error('Local Upscayl-NCNN engine unavailable.');
 }

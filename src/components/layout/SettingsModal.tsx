@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, RefreshCw, Search, X, XCircle } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { UPSCAYL_MODELS } from '../../services/upscaylEngine';
 import {
   checkLocalBridge,
   fetchLiveOpenRouterFreeModels,
@@ -493,12 +494,140 @@ export function SettingsModal({
                       <input value={engineSettings.comfyUiUrl} onChange={(e) => updateEngineSettings({ comfyUiUrl: e.target.value })} className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
                     </label>
                     <label className="space-y-1">
-                      <span className="text-zinc-400">Upscayl-NCNN Binary Path (Vulkan)</span>
-                      <input value={engineSettings.upscaylBinaryPath} onChange={(e) => updateEngineSettings({ upscaylBinaryPath: e.target.value })} className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
-                    </label>
-                    <label className="space-y-1">
                       <span className="text-zinc-400">Local Audio URL (Kokoro / ACE-Step)</span>
                       <input value={engineSettings.localAudioUrl} onChange={(e) => updateEngineSettings({ localAudioUrl: e.target.value })} className="w-full studio-input rounded px-2.5 py-1.5 text-zinc-100" />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Upscayl-NCNN Vulkan Upscaler (github.com/upscayl) */}
+                <div className="p-4 rounded-xl border border-white/[0.08] bg-white/[0.02] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-zinc-100">
+                        Upscayl-NCNN AI Image Upscaler (Vulkan)
+                      </div>
+                      <p className="text-[11px] text-zinc-400 mt-0.5">
+                        Auto-detects Upscayl Desktop / upscayl-bin. Falls back to crisp browser upscaling if local Vulkan binary is offline.
+                      </p>
+                    </div>
+                    <a
+                      href="https://github.com/upscayl"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] text-[#F04B5B] hover:underline"
+                    >
+                      github.com/upscayl ↗
+                    </a>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
+                    <label className="space-y-1">
+                      <span className="text-zinc-400">Upscayl Model (-n)</span>
+                      <select
+                        value={engineSettings.upscaylModel}
+                        onChange={(e) => updateEngineSettings({ upscaylModel: e.target.value })}
+                        className="w-full studio-input rounded-lg px-2.5 py-1.5 text-zinc-100"
+                      >
+                        {UPSCAYL_MODELS.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label} ({m.id})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-zinc-400">Scale Factor (-s) &amp; Format (-f)</span>
+                      <div className="grid grid-cols-2 gap-2">
+                        <select
+                          value={engineSettings.upscaylScale ?? 4}
+                          onChange={(e) =>
+                            updateEngineSettings({
+                              upscaylScale: Number(e.target.value) as 2 | 3 | 4,
+                            })
+                          }
+                          className="studio-input rounded-lg px-2.5 py-1.5 text-zinc-100 font-mono"
+                        >
+                          <option value={2}>2x Scale</option>
+                          <option value={3}>3x Scale</option>
+                          <option value={4}>4x Scale</option>
+                        </select>
+                        <select
+                          value={engineSettings.upscaylFormat ?? 'png'}
+                          onChange={(e) =>
+                            updateEngineSettings({
+                              upscaylFormat: e.target.value as 'png' | 'jpg' | 'webp',
+                            })
+                          }
+                          className="studio-input rounded-lg px-2.5 py-1.5 text-zinc-100 uppercase font-mono"
+                        >
+                          <option value="png">PNG</option>
+                          <option value="webp">WEBP</option>
+                          <option value="jpg">JPG</option>
+                        </select>
+                      </div>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-zinc-400">Upscayl Binary Path (upscayl-bin)</span>
+                      <input
+                        value={engineSettings.upscaylBinaryPath}
+                        onChange={(e) =>
+                          updateEngineSettings({ upscaylBinaryPath: e.target.value })
+                        }
+                        placeholder="upscayl-bin (auto-detected)"
+                        className="w-full studio-input rounded-lg px-2.5 py-1.5 text-zinc-100 font-mono"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-zinc-400">Custom Models Folder (-m, optional)</span>
+                      <input
+                        value={engineSettings.upscaylModelsPath ?? ''}
+                        onChange={(e) =>
+                          updateEngineSettings({ upscaylModelsPath: e.target.value })
+                        }
+                        placeholder="Auto-detect Upscayl resources/models"
+                        className="w-full studio-input rounded-lg px-2.5 py-1.5 text-zinc-100 font-mono"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-zinc-400">Tile Size (-t, VRAM safety)</span>
+                      <select
+                        value={engineSettings.upscaylTileSize ?? 0}
+                        onChange={(e) =>
+                          updateEngineSettings({ upscaylTileSize: Number(e.target.value) })
+                        }
+                        className="w-full studio-input rounded-lg px-2.5 py-1.5 text-zinc-100 font-mono"
+                      >
+                        <option value={0}>0 — Auto (Recommended)</option>
+                        <option value={400}>400 — High VRAM (8GB+)</option>
+                        <option value={256}>256 — Balanced (6GB)</option>
+                        <option value={128}>128 — Low VRAM (4GB)</option>
+                        <option value={64}>64 — Safe Mode</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-zinc-400">GPU ID (-g) &amp; TTA Quality (-x)</span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          value={engineSettings.upscaylGpuId ?? 'auto'}
+                          onChange={(e) =>
+                            updateEngineSettings({ upscaylGpuId: e.target.value })
+                          }
+                          placeholder="auto or 0"
+                          className="w-24 studio-input rounded-lg px-2.5 py-1.5 text-zinc-100 font-mono"
+                        />
+                        <label className="flex items-center gap-2 text-zinc-200 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(engineSettings.upscaylTta)}
+                            onChange={(e) =>
+                              updateEngineSettings({ upscaylTta: e.target.checked })
+                            }
+                            className="resolve-check"
+                          />
+                          Enable TTA (-x)
+                        </label>
+                      </div>
                     </label>
                   </div>
                 </div>

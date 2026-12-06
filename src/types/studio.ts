@@ -1034,6 +1034,13 @@ export interface EngineSettings {
   localAudioUrl: string;
   upscaylBinaryPath: string;
   upscaylModel: string;
+  upscaylModelsPath?: string;
+  upscaylScale?: 2 | 3 | 4;
+  upscaylFormat?: 'png' | 'jpg' | 'webp';
+  upscaylTileSize?: number;
+  upscaylTta?: boolean;
+  upscaylGpuId?: string;
+  upscaylCompression?: number;
   openrouterApiKey?: string;
   openrouterTaskModels?: {
     story?: string;

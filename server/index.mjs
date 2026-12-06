@@ -1053,6 +1053,118 @@ async function runComfyVideoWorkflow({
   throw new HttpError(504, 'ComfyUI video generation timed out after 240s');
 }
 
+const ALLOWED_UPSCAYL_BINS = new Set([
+  'upscayl-bin',
+  'upscayl-bin.exe',
+  'realesrgan-ncnn-vulkan',
+  'realesrgan-ncnn-vulkan.exe',
+]);
+
+async function fileExists(p) {
+  try {
+    await fs.access(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function listUpscaylModelsInDir(modelsDir) {
+  if (!modelsDir) return [];
+  try {
+    const entries = await fs.readdir(modelsDir);
+    const paramSet = new Set(
+      entries.filter((f) => f.endsWith('.param')).map((f) => f.slice(0, -6))
+    );
+    const binSet = new Set(
+      entries.filter((f) => f.endsWith('.bin')).map((f) => f.slice(0, -4))
+    );
+    return [...paramSet].filter((name) => binSet.has(name)).sort();
+  } catch {
+    return [];
+  }
+}
+
+async function resolveUpscaylInstallation(requestedBin = 'upscayl-bin', requestedModelsDir = '') {
+  const isWin = process.platform === 'win32';
+  const defaultBinName = isWin ? 'upscayl-bin.exe' : 'upscayl-bin';
+  const rawReq = String(requestedBin || '').trim();
+  const baseName = path.basename(rawReq || defaultBinName).toLowerCase();
+  const safeBaseName = ALLOWED_UPSCAYL_BINS.has(baseName) ? path.basename(rawReq || defaultBinName) : defaultBinName;
+
+  const candidateBins = [];
+  if (rawReq && path.isAbsolute(rawReq) && ALLOWED_UPSCAYL_BINS.has(baseName)) {
+    candidateBins.push(rawReq);
+  }
+  candidateBins.push(path.join(process.cwd(), 'bin', safeBaseName));
+  if (isWin) {
+    const progFiles = process.env.ProgramFiles || 'C:\\Program Files';
+    const localAppData = process.env.LOCALAPPDATA || '';
+    candidateBins.push(path.join(progFiles, 'Upscayl', 'resources', 'bin', 'upscayl-bin.exe'));
+    if (localAppData) {
+      candidateBins.push(
+        path.join(localAppData, 'Programs', 'upscayl', 'resources', 'bin', 'upscayl-bin.exe')
+      );
+    }
+  } else if (process.platform === 'darwin') {
+    candidateBins.push('/Applications/Upscayl.app/Contents/Resources/bin/upscayl-bin');
+  } else {
+    candidateBins.push('/usr/share/upscayl/resources/bin/upscayl-bin');
+    candidateBins.push('/opt/Upscayl/resources/bin/upscayl-bin');
+  }
+
+  let resolvedBin = null;
+  for (const cand of candidateBins) {
+    if (await fileExists(cand)) {
+      resolvedBin = cand;
+      break;
+    }
+  }
+
+  if (!resolvedBin) {
+    const onPath = await checkBinary(safeBaseName);
+    if (onPath) resolvedBin = safeBaseName;
+  }
+
+  const candidateModelDirs = [];
+  if (requestedModelsDir && String(requestedModelsDir).trim()) {
+    candidateModelDirs.push(String(requestedModelsDir).trim());
+  }
+  if (resolvedBin && path.isAbsolute(resolvedBin)) {
+    candidateModelDirs.push(path.resolve(path.dirname(resolvedBin), '..', 'models'));
+    candidateModelDirs.push(path.join(path.dirname(resolvedBin), 'models'));
+  }
+  candidateModelDirs.push(path.join(process.cwd(), 'bin', 'models'));
+  if (isWin) {
+    const progFiles = process.env.ProgramFiles || 'C:\\Program Files';
+    const localAppData = process.env.LOCALAPPDATA || '';
+    candidateModelDirs.push(path.join(progFiles, 'Upscayl', 'resources', 'models'));
+    if (localAppData) {
+      candidateModelDirs.push(path.join(localAppData, 'Programs', 'upscayl', 'resources', 'models'));
+    }
+  } else if (process.platform === 'darwin') {
+    candidateModelDirs.push('/Applications/Upscayl.app/Contents/Resources/models');
+  } else {
+    candidateModelDirs.push('/usr/share/upscayl/resources/models');
+  }
+
+  let resolvedModelsDir = null;
+  for (const dir of candidateModelDirs) {
+    if (await fileExists(dir)) {
+      resolvedModelsDir = dir;
+      break;
+    }
+  }
+
+  const availableModels = await listUpscaylModelsInDir(resolvedModelsDir);
+  return {
+    installed: Boolean(resolvedBin),
+    binaryPath: resolvedBin,
+    modelsDir: resolvedModelsDir,
+    availableModels,
+  };
+}
+
 const server = http.createServer(async (req, res) => {
   // Enforce strict exact-origin allowlist on preflight and cross-origin calls
   if (!isOriginPermitted(req)) {
@@ -1131,11 +1243,11 @@ const server = http.createServer(async (req, res) => {
 
     // 1. Health & Local Engine Auto-Discovery
     if (req.method === 'GET' && url.pathname === '/api/health') {
-      const [ollama, comfyui, localAudio, upscayl, ffmpeg] = await Promise.all([
+      const [ollama, comfyui, localAudio, upscaylInfo, ffmpeg] = await Promise.all([
         checkHttp('http://127.0.0.1:11434/api/tags'),
         checkHttp('http://127.0.0.1:8188/system_stats'),
         checkHttp('http://127.0.0.1:8000/health'),
-        checkBinary('upscayl-bin'),
+        resolveUpscaylInstallation(),
         checkBinary('ffmpeg', ['-version']),
       ]);
       const comfyCheckpoints = comfyui ? await discoverComfyCheckpoints('http://127.0.0.1:8188') : [];
@@ -1148,10 +1260,20 @@ const server = http.createServer(async (req, res) => {
           comfyCheckpoints,
           localAudio: localAudio || process.platform === 'win32',
           windowsTts: process.platform === 'win32',
-          upscayl,
+          upscayl: upscaylInfo.installed,
+          upscaylModels: upscaylInfo.availableModels,
           ffmpeg,
         },
       });
+    }
+
+    // 1b. Upscayl-NCNN Discovery & Available Models Status
+    if (req.method === 'GET' && url.pathname === '/api/upscayl/status') {
+      const info = await resolveUpscaylInstallation(
+        url.searchParams.get('binaryPath') || 'upscayl-bin',
+        url.searchParams.get('modelsPath') || ''
+      );
+      return sendJson(req, res, 200, info);
     }
 
     // 2. Local Ollama LLM Chat Proxy (2MB body limit + loopback URL validation)
@@ -1254,26 +1376,85 @@ const server = http.createServer(async (req, res) => {
       return res.end(videoOut.buffer);
     }
 
-    // 4. Local Upscayl-NCNN (15MB image payload limit + strict SSRF protection + safe model allowlist)
+    // 4. Local Upscayl-NCNN (Full official upscayl-bin CLI: -i, -o, -n, -m, -s, -f, -t, -g, -c, -x)
     if (req.method === 'POST' && url.pathname === '/api/upscayl') {
-      const { imageUrl, binaryPath = 'upscayl-bin', model = 'realesrgan-x4plus' } =
-        await readBody(req, LIMIT_IMAGE_JSON_BYTES);
+      const {
+        imageUrl,
+        binaryPath = 'upscayl-bin',
+        modelsPath = '',
+        model = 'realesrgan-x4plus',
+        scale = 4,
+        format = 'png',
+        tileSize = 0,
+        gpuId = 'auto',
+        compression = 0,
+        tta = false,
+      } = await readBody(req, LIMIT_IMAGE_JSON_BYTES);
       if (!imageUrl) return sendJson(req, res, 400, { error: 'imageUrl is required' });
 
+      const install = await resolveUpscaylInstallation(binaryPath, modelsPath);
+      if (!install.installed || !install.binaryPath) {
+        return sendJson(req, res, 503, {
+          error:
+            'Upscayl-NCNN binary (upscayl-bin) not found. Install Upscayl Desktop or place upscayl-bin in ./bin/.',
+          code: 'UPSCAYL_NOT_INSTALLED',
+        });
+      }
+
       const safeModel = String(model).replace(/[^a-zA-Z0-9_-]/g, '') || 'realesrgan-x4plus';
-      const safeBin = path.basename(String(binaryPath || 'upscayl-bin'));
+      const safeScale = scale === 2 || scale === 3 || scale === 4 ? scale : 4;
+      const safeFormat = format === 'jpg' || format === 'webp' || format === 'png' ? format : 'png';
+      const safeTile =
+        typeof tileSize === 'number' && Number.isFinite(tileSize) && tileSize > 0
+          ? Math.max(32, Math.min(1024, Math.round(tileSize)))
+          : 0;
+      const safeComp =
+        typeof compression === 'number' && Number.isFinite(compression)
+          ? Math.max(0, Math.min(100, Math.round(compression)))
+          : 0;
+      const rawGpu = String(gpuId || '').trim().toLowerCase();
+      const safeGpu = rawGpu && rawGpu !== 'auto' && /^\d+(,\d+)*$/.test(rawGpu) ? rawGpu : null;
 
       const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'creatorx-upscayl-'));
       const inputPath = path.join(tmpDir, 'input.png');
-      const outputPath = path.join(tmpDir, 'output.png');
+      const outputPath = path.join(tmpDir, `output.${safeFormat}`);
 
       try {
         const buf = await decodeSafeImageBuffer(imageUrl);
         await fs.writeFile(inputPath, buf);
-        await execFileAsync(safeBin, ['-i', inputPath, '-o', outputPath, '-n', safeModel]);
+
+        const cliArgs = [
+          '-i',
+          inputPath,
+          '-o',
+          outputPath,
+          '-n',
+          safeModel,
+          '-s',
+          String(safeScale),
+          '-f',
+          safeFormat,
+        ];
+        if (install.modelsDir) cliArgs.push('-m', install.modelsDir);
+        if (safeTile > 0) cliArgs.push('-t', String(safeTile));
+        if (safeGpu) cliArgs.push('-g', safeGpu);
+        if (safeComp > 0) cliArgs.push('-c', String(safeComp));
+        if (tta) cliArgs.push('-x');
+
+        await execFileAsync(install.binaryPath, cliArgs, { timeout: 180000 });
         const outBuf = await fs.readFile(outputPath);
-        const dataUrl = `data:image/png;base64,${outBuf.toString('base64')}`;
-        return sendJson(req, res, 200, { upscaledUrl: dataUrl, engine: `upscayl-ncnn (${safeModel})` });
+        const mime =
+          safeFormat === 'jpg'
+            ? 'image/jpeg'
+            : safeFormat === 'webp'
+              ? 'image/webp'
+              : 'image/png';
+        const dataUrl = `data:${mime};base64,${outBuf.toString('base64')}`;
+        return sendJson(req, res, 200, {
+          upscaledUrl: dataUrl,
+          engine: `upscayl-ncnn (${safeModel} · ${safeScale}x${tta ? ' TTA' : ''})`,
+          modelsDir: install.modelsDir,
+        });
       } finally {
         await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
       }
