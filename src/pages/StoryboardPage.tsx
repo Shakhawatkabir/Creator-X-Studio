@@ -23,6 +23,7 @@ import {
   Presentation,
   RefreshCw,
   Rows3,
+  Save,
   Search,
   Sparkles,
   Trash2,
@@ -34,6 +35,7 @@ import { useStudioStore } from '../store/useStudioStore';
 import {
   formatGenerationError,
   generateAIImage,
+  upscaleImageLocal,
   type FormattedGenerationError,
   type ImageReferenceInput,
 } from '../services/aiEngine';
@@ -108,12 +110,15 @@ export function StoryboardPage() {
     saveState,
     setSelectedSceneId,
     addScene,
+    addCameraAngleShot,
+    syncPipelineAcrossPages,
     updateScene,
     duplicateScene,
     deleteScene,
     reorderScenes,
     batchUpdateScenes,
     appendSceneFrameVersion,
+    addMediaAsset,
     addGenerationTask,
     updateGenerationTask,
     setStageApproval,
@@ -130,6 +135,8 @@ export function StoryboardPage() {
   const [search, setSearch] = useState('');
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [generatingIds, setGeneratingIds] = useState<Record<string, boolean>>({});
+  const [upscalingSceneId, setUpscalingSceneId] = useState<string | null>(null);
+  const [savedGallerySceneId, setSavedGallerySceneId] = useState<string | null>(null);
   const [batchGenerating, setBatchGenerating] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -352,6 +359,68 @@ export function StoryboardPage() {
     } finally {
       setGeneratingIds((m) => ({ ...m, [scene.id]: false }));
     }
+  };
+
+  const handleUpscaleStartFrame = async (scene: SceneItem) => {
+    const srcUrl = scene.startFrame.imageUrl;
+    if (!srcUrl || upscalingSceneId) return;
+    setUpscalingSceneId(scene.id);
+    const scale = engineSettings.upscaylScale ?? 4;
+    const taskId = addGenerationTask({
+      workspace: 'storyboard',
+      label: `Upscale S${String(scene.order).padStart(2, '0')} (${scale}x)`,
+      status: 'processing',
+      model: engineSettings.upscaylModel || 'RealESRGAN 4x',
+      promptSnapshot: scene.title,
+    });
+    try {
+      const res = await upscaleImageLocal(srcUrl, engineSettings);
+      const { mediaId, url } = await persistImageSourceToVault(
+        res.upscaledUrl,
+        `storyboard-s${scene.order}-${scale}x.png`
+      );
+      updateScene(scene.id, {
+        startFrame: {
+          ...scene.startFrame,
+          upscaledUrl: url,
+          upscaledMediaId: mediaId,
+        },
+      });
+      appendSceneFrameVersion(scene.id, {
+        slot: 'startFrame',
+        url,
+        mediaId,
+        prompt: scene.startFrame.prompt || scene.visualPrompt,
+        model: res.engine || `Upscayl ${scale}x`,
+        source: 'upscaled',
+      });
+      updateGenerationTask(taskId, { status: 'completed' });
+      flash(`Upscaled S${String(scene.order).padStart(2, '0')} first frame (${scale}x) for video production.`);
+    } catch (err) {
+      updateGenerationTask(taskId, {
+        status: 'failed',
+        error: err instanceof Error ? err.message : 'Upscale failed',
+      });
+      flash('Storyboard frame upscale failed.');
+    } finally {
+      setUpscalingSceneId(null);
+    }
+  };
+
+  const handleSaveFrameToGallery = (scene: SceneItem) => {
+    const url = scene.startFrame.upscaledUrl || scene.startFrame.imageUrl;
+    if (!url) return;
+    const mediaId = scene.startFrame.upscaledMediaId || scene.startFrame.mediaId;
+    addMediaAsset({
+      name: `S${String(scene.order).padStart(2, '0')} ${scene.title} (${scene.cameraAngle || 'Eye-Level'})`,
+      kind: 'image',
+      url,
+      mediaId,
+      bin: 'Generated',
+    });
+    setSavedGallerySceneId(scene.id);
+    window.setTimeout(() => setSavedGallerySceneId((prev) => (prev === scene.id ? null : prev)), 2500);
+    flash(`Saved S${String(scene.order).padStart(2, '0')} final frame to Media Gallery.`);
   };
 
   const handleGenerateMissingFrames = async () => {
@@ -711,8 +780,34 @@ export function StoryboardPage() {
               })}
             </div>
 
-            <div className="text-[11px] text-[#A1A1AA] font-mono">
-              Showing {filteredScenes.length}/{project.scenes.length} shots
+            <div className="flex items-center gap-2 text-[11px] text-[#A1A1AA] font-mono">
+              <button
+                onClick={() => {
+                  const res = syncPipelineAcrossPages('storyboard');
+                  flash(`Synced Idea & Cast: +${res.syncedCharacters} cast, ${res.syncedScenes} shots updated.`);
+                }}
+                className="h-7 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[#FCA5A5] font-sans inline-flex items-center gap-1 cursor-pointer"
+                title="Sync Idea & Cast requirements into Storyboard"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Sync Idea &amp; Cast</span>
+              </button>
+              <button
+                onClick={() => {
+                  if (!selectedScene) return;
+                  const newId = addCameraAngleShot(selectedScene.id);
+                  if (newId) flash(`Added new linked camera angle shot after S${String(selectedScene.order).padStart(2, '0')}.`);
+                }}
+                disabled={!selectedScene}
+                className="h-7 px-2.5 rounded-md bg-[#F04B5B]/15 hover:bg-[#F04B5B]/25 border border-[#F04B5B]/45 text-white font-sans inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                title="Add another camera angle / shot sharing consistent background, props & cast"
+              >
+                <Plus className="w-3 h-3 text-[#F04B5B]" />
+                <span>Add Camera Angle</span>
+              </button>
+              <span className="hidden md:inline">
+                Showing {filteredScenes.length}/{project.scenes.length} shots
+              </span>
             </div>
           </div>
 
@@ -1220,6 +1315,71 @@ export function StoryboardPage() {
                       rows={3}
                       className="w-full p-2 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                     />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-medium text-[#A1A1AA]">First-Frame Visual Prompt</label>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => void handleGenerateFrame(selectedScene)}
+                          disabled={Boolean(generatingIds[selectedScene.id])}
+                          className="h-6 px-2 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-[10px] font-semibold text-white inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                        >
+                          <RefreshCw className={`w-2.5 h-2.5 ${generatingIds[selectedScene.id] ? 'animate-spin' : ''}`} />
+                          <span>{selectedScene.startFrame.imageUrl ? 'Regenerate' : 'Generate'}</span>
+                        </button>
+                        <button
+                          onClick={() => void handleUpscaleStartFrame(selectedScene)}
+                          disabled={!selectedScene.startFrame.imageUrl || upscalingSceneId === selectedScene.id}
+                          className="h-6 px-2 rounded bg-white/10 hover:bg-white/20 text-[10px] text-white inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                          title="4x Upscale First Frame for Video Production"
+                        >
+                          <Sparkles className={`w-2.5 h-2.5 text-amber-300 ${upscalingSceneId === selectedScene.id ? 'animate-spin' : ''}`} />
+                          <span>{upscalingSceneId === selectedScene.id ? 'Upscaling...' : 'Upscale 4x'}</span>
+                        </button>
+                        <button
+                          onClick={() => handleSaveFrameToGallery(selectedScene)}
+                          disabled={!selectedScene.startFrame.imageUrl}
+                          className="h-6 px-2 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[10px] text-emerald-200 inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                          title="Save Final Frame to Project Media Gallery"
+                        >
+                          <Save className="w-2.5 h-2.5" />
+                          <span>{savedGallerySceneId === selectedScene.id ? 'Saved!' : 'Save Gallery'}</span>
+                        </button>
+                      </div>
+                    </div>
+                    <textarea
+                      value={selectedScene.visualPrompt}
+                      onChange={(e) =>
+                        updateScene(selectedScene.id, {
+                          visualPrompt: e.target.value,
+                          startFrame: { ...selectedScene.startFrame, prompt: e.target.value },
+                        })
+                      }
+                      rows={2}
+                      placeholder="Edit camera angle, subject, lighting & composition prompt..."
+                      className="w-full p-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-[#A1A1AA]">Consistent Background / Set</label>
+                      <input
+                        value={selectedScene.location ?? ''}
+                        onChange={(e) => updateScene(selectedScene.id, { location: e.target.value })}
+                        placeholder="Shared set/location..."
+                        className="w-full h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-[#A1A1AA]">Consistent Elements / Props</label>
+                      <input
+                        value={selectedScene.props ?? ''}
+                        onChange={(e) => updateScene(selectedScene.id, { props: e.target.value })}
+                        placeholder="Shared props & objects..."
+                        className="w-full h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                      />
+                    </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">

@@ -639,13 +639,14 @@ export function CharacterPage() {
         updatedAt: new Date().toISOString(),
       });
     }
-    if (additions.length === 0) {
-      flash('All IDEA blueprint character requirements are already in CAST.');
+    const res = useStudioStore.getState().syncPipelineAcrossPages('cast');
+    if (additions.length === 0 && res.syncedCharacters === 0 && res.syncedScenes === 0) {
+      flash('All IDEA blueprint character requirements & scene links are already synced.');
       return;
     }
     updateProjectMeta({ characters: [...project.characters, ...additions] });
-    setSelectedCharacterId(additions[0].id);
-    flash(`Extracted ${additions.length} character requirement(s) from IDEA Blueprint.`);
+    if (additions[0]) setSelectedCharacterId(additions[0].id);
+    flash(`Synced ${additions.length + res.syncedCharacters} cast member(s) from IDEA and linked ${res.syncedScenes} storyboard shot(s).`);
   };
 
   const handleAutoFixCharacterPrompt = async () => {
@@ -977,6 +978,27 @@ export function CharacterPage() {
                 <span>Generate Missing Cast &amp; Envs</span>
               </button>
             </div>
+          </div>
+
+          {/* Live Idea Requirements -> Cast Sync Strip */}
+          <div className="mb-4 max-w-5xl mx-auto px-3.5 py-2 rounded-xl border border-white/[0.08] bg-white/[0.03] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-2 text-zinc-300">
+              <span className="font-semibold text-white">Idea Requirements:</span>
+              <span className="px-2 py-0.5 rounded bg-black/40 border border-white/10">
+                {project.genre} · {project.aspectRatio}
+              </span>
+              {(project.creativeBrief?.toneTags?.length ?? 0) > 0 && (
+                <span className="px-2 py-0.5 rounded bg-black/40 border border-white/10">
+                  Mood: {project.creativeBrief?.toneTags.join(', ')}
+                </span>
+              )}
+              <span className="px-2 py-0.5 rounded bg-black/40 border border-white/10 font-mono">
+                Cast Ready: {project.characters.length}/{project.productionBlueprint?.characterRequirements.length ?? project.characters.length}
+              </span>
+            </div>
+            <span className="text-[10.5px] text-emerald-300">
+              Auto-Linked to Storyboard, Image &amp; Video
+            </span>
           </div>
 
           {generationError && (

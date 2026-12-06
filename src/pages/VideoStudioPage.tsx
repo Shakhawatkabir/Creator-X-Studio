@@ -14,8 +14,10 @@ import {
   PanelRight,
   Pause,
   Play,
+  Plus,
   RefreshCw,
   Repeat,
+  Save,
   Sparkles,
   Trash2,
   Upload,
@@ -28,6 +30,7 @@ import { useStudioStore } from '../store/useStudioStore';
 import {
   formatGenerationError,
   generateAIVideo,
+  upscaleImageLocal,
   type FormattedGenerationError,
 } from '../services/aiEngine';
 import { GenerationErrorBanner } from '../components/ui/GenerationErrorBanner';
@@ -38,7 +41,7 @@ import {
 } from '../services/stageAudioEngine';
 import { runStudioAgent } from '../services/agentOrchestrator';
 import { evaluateStageValidation } from '../services/approvalEngine';
-import { saveMediaBlob } from '../utils/mediaDb';
+import { persistImageSourceToVault, saveMediaBlob } from '../utils/mediaDb';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
@@ -147,6 +150,8 @@ export function VideoStudioPage() {
 
   const [rendering, setRendering] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [upscalingVideo, setUpscalingVideo] = useState(false);
+  const [savedGalleryVideoId, setSavedGalleryVideoId] = useState<string | null>(null);
   const [renderStageLabel, setRenderStageLabel] = useState<string>('Generating Clip...');
   const [notice, setNotice] = useState<string | null>(null);
   const uploadVideoRef = useRef<HTMLInputElement | null>(null);
@@ -450,6 +455,76 @@ export function VideoStudioPage() {
     await renderClipForScene(selectedScene);
     setRendering(false);
     setProgress(0);
+  };
+
+  const handleExtendClip = async (extraSec: number) => {
+    if (!selectedScene || rendering) return;
+    const nextDuration = Math.min(30, Math.max(2, Math.round(selectedScene.durationSec + extraSec)));
+    const extendedScene: SceneItem = {
+      ...selectedScene,
+      durationSec: nextDuration,
+      trimEndSec: nextDuration,
+    };
+    updateScene(selectedScene.id, { durationSec: nextDuration, trimEndSec: nextDuration });
+    setRendering(true);
+    setProgress(5);
+    setRenderStageLabel(`Extending +${extraSec}s (${nextDuration}s)...`);
+    await renderClipForScene(extendedScene);
+    setRendering(false);
+    setProgress(0);
+  };
+
+  const handleUpscaleVideoFramesAndRender = async () => {
+    if (!selectedScene || rendering || upscalingVideo) return;
+    setUpscalingVideo(true);
+    setRendering(true);
+    setProgress(10);
+    setRenderStageLabel('Upscaling keyframes (4x) for HD video...');
+    try {
+      let nextStart = selectedScene.startFrame;
+      let nextEnd = selectedScene.endFrame;
+      if (selectedScene.startFrame.imageUrl && !selectedScene.startFrame.upscaledUrl) {
+        const upA = await upscaleImageLocal(selectedScene.startFrame.imageUrl, engineSettings);
+        const savedA = await persistImageSourceToVault(
+          upA.upscaledUrl,
+          `video-s${selectedScene.order}-start-4x.png`
+        );
+        nextStart = { ...selectedScene.startFrame, upscaledUrl: savedA.url, upscaledMediaId: savedA.mediaId };
+      }
+      if (selectedScene.endFrame.imageUrl && !selectedScene.endFrame.upscaledUrl) {
+        const upB = await upscaleImageLocal(selectedScene.endFrame.imageUrl, engineSettings);
+        const savedB = await persistImageSourceToVault(
+          upB.upscaledUrl,
+          `video-s${selectedScene.order}-end-4x.png`
+        );
+        nextEnd = { ...selectedScene.endFrame, upscaledUrl: savedB.url, upscaledMediaId: savedB.mediaId };
+      }
+      const nextScene: SceneItem = { ...selectedScene, startFrame: nextStart, endFrame: nextEnd };
+      updateScene(selectedScene.id, { startFrame: nextStart, endFrame: nextEnd });
+      setProgress(35);
+      setRenderStageLabel('Rendering upscaled motion clip...');
+      await renderClipForScene(nextScene);
+    } catch (err) {
+      flash(err instanceof Error ? err.message : 'Video upscale failed.');
+    } finally {
+      setUpscalingVideo(false);
+      setRendering(false);
+      setProgress(0);
+    }
+  };
+
+  const handleSaveVideoToGallery = () => {
+    if (!selectedScene?.videoUrl) return;
+    addMediaAsset({
+      name: `S${String(selectedScene.order).padStart(2, '0')} ${selectedScene.title} (${selectedScene.durationSec}s Video)`,
+      kind: 'video',
+      url: selectedScene.videoUrl,
+      mediaId: selectedScene.videoMediaId,
+      bin: 'Generated',
+    });
+    setSavedGalleryVideoId(selectedScene.id);
+    window.setTimeout(() => setSavedGalleryVideoId((prev) => (prev === selectedScene.id ? null : prev)), 2500);
+    flash(`Saved S${String(selectedScene.order).padStart(2, '0')} video to Media Gallery.`);
   };
 
   const handleGenerateMissingClips = async () => {
@@ -1645,6 +1720,19 @@ export function VideoStudioPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* Inline Video / Motion Prompt Editor synced with Video Generation */}
+                <div className="pt-2 border-t border-[#292929] flex flex-wrap items-center gap-2">
+                  <input
+                    value={subjectAction}
+                    onChange={(e) => setSubjectAction(e.target.value)}
+                    placeholder="Edit motion action / transition from First Frame to Last Frame..."
+                    className="flex-1 min-w-[220px] h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
+                  />
+                  <span className="text-[10.5px] font-mono text-[#A1A1AA]">
+                    {selectedScene.durationSec}s · {outputFps}fps · {selectedScene.shotType || 'Wide Shot'} · {selectedScene.cameraAngle || 'Eye-Level'}
+                  </span>
+                </div>
               </section>
 
               {/* Video Preview Player */}
@@ -1777,6 +1865,33 @@ export function VideoStudioPage() {
                     >
                       {rendering ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
                       <span>{selectedScene.videoUrl ? 'Regenerate' : 'Generate'}</span>
+                    </button>
+                    <button
+                      onClick={() => void handleExtendClip(3)}
+                      disabled={rendering}
+                      title="Extend Video by +3s from First to Last Frame"
+                      className="h-7 px-2 rounded-md bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-[10.5px] font-medium text-white inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3 text-cyan-300" />
+                      <span>Extend +3s</span>
+                    </button>
+                    <button
+                      onClick={() => void handleUpscaleVideoFramesAndRender()}
+                      disabled={rendering || upscalingVideo || !selectedScene.startFrame.imageUrl}
+                      title="Upscale source keyframes (4x) & re-render crisp HD video"
+                      className="h-7 px-2 rounded-md bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-[10.5px] font-medium text-white inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                    >
+                      <Sparkles className={`w-3 h-3 text-amber-300 ${upscalingVideo ? 'animate-spin' : ''}`} />
+                      <span>{upscalingVideo ? 'Upscaling...' : 'Upscale Video'}</span>
+                    </button>
+                    <button
+                      onClick={handleSaveVideoToGallery}
+                      disabled={!selectedScene.videoUrl}
+                      title="Save Final Video to Media Gallery"
+                      className="h-7 px-2 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[10.5px] font-medium text-emerald-200 inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                    >
+                      <Save className="w-3 h-3" />
+                      <span>{savedGalleryVideoId === selectedScene.id ? 'Saved!' : 'Save Gallery'}</span>
                     </button>
                     <button
                       onClick={() => setLightboxOpen(true)}

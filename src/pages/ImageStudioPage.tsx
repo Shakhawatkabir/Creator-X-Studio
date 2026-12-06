@@ -14,6 +14,7 @@ import {
   PanelLeft,
   PanelRight,
   RefreshCw,
+  Save,
   Search,
   Sparkles,
   Trash2,
@@ -65,6 +66,7 @@ export function ImageStudioPage() {
     setSelectedSceneId,
     updateScene,
     appendSceneFrameVersion,
+    addMediaAsset,
     addGenerationTask,
     updateGenerationTask,
     clearCompletedTasks,
@@ -99,6 +101,7 @@ export function ImageStudioPage() {
 
   // Structured Prompt Builder fields (non-destructive helper)
   const [showBuilder, setShowBuilder] = useState(false);
+  const [savedGalleryKey, setSavedGalleryKey] = useState<string | null>(null);
   const [bSubject, setBSubject] = useState('');
   const [bAction, setBAction] = useState('');
   const [bEnv, setBEnv] = useState('');
@@ -979,6 +982,97 @@ export function ImageStudioPage() {
                 onDismiss={() => setGenerationError(null)}
               />
             )}
+            {selectedScene && stageMode !== 'gallery' && (
+              <>
+                <div className="p-3 rounded-lg bg-[#1C1C1C] border border-[#292929] flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-300 min-w-0">
+                    <span className="font-semibold text-white">
+                      S{String(selectedScene.order).padStart(2, '0')} · {selectedScene.title}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#222222] border border-[#292929] font-mono text-[10px]">
+                      {selectedScene.shotType || 'Wide Shot'} · {selectedScene.cameraAngle || 'Eye-Level'} · {selectedScene.durationSec}s
+                    </span>
+                    {selectedScene.location && (
+                      <span className="px-2 py-0.5 rounded bg-[#222222] border border-[#292929] text-[10px] truncate max-w-[180px]">
+                        Set: {selectedScene.location}
+                      </span>
+                    )}
+                    {selectedScene.props && (
+                      <span className="px-2 py-0.5 rounded bg-[#222222] border border-[#292929] text-[10px] truncate max-w-[180px]">
+                        Props: {selectedScene.props}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <button
+                      onClick={() => {
+                        setActiveSlot('endFrame');
+                        setStageMode('single');
+                        const matchedPrompt =
+                          selectedScene.endFrame.prompt?.trim() ||
+                          `Matched ending pose & frame settlement keeping identical lighting, set, and subject identity from First Frame: ${selectedScene.startFrame.prompt || selectedScene.visualPrompt || selectedScene.title}`;
+                        setPromptText(matchedPrompt);
+                        void runGenerateForSlot(selectedScene, 'endFrame', matchedPrompt);
+                      }}
+                      disabled={generating}
+                      className="h-7 px-2.5 rounded-md bg-[#F04B5B]/20 hover:bg-[#F04B5B]/30 border border-[#F04B5B]/45 text-[#FCA5A5] text-[10.5px] font-medium inline-flex items-center gap-1 disabled:opacity-45 cursor-pointer"
+                      title="Generate Last Frame B matched to First Frame A lighting, cast & set"
+                    >
+                      <Sparkles className="w-3 h-3 text-[#F04B5B]" />
+                      <span>Generate Matched Last Frame</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        const url = selectedScene[activeSlot].upscaledUrl || selectedScene[activeSlot].imageUrl;
+                        if (!url) return;
+                        addMediaAsset({
+                          name: `S${String(selectedScene.order).padStart(2, '0')} ${selectedScene.title} (${activeSlot === 'startFrame' ? 'First Frame' : 'Last Frame'})`,
+                          kind: 'image',
+                          url,
+                          mediaId: selectedScene[activeSlot].upscaledMediaId || selectedScene[activeSlot].mediaId,
+                          bin: 'Generated',
+                        });
+                        const key = `${selectedScene.id}_${activeSlot}`;
+                        setSavedGalleryKey(key);
+                        window.setTimeout(() => setSavedGalleryKey((prev) => (prev === key ? null : prev)), 2400);
+                        flash('Saved final frame to Media Gallery.');
+                      }}
+                      disabled={!activeUrl}
+                      className="h-7 px-2.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-200 text-[10.5px] font-medium inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                    >
+                      <Save className="w-3 h-3" />
+                      <span>{savedGalleryKey === `${selectedScene.id}_${activeSlot}` ? 'Saved to Gallery!' : 'Save Final Frame'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {(selectedScene.frameVersions ?? []).length > 0 && (
+                  <div className="px-3 py-2 rounded-lg bg-[#181818] border border-[#292929] flex items-center gap-2 overflow-x-auto">
+                    <span className="text-[10px] font-mono uppercase text-[#A1A1AA] shrink-0">
+                      Previous Versions ({(selectedScene.frameVersions ?? []).length}):
+                    </span>
+                    {(selectedScene.frameVersions ?? []).slice(0, 8).map((ver, idx) => (
+                      <button
+                        key={ver.id}
+                        onClick={() => handleRestoreVersion(ver)}
+                        className={`px-2 py-1 rounded border text-[10px] shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
+                          (selectedScene[ver.slot].upscaledUrl || selectedScene[ver.slot].imageUrl) === ver.url
+                            ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-white'
+                            : 'border-[#292929] bg-[#222222] text-zinc-300 hover:border-white/30'
+                        }`}
+                        title={`Restore ${ver.slot === 'startFrame' ? 'First Frame A' : 'Last Frame B'} (${ver.model})`}
+                      >
+                        <img src={ver.url} alt="" className="w-6 h-4 rounded-sm object-cover" />
+                        <span className="font-mono">
+                          {ver.slot === 'startFrame' ? 'A' : 'B'}·v{(selectedScene.frameVersions ?? []).length - idx}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+
             {!selectedScene ? (
               <div className="flex-1 flex items-center justify-center text-[#A1A1AA] text-[13px]">
                 Select or create a scene first.

@@ -859,6 +859,13 @@ interface StudioState {
   deleteColorStill: (id: string) => void;
 
   addScene: (partial?: Partial<SceneItem>) => void;
+  addCameraAngleShot: (
+    sceneId: string,
+    preset?: { shotType?: string; cameraAngle?: string; durationSec?: number; titleSuffix?: string }
+  ) => string | null;
+  syncPipelineAcrossPages: (
+    sourceStage: 'idea' | 'cast' | 'storyboard' | 'image' | 'video'
+  ) => { syncedCharacters: number; syncedScenes: number };
   insertSceneAtIndex: (index: number, partial?: Partial<SceneItem>) => void;
   updateScene: (id: string, patch: Partial<SceneItem>) => void;
   splitSceneAtOffset: (id: string, splitOffsetSec: number) => void;
@@ -2110,6 +2117,245 @@ export const useStudioStore = create<StudioState>()(
             projects: syncProjectList(state.projects, updated),
           };
         }),
+
+      addCameraAngleShot: (sceneId, preset) => {
+        const currentState = get();
+        const idx = currentState.project.scenes.findIndex((s) => s.id === sceneId);
+        if (idx === -1) return null;
+        const parent = currentState.project.scenes[idx];
+        const groupKey = parent.sourceScenePlanId || parent.id;
+        const siblingCount = currentState.project.scenes.filter(
+          (s) => s.sourceScenePlanId === groupKey || s.id === groupKey
+        ).length;
+        const angleCycle = [
+          { shotType: 'Medium Shot', cameraAngle: 'Eye-Level' },
+          { shotType: 'Over-the-Shoulder', cameraAngle: 'Eye-Level' },
+          { shotType: 'Close-Up', cameraAngle: 'Low Angle' },
+          { shotType: 'Wide Shot', cameraAngle: 'High Angle' },
+          { shotType: 'Extreme Close-Up', cameraAngle: 'Dutch Tilt' },
+        ];
+        const picked = angleCycle[(siblingCount - 1) % angleCycle.length] ?? angleCycle[0];
+        const nextShotType = preset?.shotType || picked.shotType;
+        const nextCameraAngle = preset?.cameraAngle || picked.cameraAngle;
+        const nextDur = preset?.durationSec ?? Math.max(2, Math.min(6, Math.round(parent.durationSec)));
+        const angleLabel = preset?.titleSuffix || `Angle ${siblingCount + 1} (${nextShotType})`;
+        const baseTitle = parent.title.replace(/\s*·\s*Angle \d+.*$/i, '').trim();
+        const newId = uid('scene');
+        const newShot: SceneItem = {
+          id: newId,
+          order: idx + 2,
+          title: `${baseTitle} · ${angleLabel}`,
+          description: parent.description,
+          visualPrompt: [
+            nextShotType,
+            nextCameraAngle,
+            parent.location ? `Location: ${parent.location}` : '',
+            parent.environmentDetails ? parent.environmentDetails : '',
+            parent.props ? `Props: ${parent.props}` : '',
+            parent.lighting ? `Lighting: ${parent.lighting}` : '',
+            parent.visualPrompt || parent.description,
+          ]
+            .filter(Boolean)
+            .join('. '),
+          cameraMove: parent.cameraMove || 'Slow Dolly In',
+          lighting: parent.lighting,
+          durationSec: nextDur,
+          characterIds: [...parent.characterIds],
+          dialogue: '',
+          voiceoverText: '',
+          sfxCues: parent.sfxCues,
+          musicMood: parent.musicMood,
+          startFrame: {
+            prompt: `${nextShotType}, ${nextCameraAngle}. ${parent.startFrame.prompt || parent.visualPrompt || parent.description}`,
+            status: 'idle',
+          },
+          endFrame: { prompt: '', status: 'idle' },
+          videoStatus: 'idle',
+          transition: parent.transition || 'cut',
+          trimStartSec: 0,
+          trimEndSec: nextDur,
+          colorTag: parent.colorTag ?? 'default',
+          shotType: nextShotType,
+          cameraAngle: nextCameraAngle,
+          lensComposition: parent.lensComposition,
+          atmosphere: parent.atmosphere,
+          narrativePurpose: parent.narrativePurpose,
+          location: parent.location,
+          timeOfDay: parent.timeOfDay,
+          environmentRefUrl: parent.environmentRefUrl,
+          environmentRefMediaId: parent.environmentRefMediaId,
+          environmentDetails: parent.environmentDetails,
+          props: parent.props,
+          characterBlocking: parent.characterBlocking,
+          subjectAction: parent.subjectAction,
+          focalPerspective: parent.focalPerspective,
+          sourceScenePlanId: groupKey,
+          continuityNotes: `Matched background & props with "${baseTitle}"`,
+          approvalStatus: 'draft',
+        };
+        set((state) => {
+          const list = [...state.project.scenes];
+          list.splice(idx + 1, 0, newShot);
+          const renumbered = list.map((s, i) => ({ ...s, order: i + 1 }));
+          const updated = {
+            ...state.project,
+            scenes: renumbered,
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            selectedSceneId: newId,
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return newId;
+      },
+
+      syncPipelineAcrossPages: (sourceStage) => {
+        let syncedCharacters = 0;
+        let syncedScenes = 0;
+        set((state) => {
+          const proj = state.project;
+          const bp = proj.productionBlueprint;
+          let nextCharacters = [...proj.characters];
+
+          // 1) Sync Idea Blueprint Character Requirements -> Cast without overwriting existing portraits
+          if (bp?.characterRequirements?.length) {
+            const byId = new Set(nextCharacters.map((c) => c.id));
+            const byName = new Set(nextCharacters.map((c) => c.name.toLowerCase()));
+            for (const cr of bp.characterRequirements) {
+              if (byId.has(cr.id) || byName.has(cr.name.toLowerCase())) continue;
+              syncedCharacters += 1;
+              nextCharacters.push({
+                id: cr.id,
+                name: cr.name,
+                role: cr.role,
+                age: cr.age,
+                appearance: cr.appearanceSummary,
+                facialTraits: cr.physicalCharacteristics,
+                outfit: cr.wardrobeSummary,
+                personality: cr.personality,
+                voiceStyle: cr.voiceDirection,
+                lockLevel: 'hard',
+                continuityRules: 'Auto-synced from Stage 01 Idea & Blueprint requirements.',
+                visualPrompt: `${proj.genre} portrait of ${cr.name} (${cr.age}yo ${cr.role}), ${cr.appearanceSummary}, wearing ${cr.wardrobeSummary}`,
+                seed: Math.floor(Math.random() * 899999) + 100000,
+                approvalStatus: 'draft',
+                updatedAt: nowIso(),
+              });
+            }
+          }
+
+          // 2) Propagate Blueprint & Cast context non-destructively to Storyboard / Image / Video scenes
+          const validCharIds = new Set(nextCharacters.map((c) => c.id));
+          let nextScenes: SceneItem[] = proj.scenes.map((sc) => {
+            const plan = bp?.scenePlans?.find(
+              (sp) => sp.id === sc.sourceScenePlanId || sp.order === sc.order
+            );
+            const shot = bp?.shotPlans?.find((sh) => sh.id === sc.sourceShotPlanId);
+            const mergedCharIds = Array.from(
+              new Set([
+                ...sc.characterIds.filter((id) => validCharIds.has(id)),
+                ...(shot?.characterIds ?? []).filter((id) => validCharIds.has(id)),
+                ...(plan?.requiredCharacterIds ?? []).filter((id) => validCharIds.has(id)),
+                ...(sc.characterIds.length === 0 && nextCharacters.length > 0 ? [nextCharacters[0].id] : []),
+              ])
+            );
+            const nextLocation = sc.location || plan?.location || '';
+            const nextEnvDetails = sc.environmentDetails || plan?.environment || '';
+            const nextProps = sc.props || (plan?.props?.length ? plan.props.join(', ') : '');
+            const nextLighting = sc.lighting || plan?.lighting || 'Cinematic natural lighting';
+            const nextShotType = sc.shotType || shot?.shotType || 'Wide Shot';
+            const nextCameraAngle = sc.cameraAngle || shot?.cameraAngle || 'Eye-Level';
+            const changed =
+              mergedCharIds.length !== sc.characterIds.length ||
+              nextLocation !== (sc.location || '') ||
+              nextEnvDetails !== (sc.environmentDetails || '') ||
+              nextProps !== (sc.props || '') ||
+              nextShotType !== (sc.shotType || '') ||
+              nextCameraAngle !== (sc.cameraAngle || '');
+            if (changed) syncedScenes += 1;
+            return {
+              ...sc,
+              characterIds: mergedCharIds,
+              location: nextLocation || undefined,
+              environmentDetails: nextEnvDetails || undefined,
+              props: nextProps || undefined,
+              lighting: nextLighting,
+              shotType: nextShotType,
+              cameraAngle: nextCameraAngle,
+              timeOfDay: sc.timeOfDay || plan?.timeOfDay,
+              atmosphere: sc.atmosphere || proj.creativeBrief?.toneTags?.join(', '),
+              narrativePurpose: sc.narrativePurpose || plan?.narrativePurpose,
+              continuityNotes:
+                sc.continuityNotes || `Linked from ${sourceStage.toUpperCase()} (${proj.genre} · ${proj.aspectRatio})`,
+            };
+          });
+
+          // If project has blueprint shots/scenes but zero timeline scenes yet, seed them cleanly
+          if (nextScenes.length === 0 && bp?.shotPlans?.length) {
+            nextScenes = bp.shotPlans.map((sh, i) => {
+              const parentPlan = bp.scenePlans.find((sp) => sp.id === sh.scenePlanId);
+              const shotCharIds = (sh.characterIds?.length ? sh.characterIds : parentPlan?.requiredCharacterIds ?? []).filter((id) =>
+                validCharIds.has(id)
+              );
+              syncedScenes += 1;
+              return {
+                id: uid('scene'),
+                order: i + 1,
+                title: parentPlan ? `${parentPlan.title} · Shot ${sh.shotOrder}` : `Shot ${i + 1}`,
+                description: sh.subjectAction || parentPlan?.description || '',
+                visualPrompt: sh.visualPrompt || `${sh.shotType}, ${sh.cameraAngle}, ${sh.subjectAction}`,
+                cameraMove: sh.cameraMovement || 'Slow Dolly In',
+                lighting: parentPlan?.lighting || 'Cinematic natural lighting',
+                durationSec: sh.durationSec || 5,
+                characterIds: shotCharIds,
+                dialogue: sh.dialogue || '',
+                voiceoverText: sh.voiceoverCue || '',
+                sfxCues: sh.sfxCue || '',
+                musicMood: sh.musicCue || '',
+                startFrame: {
+                  prompt: sh.visualPrompt || `${sh.shotType}, ${sh.cameraAngle}, ${sh.subjectAction}`,
+                  status: 'idle',
+                },
+                endFrame: { prompt: '', status: 'idle' },
+                videoStatus: 'idle',
+                transition: sh.transition || 'crossfade',
+                trimStartSec: 0,
+                trimEndSec: sh.durationSec || 5,
+                shotType: sh.shotType,
+                cameraAngle: sh.cameraAngle,
+                lensComposition: sh.lens,
+                location: parentPlan?.location,
+                timeOfDay: parentPlan?.timeOfDay,
+                environmentDetails: parentPlan?.environment,
+                props: parentPlan?.props?.join(', '),
+                characterBlocking: sh.characterBlocking,
+                sourceScenePlanId: parentPlan?.id,
+                sourceShotPlanId: sh.id,
+                approvalStatus: 'draft',
+              };
+            });
+          }
+
+          const updated: StudioProject = {
+            ...proj,
+            characters: nextCharacters,
+            scenes: nextScenes,
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+            selectedSceneId: state.selectedSceneId || nextScenes[0]?.id || '',
+          };
+        });
+        return { syncedCharacters, syncedScenes };
+      },
 
       insertSceneAtIndex: (index, partial) =>
         set((state) => {
