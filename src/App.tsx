@@ -85,6 +85,7 @@ export function App() {
   } = useStudioStore();
 
   const [splashVisible, setSplashVisible] = useState(true);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [projectsOpen, setProjectsOpen] = useState(!uiPreferences.reloadLastProjectOnStartup);
 
   const handleSplashComplete = useCallback(() => {
@@ -518,6 +519,7 @@ export function App() {
             onOpenPreferences={openPreferences}
             onOpenCommand={() => setCommandOpen(true)}
             onResetLayout={resetLayout}
+            onOpenAbout={() => setAboutOpen(true)}
             onNotify={notify}
           />
 
@@ -628,6 +630,7 @@ export function App() {
           <AgentControlCenterModal />
           <DesktopUpdaterBanner />
           {splashVisible && <SplashScreen onComplete={handleSplashComplete} />}
+          {aboutOpen && <SplashScreen mode="about" onComplete={() => setAboutOpen(false)} />}
         </div>
       </div>
     </StudioErrorBoundary>

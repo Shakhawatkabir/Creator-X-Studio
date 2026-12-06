@@ -1,16 +1,26 @@
 import { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { AppLogo } from '../ui/AppLogo';
-import { APP_DISPLAY_VERSION, SPLASH_BOOT_PHASES } from '../../utils/updaterUtils';
+import { APP_DISPLAY_VERSION, APP_SEMVER, SPLASH_BOOT_PHASES } from '../../utils/updaterUtils';
 
 interface SplashScreenProps {
+  mode?: 'loading' | 'about';
   onComplete: () => void;
 }
 
-export function SplashScreen({ onComplete }: SplashScreenProps) {
+export function SplashScreen({ mode = 'loading', onComplete }: SplashScreenProps) {
   const [phaseIdx, setPhaseIdx] = useState(0);
   const [fadingOut, setFadingOut] = useState(false);
 
   useEffect(() => {
+    if (mode === 'about') {
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') onComplete();
+      };
+      window.addEventListener('keydown', onKey);
+      return () => window.removeEventListener('keydown', onKey);
+    }
+
     const stepMs = 420;
     const totalSteps = SPLASH_BOOT_PHASES.length;
     let current = 0;
@@ -37,20 +47,27 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
       window.clearTimeout(fadeTimer);
       window.clearTimeout(doneTimer);
     };
-  }, [onComplete]);
+  }, [mode, onComplete]);
 
   const progressPct = Math.round(((phaseIdx + 1) / SPLASH_BOOT_PHASES.length) * 100);
 
   return (
     <div
-      role="status"
-      aria-live="polite"
-      aria-label="Loading Creator X Studio"
-      className={`fixed inset-0 z-[200] bg-[#09090C] flex items-center justify-center p-4 select-none transition-opacity duration-300 ${
+      role={mode === 'about' ? 'dialog' : 'status'}
+      aria-modal={mode === 'about' ? true : undefined}
+      aria-live={mode === 'loading' ? 'polite' : undefined}
+      aria-label={mode === 'about' ? 'About Creator X Studio' : 'Loading Creator X Studio'}
+      onClick={mode === 'about' ? onComplete : undefined}
+      className={`fixed inset-0 z-[200] bg-[#09090C]/90 backdrop-blur-xs flex items-center justify-center p-4 select-none transition-opacity duration-300 ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      <div className="w-full max-w-[920px] aspect-[16/8.6] rounded-md overflow-hidden relative shadow-[0_32px_90px_rgba(0,0,0,0.85)] border border-white/[0.10] bg-[#141418]">
+      <div
+        onClick={(e) => {
+          if (mode === 'about') e.stopPropagation();
+        }}
+        className="w-full max-w-[920px] aspect-[16/8.6] rounded-md overflow-hidden relative shadow-[0_32px_90px_rgba(0,0,0,0.85)] border border-white/[0.10] bg-[#141418]"
+      >
         {/* Editorial Dark Workstation Artwork */}
         <img
           src="./splash-hero.svg"
@@ -68,12 +85,25 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/30" />
 
-        {/* Top-Right Studio Brand Mark */}
-        <div className="absolute top-6 right-7 flex items-center gap-2.5">
-          <span className="text-[15px] font-light tracking-tight text-white/90">
-            Creator X
-          </span>
-          <AppLogo size={26} />
+        {/* Top-Right Studio Brand Mark (+ Close button in About mode) */}
+        <div className="absolute top-6 right-7 flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="text-[15px] font-light tracking-tight text-white/90">
+              Creator X
+            </span>
+            <AppLogo size={26} />
+          </div>
+          {mode === 'about' && (
+            <button
+              type="button"
+              onClick={onComplete}
+              aria-label="Close About Creator X Studio"
+              title="Close (Esc)"
+              className="w-7 h-7 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-zinc-200 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Left Center Hero Title */}
@@ -89,19 +119,25 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
             </p>
           </div>
 
-          {/* Bottom-Left Boot Phase + Thin Crimson Progress + Copyright */}
+          {/* Bottom-Left Boot Phase or Version Info + Copyright */}
           <div className="space-y-2.5">
-            <div className="space-y-1.5">
+            {mode === 'about' ? (
               <p className="text-[11px] font-medium tracking-[0.14em] text-zinc-100 uppercase">
-                {SPLASH_BOOT_PHASES[phaseIdx]}
+                VERSION {APP_SEMVER} · STUDIO {APP_DISPLAY_VERSION}
               </p>
-              <div className="w-56 h-[2px] rounded-full bg-white/15 overflow-hidden">
-                <div
-                  className="h-full bg-[#F04B5B] transition-all duration-300 shadow-[0_0_8px_rgba(240,75,91,0.85)]"
-                  style={{ width: `${progressPct}%` }}
-                />
+            ) : (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-medium tracking-[0.14em] text-zinc-100 uppercase">
+                  {SPLASH_BOOT_PHASES[phaseIdx]}
+                </p>
+                <div className="w-56 h-[2px] rounded-full bg-white/15 overflow-hidden">
+                  <div
+                    className="h-full bg-[#F04B5B] transition-all duration-300 shadow-[0_0_8px_rgba(240,75,91,0.85)]"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="space-y-0.5 pt-1">
               <p className="text-[9.5px] font-semibold tracking-[0.06em] text-zinc-300 uppercase">

@@ -51,6 +51,7 @@ export interface TopBarProps {
   onOpenPreferences: (tab?: 'system' | 'user', section?: string) => void;
   onOpenCommand: () => void;
   onResetLayout: () => void;
+  onOpenAbout: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -62,6 +63,7 @@ export function TopBar({
   onOpenPreferences,
   onOpenCommand,
   onResetLayout,
+  onOpenAbout,
   onNotify,
 }: TopBarProps) {
   const {
@@ -163,8 +165,7 @@ export function TopBar({
       'Creator X': [
         {
           label: 'About Creator X Studio',
-          action: () =>
-            onNotify('Creator X Studio — DaVinci Resolve-style AI Production Suite (Web + Local)'),
+          action: () => onOpenAbout(),
         },
         { type: 'divider' },
         {
@@ -644,8 +645,7 @@ export function TopBar({
         { type: 'divider' },
         {
           label: 'About Creator X Studio',
-          action: () =>
-            onNotify('Creator X Studio — DaVinci Resolve 21-style AI Production Suite.'),
+          action: () => onOpenAbout(),
         },
       ],
     }),
@@ -659,6 +659,7 @@ export function TopBar({
       future.length,
       uiPreferences,
       aiChatOpen,
+      onOpenAbout,
     ]
   );
 
