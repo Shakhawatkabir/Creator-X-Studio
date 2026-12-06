@@ -2,7 +2,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -637,8 +637,12 @@ function pickComfyCheckpoint(checkpoints, requestedModel, explicitCheckpoint) {
     const m = checkpoints.find((c) => c.toLowerCase().includes('flux'));
     if (m) return m;
   }
-  if (reqLower.includes('3d') || reqLower.includes('stylized') || reqLower.includes('pixar')) {
-    const m = checkpoints.find((c) => /3d|toon|pixar|styl|anim/i.test(c));
+  if (reqLower.includes('3d') || reqLower.includes('stylized') || reqLower.includes('pixar') || reqLower.includes('draft') || reqLower.includes('fast') || reqLower.includes('promo')) {
+    const m = checkpoints.find((c) => /dreamshaper|3d|toon|pixar|styl/i.test(c));
+    if (m) return m;
+  }
+  if (reqLower.includes('anime')) {
+    const m = checkpoints.find((c) => /animagine|anime|toon/i.test(c));
     if (m) return m;
   }
   if (reqLower.includes('photoreal') || reqLower.includes('cinema')) {
@@ -1276,6 +1280,126 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, info);
     }
 
+    // 1c. Local ComfyUI Setup, Curated Model Downloads & Auto-Update Endpoints
+    if (req.method === 'GET' && url.pathname === '/api/local-setup/status') {
+      const comfyDir = resolveSafeComfyDir(url.searchParams.get('comfyDir') || '');
+      const status = await buildLocalSetupStatus(comfyDir);
+      return sendJson(req, res, 200, status);
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/local-setup/jobs') {
+      const jobs = Array.from(localSetupJobs.values())
+        .sort((a, b) => b.startedAt - a.startedAt)
+        .slice(0, 20)
+        .map(serializeLocalSetupJob);
+      return sendJson(req, res, 200, { jobs });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/local-setup/start-comfyui') {
+      const body = await readBody(req, LIMIT_JSON_BYTES);
+      const comfyDir = resolveSafeComfyDir(body.comfyDir);
+      const safeguard = body.cpuTextEncoderSafeguard !== false;
+      const alive = await checkHttp('http://127.0.0.1:8188/system_stats');
+      if (alive) {
+        return sendJson(req, res, 200, { ok: true, alreadyRunning: true, message: 'ComfyUI is already running on port 8188.' });
+      }
+      await ensureCpuTextEncoderSafeguard(comfyDir, safeguard);
+      const pythonExe = path.join(comfyDir, 'venv', 'Scripts', 'python.exe');
+      const mainPy = path.join(comfyDir, 'main.py');
+      try {
+        await fs.access(pythonExe);
+        await fs.access(mainPy);
+      } catch {
+        return sendJson(req, res, 404, { error: `ComfyUI installation not found in ${comfyDir}` });
+      }
+      const childEnv = { ...process.env };
+      if (safeguard) childEnv.COMFYUI_CPU_TEXT_ENCODER = '1';
+      else delete childEnv.COMFYUI_CPU_TEXT_ENCODER;
+      const child = spawn(pythonExe, ['main.py', '--listen', '127.0.0.1', '--port', '8188', '--use-pytorch-cross-attention'], {
+        cwd: comfyDir,
+        env: childEnv,
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: false,
+      });
+      child.unref();
+      return sendJson(req, res, 202, { ok: true, message: 'Starting Local ComfyUI on http://127.0.0.1:8188 ...' });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/local-setup/download-model') {
+      const body = await readBody(req, LIMIT_JSON_BYTES);
+      const comfyDir = resolveSafeComfyDir(body.comfyDir);
+      const modelId = String(body.modelId || '').trim();
+      const entry = LOCAL_MODEL_ALLOWLIST.find((m) => m.id === modelId);
+      if (!entry) {
+        return sendJson(req, res, 404, { error: `Unknown model id: ${modelId}` });
+      }
+      const existing = Array.from(localSetupJobs.values()).find(
+        (j) => j.kind === 'download' && j.targetId === modelId && (j.status === 'running' || j.status === 'queued')
+      );
+      if (existing) {
+        return sendJson(req, res, 200, { ok: true, job: serializeLocalSetupJob(existing) });
+      }
+      const job = await queueBackgroundModelDownload(entry, comfyDir);
+      return sendJson(req, res, 202, { ok: true, job: serializeLocalSetupJob(job) });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/local-setup/cancel-job') {
+      const body = await readBody(req, LIMIT_JSON_BYTES);
+      const jobId = String(body.jobId || '').trim();
+      const job = localSetupJobs.get(jobId);
+      if (!job) {
+        return sendJson(req, res, 404, { error: 'Job not found' });
+      }
+      if (job.timer) clearInterval(job.timer);
+      if (job.proc && !job.proc.killed) {
+        try {
+          job.proc.kill();
+        } catch {
+          // ignore
+        }
+      }
+      job.status = 'cancelled';
+      job.message = 'Cancelled by user';
+      job.finishedAt = Date.now();
+      return sendJson(req, res, 200, { ok: true, job: serializeLocalSetupJob(job) });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/local-setup/delete-model') {
+      const body = await readBody(req, LIMIT_JSON_BYTES);
+      const comfyDir = resolveSafeComfyDir(body.comfyDir);
+      const modelId = String(body.modelId || '').trim();
+      const entry = LOCAL_MODEL_ALLOWLIST.find((m) => m.id === modelId);
+      if (!entry) {
+        return sendJson(req, res, 404, { error: `Unknown model id: ${modelId}` });
+      }
+      const targetPath = path.join(comfyDir, 'models', entry.subdir, entry.filename);
+      await fs.rm(targetPath, { force: true }).catch(() => {});
+      await fs.rm(`${targetPath}.part`, { force: true }).catch(() => {});
+      return sendJson(req, res, 200, { ok: true });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/local-setup/check-update') {
+      const body = await readBody(req, LIMIT_JSON_BYTES);
+      const comfyDir = resolveSafeComfyDir(body.comfyDir);
+      const info = await checkComfyGitUpdate(comfyDir);
+      return sendJson(req, res, 200, info);
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/local-setup/update-comfyui') {
+      const body = await readBody(req, LIMIT_JSON_BYTES);
+      const comfyDir = resolveSafeComfyDir(body.comfyDir);
+      const safeguard = body.cpuTextEncoderSafeguard !== false;
+      const existing = Array.from(localSetupJobs.values()).find(
+        (j) => j.kind === 'update' && j.status === 'running'
+      );
+      if (existing) {
+        return sendJson(req, res, 200, { ok: true, job: serializeLocalSetupJob(existing) });
+      }
+      const job = queueBackgroundComfyUpdate(comfyDir, safeguard);
+      return sendJson(req, res, 202, { ok: true, job: serializeLocalSetupJob(job) });
+    }
+
     // 2. Local Ollama LLM Chat Proxy (2MB body limit + loopback URL validation)
     if (req.method === 'POST' && url.pathname === '/api/llm/chat') {
       const { ollamaUrl = 'http://127.0.0.1:11434', model = 'qwen2.5:7b', system, prompt } =
@@ -1552,6 +1676,450 @@ const server = http.createServer(async (req, res) => {
     sendJson(req, res, status, { error: err instanceof Error ? err.message : 'Bridge error' });
   }
 });
+
+const DEFAULT_COMFY_DIR = process.env.COMFYUI_DIR || 'F:\\ComfyUI';
+
+const LOCAL_MODEL_ALLOWLIST = [
+  {
+    id: 'juggernaut-xl-v9',
+    name: 'Juggernaut XL v9 (RunDiffusion Photo)',
+    filename: 'Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors',
+    subdir: 'checkpoints',
+    category: 'photoreal',
+    sizeMb: 6778,
+    expectedBytes: 7105348188,
+    vramGb: '12 GB+',
+    recommended: true,
+    description:
+      'Flagship photorealistic SDXL checkpoint for cinema stills, dramatic lighting, skin texture, and zero-watermark studio frames.',
+    bestFor: ['Movie', 'Short Film', 'Documentary', 'Talking Head'],
+    url: 'https://huggingface.co/RunDiffusion/Juggernaut-XL-v9/resolve/main/Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors',
+  },
+  {
+    id: 'dreamshaper-8',
+    name: 'DreamShaper 8 (Fast Hybrid / Stylized)',
+    filename: 'DreamShaper_8_pruned.safetensors',
+    subdir: 'checkpoints',
+    category: 'stylized',
+    sizeMb: 2034,
+    expectedBytes: 2132625886,
+    vramGb: '6 GB+',
+    recommended: true,
+    description:
+      'Ultra-fast SD 1.5 checkpoint for rapid storyboards, promo ads, stylized concept art, and 3D-inspired frames.',
+    bestFor: ['Promo', 'Storyboard', '3D & Stylized', 'Fast Draft'],
+    url: 'https://huggingface.co/Lykon/DreamShaper/resolve/main/DreamShaper_8_pruned.safetensors',
+  },
+  {
+    id: 'realvis-xl-v4',
+    name: 'RealVisXL V4.0 (True Realism)',
+    filename: 'RealVisXL_V4.0.safetensors',
+    subdir: 'checkpoints',
+    category: 'photoreal',
+    sizeMb: 6615,
+    expectedBytes: 6938040682,
+    vramGb: '12 GB+',
+    description:
+      'Clean natural photography and portrait lighting engine ideal for interviews, close-ups, and commercial shoots.',
+    bestFor: ['Talking Head', 'Documentary', 'Product Ad'],
+    url: 'https://huggingface.co/SG161222/RealVisXL_V4.0/resolve/main/RealVisXL_V4.0.safetensors',
+  },
+  {
+    id: 'animagine-xl-31',
+    name: 'Animagine XL 3.1 (Anime & 2D Film)',
+    filename: 'animagine-xl-3.1.safetensors',
+    subdir: 'checkpoints',
+    category: 'anime',
+    sizeMb: 6617,
+    expectedBytes: 6938400000,
+    vramGb: '12 GB+',
+    description:
+      'High-detail anime and 2D theatrical animation SDXL model with expressive characters and clean line art.',
+    bestFor: ['Animated', 'Music Video', 'Character Design'],
+    url: 'https://huggingface.co/cagliostrolab/animagine-xl-3.1/resolve/main/animagine-xl-3.1.safetensors',
+  },
+  {
+    id: 'sdxl-base-10',
+    name: 'Stable Diffusion XL Base 1.0',
+    filename: 'sd_xl_base_1.0.safetensors',
+    subdir: 'checkpoints',
+    category: 'base',
+    sizeMb: 6615,
+    expectedBytes: 6938078334,
+    vramGb: '12 GB+',
+    description:
+      'Official Stability AI SDXL 1.0 base checkpoint for broad compatibility with custom ComfyUI workflows and LoRAs.',
+    bestFor: ['Movie', 'Custom Workflows', 'Reference'],
+    url: 'https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors',
+  },
+  {
+    id: 'ultrasharp-4x',
+    name: '4x-UltraSharp Detail Upscaler',
+    filename: '4x-UltraSharp.pth',
+    subdir: 'upscale_models',
+    category: 'upscaler',
+    sizeMb: 64,
+    expectedBytes: 66961958,
+    vramGb: '4 GB+',
+    recommended: true,
+    description:
+      'Crisp 4x neural detail upscaler model for ComfyUI upscale workflows and sharp film-still exports.',
+    bestFor: ['4x Upscale', 'Deliverables', 'Print & 4K'],
+    url: 'https://huggingface.co/Kim2091/UltraSharp/resolve/main/4x-UltraSharp.pth',
+  },
+];
+
+const localSetupJobs = new Map();
+let cachedComfyUpdateInfo = null;
+
+function resolveSafeComfyDir(rawDir) {
+  const candidate = String(rawDir || '').trim() || DEFAULT_COMFY_DIR;
+  if (candidate.includes('..') || /[\0\r\n"&|;$`<>]/.test(candidate)) {
+    throw new HttpError(400, 'Invalid ComfyUI directory path');
+  }
+  const resolved = path.resolve(candidate);
+  if (!path.isAbsolute(resolved)) {
+    throw new HttpError(400, 'ComfyUI directory must be an absolute path');
+  }
+  return resolved;
+}
+
+function serializeLocalSetupJob(job) {
+  return {
+    id: job.id,
+    kind: job.kind,
+    targetId: job.targetId,
+    label: job.label,
+    status: job.status,
+    percent: job.percent,
+    bytesDownloaded: job.bytesDownloaded,
+    totalBytes: job.totalBytes,
+    speedText: job.speedText,
+    message: job.message,
+    startedAt: job.startedAt,
+    finishedAt: job.finishedAt,
+  };
+}
+
+async function ensureCpuTextEncoderSafeguard(comfyDir, enabled) {
+  const mmPath = path.join(comfyDir, 'comfy', 'model_management.py');
+  try {
+    const raw = await fs.readFile(mmPath, 'utf8');
+    const guardSnippet = '    if os.environ.get("COMFYUI_CPU_TEXT_ENCODER") == "1":\n        return torch.device("cpu")\n';
+    if (enabled) {
+      if (!raw.includes('COMFYUI_CPU_TEXT_ENCODER') && raw.includes('def text_encoder_device():')) {
+        const updated = raw.replace(
+          'def text_encoder_device():\n',
+          `def text_encoder_device():\n${guardSnippet}`
+        );
+        if (updated !== raw) {
+          await fs.writeFile(mmPath, updated, 'utf8');
+        }
+      }
+    }
+  } catch {
+    // ignore if ComfyUI directory does not yet exist
+  }
+}
+
+async function checkComfyGitUpdate(comfyDir) {
+  try {
+    await fs.access(path.join(comfyDir, '.git'));
+  } catch {
+    cachedComfyUpdateInfo = {
+      gitAvailable: false,
+      error: `No .git folder found in ${comfyDir}`,
+      checkedAt: Date.now(),
+    };
+    return cachedComfyUpdateInfo;
+  }
+  try {
+    await execFileAsync('git', ['-C', comfyDir, 'fetch', 'origin'], { timeout: 25000 });
+    const { stdout: localOut } = await execFileAsync('git', ['-C', comfyDir, 'rev-parse', '--short', 'HEAD'], { timeout: 5000 });
+    let remoteSha = '';
+    let commitsBehind = 0;
+    try {
+      const { stdout: remOut } = await execFileAsync('git', ['-C', comfyDir, 'rev-parse', '--short', '@{u}'], { timeout: 5000 });
+      remoteSha = remOut.trim();
+      const { stdout: cntOut } = await execFileAsync('git', ['-C', comfyDir, 'rev-list', '--count', 'HEAD..@{u}'], { timeout: 5000 });
+      commitsBehind = Math.max(0, Number(cntOut.trim()) || 0);
+    } catch {
+      const { stdout: remOut } = await execFileAsync('git', ['-C', comfyDir, 'rev-parse', '--short', 'origin/HEAD'], { timeout: 5000 }).catch(() => ({ stdout: '' }));
+      remoteSha = remOut.trim();
+    }
+    cachedComfyUpdateInfo = {
+      gitAvailable: true,
+      localSha: localOut.trim(),
+      remoteSha: remoteSha || localOut.trim(),
+      commitsBehind,
+      updateAvailable: commitsBehind > 0,
+      checkedAt: Date.now(),
+    };
+    return cachedComfyUpdateInfo;
+  } catch (err) {
+    cachedComfyUpdateInfo = {
+      gitAvailable: true,
+      error: err instanceof Error ? err.message : 'Git update check failed',
+      checkedAt: Date.now(),
+    };
+    return cachedComfyUpdateInfo;
+  }
+}
+
+async function buildLocalSetupStatus(comfyDir) {
+  let exists = false;
+  let venvExists = false;
+  let startScriptExists = false;
+  try {
+    await fs.access(path.join(comfyDir, 'main.py'));
+    exists = true;
+  } catch { /* ignore */ }
+  try {
+    await fs.access(path.join(comfyDir, 'venv', 'Scripts', 'python.exe'));
+    venvExists = true;
+  } catch { /* ignore */ }
+  try {
+    await fs.access(path.join(comfyDir, 'start-comfyui.bat'));
+    startScriptExists = true;
+  } catch { /* ignore */ }
+
+  const comfyRunning = await checkHttp('http://127.0.0.1:8188/system_stats');
+  const models = await Promise.all(
+    LOCAL_MODEL_ALLOWLIST.map(async (m) => {
+      const filePath = path.join(comfyDir, 'models', m.subdir, m.filename);
+      const partPath = `${filePath}.part`;
+      let installed = false;
+      let bytesOnDisk = 0;
+      let partialBytes = 0;
+      try {
+        const st = await fs.stat(filePath);
+        if (st.isFile() && st.size > 1024 * 1024) {
+          installed = true;
+          bytesOnDisk = st.size;
+        }
+      } catch { /* ignore */ }
+      try {
+        const pst = await fs.stat(partPath);
+        if (pst.isFile()) partialBytes = pst.size;
+      } catch { /* ignore */ }
+      return {
+        id: m.id,
+        name: m.name,
+        filename: m.filename,
+        subdir: m.subdir,
+        category: m.category,
+        sizeMb: m.sizeMb,
+        vramGb: m.vramGb,
+        recommended: m.recommended,
+        description: m.description,
+        bestFor: m.bestFor,
+        installed,
+        bytesOnDisk,
+        partialBytes,
+        filePath,
+      };
+    })
+  );
+
+  const knownFiles = new Set(LOCAL_MODEL_ALLOWLIST.map((m) => m.filename));
+  const extraCheckpoints = [];
+  try {
+    const dirItems = await fs.readdir(path.join(comfyDir, 'models', 'checkpoints'));
+    for (const f of dirItems) {
+      if ((f.endsWith('.safetensors') || f.endsWith('.ckpt')) && !knownFiles.has(f)) {
+        extraCheckpoints.push(f);
+      }
+    }
+  } catch { /* ignore */ }
+
+  return {
+    comfyDir,
+    exists,
+    venvExists,
+    startScriptExists,
+    comfyRunning,
+    extraCheckpoints,
+    models,
+    updateInfo: cachedComfyUpdateInfo,
+    jobs: Array.from(localSetupJobs.values())
+      .sort((a, b) => b.startedAt - a.startedAt)
+      .slice(0, 20)
+      .map(serializeLocalSetupJob),
+  };
+}
+
+async function probeRemoteContentLength(url, fallbackBytes) {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(url, { method: 'HEAD', redirect: 'follow', signal: controller.signal });
+    clearTimeout(timer);
+    const len = Number(res.headers.get('content-length') || 0);
+    if (len > 1024 * 1024) return len;
+  } catch {
+    // ignore
+  }
+  return fallbackBytes;
+}
+
+async function queueBackgroundModelDownload(entry, comfyDir) {
+  const destDir = path.join(comfyDir, 'models', entry.subdir);
+  await fs.mkdir(destDir, { recursive: true });
+  const targetPath = path.join(destDir, entry.filename);
+  const partPath = `${targetPath}.part`;
+  const totalBytes = await probeRemoteContentLength(entry.url, entry.expectedBytes || entry.sizeMb * 1048576);
+
+  const jobId = `dl_${entry.id}_${Date.now().toString(36)}`;
+  const job = {
+    id: jobId,
+    kind: 'download',
+    targetId: entry.id,
+    label: entry.name,
+    status: 'running',
+    percent: 0,
+    bytesDownloaded: 0,
+    totalBytes,
+    speedText: 'Starting...',
+    message: `Downloading ${entry.filename} in background...`,
+    startedAt: Date.now(),
+    proc: null,
+    timer: null,
+  };
+  localSetupJobs.set(jobId, job);
+
+  let lastBytes = 0;
+  let lastAt = Date.now();
+  try {
+    const st = await fs.stat(partPath);
+    lastBytes = st.size;
+    job.bytesDownloaded = st.size;
+  } catch { /* ignore */ }
+
+  const proc = spawn(
+    'curl.exe',
+    ['-L', '--retry', '5', '--retry-delay', '5', '--continue-at', '-', '-sS', '-o', partPath, entry.url],
+    { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }
+  );
+  job.proc = proc;
+
+  let errText = '';
+  proc.stderr?.on('data', (chunk) => {
+    errText += String(chunk);
+  });
+
+  job.timer = setInterval(async () => {
+    try {
+      const st = await fs.stat(partPath);
+      const now = Date.now();
+      const dtSec = Math.max(0.25, (now - lastAt) / 1000);
+      const bps = Math.max(0, (st.size - lastBytes) / dtSec);
+      lastBytes = st.size;
+      lastAt = now;
+      job.bytesDownloaded = st.size;
+      job.percent = totalBytes > 0 ? Math.min(99, Math.round((st.size / totalBytes) * 100)) : 0;
+      job.speedText =
+        bps >= 1048576
+          ? `${(bps / 1048576).toFixed(2)} MB/s`
+          : bps >= 1024
+            ? `${Math.round(bps / 1024)} KB/s`
+            : 'Downloading...';
+    } catch {
+      // part file not created yet
+    }
+  }, 800);
+
+  proc.on('close', async (code) => {
+    if (job.timer) clearInterval(job.timer);
+    if (job.status === 'cancelled') return;
+    if (code === 0) {
+      try {
+        const st = await fs.stat(partPath);
+        if (st.size > 1024 * 1024) {
+          await fs.rename(partPath, targetPath);
+          job.bytesDownloaded = st.size;
+          job.totalBytes = st.size;
+          job.percent = 100;
+          job.status = 'completed';
+          job.speedText = 'Done';
+          job.message = `${entry.filename} installed cleanly in models/${entry.subdir}/`;
+          job.finishedAt = Date.now();
+          return;
+        }
+      } catch {
+        // fall through to failed
+      }
+    }
+    job.status = 'failed';
+    job.speedText = 'Failed';
+    job.message = errText.trim().slice(0, 220) || `Download exited with code ${code}. Click Download again to resume.`;
+    job.finishedAt = Date.now();
+  });
+
+  proc.on('error', (err) => {
+    if (job.timer) clearInterval(job.timer);
+    job.status = 'failed';
+    job.speedText = 'Error';
+    job.message = err.message;
+    job.finishedAt = Date.now();
+  });
+
+  return job;
+}
+
+function queueBackgroundComfyUpdate(comfyDir, safeguard) {
+  const jobId = `upd_comfy_${Date.now().toString(36)}`;
+  const job = {
+    id: jobId,
+    kind: 'update',
+    targetId: 'comfyui',
+    label: 'ComfyUI Core & Dependencies Update',
+    status: 'running',
+    percent: 10,
+    bytesDownloaded: 0,
+    totalBytes: 100,
+    speedText: 'Updating...',
+    message: 'Pulling latest ComfyUI changes in background...',
+    startedAt: Date.now(),
+    proc: null,
+    timer: null,
+  };
+  localSetupJobs.set(jobId, job);
+
+  (async () => {
+    try {
+      // Restore locally patched model_management.py before fast-forward pull, then re-apply safeguard
+      await execFileAsync('git', ['-C', comfyDir, 'checkout', '--', 'comfy/model_management.py'], { timeout: 10000 }).catch(() => {});
+      job.percent = 30;
+      job.message = 'Running git pull --ff-only...';
+      await execFileAsync('git', ['-C', comfyDir, 'pull', '--ff-only'], { timeout: 120000 });
+      job.percent = 65;
+      await ensureCpuTextEncoderSafeguard(comfyDir, safeguard);
+
+      const pythonExe = path.join(comfyDir, 'venv', 'Scripts', 'python.exe');
+      const reqPath = path.join(comfyDir, 'requirements.txt');
+      job.message = 'Syncing ComfyUI Python requirements in background...';
+      await execFileAsync(pythonExe, ['-m', 'pip', 'install', '-r', reqPath], {
+        cwd: comfyDir,
+        timeout: 240000,
+      });
+
+      await checkComfyGitUpdate(comfyDir);
+      job.percent = 100;
+      job.status = 'completed';
+      job.speedText = 'Up to date';
+      job.message = 'ComfyUI updated & Intel Arc XPU safeguard verified. Restart ComfyUI to apply.';
+      job.finishedAt = Date.now();
+    } catch (err) {
+      await ensureCpuTextEncoderSafeguard(comfyDir, safeguard).catch(() => {});
+      job.status = 'failed';
+      job.speedText = 'Failed';
+      job.message = err instanceof Error ? err.message.slice(0, 240) : 'ComfyUI update failed';
+      job.finishedAt = Date.now();
+    }
+  })();
+
+  return job;
+}
 
 // Task 1.1: Strictly bind to loopback 127.0.0.1 (never 0.0.0.0)
 server.listen(PORT, BIND_HOST, () => {

@@ -650,6 +650,7 @@ export async function generateAIImage(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           comfyUiUrl: settings.comfyUiUrl,
+          checkpoint: settings.preferredComfyCheckpoint?.trim() || undefined,
           model: options.model,
           prompt,
           negativePrompt,

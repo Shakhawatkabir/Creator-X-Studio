@@ -5,6 +5,7 @@ import {
   Command,
   Download,
   FolderKanban,
+  Loader2,
   Redo2,
   Search,
   SlidersHorizontal,
@@ -17,6 +18,12 @@ import {
 import { useStudioStore } from '../../store/useStudioStore';
 import { useWorkforceStore } from '../../store/useWorkforceStore';
 import { BrandWordmark } from '../ui/AppLogo';
+import {
+  checkLocalComfyUpdate,
+  fetchLocalSetupJobs,
+  startBackgroundComfyUpdate,
+  type LocalSetupJob,
+} from '../../services/localSetupClient';
 import {
   exportAllPromptsTxt,
   exportCmx3600Edl,
@@ -99,7 +106,6 @@ export function TopBar({
     addAudioClip,
     updateProjectMeta,
     updateUIPreferences,
-    setSettingsOpen,
     importProjectJson,
   } = useStudioStore();
 
@@ -109,7 +115,64 @@ export function TopBar({
   const pendingWfApprovals = wfApprovals.filter((a) => a.status === 'pending').length;
   const [menuPos, setMenuPos] = useState<{ left: number; top: number }>({ left: 8, top: 40 });
   const [helpQuery, setHelpQuery] = useState('');
+  const [localJobs, setLocalJobs] = useState<LocalSetupJob[]>([]);
+  const autoCheckedRef = useRef(false);
   const headerRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!localBridgeOnline) {
+      setLocalJobs([]);
+      return;
+    }
+    const bridgeUrl = engineSettings.localBridgeUrl || 'http://localhost:4310';
+    let cancelled = false;
+    const pollJobs = async () => {
+      try {
+        const jobs = await fetchLocalSetupJobs(bridgeUrl);
+        if (!cancelled) {
+          setLocalJobs(jobs.filter((j) => j.status === 'running' || j.status === 'queued'));
+        }
+      } catch {
+        // ignore if bridge restarted
+      }
+    };
+    void pollJobs();
+    const timer = window.setInterval(() => {
+      void pollJobs();
+    }, 3500);
+
+    if (
+      !autoCheckedRef.current &&
+      (engineSettings.autoUpdateLocalEngines ?? true) &&
+      (engineSettings.backgroundDownloadsEnabled ?? true)
+    ) {
+      autoCheckedRef.current = true;
+      void checkLocalComfyUpdate(bridgeUrl, engineSettings.comfyUiDir)
+        .then((info) => {
+          if (!cancelled && info?.updateAvailable) {
+            return startBackgroundComfyUpdate(
+              bridgeUrl,
+              engineSettings.comfyUiDir,
+              engineSettings.cpuTextEncoderSafeguard ?? true
+            );
+          }
+          return undefined;
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [
+    localBridgeOnline,
+    engineSettings.localBridgeUrl,
+    engineSettings.comfyUiDir,
+    engineSettings.autoUpdateLocalEngines,
+    engineSettings.backgroundDownloadsEnabled,
+    engineSettings.cpuTextEncoderSafeguard,
+  ]);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -849,14 +912,37 @@ export function TopBar({
               <span>⌘K</span>
             </button>
 
+            {localJobs.length > 0 && (
+              <button
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent('creatorx:open-settings-section', {
+                      detail: { tab: 'system', section: 'local_setup' },
+                    })
+                  )
+                }
+                className="h-7 px-2 rounded-md bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-[10.5px] font-mono inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                title={`Background: ${localJobs[0].label} (${localJobs[0].percent}%)`}
+              >
+                <Loader2 className="w-3 h-3 animate-spin" />
+                <span>{localJobs[0].percent}%</span>
+              </button>
+            )}
+
             <button
-              onClick={() => setSettingsOpen(true)}
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent('creatorx:open-settings-section', {
+                    detail: { tab: 'system', section: 'local_setup' },
+                  })
+                )
+              }
               className={`lg-circle-btn w-7 h-7 cursor-pointer ${
                 localBridgeOnline
                   ? '!bg-[#22C55E]/15 !border-[#22C55E]/45 text-[#22C55E]'
                   : 'text-white/75 hover:text-white'
               }`}
-              title="Local AI Bridge & System Preferences (Ctrl+,)"
+              title="Local Setup, Models & System Preferences (Ctrl+,)"
             >
               {localBridgeOnline ? (
                 <Wifi className="w-3.5 h-3.5 text-[#22C55E]" />

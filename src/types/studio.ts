@@ -1039,6 +1039,11 @@ export interface EngineSettings {
   ollamaUrl: string;
   ollamaModel: string;
   comfyUiUrl: string;
+  comfyUiDir?: string;
+  preferredComfyCheckpoint?: string;
+  autoUpdateLocalEngines?: boolean;
+  backgroundDownloadsEnabled?: boolean;
+  cpuTextEncoderSafeguard?: boolean;
   localAudioUrl: string;
   upscaylBinaryPath: string;
   upscaylModel: string;

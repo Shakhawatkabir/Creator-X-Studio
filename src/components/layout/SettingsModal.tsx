@@ -35,8 +35,10 @@ import type {
 import type { ResolveShortcutEntry } from '../../data/resolveShortcuts';
 import { SystemPrefsSections, type SystemSectionId } from './settings/SystemPrefsSections';
 import { UserPrefsSections, type UserSectionId } from './settings/UserPrefsSections';
+import { LocalSetupPanel } from './settings/LocalSetupPanel';
 
 const SYSTEM_SECTIONS: { id: SystemSectionId; label: string; keywords: string }[] = [
+  { id: 'local_setup', label: 'Local Setup & Models', keywords: 'local setup comfyui models download update auto-update background intel arc gpu' },
   { id: 'agents', label: 'AI Agents & Power', keywords: 'ai agents skills subagent power tier' },
   { id: 'cloud', label: 'OpenRouter & Keys', keywords: 'openrouter api key models routing gemini groq' },
   { id: 'engines', label: 'Local AI Engines', keywords: 'bridge ollama comfyui upscayl ffmpeg' },
@@ -164,6 +166,20 @@ export function SettingsModal({
     }
     void testOpenRouterConnection(engineSettings).then(setOrStatus).catch(() => {});
   }, [settingsOpen, initialTab, initialSection]);
+
+  useEffect(() => {
+    const onOpenSection = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ tab?: 'system' | 'user'; section?: string }>).detail;
+      if (detail?.tab) setTopTab(detail.tab);
+      if (detail?.section && SYSTEM_SECTIONS.some((s) => s.id === detail.section)) {
+        setTopTab('system');
+        setSysSection(detail.section as SystemSectionId);
+      }
+      setSettingsOpen(true);
+    };
+    window.addEventListener('creatorx:open-settings-section', onOpenSection);
+    return () => window.removeEventListener('creatorx:open-settings-section', onOpenSection);
+  }, [setSettingsOpen]);
 
   if (!settingsOpen) return null;
 
@@ -633,6 +649,8 @@ export function SettingsModal({
                 </div>
               </div>
             )}
+
+            {topTab === 'system' && sysSection === 'local_setup' && <LocalSetupPanel />}
 
             {topTab === 'system' && sysSection === 'agents' && (
               <div className="space-y-4">

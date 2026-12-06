@@ -9,6 +9,7 @@ import {
 } from '../../../utils/mediaDb';
 
 export type SystemSectionId =
+  | 'local_setup'
   | 'agents'
   | 'cloud'
   | 'engines'
