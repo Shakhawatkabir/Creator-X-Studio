@@ -132,16 +132,16 @@ const DOCK_PAGES: {
   fullTitle: string;
   icon: React.ComponentType<IconProps>;
 }[] = [
-  { id: 'brainstorm', step: 1, label: 'Idea', fullTitle: '01 Idea & Production Plan', icon: IdeaIcon },
-  { id: 'characters', step: 2, label: 'Cast', fullTitle: '02 Cast, Outfits & Env Kit', icon: CastIcon },
-  { id: 'storyboard', step: 3, label: 'Board', fullTitle: '03 Storyboard & Shots', icon: BoardIcon },
-  { id: 'images', step: 4, label: 'Image', fullTitle: '04 Image Studio', icon: ImageStudioIcon },
-  { id: 'video', step: 5, label: 'Video', fullTitle: '05 Video & Sound', icon: VideoMotionIcon },
-  { id: 'edit', step: 6, label: 'Edit', fullTitle: 'Edit Timeline', icon: EditTimelineIcon },
-  { id: 'color', step: 7, label: 'Color', fullTitle: 'Color Grading', icon: ColorWheelsIcon },
-  { id: 'audio', step: 8, label: 'Audio', fullTitle: 'Fairlight Audio', icon: AudioMixIcon },
-  { id: 'deliver', step: 9, label: 'Export', fullTitle: 'Deliver & Render', icon: ExportDeliverIcon },
-];
+    { id: 'brainstorm', step: 1, label: 'Idea', fullTitle: '01 Idea & Production Plan', icon: IdeaIcon },
+    { id: 'characters', step: 2, label: 'Cast', fullTitle: '02 Cast, Outfits & Env Kit', icon: CastIcon },
+    { id: 'storyboard', step: 3, label: 'Board', fullTitle: '03 Storyboard & Shots', icon: BoardIcon },
+    { id: 'images', step: 4, label: 'Image', fullTitle: '04 Image Studio', icon: ImageStudioIcon },
+    { id: 'video', step: 5, label: 'Video', fullTitle: '05 Video & Sound', icon: VideoMotionIcon },
+    { id: 'edit', step: 6, label: 'Edit', fullTitle: 'Edit Timeline', icon: EditTimelineIcon },
+    { id: 'color', step: 7, label: 'Color', fullTitle: 'Color Grading', icon: ColorWheelsIcon },
+    { id: 'audio', step: 8, label: 'Audio', fullTitle: 'Fairlight Audio', icon: AudioMixIcon },
+    { id: 'deliver', step: 9, label: 'Export', fullTitle: 'Deliver & Render', icon: ExportDeliverIcon },
+  ];
 
 export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
   const { activePage, setActivePage, setSettingsOpen, project } = useStudioStore();
@@ -232,59 +232,54 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
                     setActivePage(prev.id);
                   }
                 }}
-                title={`${page.step}. ${page.fullTitle} (Alt+${page.step})${
-                  lock.locked
+                title={`${page.step}. ${page.fullTitle} (Alt+${page.step})${lock.locked
                     ? ` · LOCKED (${lock.reason})`
                     : isStageApproved
-                    ? ' · Approved ✓'
-                    : isStale
-                    ? ' · STALE (Re-approve)'
-                    : ''
-                }${count ? ` — ${count.tooltip}` : ''}`}
-                className={`relative h-[48px] min-w-[68px] px-3 rounded-full flex flex-col items-center justify-center gap-0.5 transition-all focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40 ${
-                  lock.locked
-                    ? 'opacity-35 text-white/40 cursor-not-allowed'
+                      ? ' · Approved ✓'
+                      : isStale
+                        ? ' · STALE (Re-approve)'
+                        : ''
+                  }${count ? ` — ${count.tooltip}` : ''}`}
+                className={`relative h-full min-w-[66px] px-2.5 rounded-xl flex flex-col items-center justify-center gap-1 transition-all focus:outline-none focus-visible:ring-1 focus-visible:ring-[#4F8CFF] ${lock.locked
+                    ? 'opacity-40 text-[#94A3B8] cursor-not-allowed'
                     : isActive
-                    ? 'lg-glass-pill-active text-white cursor-pointer'
-                    : 'text-white/60 hover:text-white hover:bg-white/[0.07] cursor-pointer'
-                }`}
+                      ? 'bg-gradient-to-b from-[#4F8CFF]/26 to-[#7C5CFF]/18 ring-1 ring-[#4F8CFF]/45 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_22px_-14px_rgba(59,130,246,1)] cursor-pointer'
+                      : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.05] cursor-pointer'
+                  }`}
               >
                 <div className="relative flex items-center justify-center">
                   <Icon
-                    className={`w-[20px] h-[20px] transition-transform ${
-                      isActive ? 'text-white scale-110 drop-shadow-[0_2px_10px_rgba(255,255,255,0.45)]' : 'text-white/65'
-                    }`}
+                    className={`w-[21px] h-[21px] transition-transform ${isActive ? 'text-[#93C5FD] scale-105' : 'text-[#94A3B8]'
+                      }`}
                   />
                   {lock.locked ? (
-                    <Lock className="w-2.5 h-2.5 text-white/45 absolute -top-1 -left-2" />
+                    <Lock className="w-2.5 h-2.5 text-slate-400 absolute -top-1 -left-2" />
                   ) : isStageApproved ? (
                     <span
                       title="Stage Approved"
-                      className="w-2 h-2 rounded-full bg-[#30D158] border border-black/80 absolute -top-0.5 -left-1.5 shadow-[0_0_8px_rgba(48,209,88,0.85)]"
+                      className="w-2 h-2 rounded-full bg-[#34D399] border border-[#0A1124] absolute -top-0.5 -left-1.5 shadow-[0_0_6px_rgba(52,211,153,0.9)]"
                     />
                   ) : isStale ? (
                     <span
                       title="Upstream Modified — Needs Re-Approval"
-                      className="w-2 h-2 rounded-full bg-[#FF9F0A] border border-black/80 absolute -top-0.5 -left-1.5"
+                      className="w-2 h-2 rounded-full bg-amber-400 border border-[#0A1124] absolute -top-0.5 -left-1.5"
                     />
                   ) : null}
                   {count && (
                     <span
                       title={count.tooltip}
-                      className={`hidden xl:inline-flex items-center justify-center absolute -top-1.5 -right-3.5 text-[9px] font-mono px-1 min-w-[16px] h-[14px] rounded-full border ${
-                        isActive
-                          ? 'bg-white/25 border-white/50 text-white'
-                          : 'bg-white/[0.08] border-white/15 text-white/65'
-                      }`}
+                      className={`hidden xl:inline-flex items-center justify-center absolute -top-1.5 -right-3.5 text-[9px] font-mono px-1 min-w-[16px] h-[14px] rounded-full border ${isActive
+                          ? 'bg-[#4F8CFF] border-[#93C5FD]/70 text-white'
+                          : 'bg-[#0B1226] border-white/15 text-[#94A3B8]'
+                        }`}
                     >
                       {count.value}
                     </span>
                   )}
                 </div>
                 <span
-                  className={`text-[10px] font-medium leading-none tracking-wide ${
-                    isActive ? 'text-white' : 'text-white/60'
-                  }`}
+                  className={`text-[10px] font-medium leading-none tracking-wide ${isActive ? 'text-white' : 'text-[#94A3B8]'
+                    }`}
                 >
                   {page.label}
                 </span>
@@ -296,10 +291,10 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
         {/* Far Right: Studio Settings & Engines */}
         <button
           onClick={() => setSettingsOpen(true)}
-          className="h-12 px-3.5 rounded-full hover:bg-white/[0.08] border border-transparent hover:border-white/15 text-white/70 hover:text-white flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer shrink-0"
+          className="h-12 px-3 rounded-xl hover:bg-white/[0.06] text-[#94A3B8] hover:text-white flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer shrink-0"
           title="Studio Setup & AI Engines (Ctrl+,)"
         >
-          <StudioSetupIcon className="w-[20px] h-[20px]" />
+          <StudioSetupIcon className="w-[21px] h-[21px]" />
           <span className="text-[10px] font-medium leading-none tracking-wide">Setup</span>
         </button>
       </div>

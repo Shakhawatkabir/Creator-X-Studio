@@ -21,7 +21,13 @@ import {
   synthesizeBlueprintFromLegacyProject,
 } from '../src/services/flowPipeline';
 import { sanitizeProjectForStorage, useStudioStore } from '../src/store/useStudioStore';
-import { STUDIO_SKILLS, validateSkillExecutionInput } from '../src/services/skillRegistry';
+import {
+  STUDIO_SKILLS,
+  findAgentForSkill,
+  getSkillDefinition,
+  resolveSkillId,
+  validateSkillExecutionInput,
+} from '../src/services/skillRegistry';
 import {
   STUDIO_AGENTS,
   buildSafeSpecialistTemplate,
@@ -252,6 +258,16 @@ test('3. Multi-agent registry (18+1), 30 skills, power classification & Prompt D
   assert.equal(classifyTaskComplexity({ prompt: 'Short title polish', skill: 'title-polish', sceneCount: 1 }), 'eco');
   assert.equal(classifyTaskComplexity({ prompt: 'Audit all 12 scenes for continuity', skill: 'production-quality-control', sceneCount: 12 }), 'ultra');
 
+  // Canonical skill alias resolution & every skill mapped to an enabled agent
+  for (const alias of ['brief-builder', 'story-arc', 'screenplay-writer', 'expand-shorten', 'fast-chat', 'json-pipeline', 'health-check']) {
+    assert.ok(getSkillDefinition(alias), `Skill alias "${alias}" must resolve cleanly`);
+    assert.notEqual(resolveSkillId(alias), alias);
+  }
+  const agentIds = new Set(STUDIO_AGENTS.map((a) => a.id));
+  for (const skill of STUDIO_SKILLS) {
+    assert.ok(agentIds.has(findAgentForSkill(skill.id)), `Skill "${skill.id}" must map to a valid agent`);
+  }
+
   // Prompt validation catches contradictions & text-only model assigned to image task
   const check = validatePromptRequest({
     prompt: 'Bright daylight noon sun over pitch black night alley',
@@ -375,6 +391,12 @@ test('5. Security checks: zero VITE_ secrets in source & hardened Bridge / API e
   assert.match(bridgeSrc, /BIND_HOST\s*=\s*'127\.0\.0\.1'/);
   assert.match(bridgeSrc, /ALLOWED_AGENT_MODELS/);
   assert.match(bridgeSrc, /verifyBearerToken/);
+  assert.match(bridgeSrc, /@openrouter\/sdk/);
+  assert.equal(/sk-or-v1-[a-f0-9]{16,}/i.test(bridgeSrc), false, 'Hardcoded OpenRouter secret must not exist in server/index.mjs');
+  for (const file of srcFiles) {
+    const content = await fs.readFile(file, 'utf8');
+    assert.equal(/sk-or-v1-[a-f0-9]{16,}/i.test(content), false, `Hardcoded OpenRouter secret found in ${file}`);
+  }
 });
 
 test('6. Idea refinement preserves originalIdea, builds ScenePlan vs ShotPlan Blueprint, and reconciles runtime', async () => {

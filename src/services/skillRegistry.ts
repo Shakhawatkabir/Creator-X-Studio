@@ -1,4 +1,5 @@
 import type { AITaskKind } from '../data/openrouterModels';
+import type { StudioAgentId } from '../types/studio';
 
 export type SkillCategory =
   | 'brainstorm'
@@ -392,8 +393,73 @@ export const STUDIO_SKILLS: StudioSkillDefinition[] = [
   },
 ];
 
+export const SKILL_ALIASES: Record<string, string> = {
+  'brief-builder': 'creative-brief-builder',
+  'story-arc': 'storytelling',
+  'screenplay-writer': 'screenplay-writing',
+  'expand-shorten': 'storytelling',
+  'fast-chat': 'idea-development',
+  'quick-rewrite': 'storytelling',
+  'title-polish': 'idea-development',
+  'json-pipeline': 'storyboard-planning',
+  'health-check': 'problem-diagnosis',
+  'visual-prompt': 'image-prompt-engineering',
+  'motion-prompt': 'motion-prompt-engineering',
+  'continuity-audit': 'production-quality-control',
+};
+
+export const SKILL_PRIMARY_AGENT: Record<string, StudioAgentId> = {
+  'creative-brief-builder': 'master-creative-director',
+  'idea-development': 'story-architect',
+  storytelling: 'story-architect',
+  'screenplay-writing': 'screenplay-writer',
+  'scene-breakdown': 'director-shot',
+  'storyboard-planning': 'director-shot',
+  'shot-composition': 'director-shot',
+  'character-bible': 'character-designer',
+  'character-consistency': 'character-designer',
+  'voice-profile-design': 'voice-identity-director',
+  'image-prompt-engineering': 'visual-prompt',
+  'negative-prompt-design': 'visual-prompt',
+  'visual-style-consistency': 'visual-prompt',
+  'image-quality-audit': 'image-quality-inspector',
+  'motion-prompt-engineering': 'motion-audio',
+  'video-continuity': 'av-continuity-inspector',
+  'voiceover-direction': 'voiceover-specialist',
+  'text-to-speech': 'voiceover-specialist',
+  'music-direction': 'music-composer',
+  'music-generation': 'music-composer',
+  'sound-design': 'sfx-designer',
+  'audio-visual-sync': 'av-continuity-inspector',
+  'prompt-validation': 'prompt-doctor',
+  'prompt-auto-repair': 'prompt-doctor',
+  'media-validation': 'project-organizer',
+  'project-organization': 'project-organizer',
+  'production-quality-control': 'production-qa',
+  'problem-diagnosis': 'master-problem-solver',
+  'error-recovery': 'master-problem-solver',
+  'model-selection': 'video-specialist',
+};
+
+export function resolveSkillId(skillId: string): string {
+  const clean = String(skillId || '').trim();
+  return SKILL_ALIASES[clean] ?? clean;
+}
+
 export function getSkillDefinition(skillId: string): StudioSkillDefinition | undefined {
-  return STUDIO_SKILLS.find((s) => s.id === skillId);
+  const canonical = resolveSkillId(skillId);
+  return STUDIO_SKILLS.find((s) => s.id === canonical);
+}
+
+export function findAgentForSkill(skillId: string): StudioAgentId {
+  const canonical = resolveSkillId(skillId);
+  return SKILL_PRIMARY_AGENT[canonical] ?? 'master-creative-director';
+}
+
+export function buildSkillInstructionBlock(skillId: string): string {
+  const sk = getSkillDefinition(skillId);
+  if (!sk) return '';
+  return `[ACTIVE SKILL: ${sk.name} (${sk.id}) | OUTPUT: ${sk.outputFormat.toUpperCase()} | OBJECTIVE: ${sk.description}]`;
 }
 
 export function validateSkillExecutionInput(

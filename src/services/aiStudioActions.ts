@@ -1,5 +1,6 @@
 import { useStudioStore } from '../store/useStudioStore';
-import { generateAIImage, generateAIText } from './aiEngine';
+import { generateAIImage } from './aiEngine';
+import { runStudioAgent } from './agentOrchestrator';
 import { persistImageSourceToVault } from '../utils/mediaDb';
 import {
   exportAllPromptsTxt,
@@ -277,19 +278,35 @@ export async function runStudioAICommand(rawInput: string): Promise<string> {
     return `⚡ ${instantReply}`;
   }
 
-  // Fallback to full AI Director LLM
+  // Fallback to specialized active-page AI Agent + canonical skill (@openrouter/sdk + resilient fallbacks)
+  const PAGE_AGENT_MAP: Record<StudioPageId, { agentId: Parameters<typeof runStudioAgent>[0]['agentId']; skill: string }> = {
+    brainstorm: { agentId: 'story-architect', skill: 'idea-development' },
+    characters: { agentId: 'character-designer', skill: 'character-bible' },
+    storyboard: { agentId: 'director-shot', skill: 'storyboard-planning' },
+    images: { agentId: 'visual-prompt', skill: 'image-prompt-engineering' },
+    video: { agentId: 'motion-audio', skill: 'motion-prompt-engineering' },
+    edit: { agentId: 'director-shot', skill: 'shot-composition' },
+    color: { agentId: 'visual-prompt', skill: 'visual-style-consistency' },
+    audio: { agentId: 'sfx-designer', skill: 'sound-design' },
+    deliver: { agentId: 'project-organizer', skill: 'project-organization' },
+  };
+  const routed = PAGE_AGENT_MAP[activePage] ?? { agentId: 'quick-assist', skill: 'idea-development' };
+
   try {
-    const reply = await generateAIText(
-      text,
-      `You are the built-in AI Studio Copilot inside Creator X Studio (DaVinci Resolve-style).
+    const agentRes = await runStudioAgent({
+      agentId: routed.agentId,
+      skill: routed.skill,
+      prompt: text,
+      systemOverride: `You are the built-in AI Studio Copilot inside Creator X Studio (${routed.agentId}).
 Active Page: "${activePage}".
 Project: "${project.title}" (${project.genre}, ${project.aspectRatio}, ${project.scenes.length} scenes).
 Selected Scene: ${activeScene ? `Scene ${activeScene.order}: "${activeScene.title}" (${activeScene.durationSec}s)` : 'None'}.
 Give concise, actionable, creative guidance in the same language the user used (English or Bengali/Banglish).`,
-      engineSettings
-    );
-    addChatMessage({ role: 'assistant', content: reply });
-    return reply;
+      settings: engineSettings,
+      sceneCount: project.scenes.length,
+    });
+    addChatMessage({ role: 'assistant', content: agentRes.text });
+    return agentRes.text;
   } catch (err) {
     const msg = `AI Engine notice: ${err instanceof Error ? err.message : 'Unable to reach AI engine.'}`;
     addChatMessage({ role: 'assistant', content: msg });

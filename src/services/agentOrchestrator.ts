@@ -1,7 +1,14 @@
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIText } from './aiEngine';
 import { bridgeFetch } from '../utils/bridgeClient';
-import { getSkillDefinition, STUDIO_SKILLS, validateSkillExecutionInput } from './skillRegistry';
+import {
+  buildSkillInstructionBlock,
+  findAgentForSkill,
+  getSkillDefinition,
+  resolveSkillId,
+  STUDIO_SKILLS,
+  validateSkillExecutionInput,
+} from './skillRegistry';
 import type { AITaskKind } from '../data/openrouterModels';
 import type {
   AgentPowerTier,
@@ -34,14 +41,14 @@ export interface StudioAgentDefinition {
 }
 
 const HEAVY_STORY_TIERS: Record<AgentPowerTier, string[]> = {
-  eco: ['google/gemma-4-26b-a4b-it:free', 'baidu/ernie-5.5-flash-preview:free', 'openrouter/free'],
-  balanced: ['google/gemma-4-31b-it:free', 'recursive/flint-v1.1:free', 'openrouter/free'],
+  eco: ['google/gemma-4-26b-a4b-it:free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter/free'],
+  balanced: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free', 'openrouter/free'],
   ultra: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free', 'openrouter/free'],
 };
 
 const STRUCTURED_REASONING_TIERS: Record<AgentPowerTier, string[]> = {
-  eco: ['scaledown/toolcall:free', 'google/gemma-4-26b-a4b-it:free', 'openrouter/free'],
-  balanced: ['google/gemma-4-31b-it:free', 'scaledown/toolcall:free', 'openrouter/free'],
+  eco: ['scaledown/toolcall:free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter/free'],
+  balanced: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free', 'openrouter/free'],
   ultra: [
     'nvidia/nemotron-3-ultra-550b-a55b:free',
     'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
@@ -51,15 +58,15 @@ const STRUCTURED_REASONING_TIERS: Record<AgentPowerTier, string[]> = {
 };
 
 const VISUAL_CRAFT_TIERS: Record<AgentPowerTier, string[]> = {
-  eco: ['google/gemma-4-26b-a4b-it:free', 'baidu/ernie-5.5-flash-preview:free', 'openrouter/free'],
-  balanced: ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-26b-a4b-it:free', 'openrouter/free'],
-  ultra: ['nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter/free'],
+  eco: ['google/gemma-4-26b-a4b-it:free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter/free'],
+  balanced: ['nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter/free'],
+  ultra: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'nvidia/nemotron-3.5-super-vl:free', 'openrouter/free'],
 };
 
 const FAST_CRAFT_TIERS: Record<AgentPowerTier, string[]> = {
-  eco: ['liquid/lfm-3-1.7b:free', 'baidu/ernie-5.5-flash-preview:free', 'openrouter/free'],
-  balanced: ['nvidia/nemotron-3.5-lightning:free', 'google/gemma-4-26b-a4b-it:free', 'openrouter/free'],
-  ultra: ['google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-lightning:free', 'openrouter/free'],
+  eco: ['liquid/lfm-3-1.7b:free', 'nvidia/nemotron-3.5-lightning:free', 'openrouter/free'],
+  balanced: ['nvidia/nemotron-3.5-lightning:free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter/free'],
+  ultra: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free', 'openrouter/free'],
 };
 
 export const STUDIO_AGENTS: StudioAgentDefinition[] = [
@@ -689,6 +696,8 @@ export interface RunAgentResult {
   agentName: string;
   tier: AgentPowerTier;
   modelUsed: string;
+  provider?: string;
+  reasoningTokens?: number;
   durationMs: number;
 }
 
@@ -715,22 +724,24 @@ export async function runStudioAgent(opts: RunAgentOptions): Promise<RunAgentRes
     throw new Error(`Agent "${agent.name}" is disabled in Settings.`);
   }
 
-  // Validate against registered skill contract when applicable
-  if (getSkillDefinition(opts.skill)) {
-    const skillCheck = validateSkillExecutionInput(opts.skill, { prompt: opts.prompt });
+  // Resolve aliases and validate against canonical skill contract
+  const canonicalSkill = resolveSkillId(opts.skill);
+  if (getSkillDefinition(canonicalSkill)) {
+    const skillCheck = validateSkillExecutionInput(canonicalSkill, { prompt: opts.prompt });
     if (!skillCheck.valid) {
       throw new Error(skillCheck.errors.join(' '));
     }
   }
 
+  const normalizedOpts: RunAgentOptions = { ...opts, skill: canonicalSkill };
   const dedupeKey =
-    opts.idempotencyKey || `${agent.id}:${opts.skill}:${hashKey(opts.prompt.slice(0, 600))}`;
+    opts.idempotencyKey || `${agent.id}:${canonicalSkill}:${hashKey(opts.prompt.slice(0, 600))}`;
   const existingInFlight = inFlightRequests.get(dedupeKey);
   if (existingInFlight) {
     return existingInFlight;
   }
 
-  const promise = executeAgentWithRetry(opts, agent).finally(() => {
+  const promise = executeAgentWithRetry(normalizedOpts, agent).finally(() => {
     inFlightRequests.delete(dedupeKey);
   });
 
@@ -752,31 +763,52 @@ async function executeAgentWithRetry(
 
   const startedAt = Date.now();
   const store = useStudioStore.getState();
-  const initialCandidates = agent.tierModels[tier] ?? agent.tierModels.balanced;
+  const userTaskModel = opts.settings.openrouterTaskModels?.[agent.taskKind]?.trim();
+  const initialCandidates = Array.from(
+    new Set([
+      ...(userTaskModel ? [userTaskModel] : []),
+      ...(agent.tierModels[tier] ?? agent.tierModels.balanced),
+    ])
+  );
 
   const logId = store.logAgentRun({
     agentId: agent.id,
     agentName: agent.name,
     skill: opts.skill,
     tier,
-    model: initialCandidates[0] ?? 'openrouter/free',
+    model: initialCandidates[0] ?? 'nvidia/nemotron-3-ultra-550b-a55b:free',
     status: 'running',
   });
 
   await acquireConcurrencySlot();
   try {
-    const systemPrompt = (opts.systemOverride || agent.systemPrompt).trim();
+    const skillHeader = buildSkillInstructionBlock(opts.skill);
+    const systemPrompt = [opts.systemOverride || agent.systemPrompt, skillHeader]
+      .filter(Boolean)
+      .join('\n')
+      .trim();
     const maxAttempts = 1 + (agent.retryPolicy.escalateTierOnFailure ? 1 : 0);
+
+    let proxyTriedOnServer = false;
+    let bridgeSucceededOrRateLimited = false;
 
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       if (attempt > 0 && agent.retryPolicy.escalateTierOnFailure && tier !== 'ultra') {
         tier = resolveAgentPowerTier(agent.id, opts.settings, { escalateFrom: tier });
       }
-      const candidateModels = agent.tierModels[tier] ?? agent.tierModels.balanced;
+      const candidateModels = Array.from(
+        new Set([
+          ...(userTaskModel && attempt === 0 ? [userTaskModel] : []),
+          ...(agent.tierModels[tier] ?? agent.tierModels.balanced),
+          'nvidia/nemotron-3-ultra-550b-a55b:free',
+          'openrouter/free',
+        ])
+      ).slice(0, 6);
 
-      // 1. Try authenticated Local Bridge /api/agent/run when online
+      // 1. Authenticated Local Bridge (/api/agent/run -> @openrouter/sdk streaming + server fallbacks)
       if (store.localBridgeOnline && opts.settings.localBridgeUrl) {
         try {
+          proxyTriedOnServer = true;
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), agent.timeoutMs);
           const res = await bridgeFetch(opts.settings.localBridgeUrl, '/api/agent/run', {
@@ -790,6 +822,7 @@ async function executeAgentWithRetry(
               models: candidateModels,
               system: systemPrompt,
               prompt: opts.prompt,
+              apiKey: opts.settings.openrouterApiKey?.trim() || undefined,
             }),
           });
           clearTimeout(timer);
@@ -801,6 +834,8 @@ async function executeAgentWithRetry(
                 status: 'completed',
                 tier,
                 model: data.modelUsed || candidateModels[0],
+                provider: data.provider || 'local-bridge',
+                reasoningTokens: typeof data.reasoningTokens === 'number' ? data.reasoningTokens : undefined,
                 durationMs,
               });
               return {
@@ -809,18 +844,24 @@ async function executeAgentWithRetry(
                 agentName: agent.name,
                 tier,
                 modelUsed: data.modelUsed || candidateModels[0],
+                provider: data.provider || 'local-bridge',
+                reasoningTokens: typeof data.reasoningTokens === 'number' ? data.reasoningTokens : undefined,
                 durationMs,
               };
             }
           }
+          // If Bridge returned 429, exit OpenRouter loop immediately; otherwise skip duplicate /api/ai/chat this attempt
+          bridgeSucceededOrRateLimited = true;
+          if (res.status === 429) break;
         } catch {
-          // fall through to secure server proxy /api/ai/chat
+          bridgeSucceededOrRateLimited = false;
         }
       }
 
-      // 2. Try server-side proxy (/api/ai/chat on Vercel Serverless or Vite -> Bridge proxy)
-      for (const modelId of candidateModels) {
+      // 2. Unified Server Proxy (/api/ai/chat -> @openrouter/sdk streaming + fallbacks in ONE request per tier)
+      if (!bridgeSucceededOrRateLimited) {
         try {
+          proxyTriedOnServer = true;
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), Math.min(agent.timeoutMs, 35000));
           const res = await fetch('/api/ai/chat', {
@@ -828,8 +869,7 @@ async function executeAgentWithRetry(
             signal: controller.signal,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              model: modelId,
-              models: [modelId, 'openrouter/free'],
+              models: candidateModels,
               system: systemPrompt,
               prompt: opts.prompt,
               apiKey: opts.settings.openrouterApiKey?.trim() || undefined,
@@ -841,11 +881,13 @@ async function executeAgentWithRetry(
             const data = await res.json();
             if (typeof data?.text === 'string' && data.text.trim()) {
               const durationMs = Date.now() - startedAt;
-              const usedModel = String(data.modelUsed || modelId);
+              const usedModel = String(data.modelUsed || candidateModels[0]);
               store.updateAgentRun(logId, {
                 status: 'completed',
                 tier,
                 model: usedModel,
+                provider: data.provider || 'server-proxy',
+                reasoningTokens: typeof data.reasoningTokens === 'number' ? data.reasoningTokens : undefined,
                 durationMs,
               });
               return {
@@ -854,23 +896,30 @@ async function executeAgentWithRetry(
                 agentName: agent.name,
                 tier,
                 modelUsed: usedModel,
+                provider: data.provider || 'server-proxy',
+                reasoningTokens: typeof data.reasoningTokens === 'number' ? data.reasoningTokens : undefined,
                 durationMs,
               };
             }
           }
+          if (res.status === 429) break;
         } catch {
-          // try next candidate model
+          // continue cleanly to resilient fallback
         }
       }
+      bridgeSucceededOrRateLimited = false;
     }
 
-    // 3. Universal resilient adapter (Gemini / Groq / Local Ollama)
-    const fallbackText = await generateAIText(opts.prompt, systemPrompt, opts.settings, agent.taskKind);
+    // 3. Direct client fallback (Session OpenRouter Key / Hybrid Ollama / Gemini / Groq / Pollinations)
+    const fallbackText = await generateAIText(opts.prompt, systemPrompt, opts.settings, agent.taskKind, {
+      skipServerProxy: proxyTriedOnServer,
+    });
     const durationMs = Date.now() - startedAt;
     store.updateAgentRun(logId, {
       status: 'completed',
       tier,
       model: 'Resilient Fallback',
+      provider: 'resilient-fallback',
       durationMs,
     });
     return {
@@ -879,6 +928,7 @@ async function executeAgentWithRetry(
       agentName: agent.name,
       tier,
       modelUsed: 'Resilient Fallback',
+      provider: 'resilient-fallback',
       durationMs,
     };
   } catch (err) {
@@ -893,6 +943,91 @@ async function executeAgentWithRetry(
   } finally {
     releaseConcurrencySlot();
   }
+}
+
+/**
+ * Direct unified Skill Executor: resolves any skill ID or alias, maps it to its
+ * specialist Studio Agent, validates required parameters, and runs the task.
+ */
+export async function runStudioSkill(opts: {
+  skillId: string;
+  prompt: string;
+  agentId?: StudioAgentId;
+  settings: EngineSettings;
+  forceTier?: AgentPowerTier;
+  sceneCount?: number;
+}): Promise<RunAgentResult> {
+  const canonicalSkill = resolveSkillId(opts.skillId);
+  const check = validateSkillExecutionInput(canonicalSkill, { prompt: opts.prompt });
+  if (!check.valid) {
+    throw new Error(check.errors.join(' '));
+  }
+  const targetAgent = opts.agentId ?? findAgentForSkill(canonicalSkill);
+  return runStudioAgent({
+    agentId: targetAgent,
+    skill: canonicalSkill,
+    prompt: opts.prompt,
+    settings: opts.settings,
+    forceTier: opts.forceTier,
+    sceneCount: opts.sceneCount,
+  });
+}
+
+/**
+ * Runs a live verification sweep across every enabled built-in Studio Agent.
+ */
+export async function runAgentHealthSuite(
+  settings: EngineSettings,
+  onProgress?: (completed: number, total: number, lastAgentName?: string) => void
+): Promise<{
+  passed: number;
+  failed: number;
+  total: number;
+  results: Array<{ agentId: StudioAgentId; ok: boolean; modelUsed?: string; durationMs?: number; error?: string }>;
+}> {
+  const disabled = new Set(useStudioStore.getState().engineSettings.disabledAgents ?? []);
+  const targets = STUDIO_AGENTS.filter((a) => a.enabled && !disabled.has(a.id));
+  const results: Array<{
+    agentId: StudioAgentId;
+    ok: boolean;
+    modelUsed?: string;
+    durationMs?: number;
+    error?: string;
+  }> = [];
+
+  for (let i = 0; i < targets.length; i += 1) {
+    const ag = targets[i];
+    const skill = ag.skills[0] ?? 'problem-diagnosis';
+    try {
+      const r = await runStudioAgent({
+        agentId: ag.id,
+        skill,
+        prompt: `Health check for "${ag.name}" running "${skill}". Reply concisely in 1 sentence confirming readiness.`,
+        settings,
+        idempotencyKey: `health:${ag.id}:${Date.now()}`,
+      });
+      results.push({
+        agentId: ag.id,
+        ok: Boolean(r.text),
+        modelUsed: r.modelUsed,
+        durationMs: r.durationMs,
+      });
+    } catch (err) {
+      results.push({
+        agentId: ag.id,
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed',
+      });
+    }
+    onProgress?.(i + 1, targets.length, ag.name);
+  }
+
+  return {
+    passed: results.filter((r) => r.ok).length,
+    failed: results.filter((r) => !r.ok).length,
+    total: results.length,
+    results,
+  };
 }
 
 export interface FailureDiagnosisResult {

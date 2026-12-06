@@ -1,3 +1,5 @@
+import { OpenRouter } from '@openrouter/sdk';
+
 const ALLOWED_MODELS = new Set([
   'nvidia/nemotron-3-ultra-550b-a55b:free',
   'google/gemma-4-31b-it:free',
@@ -15,7 +17,49 @@ const ALLOWED_MODELS = new Set([
   'openrouter/free',
 ]);
 
+const FREE_MODEL_PATTERN = /^[a-z0-9._-]+\/[~a-z0-9._-]+:free$/i;
+const isAllowedModel = (m) => ALLOWED_MODELS.has(m) || FREE_MODEL_PATTERN.test(m);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function runSdkStreamChat({ apiKey, modelId, system, prompt, signal }) {
+  const openrouter = new OpenRouter({
+    apiKey,
+    httpReferer: 'https://creator-x-studio.vercel.app',
+    appTitle: 'Creator X Studio Production Server',
+    timeoutMs: 28000,
+  });
+
+  const stream = await openrouter.chat.send(
+    {
+      chatRequest: {
+        model: modelId,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: prompt },
+        ],
+        stream: true,
+      },
+    },
+    { signal }
+  );
+
+  let text = '';
+  let reasoningTokens = 0;
+  let modelUsed = modelId;
+
+  for await (const chunk of stream) {
+    if (chunk?.model) modelUsed = chunk.model;
+    const content = chunk?.choices?.[0]?.delta?.content;
+    if (typeof content === 'string') {
+      text += content;
+    }
+    if (chunk?.usage?.completionTokensDetails?.reasoningTokens != null) {
+      reasoningTokens = Number(chunk.usage.completionTokensDetails.reasoningTokens) || 0;
+    }
+  }
+
+  return { text: text.trim(), reasoningTokens, modelUsed };
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -27,7 +71,7 @@ export default async function handler(req, res) {
   const system = String(body.system || 'You are a professional creative production assistant.').trim();
   const requestedModels = Array.isArray(body.models)
     ? body.models.map((m) => String(m).trim()).filter(Boolean).slice(0, 6)
-    : ['openrouter/free'];
+    : ['nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter/free'];
 
   if (!prompt) {
     return res.status(400).json({ ok: false, error: 'Prompt is required' });
@@ -36,62 +80,63 @@ export default async function handler(req, res) {
     return res.status(413).json({ ok: false, error: 'Prompt exceeds maximum allowed length' });
   }
 
-  const disallowed = requestedModels.find((m) => !ALLOWED_MODELS.has(m));
+  const disallowed = requestedModels.find((m) => !isAllowedModel(m));
   if (disallowed) {
     return res.status(403).json({ ok: false, error: `Disallowed model ID: ${disallowed}` });
   }
 
-  const orKey = (process.env.OPENROUTER_API_KEY || '').trim();
+  const orKey =
+    (typeof body.apiKey === 'string' && body.apiKey.trim().startsWith('sk-or-')
+      ? body.apiKey.trim()
+      : '') || (process.env.OPENROUTER_API_KEY || '').trim();
   const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
   const groqKey = (process.env.GROQ_API_KEY || '').trim();
 
-  // 1. Server-managed OpenRouter with exponential backoff + model cascade
+  let openrouterNotice = '';
+
+  // 1. Official @openrouter/sdk streaming execution with reasoning token tracking
   if (orKey) {
-    const candidates = Array.from(new Set([...requestedModels, 'openrouter/free']));
+    const candidates = Array.from(
+      new Set(['nvidia/nemotron-3-ultra-550b-a55b:free', ...requestedModels, 'openrouter/free'])
+    ).filter(isAllowedModel);
+
     for (let i = 0; i < candidates.length; i++) {
       const modelId = candidates[i];
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 30000);
-          const upstream = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST',
+          const timer = setTimeout(() => controller.abort(), 28000);
+          const sdkOut = await runSdkStreamChat({
+            apiKey: orKey,
+            modelId,
+            system,
+            prompt,
             signal: controller.signal,
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${orKey}`,
-              'HTTP-Referer': 'https://creator-x-studio.vercel.app',
-              'X-Title': 'Creator X Studio Production Server',
-            },
-            body: JSON.stringify({
-              model: modelId,
-              messages: [
-                { role: 'system', content: system },
-                { role: 'user', content: prompt },
-              ],
-            }),
           });
           clearTimeout(timer);
-
-          if (upstream.status === 429 && attempt === 0) {
-            await sleep(450 * (i + 1));
-            continue;
-          }
-          if (upstream.ok) {
-            const data = await upstream.json();
-            const text = data?.choices?.[0]?.message?.content;
-            if (typeof text === 'string' && text.trim()) {
-              return res.status(200).json({
-                ok: true,
-                text: text.trim(),
-                provider: 'openrouter',
-                modelUsed: data?.model || modelId,
-              });
-            }
+          if (sdkOut.text) {
+            return res.status(200).json({
+              ok: true,
+              text: sdkOut.text,
+              reasoningTokens: sdkOut.reasoningTokens,
+              provider: 'openrouter-sdk',
+              modelUsed: sdkOut.modelUsed,
+            });
           }
           break;
-        } catch {
-          if (attempt === 0) await sleep(300);
+        } catch (err) {
+          const msg = String(err?.message || err || '');
+          if (/free-models-per-day|openrouter_free_tier_daily/i.test(msg)) {
+            openrouterNotice = 'OpenRouter free daily limit reached (0/50 remaining); fell back automatically.';
+            i = candidates.length; // exit candidate loop cleanly without wasting calls
+            break;
+          }
+          if (/429/.test(msg) && attempt === 0) {
+            await sleep(400 * (i + 1));
+            continue;
+          }
+          openrouterNotice = msg.slice(0, 140);
+          break;
         }
       }
     }
@@ -118,8 +163,10 @@ export default async function handler(req, res) {
           return res.status(200).json({
             ok: true,
             text: text.trim(),
+            reasoningTokens: 0,
             provider: 'gemini',
             modelUsed: 'gemini-2.0-flash',
+            openrouterNotice,
           });
         }
       }
@@ -152,8 +199,10 @@ export default async function handler(req, res) {
           return res.status(200).json({
             ok: true,
             text: text.trim(),
+            reasoningTokens: 0,
             provider: 'groq',
             modelUsed: 'llama-3.3-70b-versatile',
+            openrouterNotice,
           });
         }
       }
@@ -162,8 +211,43 @@ export default async function handler(req, res) {
     }
   }
 
-  return res.status(503).json({
+  // 4. Zero-key cloud fallback
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    const pRes = await fetch('https://text.pollinations.ai/openai', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'openai',
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: prompt },
+        ],
+      }),
+    });
+    clearTimeout(timer);
+    if (pRes.ok) {
+      const pData = await pRes.json();
+      const text = pData?.choices?.[0]?.message?.content;
+      if (typeof text === 'string' && text.trim()) {
+        return res.status(200).json({
+          ok: true,
+          text: text.trim(),
+          reasoningTokens: 0,
+          provider: 'pollinations-fallback',
+          modelUsed: openrouterNotice ? 'openai (OpenRouter Quota Fallback)' : 'openai',
+          openrouterNotice,
+        });
+      }
+    }
+  } catch {
+    // fall through
+  }
+
+  return res.status(openrouterNotice.includes('daily limit') ? 429 : 503).json({
     ok: false,
-    error: 'No server-side AI provider key configured or upstream providers rate-limited.',
+    error: openrouterNotice || 'No server-side AI provider key configured or upstream providers rate-limited.',
   });
 }

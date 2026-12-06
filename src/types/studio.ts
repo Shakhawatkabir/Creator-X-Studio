@@ -138,6 +138,8 @@ export interface AgentRunLog {
   skill: string;
   tier: AgentPowerTier;
   model: string;
+  provider?: string;
+  reasoningTokens?: number;
   status: 'running' | 'completed' | 'failed';
   durationMs?: number;
   createdAt: string;

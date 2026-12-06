@@ -83,48 +83,44 @@ export function ProjectSettingsModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xl flex items-center justify-center p-4 select-none"
+      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl h-[560px] max-h-[88vh] lg-glass rounded-3xl shadow-2xl flex flex-col overflow-hidden text-xs"
+        className="w-full max-w-4xl h-[560px] max-h-[88vh] bg-[#182031] border border-[#2C3958] rounded-md shadow-2xl flex flex-col overflow-hidden text-xs"
       >
         {/* Title Bar */}
-        <div className="h-11 bg-black/45 border-b border-white/[0.08] px-5 flex items-center justify-between shrink-0">
-          <span className="font-semibold text-white">
+        <div className="h-9 bg-[#141A28] border-b border-[#26314C] px-4 flex items-center justify-between shrink-0">
+          <span className="font-semibold text-zinc-200">
             Project Settings: {project.title}
           </span>
-          <button
-            onClick={onClose}
-            className="lg-circle-btn w-7 h-7 text-white/65 hover:text-white cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
+          <button onClick={onClose} className="btn-studio btn-ghost p-1">
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body: Left Sidebar + Right Settings Form */}
         <div className="flex-1 flex min-h-0 overflow-hidden">
-          <aside className="w-52 shrink-0 bg-black/35 border-r border-white/[0.08] p-3 flex flex-col gap-3">
+          <aside className="w-52 shrink-0 bg-[#141B2A] border-r border-[#24304A] p-3 flex flex-col gap-2.5">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search"
-                className="w-full studio-input !rounded-full px-3 pl-8 py-1.5 text-xs text-zinc-200"
+                className="w-full studio-input rounded px-2.5 pl-8 py-1 text-xs text-zinc-200"
               />
             </div>
 
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               {filteredCats.map((c) => (
                 <button
                   key={c.id}
                   onClick={() => setCat(c.id)}
-                  className={`w-full text-right px-3.5 py-2 rounded-full text-xs transition-all cursor-pointer ${
-                    cat === c.id
-                      ? 'lg-glass-pill-active text-white font-semibold'
-                      : 'text-white/55 hover:text-white hover:bg-white/[0.06]'
-                  }`}
+                  className={`w-full text-right px-3 py-1.5 rounded-xs text-xs transition-colors cursor-pointer ${cat === c.id
+                      ? 'bg-[#0F131E] text-white font-semibold'
+                      : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.03]'
+                    }`}
                 >
                   {c.label}
                 </button>
@@ -132,12 +128,12 @@ export function ProjectSettingsModal({
             </div>
           </aside>
 
-          <section className="flex-1 overflow-y-auto p-5 space-y-5 bg-white/[0.015]">
+          <section className="flex-1 overflow-y-auto p-5 space-y-5 bg-[#1A2234]">
             {cat === 'master' && (
               <>
                 <div className="space-y-2">
                   <div className="text-xs font-semibold text-zinc-200">Timeline Format</div>
-                  <div className="p-4 rounded-2xl lg-glass-soft space-y-3">
+                  <div className="p-4 rounded border border-[#2B3A60] bg-[#161D2E] space-y-3">
                     <div className="grid grid-cols-12 items-center gap-3">
                       <span className="col-span-4 text-right text-zinc-400">Timeline resolution</span>
                       <select

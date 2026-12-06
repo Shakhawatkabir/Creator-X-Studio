@@ -31,12 +31,12 @@ const STAGES: {
   nextPage: StudioPageId;
   nextLabel: string;
 }[] = [
-  { id: 'brainstorm', num: '01', label: 'Idea', nextPage: 'characters', nextLabel: 'Cast' },
-  { id: 'characters', num: '02', label: 'Cast', nextPage: 'storyboard', nextLabel: 'Board' },
-  { id: 'storyboard', num: '03', label: 'Board', nextPage: 'images', nextLabel: 'Image' },
-  { id: 'images', num: '04', label: 'Image', nextPage: 'video', nextLabel: 'Video' },
-  { id: 'video', num: '05', label: 'Video', nextPage: 'edit', nextLabel: 'Edit' },
-];
+    { id: 'brainstorm', num: '01', label: 'Idea', nextPage: 'characters', nextLabel: 'Cast' },
+    { id: 'characters', num: '02', label: 'Cast', nextPage: 'storyboard', nextLabel: 'Board' },
+    { id: 'storyboard', num: '03', label: 'Board', nextPage: 'images', nextLabel: 'Image' },
+    { id: 'images', num: '04', label: 'Image', nextPage: 'video', nextLabel: 'Video' },
+    { id: 'video', num: '05', label: 'Video', nextPage: 'edit', nextLabel: 'Edit' },
+  ];
 
 export function ProductionStageBar() {
   const {
@@ -168,7 +168,7 @@ export function ProductionStageBar() {
   };
 
   return (
-    <div className="relative shrink-0 lg-glass-soft border-b border-white/[0.08] px-4 py-2 flex flex-wrap items-center justify-between gap-2 select-none z-30">
+    <div className="relative shrink-0 bg-[#070B18]/45 backdrop-blur-2xl border-b border-white/[0.06] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 select-none z-30">
       {/* Left: 5-Stage Sequential Pipeline with Lock + Signal State */}
       <div className="flex items-center gap-1 overflow-x-auto min-w-0">
         {STAGES.map((st, idx) => {
@@ -186,19 +186,18 @@ export function ProductionStageBar() {
                     ? `LOCKED: ${lock.reason}`
                     : `${st.num} ${st.label} [${report.state}] · Score ${report.score}%`
                 }
-                className={`h-7 px-3 rounded-full border text-[11px] font-medium inline-flex items-center gap-1.5 transition-all ${
-                  lock.locked
+                className={`h-7 px-3 rounded-full border text-[11px] font-medium inline-flex items-center gap-1.5 transition-all ${lock.locked
                     ? 'border-white/5 bg-white/[0.02] text-white/30 cursor-not-allowed'
                     : isActive
-                    ? 'lg-glass-pill-active text-white cursor-pointer'
-                    : report.signal === 'APPROVED'
-                    ? 'border-[#34D399]/30 bg-[#34D399]/8 text-[#6EE7B7] hover:bg-[#34D399]/14 hover:border-[#34D399]/45 cursor-pointer'
-                    : report.signal === 'RED'
-                    ? 'border-[#F87171]/30 bg-[#F87171]/8 text-rose-100/90 hover:bg-[#F87171]/14 hover:border-[#F87171]/45 cursor-pointer'
-                    : report.signal === 'AMBER'
-                    ? 'border-amber-400/30 bg-amber-400/8 text-amber-200 hover:bg-amber-400/14 hover:border-amber-400/45 cursor-pointer'
-                    : 'border-white/12 bg-white/[0.05] text-[#6EE7B7] hover:bg-white/[0.09] cursor-pointer'
-                }`}
+                      ? 'border-[#4F8CFF]/55 bg-gradient-to-r from-[#4F8CFF]/28 to-[#7C5CFF]/22 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_8px_20px_-12px_rgba(59,130,246,0.95)] cursor-pointer'
+                      : report.signal === 'APPROVED'
+                        ? 'border-[#34D399]/30 bg-[#34D399]/8 text-[#6EE7B7] hover:bg-[#34D399]/14 hover:border-[#34D399]/45 cursor-pointer'
+                        : report.signal === 'RED'
+                          ? 'border-[#F87171]/30 bg-[#F87171]/8 text-rose-100/90 hover:bg-[#F87171]/14 hover:border-[#F87171]/45 cursor-pointer'
+                          : report.signal === 'AMBER'
+                            ? 'border-amber-400/30 bg-amber-400/8 text-amber-200 hover:bg-amber-400/14 hover:border-amber-400/45 cursor-pointer'
+                            : 'border-white/12 bg-white/[0.05] text-[#6EE7B7] hover:bg-white/[0.09] cursor-pointer'
+                  }`}
               >
                 {lock.locked ? (
                   <Lock className="w-3 h-3 text-white/35" />
@@ -260,21 +259,20 @@ export function ProductionStageBar() {
         <button
           onClick={() => setDiagOpen((v) => !v)}
           title="Centralized Production Diagnostics & Warnings"
-          className={`h-7 px-2.5 rounded-full border text-[11px] inline-flex items-center gap-1.5 cursor-pointer ${
-            criticalCount > 0
+          className={`h-7 px-2.5 rounded-full border text-[11px] inline-flex items-center gap-1.5 cursor-pointer ${criticalCount > 0
               ? 'bg-[#F87171]/15 border-[#F87171]/40 text-[#FCA5A5]'
               : warningCount > 0
-              ? 'bg-amber-500/15 border-amber-400/35 text-amber-300'
-              : 'bg-white/[0.06] border-white/10 text-emerald-300'
-          }`}
+                ? 'bg-amber-500/15 border-amber-400/35 text-amber-300'
+                : 'bg-white/[0.06] border-white/10 text-emerald-300'
+            }`}
         >
           <ShieldAlert className="w-3.5 h-3.5" />
           <span className="font-mono text-[10px]">
             {criticalCount > 0
               ? `${criticalCount} Red`
               : warningCount > 0
-              ? `${warningCount} Warn`
-              : 'Healthy'}
+                ? `${warningCount} Warn`
+                : 'Healthy'}
           </span>
         </button>
 
@@ -341,7 +339,7 @@ export function ProductionStageBar() {
                   `Stage ${currentStage.num} (${currentStage.label}) approved`
                 )
               }
-              className="h-7 px-3.5 rounded-full bg-[#0A84FF] hover:brightness-110 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_20px_-8px_rgba(10,132,255,0.75)] transition-all"
+              className="h-7 px-3.5 rounded-full bg-gradient-to-r from-[#4F8CFF] via-[#3B82F6] to-[#7C5CFF] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shadow-[0_8px_20px_-10px_rgba(59,130,246,1)] hover:brightness-110"
             >
               <span>Next: {currentStage.nextLabel}</span>
               <ArrowRight className="w-3 h-3" />
@@ -366,13 +364,12 @@ export function ProductionStageBar() {
                   ? `Blocked (${currentReport.blockers.length} critical issue${currentReport.blockers.length > 1 ? 's' : ''}) — click to inspect Diagnostics`
                   : `Approve ${currentStage.label} & unlock ${currentStage.nextLabel}`
               }
-              className={`h-7 px-3 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                hasRedBlocker
+              className={`h-7 px-3 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${hasRedBlocker
                   ? 'bg-[#F87171]/20 border border-[#F87171]/45 text-[#FCA5A5] hover:bg-[#F87171]/30'
                   : currentReport.signal === 'GREEN'
-                  ? 'bg-[#30D158] hover:brightness-110 text-black font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_8px_22px_-8px_rgba(48,209,88,0.75)]'
-                  : 'bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/45 text-amber-200'
-              }`}
+                    ? 'bg-gradient-to-r from-[#4F8CFF] via-[#3B82F6] to-[#7C5CFF] text-white shadow-[0_8px_22px_-8px_rgba(59,130,246,1)] hover:brightness-110'
+                    : 'bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/45 text-amber-200'
+                }`}
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>
@@ -460,11 +457,10 @@ export function ProductionStageBar() {
                 return (
                   <div
                     key={w.id}
-                    className={`p-2.5 rounded-xl border text-[11px] space-y-1 ${
-                      w.severity === 'critical'
+                    className={`p-2.5 rounded-xl border text-[11px] space-y-1 ${w.severity === 'critical'
                         ? 'bg-[#F87171]/10 border-[#F87171]/35 text-rose-100'
                         : 'bg-amber-500/10 border-amber-400/30 text-amber-100'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold">

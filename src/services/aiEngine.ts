@@ -16,6 +16,8 @@ export interface OpenRouterKeyStatus {
   isFreeTier?: boolean;
   remainingDaily?: number;
   dailyLimit?: number;
+  usedDaily?: number;
+  rateLimited?: boolean;
   error?: string;
 }
 
@@ -40,11 +42,21 @@ export async function testOpenRouterConnection(
       if (sRes.ok) {
         const sData = await sRes.json();
         if (sData?.providers?.openrouter) {
+          const q = sData.openrouterQuota;
           return {
-            ok: true,
+            ok: q?.valid !== false,
             source: 'server',
-            label: 'Server-Managed Proxy (/api/ai/chat)',
-            isFreeTier: true,
+            label: q?.label || 'Server-Managed Proxy (@openrouter/sdk)',
+            isFreeTier: Boolean(q?.isFreeTier ?? true),
+            remainingDaily: typeof q?.remainingDaily === 'number' ? q.remainingDaily : undefined,
+            dailyLimit: typeof q?.dailyLimit === 'number' ? q.dailyLimit : undefined,
+            usedDaily: typeof q?.usedDaily === 'number' ? q.usedDaily : undefined,
+            rateLimited: Boolean(q?.rateLimited),
+            error: q?.rateLimited
+              ? 'OpenRouter free daily quota reached (0 remaining). Resilient auto-fallback is active.'
+              : q?.valid === false
+                ? `OpenRouter server key invalid (HTTP ${q.status || 401})`
+                : undefined,
           };
         }
       }
@@ -62,13 +74,21 @@ export async function testOpenRouterConnection(
     }
     const json = await res.json();
     const d = json?.data ?? {};
+    const remainingDaily = d.free_model_daily_requests?.remaining;
+    const dailyLimit = d.free_model_daily_requests?.limit;
+    const rateLimited = Boolean(d.is_free_tier) && remainingDaily === 0;
     return {
       ok: true,
       source: 'settings',
       label: d.label,
       isFreeTier: Boolean(d.is_free_tier),
-      remainingDaily: d.free_model_daily_requests?.remaining,
-      dailyLimit: d.free_model_daily_requests?.limit,
+      remainingDaily,
+      dailyLimit,
+      usedDaily: d.free_model_daily_requests?.used,
+      rateLimited,
+      error: rateLimited
+        ? 'Free daily quota reached (0 remaining). Auto-fallback to Groq/Gemini/Free Cloud active.'
+        : undefined,
     };
   } catch {
     return { ok: false, source: 'settings', error: 'Network error reaching OpenRouter.' };
@@ -138,7 +158,8 @@ export async function generateAIText(
   prompt: string,
   systemPrompt: string,
   settings: EngineSettings,
-  taskKind: AITaskKind = 'chat'
+  taskKind: AITaskKind = 'chat',
+  options?: { skipServerProxy?: boolean }
 ): Promise<string> {
   // 1. Local Ollama via Bridge (when explicitly in local mode or bridge available)
   if (settings.mode === 'local') {
@@ -162,42 +183,51 @@ export async function generateAIText(
     }
   }
 
-  // 2. Server-Managed AI Proxy (`/api/ai/chat` — Vercel Serverless in Web Mode, Vite Proxy -> Local Bridge in Dev)
+  // 2. Server-Managed AI Proxy (`/api/ai/chat` — runs @openrouter/sdk streaming + fallbacks cleanly on server)
   const primaryModel =
     settings.openrouterTaskModels?.[taskKind] || DEFAULT_OPENROUTER_TASK_MODELS[taskKind];
   const meta = TASK_ROUTING_META.find((t) => t.key === taskKind);
   const candidates = Array.from(
-    new Set([primaryModel, ...(meta?.fallbacks ?? []), 'openrouter/free'])
+    new Set([primaryModel, 'nvidia/nemotron-3-ultra-550b-a55b:free', ...(meta?.fallbacks ?? []), 'openrouter/free'])
   );
 
-  try {
-    const proxyRes = await fetch('/api/ai/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        system: systemPrompt,
-        prompt,
-        models: candidates,
-      }),
-    });
-    if (proxyRes.ok) {
-      const proxyData = await proxyRes.json();
-      if (proxyData?.ok && typeof proxyData.text === 'string' && proxyData.text.trim()) {
-        return proxyData.text.trim();
+  if (!options?.skipServerProxy) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 32000);
+      const proxyRes = await fetch('/api/ai/chat', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system: systemPrompt,
+          prompt,
+          models: candidates,
+          apiKey: settings.openrouterApiKey?.trim() || undefined,
+        }),
+      });
+      clearTimeout(timer);
+      if (proxyRes.ok) {
+        const proxyData = await proxyRes.json();
+        if (proxyData?.ok && typeof proxyData.text === 'string' && proxyData.text.trim()) {
+          return proxyData.text.trim();
+        }
       }
+    } catch {
+      // Server proxy unavailable (e.g. offline static file://) — fall through cleanly
     }
-  } catch {
-    // Server proxy unavailable (e.g. offline static file://) — fall through to optional session key / local bridge
   }
 
-  // 2b. Optional user-supplied session OpenRouter key (if explicitly typed in Settings)
+  // 2b. Optional user-supplied session OpenRouter key (if explicitly typed in Settings & direct CORS call needed)
   const { key: orKey } = resolveOpenRouterKey(settings);
   if (orKey) {
-
     for (const modelId of candidates) {
       try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 22000);
         const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
           method: 'POST',
+          signal: controller.signal,
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${orKey}`,
@@ -212,6 +242,11 @@ export async function generateAIText(
             ],
           }),
         });
+        clearTimeout(timer);
+        if (res.status === 429) {
+          const errTxt = await res.text().catch(() => '');
+          if (/free-models-per-day|daily/i.test(errTxt)) break;
+        }
         if (res.ok) {
           const data = await res.json();
           const content = data?.choices?.[0]?.message?.content;
@@ -247,15 +282,18 @@ export async function generateAIText(
     }
   }
 
-  // 2. Google Gemini API (if user entered free Gemini key in Preferences)
+  // 4. Google Gemini API (if user entered free Gemini key in Preferences)
   if (settings.geminiApiKey.trim()) {
     try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
           settings.geminiApiKey.trim()
         )}`,
         {
           method: 'POST',
+          signal: controller.signal,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             system_instruction: { parts: [{ text: systemPrompt }] },
@@ -263,6 +301,7 @@ export async function generateAIText(
           }),
         }
       );
+      clearTimeout(timer);
       if (res.ok) {
         const data = await res.json();
         const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -273,11 +312,14 @@ export async function generateAIText(
     }
   }
 
-  // 3. Groq API (if user entered free Groq key in Preferences)
+  // 5. Groq API (if user entered free Groq key in Preferences)
   if (settings.groqApiKey.trim()) {
     try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
       const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
+        signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${settings.groqApiKey.trim()}`,
@@ -290,6 +332,7 @@ export async function generateAIText(
           ],
         }),
       });
+      clearTimeout(timer);
       if (res.ok) {
         const data = await res.json();
         const text = data?.choices?.[0]?.message?.content;
@@ -300,10 +343,13 @@ export async function generateAIText(
     }
   }
 
-  // 4. Zero-key Free Web POST (Pollinations OpenAI-compatible)
+  // 6. Zero-key Free Web POST (Pollinations OpenAI-compatible with explicit timeout)
   try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
     const postRes = await fetch('https://text.pollinations.ai/openai', {
       method: 'POST',
+      signal: controller.signal,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: 'openai',
@@ -313,6 +359,7 @@ export async function generateAIText(
         ],
       }),
     });
+    clearTimeout(timer);
     if (postRes.ok) {
       const data = await postRes.json();
       const text = data?.choices?.[0]?.message?.content;
@@ -322,10 +369,13 @@ export async function generateAIText(
     // fallback to GET below
   }
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 16000);
   const encoded = encodeURIComponent(`${systemPrompt}\n\nUser request:\n${prompt}`.slice(0, 1800));
-  const res = await fetch(`https://text.pollinations.ai/${encoded}`);
+  const res = await fetch(`https://text.pollinations.ai/${encoded}`, { signal: controller.signal });
+  clearTimeout(timer);
   if (!res.ok) {
-    throw new Error('Free web AI endpoint unavailable. Configure Ollama, Gemini, or Groq in Preferences (Ctrl+,).');
+    throw new Error('AI providers rate-limited or offline. Add OpenRouter credits or Gemini/Groq key in Setup.');
   }
   return await res.text();
 }

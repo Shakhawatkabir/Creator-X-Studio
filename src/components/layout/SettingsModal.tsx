@@ -19,7 +19,9 @@ import {
 import {
   STUDIO_AGENTS,
   resolveAgentPowerTier,
+  runAgentHealthSuite,
   runStudioAgent,
+  runStudioSkill,
 } from '../../services/agentOrchestrator';
 import { STUDIO_SKILLS } from '../../services/skillRegistry';
 import type { AgentPowerTier, StudioAgentId } from '../../types/studio';
@@ -67,6 +69,8 @@ export function SettingsModal({
   const [topTab, setTopTab] = useState<'system' | 'user'>(initialTab);
   const [sysSection, setSysSection] = useState<'hardware' | 'engines' | 'agents' | 'cloud'>('agents');
   const [testingAgentId, setTestingAgentId] = useState<StudioAgentId | null>(null);
+  const [testingAllAgents, setTestingAllAgents] = useState(false);
+  const [testingSkillId, setTestingSkillId] = useState<string | null>(null);
   const [agentTestResult, setAgentTestResult] = useState<string | null>(null);
   const [showSkillRegistry, setShowSkillRegistry] = useState(false);
   const [userSection, setUserSection] = useState<'ui' | 'shortcuts'>('ui');
@@ -98,6 +102,7 @@ export function SettingsModal({
       setTopTab('system');
       setSysSection('engines');
     }
+    void testOpenRouterConnection(engineSettings).then(setOrStatus).catch(() => {});
   }, [settingsOpen, initialTab, initialSection]);
 
   if (!settingsOpen) return null;
@@ -149,21 +154,61 @@ export function SettingsModal({
   const resolvedOr = resolveOpenRouterKey(engineSettings);
 
   const handleTestAgent = async (agentId: StudioAgentId) => {
-    if (testingAgentId) return;
+    if (testingAgentId || testingAllAgents) return;
     setTestingAgentId(agentId);
     setAgentTestResult(null);
     try {
+      const ag = STUDIO_AGENTS.find((a) => a.id === agentId);
       const res = await runStudioAgent({
         agentId,
-        skill: 'health-check',
+        skill: ag?.skills[0] ?? 'health-check',
         prompt: 'Reply in 1 short sentence confirming your studio role is ready.',
         settings: engineSettings,
       });
-      setAgentTestResult(`${res.agentName} (${res.tier.toUpperCase()} · ${res.modelUsed} · ${res.durationMs}ms): "${res.text.slice(0, 120)}"`);
+      const reasonInfo = res.reasoningTokens ? ` · ${res.reasoningTokens}r` : '';
+      setAgentTestResult(`${res.agentName} (${res.tier.toUpperCase()} · ${res.modelUsed}${reasonInfo} · ${res.durationMs}ms): "${res.text.slice(0, 120)}"`);
     } catch (err) {
       setAgentTestResult(`Agent failed: ${err instanceof Error ? err.message : 'Check API key'}`);
     } finally {
       setTestingAgentId(null);
+    }
+  };
+
+  const handleTestSkill = async (skillId: string) => {
+    if (testingSkillId || testingAllAgents) return;
+    setTestingSkillId(skillId);
+    setAgentTestResult(null);
+    try {
+      const res = await runStudioSkill({
+        skillId,
+        prompt: `Run smoke test for skill "${skillId}" inside "${project.title}" (${project.genre}). Return a 1-sentence sample output.`,
+        settings: engineSettings,
+      });
+      setAgentTestResult(`Skill "${skillId}" via ${res.agentName} (${res.modelUsed} · ${res.durationMs}ms): "${res.text.slice(0, 130)}"`);
+    } catch (err) {
+      setAgentTestResult(`Skill "${skillId}" failed: ${err instanceof Error ? err.message : 'Check AI setup'}`);
+    } finally {
+      setTestingSkillId(null);
+    }
+  };
+
+  const handleRunAllAgents = async () => {
+    if (testingAllAgents || testingAgentId) return;
+    setTestingAllAgents(true);
+    setAgentTestResult('Running diagnostics across all enabled Studio Agents...');
+    try {
+      const summary = await runAgentHealthSuite(engineSettings, (done, total, last) => {
+        setAgentTestResult(`Checking agents ${done}/${total}: ${last ?? ''}...`);
+      });
+      setAgentTestResult(
+        `Agent Health Suite: ${summary.passed}/${summary.total} passed${
+          summary.failed > 0 ? ` (${summary.failed} failed)` : ' — All AI agents ready!'
+        }`
+      );
+    } catch (err) {
+      setAgentTestResult(`Suite aborted: ${err instanceof Error ? err.message : 'Error'}`);
+    } finally {
+      setTestingAllAgents(false);
     }
   };
 
@@ -180,15 +225,15 @@ export function SettingsModal({
   return (
     <div
       onClick={() => setSettingsOpen(false)}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xl flex items-center justify-center p-4 select-none"
+      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl h-[580px] max-h-[88vh] lg-glass rounded-3xl shadow-2xl flex flex-col overflow-hidden text-xs"
+        className="w-full max-w-4xl h-[580px] max-h-[88vh] bg-[#182031] border border-[#2C3958] rounded-md shadow-2xl flex flex-col overflow-hidden text-xs"
       >
         {/* Title Bar */}
-        <div className="h-11 bg-black/45 border-b border-white/[0.08] px-5 flex items-center justify-between shrink-0">
-          <span className="font-semibold text-white">
+        <div className="h-9 bg-[#141A28] border-b border-[#26314C] px-4 flex items-center justify-between shrink-0">
+          <span className="font-semibold text-zinc-200">
             {topTab === 'system'
               ? sysSection === 'hardware'
                 ? 'Memory and GPU'
@@ -201,34 +246,29 @@ export function SettingsModal({
                 ? 'UI Settings'
                 : 'Keyboard Shortcuts'}
           </span>
-          <button
-            onClick={() => setSettingsOpen(false)}
-            className="lg-circle-btn w-7 h-7 text-white/65 hover:text-white cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
+          <button onClick={() => setSettingsOpen(false)} className="btn-studio btn-ghost p-1">
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Centered System | User Liquid Glass Capsule Segmented Control */}
-        <div className="py-2.5 bg-white/[0.02] flex justify-center border-b border-white/[0.08] shrink-0">
-          <div className="inline-flex rounded-full p-1 border border-white/15 bg-white/[0.05] shadow-inner">
+        {/* Centered System | User Tabs (exact Resolve 21 Screenshots 12 & 13) */}
+        <div className="py-2.5 bg-[#182031] flex justify-center border-b border-[#232E47] shrink-0">
+          <div className="inline-flex rounded-xs overflow-hidden border border-[#2C3959] bg-[#131927]">
             <button
               onClick={() => setTopTab('system')}
-              className={`px-9 py-1.5 rounded-full text-xs transition-all cursor-pointer ${
-                topTab === 'system'
-                  ? 'lg-glass-pill-active text-white font-semibold'
-                  : 'text-white/55 hover:text-white'
-              }`}
+              className={`px-9 py-1 text-xs transition-colors cursor-pointer ${topTab === 'system'
+                  ? 'bg-[#0E121B] text-white font-semibold'
+                  : 'text-zinc-400 hover:text-zinc-200'
+                }`}
             >
               System
             </button>
             <button
               onClick={() => setTopTab('user')}
-              className={`px-9 py-1.5 rounded-full text-xs transition-all cursor-pointer ${
-                topTab === 'user'
-                  ? 'lg-glass-pill-active text-white font-semibold'
-                  : 'text-white/55 hover:text-white'
-              }`}
+              className={`px-9 py-1 text-xs border-l border-[#2C3959] transition-colors cursor-pointer ${topTab === 'user'
+                  ? 'bg-[#0E121B] text-white font-semibold'
+                  : 'text-zinc-400 hover:text-zinc-200'
+                }`}
             >
               User
             </button>
@@ -262,11 +302,10 @@ export function SettingsModal({
                   <button
                     key={id}
                     onClick={() => setSysSection(id)}
-                    className={`w-full text-right px-3 py-1.5 rounded-xs cursor-pointer ${
-                      sysSection === id
+                    className={`w-full text-right px-3 py-1.5 rounded-xs cursor-pointer ${sysSection === id
                         ? 'bg-[#0F131E] text-white font-semibold'
                         : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
+                      }`}
                   >
                     {label}
                   </button>
@@ -283,11 +322,10 @@ export function SettingsModal({
                   <button
                     key={id}
                     onClick={() => setUserSection(id)}
-                    className={`w-full text-right px-3 py-1.5 rounded-xs cursor-pointer ${
-                      userSection === id
+                    className={`w-full text-right px-3 py-1.5 rounded-xs cursor-pointer ${userSection === id
                         ? 'bg-[#0F131E] text-white font-semibold'
                         : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
+                      }`}
                   >
                     {label}
                   </button>
@@ -403,9 +441,8 @@ export function SettingsModal({
                         Object.entries(health.services).map(([name, ok]) => (
                           <span
                             key={name}
-                            className={`px-2 py-0.5 rounded-full uppercase text-[10px] ${
-                              ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-[#0F141F] text-zinc-500'
-                            }`}
+                            className={`px-2 py-0.5 rounded-full uppercase text-[10px] ${ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-[#0F141F] text-zinc-500'
+                              }`}
                           >
                             {name}: {ok ? 'OK' : 'OFF'}
                           </span>
@@ -482,11 +519,10 @@ export function SettingsModal({
                         <button
                           key={lvl.id}
                           onClick={() => updateEngineSettings({ agentPowerTier: lvl.id })}
-                          className={`p-2.5 rounded border text-left transition-colors cursor-pointer ${
-                            active
+                          className={`p-2.5 rounded border text-left transition-colors cursor-pointer ${active
                               ? 'border-[#4F8CFF] bg-[#4F8CFF]/15 text-white'
                               : 'border-[#2B3A60] bg-[#111724] text-zinc-300 hover:border-zinc-500'
-                          }`}
+                            }`}
                         >
                           <div className="font-semibold text-[12px]">{lvl.title}</div>
                           <div className="text-[10px] text-zinc-400 mt-0.5 leading-snug">
@@ -514,6 +550,13 @@ export function SettingsModal({
                     </div>
                     <div className="flex items-center gap-3">
                       <button
+                        onClick={handleRunAllAgents}
+                        disabled={testingAllAgents || testingAgentId !== null}
+                        className="text-[10px] px-2.5 py-0.5 rounded-full bg-white/[0.08] border border-white/15 text-white hover:bg-white/[0.15] disabled:opacity-40 cursor-pointer"
+                      >
+                        {testingAllAgents ? 'Checking Agents...' : 'Test All Agents'}
+                      </button>
+                      <button
                         onClick={() => setShowSkillRegistry((v) => !v)}
                         className="text-[10px] text-emerald-400 hover:underline cursor-pointer"
                       >
@@ -529,12 +572,21 @@ export function SettingsModal({
                   </div>
 
                   {showSkillRegistry && (
-                    <div className="p-2.5 rounded bg-[#101520] border border-[#212C44] max-h-44 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <div className="p-2.5 rounded-2xl bg-black/40 border border-white/10 max-h-52 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                       {STUDIO_SKILLS.map((sk) => (
-                        <div key={sk.id} className="px-2 py-1.5 rounded bg-[#161D2D] border border-[#242F49]">
-                          <div className="flex items-center justify-between text-[10px] font-mono">
-                            <span className="text-sky-300">{sk.id}</span>
-                            <span className="text-zinc-500 uppercase">{sk.outputFormat}</span>
+                        <div key={sk.id} className="px-2.5 py-2 rounded-xl bg-white/[0.04] border border-white/10 flex flex-col justify-between gap-1">
+                          <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                            <span className="text-sky-300 truncate">{sk.id}</span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="text-zinc-500 uppercase">{sk.outputFormat}</span>
+                              <button
+                                onClick={() => handleTestSkill(sk.id)}
+                                disabled={testingSkillId !== null || testingAllAgents}
+                                className="px-2 py-0.5 rounded-full bg-white/[0.08] hover:bg-white/[0.18] text-white text-[9px] disabled:opacity-40 cursor-pointer"
+                              >
+                                {testingSkillId === sk.id ? '...' : 'Run'}
+                              </button>
+                            </div>
                           </div>
                           <p className="text-[10px] text-zinc-400 truncate">{sk.description}</p>
                         </div>
@@ -551,21 +603,19 @@ export function SettingsModal({
                       return (
                         <div
                           key={ag.id}
-                          className={`p-3 rounded bg-[#111724] border border-[#25304A] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
-                            isDisabled ? 'opacity-50' : ''
-                          }`}
+                          className={`p-3 rounded bg-[#111724] border border-[#25304A] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${isDisabled ? 'opacity-50' : ''
+                            }`}
                         >
                           <div className="min-w-0 space-y-1">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-semibold text-zinc-100">{ag.name}</span>
                               <span
-                                className={`text-[9px] uppercase font-mono px-1.5 py-0.5 rounded border ${
-                                  ag.sizeClass === 'heavy'
+                                className={`text-[9px] uppercase font-mono px-1.5 py-0.5 rounded border ${ag.sizeClass === 'heavy'
                                     ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
                                     : ag.sizeClass === 'medium'
-                                    ? 'border-sky-500/40 bg-sky-500/10 text-sky-300'
-                                    : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                                }`}
+                                      ? 'border-sky-500/40 bg-sky-500/10 text-sky-300'
+                                      : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                                  }`}
                               >
                                 {ag.sizeClass}
                               </span>
@@ -589,11 +639,10 @@ export function SettingsModal({
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               onClick={() => toggleAgentEnabled(ag.id, isDisabled)}
-                              className={`h-7 px-2 rounded border text-[10px] font-mono cursor-pointer ${
-                                isDisabled
+                              className={`h-7 px-2 rounded border text-[10px] font-mono cursor-pointer ${isDisabled
                                   ? 'bg-[#192032] border-[#2B3A60] text-zinc-400'
                                   : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                              }`}
+                                }`}
                             >
                               {isDisabled ? 'Off' : 'On'}
                             </button>
@@ -679,8 +728,12 @@ export function SettingsModal({
                         >
                           <span className="text-zinc-200 truncate">
                             {log.agentName} · <span className="text-zinc-400">{log.skill}</span>
+                            {log.model ? <span className="text-zinc-500"> · {log.model}</span> : null}
                           </span>
                           <div className="flex items-center gap-2 shrink-0">
+                            {log.reasoningTokens ? (
+                              <span className="text-sky-300">{log.reasoningTokens}r</span>
+                            ) : null}
                             <span className="text-zinc-400 uppercase">{log.tier}</span>
                             {log.durationMs && (
                               <span className="text-zinc-500">{log.durationMs}ms</span>
@@ -690,8 +743,8 @@ export function SettingsModal({
                                 log.status === 'completed'
                                   ? 'text-emerald-400'
                                   : log.status === 'failed'
-                                  ? 'text-rose-400'
-                                  : 'text-sky-400'
+                                    ? 'text-rose-400'
+                                    : 'text-sky-400'
                               }
                             >
                               {log.status}
@@ -712,10 +765,10 @@ export function SettingsModal({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="font-semibold text-zinc-100 flex items-center gap-2">
-                        <span>OpenRouter — Free AI Models &amp; Smart Task Routing</span>
-                        {resolvedOr.source === 'server' && (
+                        <span>OpenRouter (@openrouter/sdk) — Free Models &amp; Task Routing</span>
+                        {(resolvedOr.source === 'server' || orStatus?.source === 'server') && (
                           <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
-                            Server Proxy Active (.env / Vercel)
+                            Server Key Active (.env.local / Vercel)
                           </span>
                         )}
                       </div>
@@ -746,11 +799,10 @@ export function SettingsModal({
                   {orStatus && (
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
                       <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full ${
-                          orStatus.ok
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full ${orStatus.ok
                             ? 'bg-emerald-500/20 text-emerald-300'
                             : 'bg-rose-500/20 text-rose-300'
-                        }`}
+                          }`}
                       >
                         {orStatus.ok ? (
                           <CheckCircle2 className="w-3 h-3" />
@@ -762,8 +814,15 @@ export function SettingsModal({
                           : orStatus.error}
                       </span>
                       {orStatus.ok && typeof orStatus.remainingDaily === 'number' && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#0F141F] text-zinc-300 font-mono text-[10px]">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full font-mono text-[10px] ${
+                            orStatus.rateLimited
+                              ? 'bg-amber-500/20 text-amber-300 border border-amber-400/35'
+                              : 'bg-[#0F141F] text-zinc-300'
+                          }`}
+                        >
                           Free Quota: {orStatus.remainingDaily}/{orStatus.dailyLimit} left today
+                          {orStatus.rateLimited ? ' · Auto-Fallback Active' : ''}
                         </span>
                       )}
                     </div>
@@ -906,9 +965,8 @@ export function SettingsModal({
                     <button
                       key={pg}
                       onClick={() => setShortcutPage(pg)}
-                      className={`btn-studio btn-pill px-2.5 py-0.5 text-[10px] ${
-                        shortcutPage === pg ? 'btn-primary' : 'btn-secondary'
-                      }`}
+                      className={`btn-studio btn-pill px-2.5 py-0.5 text-[10px] ${shortcutPage === pg ? 'btn-primary' : 'btn-secondary'
+                        }`}
                     >
                       {pg}
                     </button>

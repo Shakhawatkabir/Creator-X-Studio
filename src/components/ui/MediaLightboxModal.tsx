@@ -216,17 +216,16 @@ export function MediaLightboxModal({
       {/* Top Apple Frosted Glass Bar */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="min-h-12 px-4 py-2 rounded-3xl lg-glass flex flex-wrap items-center justify-between gap-2.5 shrink-0 shadow-2xl"
+        className="min-h-12 px-4 py-2 rounded-2xl bg-[#121826]/88 backdrop-blur-xl border border-white/10 flex flex-wrap items-center justify-between gap-2.5 shrink-0 shadow-2xl"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <span
-            className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-              approved
+            className={`w-2.5 h-2.5 rounded-full shrink-0 ${approved
                 ? 'bg-[#34D399] shadow-[0_0_8px_#34D399]'
                 : rejectedState
-                ? 'bg-[#F87171] shadow-[0_0_8px_#F87171]'
-                : 'bg-amber-400'
-            }`}
+                  ? 'bg-[#F87171] shadow-[0_0_8px_#F87171]'
+                  : 'bg-amber-400'
+              }`}
           />
           <h2 className="text-[13px] font-semibold text-white truncate max-w-[260px] sm:max-w-[360px]">
             {title}
@@ -286,9 +285,8 @@ export function MediaLightboxModal({
             <button
               onClick={() => setCompareMode((v) => !v)}
               title="Side-by-Side Version Compare"
-              className={`px-2 py-0.5 rounded-full text-[11px] inline-flex items-center gap-1 cursor-pointer ${
-                compareMode ? 'bg-white text-black font-semibold' : 'text-white/75 hover:text-white'
-              }`}
+              className={`px-2 py-0.5 rounded-full text-[11px] inline-flex items-center gap-1 cursor-pointer ${compareMode ? 'bg-white text-black font-semibold' : 'text-white/75 hover:text-white'
+                }`}
             >
               <Columns2 className="w-3.5 h-3.5" />
               <span className="hidden md:inline">Compare</span>
@@ -324,11 +322,10 @@ export function MediaLightboxModal({
                 setRejectedState(false);
                 onApprove();
               }}
-              className={`h-8 px-3.5 rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                approved
+              className={`h-8 px-3.5 rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${approved
                   ? 'bg-[#34D399] text-black'
                   : 'bg-[#34D399]/20 hover:bg-[#34D399]/30 border border-[#34D399]/40 text-[#34D399]'
-              }`}
+                }`}
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>{approved ? 'Approved' : 'Approve'}</span>
@@ -391,9 +388,8 @@ export function MediaLightboxModal({
         }}
         onPointerUp={() => setDragging(false)}
         onPointerLeave={() => setDragging(false)}
-        className={`flex-1 min-h-0 my-3 rounded-2xl bg-[#0B0E16]/92 border border-white/10 overflow-hidden flex items-center justify-center relative ${
-          zoom > 1 && mediaType !== 'audio' ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
-        }`}
+        className={`flex-1 min-h-0 my-3 rounded-2xl bg-[#0B0E16]/92 border border-white/10 overflow-hidden flex items-center justify-center relative ${zoom > 1 && mediaType !== 'audio' ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+          }`}
       >
         {mediaType === 'audio' ? (
           <div className="w-full max-w-2xl p-6 rounded-2xl bg-[#121826]/90 border border-white/10 space-y-5">
@@ -514,11 +510,10 @@ export function MediaLightboxModal({
                   <div key={ver.id} className="inline-flex items-center gap-1">
                     <button
                       onClick={() => onSelectVersion?.(ver)}
-                      className={`h-7 px-2.5 rounded-full text-[11px] font-mono border inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                        isSelected
+                      className={`h-7 px-2.5 rounded-full text-[11px] font-mono border inline-flex items-center gap-1 cursor-pointer transition-colors ${isSelected
                           ? 'border-white bg-white/15 text-white'
                           : 'border-white/10 bg-white/5 text-white/65 hover:text-white'
-                      }`}
+                        }`}
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>{ver.label}</span>
@@ -549,7 +544,7 @@ export function MediaLightboxModal({
             <button
               onClick={handleAutoFixPrompt}
               disabled={autoFixing || repairAttempt >= MAX_PROMPT_REPAIR_ATTEMPTS}
-              className="h-7 px-3 rounded-full bg-[#0A84FF]/20 hover:bg-[#0A84FF]/30 border border-[#0A84FF]/40 text-[#93C5FD] text-[11px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              className="h-7 px-3 rounded-full bg-[#3B82F6]/20 hover:bg-[#3B82F6]/30 border border-[#3B82F6]/40 text-[#93C5FD] text-[11px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               {autoFixing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -573,7 +568,7 @@ export function MediaLightboxModal({
 
         {/* Prompt Doctor Before/After Diff Preview (Never overwrites silently) */}
         {repairPreview && (
-          <div className="p-3.5 rounded-2xl lg-glass-soft border border-[#0A84FF]/40 space-y-2 text-[11px] select-text">
+          <div className="p-3 rounded-xl bg-[#10141C] border border-[#3B82F6]/40 space-y-2 text-[11px] select-text">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-[#93C5FD]">
                 Prompt Doctor Diagnosis: {repairPreview.diagnosis}
@@ -587,7 +582,7 @@ export function MediaLightboxModal({
                 </button>
                 <button
                   onClick={applyRepairSuggestion}
-                  className="h-6 px-3 rounded-full bg-[#30D158] text-black font-semibold hover:brightness-110 cursor-pointer"
+                  className="h-6 px-3 rounded-full bg-[#34D399] text-black font-semibold hover:bg-[#28BD4D] cursor-pointer"
                 >
                   Apply Fix
                 </button>
@@ -631,7 +626,7 @@ export function MediaLightboxModal({
               <button
                 onClick={handleRegenerateClick}
                 disabled={regenerating}
-                className="h-10 px-4 rounded-full bg-[#0A84FF] hover:brightness-110 text-white text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                className="h-10 px-4 rounded-xl bg-[#3B82F6] hover:bg-[#0070E0] text-white text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${regenerating ? 'animate-spin' : ''}`} />
                 <span>Apply &amp; Regenerate</span>

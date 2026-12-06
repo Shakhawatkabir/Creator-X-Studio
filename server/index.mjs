@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import { OpenRouter } from '@openrouter/sdk';
 
 const execFileAsync = promisify(execFile);
 const PORT = Number(process.env.PORT || 4310);
@@ -67,6 +68,323 @@ const ALLOWED_AGENT_MODELS = new Set([
   'stealth/tinsel-alpha',
   'openrouter/free',
 ]);
+
+const FREE_MODEL_PATTERN = /^[a-z0-9._-]+\/[~a-z0-9._-]+:free$/i;
+function isAllowedAgentModel(modelId) {
+  return ALLOWED_AGENT_MODELS.has(modelId) || FREE_MODEL_PATTERN.test(modelId);
+}
+
+let cachedQuotaProbe = { keyHash: '', fetchedAt: 0, quota: null };
+async function getOpenRouterQuotaStatus(apiKey) {
+  const cleanKey = String(apiKey || '').trim();
+  if (!cleanKey) return null;
+  const keyHash = crypto.createHash('sha256').update(cleanKey).digest('hex').slice(0, 12);
+  const now = Date.now();
+  if (cachedQuotaProbe.keyHash === keyHash && now - cachedQuotaProbe.fetchedAt < 15000 && cachedQuotaProbe.quota) {
+    return cachedQuotaProbe.quota;
+  }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch('https://openrouter.ai/api/v1/auth/key', {
+      signal: controller.signal,
+      headers: { Authorization: `Bearer ${cleanKey}` },
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      return { valid: false, status: res.status };
+    }
+    const json = await res.json();
+    const d = json?.data ?? {};
+    const remainingDaily =
+      typeof d.free_model_daily_requests?.remaining === 'number'
+        ? d.free_model_daily_requests.remaining
+        : null;
+    const dailyLimit =
+      typeof d.free_model_daily_requests?.limit === 'number'
+        ? d.free_model_daily_requests.limit
+        : null;
+    const usedDaily =
+      typeof d.free_model_daily_requests?.used === 'number'
+        ? d.free_model_daily_requests.used
+        : null;
+    const quota = {
+      valid: true,
+      label: d.label || 'OpenRouter Key',
+      isFreeTier: Boolean(d.is_free_tier),
+      usedDaily,
+      remainingDaily,
+      dailyLimit,
+      rateLimited: remainingDaily === 0 && Boolean(d.is_free_tier),
+    };
+    cachedQuotaProbe = { keyHash, fetchedAt: now, quota };
+    return quota;
+  } catch {
+    return null;
+  }
+}
+
+async function runOpenRouterSdkChat({ apiKey, modelId, system, prompt, signal }) {
+  const openrouter = new OpenRouter({
+    apiKey,
+    httpReferer: 'http://localhost:5173',
+    appTitle: 'Creator X Studio Local Bridge',
+    timeoutMs: 28000,
+  });
+
+  const stream = await openrouter.chat.send(
+    {
+      chatRequest: {
+        model: modelId,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: prompt },
+        ],
+        stream: true,
+      },
+    },
+    { signal }
+  );
+
+  let text = '';
+  let reasoningTokens = 0;
+  let actualModel = modelId;
+
+  for await (const chunk of stream) {
+    if (chunk?.model) actualModel = chunk.model;
+    const delta = chunk?.choices?.[0]?.delta?.content;
+    if (typeof delta === 'string') {
+      text += delta;
+    }
+    if (chunk?.usage?.completionTokensDetails?.reasoningTokens != null) {
+      reasoningTokens = Number(chunk.usage.completionTokensDetails.reasoningTokens) || 0;
+    }
+  }
+
+  return {
+    text: text.trim(),
+    reasoningTokens,
+    modelUsed: actualModel,
+  };
+}
+
+let openrouterDailyCooldown = { keyHash: '', until: 0 };
+
+async function executeUnifiedServerAI({ prompt, system, models, overrideApiKey }) {
+  const started = Date.now();
+  const candidates = Array.from(
+    new Set(['nvidia/nemotron-3-ultra-550b-a55b:free', ...models, 'openrouter/free'])
+  ).filter((m) => isAllowedAgentModel(m));
+
+  const apiKey =
+    (typeof overrideApiKey === 'string' && overrideApiKey.trim().startsWith('sk-or-')
+      ? overrideApiKey.trim()
+      : '') || (process.env.OPENROUTER_API_KEY || '').trim();
+  const apiKeyHash = apiKey ? crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 12) : '';
+
+  let openrouterNotice = '';
+
+  // 1. Official @openrouter/sdk streaming execution with reasoning token accounting
+  if (apiKey) {
+    if (openrouterDailyCooldown.keyHash === apiKeyHash && Date.now() < openrouterDailyCooldown.until) {
+      openrouterNotice = 'OpenRouter free daily limit reached (0/50 remaining); using fallback provider.';
+    } else {
+      for (const modelId of candidates) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 30000);
+          const sdkOut = await runOpenRouterSdkChat({
+            apiKey,
+            modelId,
+            system,
+            prompt,
+            signal: controller.signal,
+          });
+          clearTimeout(timer);
+          if (sdkOut.text) {
+            return {
+              ok: true,
+              text: sdkOut.text,
+              reasoningTokens: sdkOut.reasoningTokens,
+              provider: 'openrouter-sdk',
+              modelUsed: sdkOut.modelUsed,
+              durationMs: Date.now() - started,
+            };
+          }
+        } catch (err) {
+          const msg = String(err?.message || err || '');
+          if (/429|free-models-per-day|rate limit/i.test(msg)) {
+            openrouterNotice = 'OpenRouter free daily limit reached (0/50 remaining); fell back automatically.';
+            if (/free-models-per-day|openrouter_free_tier_daily/i.test(msg)) {
+              cachedQuotaProbe.fetchedAt = 0;
+              openrouterDailyCooldown = { keyHash: apiKeyHash, until: Date.now() + 60000 };
+              break;
+            }
+          } else {
+            openrouterNotice = msg.slice(0, 140);
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Server-managed Gemini fallback if configured
+  const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (geminiKey) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 22000);
+      const gRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: system }] },
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          }),
+        }
+      );
+      clearTimeout(timer);
+      if (gRes.ok) {
+        const gData = await gRes.json();
+        const text = gData?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (typeof text === 'string' && text.trim()) {
+          return {
+            ok: true,
+            text: text.trim(),
+            reasoningTokens: 0,
+            provider: 'gemini',
+            modelUsed: 'gemini-2.0-flash',
+            durationMs: Date.now() - started,
+            openrouterNotice,
+          };
+        }
+      }
+    } catch {
+      // continue cascade
+    }
+  }
+
+  // 3. Server-managed Groq fallback if configured
+  const groqKey = (process.env.GROQ_API_KEY || '').trim();
+  if (groqKey) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
+      const qRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${groqKey}`,
+        },
+        body: JSON.stringify({
+          model: 'llama-3.3-70b-versatile',
+          messages: [
+            { role: 'system', content: system },
+            { role: 'user', content: prompt },
+          ],
+        }),
+      });
+      clearTimeout(timer);
+      if (qRes.ok) {
+        const qData = await qRes.json();
+        const text = qData?.choices?.[0]?.message?.content;
+        if (typeof text === 'string' && text.trim()) {
+          return {
+            ok: true,
+            text: text.trim(),
+            reasoningTokens: 0,
+            provider: 'groq',
+            modelUsed: 'llama-3.3-70b-versatile',
+            durationMs: Date.now() - started,
+            openrouterNotice,
+          };
+        }
+      }
+    } catch {
+      // continue cascade
+    }
+  }
+
+  // 4. Local Ollama (if running on 127.0.0.1:11434)
+  if (await checkHttp('http://127.0.0.1:11434/api/tags')) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
+      const oRes = await fetch('http://127.0.0.1:11434/api/generate', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'qwen2.5:7b', system, prompt, stream: false }),
+      });
+      clearTimeout(timer);
+      if (oRes.ok) {
+        const oData = await oRes.json();
+        if (typeof oData?.response === 'string' && oData.response.trim()) {
+          return {
+            ok: true,
+            text: oData.response.trim(),
+            reasoningTokens: 0,
+            provider: 'ollama',
+            modelUsed: 'ollama/qwen2.5:7b',
+            durationMs: Date.now() - started,
+            openrouterNotice,
+          };
+        }
+      }
+    } catch {
+      // continue cascade
+    }
+  }
+
+  // 5. Resilient zero-key cloud fallback (Pollinations OpenAI endpoint) so workflows & skills never deadlock
+  let fallbackNotice = '';
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 22000);
+    const pRes = await fetch('https://text.pollinations.ai/openai', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'openai',
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: prompt },
+        ],
+      }),
+    });
+    clearTimeout(timer);
+    if (pRes.ok) {
+      const pData = await pRes.json();
+      const text = pData?.choices?.[0]?.message?.content;
+      if (typeof text === 'string' && text.trim()) {
+        return {
+          ok: true,
+          text: text.trim(),
+          reasoningTokens: 0,
+          provider: 'pollinations-fallback',
+          modelUsed: openrouterNotice ? 'openai (OpenRouter Quota Fallback)' : 'openai',
+          durationMs: Date.now() - started,
+          openrouterNotice,
+        };
+      }
+    } else if (pRes.status === 402 || pRes.status === 429) {
+      fallbackNotice = 'Anonymous fallback cooling down (1 reply / 45s per IP). Configure Gemini/Groq/Ollama or OpenRouter credits in Setup.';
+    }
+  } catch {
+    // final error handled below
+  }
+
+  return {
+    ok: false,
+    status: openrouterNotice.includes('daily limit') || fallbackNotice ? 429 : 502,
+    error: [openrouterNotice, fallbackNotice].filter(Boolean).join(' ') || 'All AI providers failed or timed out.',
+  };
+}
 
 // Body size limits (Task 1.4)
 const LIMIT_JSON_BYTES = 2 * 1024 * 1024;       // 2 MB standard JSON
@@ -752,14 +1070,17 @@ const server = http.createServer(async (req, res) => {
   try {
     // Server-side AI Proxy routes (`/api/ai/health` & `/api/ai/chat`) — identical contract to Vercel Serverless Functions
     if (req.method === 'GET' && url.pathname === '/api/ai/health') {
+      const orKey = (process.env.OPENROUTER_API_KEY || '').trim();
+      const openrouterQuota = await getOpenRouterQuotaStatus(orKey);
       return sendJson(req, res, 200, {
         ok: true,
         providers: {
-          openrouter: Boolean((process.env.OPENROUTER_API_KEY || '').trim()),
+          openrouter: Boolean(orKey),
           gemini: Boolean((process.env.GEMINI_API_KEY || '').trim()),
           groq: Boolean((process.env.GROQ_API_KEY || '').trim()),
           huggingface: Boolean((process.env.HUGGINGFACE_TOKEN || '').trim()),
         },
+        openrouterQuota,
       });
     }
 
@@ -769,60 +1090,25 @@ const server = http.createServer(async (req, res) => {
       const system = String(body.system || 'You are a professional creative production assistant.').trim();
       const models =
         Array.isArray(body.models) && body.models.length > 0
-          ? body.models.map((m) => String(m).trim()).slice(0, 6)
-          : ['openrouter/free'];
+          ? body.models.map((m) => String(m).trim()).filter(Boolean).slice(0, 6)
+          : ['nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter/free'];
       if (!prompt) return sendJson(req, res, 400, { ok: false, error: 'Prompt is required' });
 
-      const disallowed = models.find((m) => !ALLOWED_AGENT_MODELS.has(m));
+      const disallowed = models.find((m) => !isAllowedAgentModel(m));
       if (disallowed) {
         return sendJson(req, res, 403, { ok: false, error: `Disallowed model ID: ${disallowed}` });
       }
 
-      const apiKey = (process.env.OPENROUTER_API_KEY || '').trim();
-      if (!apiKey) {
-        return sendJson(req, res, 503, { ok: false, error: 'OPENROUTER_API_KEY not configured on server' });
+      const result = await executeUnifiedServerAI({
+        prompt,
+        system,
+        models,
+        overrideApiKey: body.apiKey,
+      });
+      if (result.ok) {
+        return sendJson(req, res, 200, result);
       }
-
-      const candidates = Array.from(new Set([...models, 'openrouter/free']));
-      for (const modelId of candidates) {
-        try {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 32000);
-          const upstream = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST',
-            signal: controller.signal,
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${apiKey}`,
-              'HTTP-Referer': 'http://localhost:5173',
-              'X-Title': 'Creator X Studio Production Server',
-            },
-            body: JSON.stringify({
-              model: modelId,
-              messages: [
-                { role: 'system', content: system },
-                { role: 'user', content: prompt },
-              ],
-            }),
-          });
-          clearTimeout(timer);
-          if (upstream.ok) {
-            const data = await upstream.json();
-            const text = data?.choices?.[0]?.message?.content;
-            if (typeof text === 'string' && text.trim()) {
-              return sendJson(req, res, 200, {
-                ok: true,
-                text: text.trim(),
-                provider: 'openrouter',
-                modelUsed: data?.model || modelId,
-              });
-            }
-          }
-        } catch {
-          // cascade to next allowlisted model
-        }
-      }
-      return sendJson(req, res, 502, { ok: false, error: 'All server-side OpenRouter models failed or timed out' });
+      return sendJson(req, res, result.status || 502, { ok: false, error: result.error });
     }
 
     // Secure Local Frontend Handshake (strictly requires allowed local origin + custom preflighted header + loopback socket)
@@ -885,67 +1171,32 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, { text: data.response || '' });
     }
 
-    // 2b. Secure Server-Side Multi-Agent Runner (strict model allowlist + 2MB body limit)
+    // 2b. Secure Server-Side Multi-Agent Runner (@openrouter/sdk + strict model allowlist + 2MB body limit)
     if (req.method === 'POST' && url.pathname === '/api/agent/run') {
       const body = await readBody(req, LIMIT_JSON_BYTES);
       const prompt = String(body.prompt || '').trim();
       const system = String(body.system || 'You are a helpful AI studio agent.').trim();
       const models =
         Array.isArray(body.models) && body.models.length > 0
-          ? body.models.map((m) => String(m).trim()).slice(0, 6)
-          : ['openrouter/free'];
+          ? body.models.map((m) => String(m).trim()).filter(Boolean).slice(0, 6)
+          : ['nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter/free'];
       if (!prompt) return sendJson(req, res, 400, { error: 'prompt is required' });
 
-      const disallowed = models.find((m) => !ALLOWED_AGENT_MODELS.has(m));
+      const disallowed = models.find((m) => !isAllowedAgentModel(m));
       if (disallowed) {
         return sendJson(req, res, 403, { error: `Model not in server allowlist: ${disallowed}` });
       }
 
-      const apiKey = (process.env.OPENROUTER_API_KEY || '').trim();
-      if (!apiKey) {
-        return sendJson(req, res, 503, { error: 'OPENROUTER_API_KEY not configured on local server' });
+      const result = await executeUnifiedServerAI({
+        prompt,
+        system,
+        models,
+        overrideApiKey: body.apiKey,
+      });
+      if (result.ok) {
+        return sendJson(req, res, 200, result);
       }
-
-      const started = Date.now();
-      for (const modelId of models) {
-        try {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 32000);
-          const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST',
-            signal: controller.signal,
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${apiKey}`,
-              'HTTP-Referer': 'http://localhost:5173',
-              'X-Title': 'Creator X Studio Local Bridge',
-            },
-            body: JSON.stringify({
-              model: modelId,
-              messages: [
-                { role: 'system', content: system },
-                { role: 'user', content: prompt },
-              ],
-            }),
-          });
-          clearTimeout(timer);
-          if (response.ok) {
-            const data = await response.json();
-            const text = data?.choices?.[0]?.message?.content;
-            if (typeof text === 'string' && text.trim()) {
-              return sendJson(req, res, 200, {
-                ok: true,
-                text: text.trim(),
-                modelUsed: modelId,
-                durationMs: Date.now() - started,
-              });
-            }
-          }
-        } catch {
-          // try next allowlisted model
-        }
-      }
-      return sendJson(req, res, 502, { error: 'All candidate OpenRouter free models failed or timed out' });
+      return sendJson(req, res, result.status || 502, { error: result.error });
     }
 
     // 3. Real Local ComfyUI txt2img / reference-guided API Workflow Dispatch

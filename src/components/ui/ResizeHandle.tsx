@@ -52,20 +52,17 @@ export function ResizeHandle({
         }
       }}
       onPointerCancel={() => setDragging(false)}
-      className={`group relative shrink-0 z-20 flex items-center justify-center transition-all duration-200 touch-none select-none ${
-        isHorizontal
-          ? 'w-[7px] cursor-col-resize bg-transparent hover:bg-white/[0.04]'
-          : 'h-[7px] cursor-row-resize bg-transparent hover:bg-white/[0.04]'
-      } ${dragging ? '!bg-white/[0.09]' : ''} ${className}`}
+      className={`group relative shrink-0 z-20 flex items-center justify-center transition-colors ${isHorizontal
+          ? 'w-[5px] cursor-col-resize bg-[#0E121B] hover:bg-[#F87171]/35'
+          : 'h-[5px] cursor-row-resize bg-[#0E121B] hover:bg-[#F87171]/35'
+        } ${dragging ? '!bg-[#F87171]/60' : ''} ${className}`}
     >
       <span
-        className={`rounded-full transition-all duration-200 ${
-          isHorizontal ? 'w-[2px] h-8 group-hover:h-11' : 'h-[2px] w-11 group-hover:w-16'
-        } ${
-          dragging
-            ? 'bg-white/85 shadow-[0_0_12px_rgba(255,255,255,0.55)] scale-110'
-            : 'bg-white/15 group-hover:bg-white/55'
-        }`}
+        className={`rounded-full transition-all ${isHorizontal ? 'w-[1.5px] h-7' : 'h-[1.5px] w-10'
+          } ${dragging
+            ? 'bg-[#FCA5A5]'
+            : 'bg-[#293552] group-hover:bg-[#F87171]'
+          }`}
       />
     </div>
   );

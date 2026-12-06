@@ -97,9 +97,9 @@ export const OPENROUTER_FREE_MODELS: OpenRouterModelInfo[] = [
 
 export const DEFAULT_OPENROUTER_TASK_MODELS: Record<AITaskKind, string> = {
   story: 'nvidia/nemotron-3-ultra-550b-a55b:free',
-  storyboard: 'google/gemma-4-31b-it:free',
+  storyboard: 'nvidia/nemotron-3-ultra-550b-a55b:free',
   visual: 'nvidia/nemotron-3.5-super-vl:free',
-  reasoning: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+  reasoning: 'nvidia/nemotron-3-ultra-550b-a55b:free',
   chat: 'nvidia/nemotron-3.5-lightning:free',
 };
 
@@ -119,24 +119,24 @@ export const TASK_ROUTING_META: {
     key: 'storyboard',
     label: 'Storyboard & Scene JSON Pipeline',
     desc: 'Best for structured multi-scene breakdown & character sheets',
-    fallbacks: ['scaledown/toolcall:free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter/free'],
+    fallbacks: ['google/gemma-4-31b-it:free', 'scaledown/toolcall:free', 'openrouter/free'],
   },
   {
     key: 'visual',
     label: 'Visual, Image & Motion Prompts',
     desc: 'Best for cinematic framing, lighting & camera direction',
-    fallbacks: ['google/gemma-4-26b-a4b-it:free', 'google/gemma-4-31b-it:free', 'openrouter/free'],
+    fallbacks: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-26b-a4b-it:free', 'openrouter/free'],
   },
   {
     key: 'reasoning',
     label: 'Continuity & Plot Reasoning',
     desc: 'Best for consistency checks, pacing & narrative logic',
-    fallbacks: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'particle-ai/particle-1:free', 'openrouter/free'],
+    fallbacks: ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'particle-ai/particle-1:free', 'openrouter/free'],
   },
   {
     key: 'chat',
     label: 'Fast AI Director Chat',
     desc: 'Best for low-latency interactive studio assistant',
-    fallbacks: ['baidu/ernie-5.5-flash-preview:free', 'google/gemma-4-26b-a4b-it:free', 'openrouter/free'],
+    fallbacks: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'baidu/ernie-5.5-flash-preview:free', 'openrouter/free'],
   },
 ];

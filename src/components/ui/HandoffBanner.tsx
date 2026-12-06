@@ -20,15 +20,13 @@ export function HandoffBanner() {
   if (!handoffContext || handoffContext.to !== activePage) return null;
 
   return (
-    <div className="shrink-0 h-9 lg-glass-soft border-b border-white/[0.08] px-4 flex items-center justify-between gap-3 text-[11px] select-none">
-      <div className="flex items-center gap-2 min-w-0 text-white/95">
-        <span className="w-5 h-5 rounded-full bg-white/[0.08] border border-white/15 flex items-center justify-center shrink-0">
-          <Link2 className="w-3 h-3 text-white/80" />
+    <div className="shrink-0 h-8 bg-[#121A30] border-b border-[#263252] px-4 flex items-center justify-between gap-3 text-[11px] select-none">
+      <div className="flex items-center gap-2 min-w-0 text-[#F8FAFC]">
+        <Link2 className="w-3.5 h-3.5 text-[#7FB2FF] shrink-0" />
+        <span className="text-[#94A3B8] shrink-0">
+          Linked from <strong className="text-[#F8FAFC]">{PAGE_LABELS[handoffContext.from]}</strong>:
         </span>
-        <span className="text-white/55 shrink-0">
-          Linked from <strong className="text-white font-semibold">{PAGE_LABELS[handoffContext.from]}</strong>:
-        </span>
-        <span className="truncate text-white/90">{handoffContext.summary}</span>
+        <span className="truncate text-[#7FB2FF]">{handoffContext.summary}</span>
       </div>
       <div className="flex items-center gap-2 shrink-0">
         <button
@@ -37,7 +35,7 @@ export function HandoffBanner() {
             clearHandoffContext();
             setActivePage(backTo);
           }}
-          className="h-6 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-[11px] text-white inline-flex items-center gap-1.5 cursor-pointer transition-all"
+          className="h-6 px-2 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[11px] text-[#F8FAFC] inline-flex items-center gap-1 cursor-pointer"
         >
           <ArrowLeft className="w-3 h-3" />
           <span>Return to {PAGE_LABELS[handoffContext.from]}</span>
@@ -45,9 +43,9 @@ export function HandoffBanner() {
         <button
           onClick={clearHandoffContext}
           aria-label="Dismiss handoff banner"
-          className="lg-circle-btn w-6 h-6 text-white/60 hover:text-white cursor-pointer"
+          className="p-1 rounded text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
         >
-          <X className="w-3 h-3" />
+          <X className="w-3.5 h-3.5" />
         </button>
       </div>
     </div>
