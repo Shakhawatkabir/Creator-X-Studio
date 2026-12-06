@@ -23,7 +23,11 @@ import {
   Wand2,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
-import { generateAIImage, upscaleImageLocal } from '../services/aiEngine';
+import {
+  generateAIImage,
+  upscaleImageLocal,
+  type ImageReferenceInput,
+} from '../services/aiEngine';
 import { persistImageSourceToVault } from '../utils/mediaDb';
 import { exportCharacterBibleJson } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
@@ -155,18 +159,37 @@ export function CharacterPage() {
     });
 
     try {
-      const rawImageUrl = await generateAIImage(
+      const charRef: ImageReferenceInput[] =
+        target !== 'primary' &&
+        (selectedChar.upscaledMediaId ||
+          selectedChar.referenceMediaId ||
+          selectedChar.upscaledImageUrl ||
+          selectedChar.referenceImageUrl)
+          ? [
+              {
+                mediaId: selectedChar.upscaledMediaId || selectedChar.referenceMediaId,
+                url: selectedChar.upscaledImageUrl || selectedChar.referenceImageUrl,
+                role: 'character',
+                weight: (selectedChar.lockLevel ?? 'hard') === 'hard' ? 0.9 : 0.72,
+                label: selectedChar.name,
+              },
+            ]
+          : [];
+
+      const genRes = await generateAIImage(
         prompt,
         {
-          width: target === 'primary' ? 1024 : 1280,
-          height: target === 'primary' ? 1024 : 720,
+          model: 'FLUX.1 Dev / Local ComfyUI',
+          negativePrompt: 'blurry, inconsistent face, extra limbs, distorted anatomy, watermark, text',
+          referenceImages: charRef,
+          aspectRatio: target === 'primary' ? '1:1' : '16:9',
           seed: selectedChar.seed,
         },
         engineSettings
       );
       const { mediaId, url } = await persistImageSourceToVault(
-        rawImageUrl,
-        `${selectedChar.name}-${target}-${selectedChar.seed}.png`
+        genRes.imageUrl,
+        `${selectedChar.name}-${target}-${genRes.seedUsed}.png`
       );
       if (target === 'primary') {
         updateCharacter(selectedChar.id, {
@@ -338,14 +361,28 @@ export function CharacterPage() {
             <span>Bible JSON</span>
           </button>
           <button
-            onClick={() =>
-              handoffToPage(
-                'images',
-                selectedChar
-                  ? `Character "${selectedChar.name}" (${(selectedChar.lockLevel ?? 'hard').toUpperCase()} lock) attached for generation`
-                  : 'Cast profiles synced to Image Studio'
-              )
-            }
+            onClick={() => {
+              if (selectedChar) {
+                setSelectedCharacterId(selectedChar.id);
+                const refIds = [
+                  selectedChar.upscaledMediaId || selectedChar.referenceMediaId,
+                  selectedChar.turnaround?.frontMediaId,
+                  selectedChar.turnaround?.threeQuarterMediaId,
+                  selectedChar.turnaround?.sideMediaId,
+                  selectedChar.turnaround?.expressionsMediaId,
+                ].filter((id): id is string => Boolean(id));
+                handoffToPage(
+                  'images',
+                  `Character "${selectedChar.name}" (${(selectedChar.lockLevel ?? 'hard').toUpperCase()} lock · ${refIds.length} ref asset(s)) attached`,
+                  {
+                    characterId: selectedChar.id,
+                    referenceMediaIds: refIds,
+                  }
+                );
+              } else {
+                handoffToPage('images', 'Cast profiles synced to Image Studio');
+              }
+            }}
             className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC3D4D] text-[12px] font-medium text-white inline-flex items-center gap-1.5"
           >
             <span>Open Images Studio</span>

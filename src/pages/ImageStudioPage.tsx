@@ -20,9 +20,14 @@ import {
   Upload,
   Video,
   Wand2,
+  X,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
-import { generateAIImage, upscaleImageLocal } from '../services/aiEngine';
+import {
+  generateAIImage,
+  upscaleImageLocal,
+  type ImageReferenceInput,
+} from '../services/aiEngine';
 import { persistImageSourceToVault } from '../utils/mediaDb';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
@@ -43,6 +48,8 @@ export function ImageStudioPage() {
   const {
     project,
     selectedSceneId,
+    selectedCharacterId,
+    handoffContext,
     engineSettings,
     saveState,
     generationTasks,
@@ -76,6 +83,9 @@ export function ImageStudioPage() {
     'blurry, low quality, deformed hands, watermark, text overlay, inconsistent face'
   );
   const [selectedCharIds, setSelectedCharIds] = useState<string[]>([]);
+  const [refWeight, setRefWeight] = useState<number>(0.85);
+  const [handoffRefMediaIds, setHandoffRefMediaIds] = useState<string[]>([]);
+  const abortRef = useRef<AbortController | null>(null);
 
   // Structured Prompt Builder fields (non-destructive helper)
   const [showBuilder, setShowBuilder] = useState(false);
@@ -107,13 +117,24 @@ export function ImageStudioPage() {
     if (!selectedScene) return;
     const slotData = selectedScene[activeSlot];
     setPromptText(slotData.prompt || selectedScene.visualPrompt || selectedScene.description || '');
-    setSelectedCharIds(selectedScene.characterIds);
+    const initialChars = new Set(selectedScene.characterIds);
+    if (handoffContext?.from === 'characters' && handoffContext.characterId) {
+      initialChars.add(handoffContext.characterId);
+      setGenMode('ref');
+      if (handoffContext.referenceMediaIds?.length) {
+        setHandoffRefMediaIds(handoffContext.referenceMediaIds);
+      }
+    } else if (selectedCharacterId && handoffContext?.from === 'characters') {
+      initialChars.add(selectedCharacterId);
+      setGenMode('ref');
+    }
+    setSelectedCharIds(Array.from(initialChars));
     setBSubject(selectedScene.title);
     setBAction(selectedScene.description);
     setBEnv(selectedScene.location || '');
     setBLighting(selectedScene.lighting || '');
     setShowUpscaleCompare(false);
-  }, [selectedScene?.id, activeSlot]);
+  }, [selectedScene?.id, activeSlot, handoffContext?.timestamp]);
 
   const filteredScenes = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -185,9 +206,68 @@ export function ImageStudioPage() {
     return [basePrompt.trim(), charRefs ? `Characters: ${charRefs}` : ''].filter(Boolean).join(' | ');
   };
 
+  const activeVisualRefs = useMemo<ImageReferenceInput[]>(() => {
+    if (genMode !== 'ref') return [];
+    const refs: ImageReferenceInput[] = [];
+    const selectedChars = project.characters.filter((c) => selectedCharIds.includes(c.id));
+
+    for (const ch of selectedChars) {
+      const charWeight =
+        (ch.lockLevel ?? 'hard') === 'hard' ? refWeight : Math.max(0.45, refWeight - 0.18);
+      const primaryMediaId = ch.upscaledMediaId || ch.referenceMediaId;
+      const primaryUrl = ch.upscaledImageUrl || ch.referenceImageUrl;
+      if (primaryMediaId || primaryUrl) {
+        refs.push({
+          mediaId: primaryMediaId,
+          url: primaryUrl,
+          role: 'character',
+          weight: charWeight,
+          label: `${ch.name} (Primary)`,
+        });
+      }
+      const turnSlots: [string | undefined, string | undefined, string][] = [
+        [ch.turnaround?.frontMediaId, ch.turnaround?.front, 'Front'],
+        [ch.turnaround?.threeQuarterMediaId, ch.turnaround?.threeQuarter, '3/4'],
+        [ch.turnaround?.sideMediaId, ch.turnaround?.side, 'Side'],
+        [ch.turnaround?.expressionsMediaId, ch.turnaround?.expressions, 'Expressions'],
+      ];
+      for (const [mId, tUrl, tag] of turnSlots) {
+        if ((mId && handoffRefMediaIds.includes(mId)) || (!primaryMediaId && !primaryUrl && (mId || tUrl))) {
+          refs.push({
+            mediaId: mId,
+            url: tUrl,
+            role: 'character',
+            weight: charWeight,
+            label: `${ch.name} (${tag})`,
+          });
+        }
+      }
+    }
+
+    // When generating End Frame B and Start Frame A already exists, condition on Start Frame A for shot continuity
+    if (
+      activeSlot === 'endFrame' &&
+      selectedScene &&
+      (selectedScene.startFrame.mediaId || selectedScene.startFrame.imageUrl)
+    ) {
+      refs.push({
+        mediaId: selectedScene.startFrame.upscaledMediaId || selectedScene.startFrame.mediaId,
+        url: selectedScene.startFrame.upscaledUrl || selectedScene.startFrame.imageUrl,
+        role: 'start_frame',
+        weight: 0.65,
+        label: 'Start Frame A',
+      });
+    }
+
+    return refs;
+  }, [genMode, project.characters, selectedCharIds, refWeight, handoffRefMediaIds, activeSlot, selectedScene]);
+
   const runGenerateForSlot = async (scene: SceneItem, slot: SlotKey, customPrompt?: string) => {
     const rawPrompt = (customPrompt ?? promptText).trim() || scene.visualPrompt || scene.title;
     const fullPrompt = buildFinalPrompt(rawPrompt);
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     const taskId = addGenerationTask({
       workspace: 'images',
       label: `S${String(scene.order).padStart(2, '0')} ${slot === 'startFrame' ? 'Start A' : 'End B'}`,
@@ -199,12 +279,21 @@ export function ImageStudioPage() {
       [slot]: { ...scene[slot], prompt: rawPrompt, status: 'generating' },
     });
     try {
-      const width = aspectRatio === '9:16' ? 768 : aspectRatio === '1:1' ? 1024 : 1280;
-      const height = aspectRatio === '9:16' ? 1344 : aspectRatio === '1:1' ? 1024 : 720;
-      const rawImageUrl = await generateAIImage(fullPrompt, { width, height, seed }, engineSettings);
+      const genRes = await generateAIImage(
+        fullPrompt,
+        {
+          model: modelName,
+          negativePrompt,
+          referenceImages: activeVisualRefs,
+          seed,
+          aspectRatio,
+          signal: controller.signal,
+        },
+        engineSettings
+      );
       const { mediaId, url } = await persistImageSourceToVault(
-        rawImageUrl,
-        `scene-${scene.order}-${slot}-${seed}.png`
+        genRes.imageUrl,
+        `scene-${scene.order}-${slot}-${genRes.seedUsed}.png`
       );
       setShowUpscaleCompare(false);
       updateScene(scene.id, {
@@ -222,21 +311,26 @@ export function ImageStudioPage() {
         url,
         mediaId,
         prompt: rawPrompt,
-        model: modelName,
-        seed,
+        model: genRes.modelUsed,
+        seed: genRes.seedUsed,
         source: 'generated',
       });
-      updateGenerationTask(taskId, { status: 'completed' });
-      flash(`Generated ${slot === 'startFrame' ? 'Start Frame A' : 'End Frame B'} (saved as new version).`);
+      updateGenerationTask(taskId, { status: 'completed', model: genRes.modelUsed });
+      flash(
+        `Generated ${slot === 'startFrame' ? 'Start Frame A' : 'End Frame B'} via ${genRes.modelUsed}.`
+      );
     } catch (err) {
+      const isCancelled = (err as Error)?.name === 'AbortError';
       updateScene(scene.id, {
-        [slot]: { ...scene[slot], status: 'error' },
+        [slot]: { ...scene[slot], status: isCancelled ? 'idle' : 'error' },
       });
       updateGenerationTask(taskId, {
-        status: 'failed',
-        error: err instanceof Error ? err.message : 'Generation failed',
+        status: isCancelled ? 'cancelled' : 'failed',
+        error: isCancelled ? 'Cancelled by user' : err instanceof Error ? err.message : 'Generation failed',
       });
-      flash('Image generation failed. Check AI Engine settings.');
+      flash(isCancelled ? 'Image generation cancelled.' : 'Image generation failed. Check AI Engine settings.');
+    } finally {
+      abortRef.current = null;
     }
   };
 
@@ -1097,9 +1191,24 @@ export function ImageStudioPage() {
                 {/* Character Reference Injection */}
                 {genMode === 'ref' && project.characters.length > 0 && (
                   <div className="space-y-1.5">
-                    <label className="text-[11px] text-[#A6ADB8]">
-                      Character References ({selectedCharIds.length} active)
-                    </label>
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] text-[#A6ADB8]">
+                        Character References ({selectedCharIds.length} active · {activeVisualRefs.length} visual ref(s))
+                      </label>
+                      <span className="text-[10px] font-mono text-[#69A9E8]">
+                        Wt {Math.round(refWeight * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.35}
+                      max={1}
+                      step={0.05}
+                      value={refWeight}
+                      onChange={(e) => setRefWeight(Number(e.target.value))}
+                      className="w-full accent-[#F04B5B]"
+                      title="Reference Conditioning Strength"
+                    />
                     <div className="flex flex-wrap gap-1.5">
                       {project.characters.map((ch) => {
                         const active = selectedCharIds.includes(ch.id);
@@ -1168,6 +1277,15 @@ export function ImageStudioPage() {
                         : `Generate ${activeSlot === 'startFrame' ? 'Start Frame A' : 'End Frame B'}`}
                     </span>
                   </button>
+                  {generating && (
+                    <button
+                      onClick={() => abortRef.current?.abort()}
+                      className="w-full h-7 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#E65A62]/50 text-[11px] text-[#E65A62] inline-flex items-center justify-center gap-1"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Cancel Generation</span>
+                    </button>
+                  )}
                   <button
                     onClick={handleGenerateBothFrames}
                     disabled={generating}

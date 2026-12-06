@@ -311,42 +311,144 @@ async function discoverComfyCheckpoints(comfyUiUrl) {
   }
 }
 
-async function runComfyTxt2Img({ comfyUiUrl, prompt, negativePrompt, width, height, seed, checkpoint }) {
+function pickComfyCheckpoint(checkpoints, requestedModel, explicitCheckpoint) {
+  if (explicitCheckpoint && checkpoints.includes(explicitCheckpoint)) return explicitCheckpoint;
+  if (!checkpoints.length) return null;
+  const reqLower = String(requestedModel || '').toLowerCase();
+  if (reqLower.includes('flux')) {
+    const m = checkpoints.find((c) => c.toLowerCase().includes('flux'));
+    if (m) return m;
+  }
+  if (reqLower.includes('3d') || reqLower.includes('stylized') || reqLower.includes('pixar')) {
+    const m = checkpoints.find((c) => /3d|toon|pixar|styl|anim/i.test(c));
+    if (m) return m;
+  }
+  if (reqLower.includes('photoreal') || reqLower.includes('cinema')) {
+    const m = checkpoints.find((c) => /real|cine|juggernaut|epic|xl/i.test(c));
+    if (m) return m;
+  }
+  if (reqLower.includes('wan')) {
+    const m = checkpoints.find((c) => c.toLowerCase().includes('wan'));
+    if (m) return m;
+  }
+  if (reqLower.includes('ltx')) {
+    const m = checkpoints.find((c) => c.toLowerCase().includes('ltx'));
+    if (m) return m;
+  }
+  return checkpoints[0];
+}
+
+async function uploadImageToComfy(comfyUiUrl, imageSource, prefix = 'creatorx_ref') {
+  const buf = await decodeSafeImageBuffer(imageSource);
+  const form = new FormData();
+  const filename = `${prefix}_${Date.now()}.png`;
+  form.append('image', new Blob([buf], { type: 'image/png' }), filename);
+  form.append('overwrite', 'true');
+  const res = await fetch(`${comfyUiUrl}/upload/image`, {
+    method: 'POST',
+    body: form,
+  });
+  if (!res.ok) {
+    throw new HttpError(502, `ComfyUI /upload/image failed (${res.status})`);
+  }
+  const data = await res.json();
+  return data?.name || filename;
+}
+
+async function runComfyTxt2Img({
+  comfyUiUrl,
+  model,
+  prompt,
+  negativePrompt,
+  width,
+  height,
+  seed,
+  referenceImages,
+  checkpoint,
+}) {
   const checkpoints = await discoverComfyCheckpoints(comfyUiUrl);
-  const ckptName = checkpoint || checkpoints[0];
+  const ckptName = pickComfyCheckpoint(checkpoints, model, checkpoint);
   if (!ckptName) {
     throw new Error(
       'ComfyUI is running, but no checkpoint (.safetensors) was found in models/checkpoints/.'
     );
   }
 
+  const safeW = Math.max(512, Math.min(1536, Math.round((width || 1280) / 64) * 64));
+  const safeH = Math.max(512, Math.min(1536, Math.round((height || 720) / 64) * 64));
+  const numericSeed = Number(seed) || Math.floor(Math.random() * 1_000_000);
+
+  // Check if a valid reference image was supplied for reference-guided / img2img conditioning
+  const primaryRef = Array.isArray(referenceImages)
+    ? referenceImages.find((r) => r && typeof (r.dataUrl || r.url) === 'string' && (r.dataUrl || r.url).trim())
+    : null;
+
+  let latentNodeId = '5';
+  let denoise = 1.0;
+  const extraNodes = {};
+
+  if (primaryRef) {
+    const uploadedName = await uploadImageToComfy(
+      comfyUiUrl,
+      primaryRef.dataUrl || primaryRef.url,
+      `ref_${primaryRef.role || 'char'}`
+    );
+    const weight = Math.max(0.1, Math.min(1, Number(primaryRef.weight ?? 0.75)));
+    // Higher reference weight -> lower denoise so character/frame structure carries into KSampler
+    denoise = Number(Math.max(0.45, Math.min(0.88, 1 - weight * 0.42)).toFixed(2));
+    extraNodes['10'] = {
+      class_type: 'LoadImage',
+      inputs: { image: uploadedName },
+    };
+    extraNodes['11'] = {
+      class_type: 'ImageScale',
+      inputs: {
+        upscale_method: 'lanczos',
+        width: safeW,
+        height: safeH,
+        crop: 'center',
+        image: ['10', 0],
+      },
+    };
+    extraNodes['12'] = {
+      class_type: 'VAEEncode',
+      inputs: {
+        pixels: ['11', 0],
+        vae: ['4', 2],
+      },
+    };
+    latentNodeId = '12';
+  } else {
+    extraNodes['5'] = {
+      class_type: 'EmptyLatentImage',
+      inputs: {
+        width: safeW,
+        height: safeH,
+        batch_size: 1,
+      },
+    };
+  }
+
   const workflow = {
+    ...extraNodes,
     '3': {
       class_type: 'KSampler',
       inputs: {
-        seed: Number(seed) || Math.floor(Math.random() * 1_000_000),
-        steps: 20,
+        seed: numericSeed,
+        steps: 22,
         cfg: 7.0,
         sampler_name: 'euler',
         scheduler: 'normal',
-        denoise: 1,
+        denoise,
         model: ['4', 0],
         positive: ['6', 0],
         negative: ['7', 0],
-        latent_image: ['5', 0],
+        latent_image: [latentNodeId, 0],
       },
     },
     '4': {
       class_type: 'CheckpointLoaderSimple',
       inputs: { ckpt_name: ckptName },
-    },
-    '5': {
-      class_type: 'EmptyLatentImage',
-      inputs: {
-        width: Math.max(512, Math.min(1536, Math.round((width || 1024) / 64) * 64)),
-        height: Math.max(512, Math.min(1536, Math.round((height || 576) / 64) * 64)),
-        batch_size: 1,
-      },
     },
     '6': {
       class_type: 'CLIPTextEncode',
@@ -401,11 +503,236 @@ async function runComfyTxt2Img({ comfyUiUrl, prompt, negativePrompt, width, heig
       const buf = Buffer.from(await viewRes.arrayBuffer());
       return {
         imageUrl: `data:image/png;base64,${buf.toString('base64')}`,
-        engine: `ComfyUI (${ckptName})`,
+        engine: `ComfyUI (${ckptName}${primaryRef ? ' + Ref' : ''})`,
       };
     }
   }
   throw new Error('ComfyUI generation timed out after 90s');
+}
+
+async function runComfyVideoWorkflow({
+  comfyUiUrl,
+  model,
+  genMode,
+  prompt,
+  negativePrompt,
+  motionIntensity,
+  durationSec,
+  fps,
+  width,
+  height,
+  seed,
+  startFrameSource,
+  endFrameSource,
+}) {
+  const objRes = await fetch(`${comfyUiUrl}/object_info`);
+  if (!objRes.ok) {
+    throw new HttpError(503, 'Unable to inspect ComfyUI node capabilities');
+  }
+  const objectInfo = await objRes.json();
+
+  const hasLtx = Boolean(objectInfo?.LTXVConditioning && objectInfo?.EmptyLTXVLatentVideo);
+  const hasWanFirstLast = Boolean(objectInfo?.WanFirstLastFrameToVideo);
+  const hasWanI2V = Boolean(objectInfo?.WanImageToVideo);
+  const hasVhsCombine = Boolean(objectInfo?.VHS_VideoCombine);
+
+  if (!hasLtx && !hasWanI2V && !hasWanFirstLast) {
+    throw new HttpError(
+      501,
+      'ComfyUI is running, but neither Wan 2.1/2.2 nor LTX-Video nodes are installed.'
+    );
+  }
+
+  const checkpoints = await discoverComfyCheckpoints(comfyUiUrl);
+  const ckptName = pickComfyCheckpoint(checkpoints, model);
+  if (!ckptName) {
+    throw new HttpError(503, 'No video checkpoint (.safetensors) found in ComfyUI.');
+  }
+
+  const safeFps = [24, 30, 60].includes(Number(fps)) ? Number(fps) : 24;
+  const rawFrames = Math.max(17, Math.min(161, Math.round((Number(durationSec) || 4) * safeFps)));
+  // Wan / LTX video latents expect 8*k + 1 frame counts
+  const frameCount = Math.floor((rawFrames - 1) / 8) * 8 + 1;
+  const safeW = Math.max(512, Math.min(1280, Math.round((width || 832) / 32) * 32));
+  const safeH = Math.max(320, Math.min(1280, Math.round((height || 480) / 32) * 32));
+  const numericSeed = Number(seed) || Math.floor(Math.random() * 1_000_000);
+  const cfg = motionIntensity === 'high' ? 7.2 : motionIntensity === 'low' ? 4.8 : 6.0;
+
+  let startImgName = null;
+  let endImgName = null;
+  if (startFrameSource && genMode !== 't2v') {
+    startImgName = await uploadImageToComfy(comfyUiUrl, startFrameSource, 'vid_start');
+  }
+  if (endFrameSource && genMode === 'first-last') {
+    endImgName = await uploadImageToComfy(comfyUiUrl, endFrameSource, 'vid_end');
+  }
+
+  const workflow = {
+    '1': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: ckptName } },
+    '2': { class_type: 'CLIPTextEncode', inputs: { text: prompt || 'cinematic motion', clip: ['1', 1] } },
+    '3': {
+      class_type: 'CLIPTextEncode',
+      inputs: {
+        text: negativePrompt || 'flicker, morphing, distorted limbs, static, low quality',
+        clip: ['1', 1],
+      },
+    },
+  };
+
+  let positiveLink = ['2', 0];
+  let negativeLink = ['3', 0];
+  let latentLink = ['4', 0];
+  const preferLtx = String(model || '').toLowerCase().includes('ltx') && hasLtx;
+
+  if (!preferLtx && startImgName && endImgName && hasWanFirstLast) {
+    workflow['10'] = { class_type: 'LoadImage', inputs: { image: startImgName } };
+    workflow['11'] = { class_type: 'LoadImage', inputs: { image: endImgName } };
+    workflow['4'] = {
+      class_type: 'WanFirstLastFrameToVideo',
+      inputs: {
+        positive: ['2', 0],
+        negative: ['3', 0],
+        vae: ['1', 2],
+        width: safeW,
+        height: safeH,
+        length: frameCount,
+        batch_size: 1,
+        start_image: ['10', 0],
+        end_image: ['11', 0],
+      },
+    };
+    positiveLink = ['4', 0];
+    negativeLink = ['4', 1];
+    latentLink = ['4', 2];
+  } else if (!preferLtx && startImgName && hasWanI2V) {
+    workflow['10'] = { class_type: 'LoadImage', inputs: { image: startImgName } };
+    workflow['4'] = {
+      class_type: 'WanImageToVideo',
+      inputs: {
+        positive: ['2', 0],
+        negative: ['3', 0],
+        vae: ['1', 2],
+        width: safeW,
+        height: safeH,
+        length: frameCount,
+        batch_size: 1,
+        start_image: ['10', 0],
+      },
+    };
+    positiveLink = ['4', 0];
+    negativeLink = ['4', 1];
+    latentLink = ['4', 2];
+  } else {
+    // LTX-Video T2V / I2V graph
+    workflow['4'] =
+      startImgName && objectInfo?.LTXVImgToVideo
+        ? {
+            class_type: 'LTXVImgToVideo',
+            inputs: {
+              positive: ['2', 0],
+              negative: ['3', 0],
+              vae: ['1', 2],
+              image: ['10', 0],
+              width: safeW,
+              height: safeH,
+              length: frameCount,
+              batch_size: 1,
+            },
+          }
+        : {
+            class_type: 'EmptyLTXVLatentVideo',
+            inputs: { width: safeW, height: safeH, length: frameCount, batch_size: 1 },
+          };
+    if (startImgName && objectInfo?.LTXVImgToVideo) {
+      workflow['10'] = { class_type: 'LoadImage', inputs: { image: startImgName } };
+      positiveLink = ['4', 0];
+      negativeLink = ['4', 1];
+      latentLink = ['4', 2];
+    }
+  }
+
+  workflow['5'] = {
+    class_type: 'KSampler',
+    inputs: {
+      seed: numericSeed,
+      steps: 24,
+      cfg,
+      sampler_name: 'euler',
+      scheduler: 'normal',
+      denoise: 1.0,
+      model: ['1', 0],
+      positive: positiveLink,
+      negative: negativeLink,
+      latent_image: latentLink,
+    },
+  };
+  workflow['6'] = {
+    class_type: 'VAEDecode',
+    inputs: { samples: ['5', 0], vae: ['1', 2] },
+  };
+
+  if (hasVhsCombine) {
+    workflow['7'] = {
+      class_type: 'VHS_VideoCombine',
+      inputs: {
+        frame_rate: safeFps,
+        loop_count: 0,
+        filename_prefix: 'CreatorXVideo',
+        format: 'video/webm',
+        save_output: true,
+        images: ['6', 0],
+      },
+    };
+  } else {
+    workflow['7'] = {
+      class_type: 'SaveAnimatedWEBP',
+      inputs: {
+        filename_prefix: 'CreatorXVideo',
+        fps: safeFps,
+        lossless: false,
+        quality: 85,
+        method: 'default',
+        images: ['6', 0],
+      },
+    };
+  }
+
+  const queueRes = await fetch(`${comfyUiUrl}/prompt`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: workflow }),
+  });
+  if (!queueRes.ok) {
+    throw new HttpError(502, `ComfyUI rejected video workflow (${queueRes.status})`);
+  }
+  const { prompt_id: promptId } = await queueRes.json();
+  if (!promptId) throw new HttpError(502, 'ComfyUI did not return video prompt_id');
+
+  const deadline = Date.now() + 240_000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 1200));
+    const histRes = await fetch(`${comfyUiUrl}/history/${promptId}`);
+    if (!histRes.ok) continue;
+    const hist = await histRes.json();
+    const outNode = hist?.[promptId]?.outputs?.['7'];
+    const mediaList = outNode?.gifs || outNode?.videos || outNode?.images;
+    if (Array.isArray(mediaList) && mediaList.length > 0) {
+      const item = mediaList[0];
+      const viewUrl = `${comfyUiUrl}/view?filename=${encodeURIComponent(item.filename)}&subfolder=${encodeURIComponent(
+        item.subfolder || ''
+      )}&type=${encodeURIComponent(item.type || 'output')}`;
+      const viewRes = await fetch(viewUrl);
+      if (!viewRes.ok) throw new HttpError(502, 'Failed to download ComfyUI output video');
+      const buf = Buffer.from(await viewRes.arrayBuffer());
+      const contentType = viewRes.headers.get('content-type') || 'video/webm';
+      return {
+        buffer: buf,
+        contentType,
+        modelUsed: `ComfyUI (${ckptName})`,
+      };
+    }
+  }
+  throw new HttpError(504, 'ComfyUI video generation timed out after 240s');
 }
 
 const server = http.createServer(async (req, res) => {
@@ -546,9 +873,9 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 502, { error: 'All candidate OpenRouter free models failed or timed out' });
     }
 
-    // 3. Real Local ComfyUI txt2img API Workflow Dispatch
+    // 3. Real Local ComfyUI txt2img / reference-guided API Workflow Dispatch
     if (req.method === 'POST' && url.pathname === '/api/image/generate') {
-      const body = await readBody(req, LIMIT_JSON_BYTES);
+      const body = await readBody(req, LIMIT_IMAGE_JSON_BYTES);
       const safeComfy = assertLoopbackServiceUrl(body.comfyUiUrl, 'http://127.0.0.1:8188');
       const alive = await checkHttp(`${safeComfy}/system_stats`);
       if (!alive) {
@@ -556,14 +883,49 @@ const server = http.createServer(async (req, res) => {
       }
       const result = await runComfyTxt2Img({
         comfyUiUrl: safeComfy,
+        model: body.model,
         prompt: body.prompt,
         negativePrompt: body.negativePrompt,
         width: body.width,
         height: body.height,
         seed: body.seed,
+        referenceImages: body.referenceImages,
         checkpoint: body.checkpoint,
       });
       return sendJson(req, res, 200, result);
+    }
+
+    // 3b. Real Local ComfyUI AI Video Workflow Dispatch (Wan 2.1 / Wan 2.2 / LTX-Video)
+    if (req.method === 'POST' && url.pathname === '/api/video/generate') {
+      const body = await readBody(req, LIMIT_IMAGE_JSON_BYTES);
+      const safeComfy = assertLoopbackServiceUrl(body.comfyUiUrl, 'http://127.0.0.1:8188');
+      const alive = await checkHttp(`${safeComfy}/system_stats`);
+      if (!alive) {
+        return sendJson(req, res, 503, { error: 'ComfyUI video engine is not running at ' + safeComfy });
+      }
+      const videoOut = await runComfyVideoWorkflow({
+        comfyUiUrl: safeComfy,
+        model: body.model,
+        genMode: body.genMode,
+        prompt: body.prompt,
+        negativePrompt: body.negativePrompt,
+        motionIntensity: body.motionIntensity,
+        durationSec: body.durationSec,
+        fps: body.fps,
+        width: body.width,
+        height: body.height,
+        seed: body.seed,
+        startFrameSource: body.startFrameDataUrl,
+        endFrameSource: body.endFrameDataUrl,
+      });
+      res.writeHead(200, {
+        'Content-Type': videoOut.contentType,
+        'Content-Length': videoOut.buffer.length,
+        'X-Model-Used': videoOut.modelUsed,
+        'Access-Control-Expose-Headers': 'X-Model-Used',
+        ...getCorsHeaders(req),
+      });
+      return res.end(videoOut.buffer);
     }
 
     // 4. Local Upscayl-NCNN (15MB image payload limit + strict SSRF protection + safe model allowlist)

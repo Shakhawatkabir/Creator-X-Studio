@@ -30,7 +30,7 @@ import {
   getClipColorClasses,
   getEffectiveColorGrade,
 } from '../utils/colorFilter';
-import { renderScenesToVideoBlob, triggerBlobDownload } from '../utils/videoRenderer';
+import { renderAnimaticPreviewFallback, triggerBlobDownload } from '../utils/videoRenderer';
 import { bridgeFetch } from '../utils/bridgeClient';
 import { renderMasterAudioToWavBlob } from '../utils/audioTools';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
@@ -355,7 +355,7 @@ export function DeliverPage() {
         } else if (job.mode === 'individual') {
           for (let i = 0; i < targetScenes.length; i++) {
             const sc = targetScenes[i];
-            const blob = await renderScenesToVideoBlob(project, [sc], {
+            const blob = await renderAnimaticPreviewFallback(project, [sc], {
               width,
               height,
               fps: job.fps,
@@ -371,7 +371,7 @@ export function DeliverPage() {
             triggerBlobDownload(finalOut.blob, finalOut.filename);
           }
         } else {
-          const blob = await renderScenesToVideoBlob(project, targetScenes, {
+          const blob = await renderAnimaticPreviewFallback(project, targetScenes, {
             width,
             height,
             fps: job.fps,

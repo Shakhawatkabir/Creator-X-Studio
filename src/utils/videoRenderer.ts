@@ -206,7 +206,7 @@ async function prepareAudioBuffers(
  * - Renders ST1 Timed Subtitles with Reels/Cinema styling
  * - Muxes Fairlight A1/A2/A3 real audio tracks (uploaded MP3/WAV, recorded VO, TTS, SFX) with Volume Keyframes / Auto-Ducking!
  */
-export async function renderScenesToVideoBlob(
+export async function renderAnimaticPreviewFallback(
   project: StudioProject,
   scenesToRender: SceneItem[],
   options: {
@@ -215,8 +215,10 @@ export async function renderScenesToVideoBlob(
     fps: number;
     includeSubtitles?: boolean;
     includeAudio?: boolean;
+    ignoreExistingVideoUrl?: boolean;
     timelineOffsetSec?: number;
     burnIn?: DataBurnInSettings;
+    signal?: AbortSignal;
     onProgress?: (percent: number) => void;
   }
 ): Promise<Blob> {
@@ -226,8 +228,10 @@ export async function renderScenesToVideoBlob(
     fps,
     includeSubtitles = true,
     includeAudio = true,
+    ignoreExistingVideoUrl = false,
     timelineOffsetSec = 0,
     burnIn,
+    signal,
     onProgress,
   } = options;
 
@@ -237,16 +241,19 @@ export async function renderScenesToVideoBlob(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D context unavailable');
 
-  // Preload video clips & images for every scene
+  // Preload video clips (unless explicitly generating fresh from keyframes) & images for every scene
   const loadedFrames = await Promise.all(
     scenesToRender.map(async (s) => {
-      const videoEl = s.videoUrl ? await loadVideo(s.videoUrl) : null;
-      const startImg = !videoEl && (s.startFrame.upscaledUrl || s.startFrame.imageUrl)
-        ? await loadImage((s.startFrame.upscaledUrl || s.startFrame.imageUrl)!)
-        : null;
-      const endImg = !videoEl && (s.endFrame.upscaledUrl || s.endFrame.imageUrl)
-        ? await loadImage((s.endFrame.upscaledUrl || s.endFrame.imageUrl)!)
-        : null;
+      const videoEl =
+        !ignoreExistingVideoUrl && s.videoUrl ? await loadVideo(s.videoUrl) : null;
+      const startImg =
+        !videoEl && (s.startFrame.upscaledUrl || s.startFrame.imageUrl)
+          ? await loadImage((s.startFrame.upscaledUrl || s.startFrame.imageUrl)!)
+          : null;
+      const endImg =
+        !videoEl && (s.endFrame.upscaledUrl || s.endFrame.imageUrl)
+          ? await loadImage((s.endFrame.upscaledUrl || s.endFrame.imageUrl)!)
+          : null;
       return { scene: s, videoEl, startImg, endImg };
     })
   );
@@ -363,9 +370,11 @@ export async function renderScenesToVideoBlob(
     }
   }
 
-  // Real-time 1x pacing when audio is muxed (guarantees 100% A/V sync); fast 3x mode when silent
-  const encodeFps = Math.min(fps, audioDest ? 24 : 24);
-  const frameIntervalMs = audioDest ? 1000 / encodeFps : Math.max(16, Math.round(1000 / (encodeFps * 3)));
+  // Respect 24 / 30 / 60 FPS selection (never hardcode/clamp to 24 FPS)
+  const encodeFps = Math.max(12, Math.min(60, Math.round(fps || 24)));
+  const frameIntervalMs = audioDest
+    ? 1000 / encodeFps
+    : Math.max(8, Math.round(1000 / (encodeFps * 2.5)));
   const renderStartWall = performance.now();
   let frameCounter = 0;
   let elapsedTotal = 0;
@@ -380,6 +389,13 @@ export async function renderScenesToVideoBlob(
     const speed = scene.speed ?? 1;
 
     for (let f = 0; f < totalFrames; f++) {
+      if (signal?.aborted) {
+        recorder.stop();
+        if (audioCtx) {
+          await audioCtx.close().catch(() => {});
+        }
+        throw new DOMException('Video generation cancelled', 'AbortError');
+      }
       const t = f / Math.max(1, totalFrames - 1);
       const localSec = t * scene.durationSec;
       const timelineSec = timelineOffsetSec + elapsedTotal + localSec;

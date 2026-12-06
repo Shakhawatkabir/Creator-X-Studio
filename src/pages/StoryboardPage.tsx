@@ -30,7 +30,7 @@ import {
   Video,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
-import { generateAIImage } from '../services/aiEngine';
+import { generateAIImage, type ImageReferenceInput } from '../services/aiEngine';
 import { persistImageSourceToVault } from '../utils/mediaDb';
 import { exportStoryboardCsv } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
@@ -229,12 +229,45 @@ export function StoryboardPage() {
 
     try {
       const seed = Math.floor(Math.random() * 900000) + 100000;
-      const width = project.aspectRatio === '9:16' ? 768 : project.aspectRatio === '1:1' ? 1024 : 1280;
-      const height = project.aspectRatio === '9:16' ? 1344 : project.aspectRatio === '1:1' ? 1024 : 720;
-      const rawImageUrl = await generateAIImage(prompt, { width, height, seed }, engineSettings);
+      const charRefs: ImageReferenceInput[] = project.characters
+        .filter((c) => scene.characterIds.includes(c.id))
+        .flatMap((c) => {
+          const mediaId =
+            c.upscaledMediaId ||
+            c.referenceMediaId ||
+            c.turnaround?.frontMediaId ||
+            c.turnaround?.threeQuarterMediaId;
+          const url =
+            c.upscaledImageUrl ||
+            c.referenceImageUrl ||
+            c.turnaround?.front ||
+            c.turnaround?.threeQuarter;
+          if (!mediaId && !url) return [];
+          return [
+            {
+              mediaId,
+              url,
+              role: 'character' as const,
+              weight: (c.lockLevel ?? 'hard') === 'hard' ? 0.9 : 0.72,
+              label: c.name,
+            },
+          ];
+        });
+
+      const genRes = await generateAIImage(
+        prompt,
+        {
+          model: 'Cinematic Photoreal v2',
+          negativePrompt: 'blurry, low quality, deformed anatomy, watermark, text overlay, inconsistent face',
+          referenceImages: charRefs,
+          aspectRatio: project.aspectRatio,
+          seed,
+        },
+        engineSettings
+      );
       const { mediaId, url } = await persistImageSourceToVault(
-        rawImageUrl,
-        `storyboard-s${scene.order}-${seed}.png`
+        genRes.imageUrl,
+        `storyboard-s${scene.order}-${genRes.seedUsed}.png`
       );
       updateScene(scene.id, {
         startFrame: {
@@ -251,8 +284,8 @@ export function StoryboardPage() {
         url,
         mediaId,
         prompt,
-        model: engineSettings.mode === 'local' ? 'ComfyUI' : 'Studio Image AI',
-        seed,
+        model: genRes.modelUsed,
+        seed: genRes.seedUsed,
         source: 'generated',
       });
       updateGenerationTask(taskId, { status: 'completed' });

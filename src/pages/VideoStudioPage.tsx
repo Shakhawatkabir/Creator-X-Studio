@@ -20,9 +20,10 @@ import {
   Trash2,
   Upload,
   Video,
+  X,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
-import { renderScenesToVideoBlob } from '../utils/videoRenderer';
+import { generateAIVideo } from '../services/aiEngine';
 import { saveMediaBlob } from '../utils/mediaDb';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
@@ -33,10 +34,10 @@ type VideoMode = 'i2v' | 'first-last' | 't2v';
 type MotionIntensity = 'low' | 'balanced' | 'high';
 
 const VIDEO_MODELS = [
-  'Studio Motion Engine (Browser WebM)',
-  'Wan 2.2 (Local ComfyUI)',
-  'LTX-Video (Local ComfyUI)',
-  'Cinema I2V Pro',
+  'Wan 2.1 / 2.2 I2V (ComfyUI / HF)',
+  'LTX-Video (ComfyUI / HF)',
+  'Wan 2.1 First+Last Keyframe',
+  'Offline Animatic Preview',
 ];
 
 const CAMERA_MOVES = [
@@ -54,6 +55,7 @@ export function VideoStudioPage() {
   const {
     project,
     selectedSceneId,
+    engineSettings,
     saveState,
     generationTasks,
     setSelectedSceneId,
@@ -98,8 +100,10 @@ export function VideoStudioPage() {
 
   const [rendering, setRendering] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [renderStageLabel, setRenderStageLabel] = useState<string>('Generating Clip...');
   const [notice, setNotice] = useState<string | null>(null);
   const uploadVideoRef = useRef<HTMLInputElement | null>(null);
+  const abortVideoRef = useRef<AbortController | null>(null);
 
   const flash = (msg: string) => {
     setNotice(msg);
@@ -123,6 +127,11 @@ export function VideoStudioPage() {
     prevScene?.startFrame.upscaledUrl ||
     prevScene?.startFrame.imageUrl ||
     null;
+  const prevCarryMediaId =
+    prevScene?.endFrame.upscaledMediaId ||
+    prevScene?.endFrame.mediaId ||
+    prevScene?.startFrame.upscaledMediaId ||
+    prevScene?.startFrame.mediaId;
 
   useEffect(() => {
     if (!selectedScene) return;
@@ -136,16 +145,19 @@ export function VideoStudioPage() {
   }, [project.scenes, approvedOnly]);
 
   const availableImages = useMemo(() => {
-    const items: { id: string; label: string; url: string; approved: boolean }[] = [];
+    const items: { id: string; label: string; url: string; mediaId?: string; approved: boolean }[] = [];
     project.scenes.forEach((sc) => {
       if (approvedOnly && sc.approvalStatus !== 'approved') return;
       const startUrl = sc.startFrame.upscaledUrl || sc.startFrame.imageUrl;
+      const startMediaId = sc.startFrame.upscaledMediaId || sc.startFrame.mediaId;
       const endUrl = sc.endFrame.upscaledUrl || sc.endFrame.imageUrl;
+      const endMediaId = sc.endFrame.upscaledMediaId || sc.endFrame.mediaId;
       if (startUrl) {
         items.push({
           id: `${sc.id}_a`,
           label: `S${String(sc.order).padStart(2, '0')} Start A`,
           url: startUrl,
+          mediaId: startMediaId,
           approved: sc.approvalStatus === 'approved',
         });
       }
@@ -154,6 +166,7 @@ export function VideoStudioPage() {
           id: `${sc.id}_b`,
           label: `S${String(sc.order).padStart(2, '0')} End B`,
           url: endUrl,
+          mediaId: endMediaId,
           approved: sc.approvalStatus === 'approved',
         });
       }
@@ -181,11 +194,38 @@ export function VideoStudioPage() {
       .join(' · ');
   }, [selectedScene, subjectAction, envMotion, fixedElements, endState, motionIntensity, timingNote]);
 
-  const sourceFrameChanged = Boolean(
-    selectedScene?.videoVersions?.[0]?.sourceStartUrl &&
-      selectedScene?.startFrame.imageUrl &&
-      selectedScene.videoVersions[0].sourceStartUrl !== selectedScene.startFrame.imageUrl
-  );
+  // Task 2.4: Track changes to BOTH `startFrame` AND `endFrame` against the active clip version
+  const sourceChangeDetail = useMemo<string | null>(() => {
+    const latestVer = selectedScene?.videoVersions?.[0];
+    if (!selectedScene || !latestVer) return null;
+
+    const curStartKey =
+      selectedScene.startFrame.upscaledMediaId ||
+      selectedScene.startFrame.mediaId ||
+      selectedScene.startFrame.upscaledUrl ||
+      selectedScene.startFrame.imageUrl ||
+      '';
+    const prevStartKey = latestVer.sourceStartMediaId || latestVer.sourceStartUrl || '';
+    const startChanged = Boolean(prevStartKey && curStartKey && prevStartKey !== curStartKey);
+
+    const curEndKey =
+      selectedScene.endFrame.upscaledMediaId ||
+      selectedScene.endFrame.mediaId ||
+      selectedScene.endFrame.upscaledUrl ||
+      selectedScene.endFrame.imageUrl ||
+      '';
+    const prevEndKey = latestVer.sourceEndMediaId || latestVer.sourceEndUrl || '';
+    const endChanged =
+      (Boolean(prevEndKey) && prevEndKey !== curEndKey) ||
+      (!prevEndKey && Boolean(curEndKey) && genMode === 'first-last');
+
+    if (startChanged && endChanged) return 'First & Last frames';
+    if (startChanged) return 'First Frame (Start A)';
+    if (endChanged) return 'Last Frame (End B)';
+    return null;
+  }, [selectedScene, genMode]);
+
+  const sourceFrameChanged = Boolean(sourceChangeDetail);
 
   const totalReadyDuration = useMemo(
     () => Math.round(readyClips.reduce((acc, s) => acc + s.durationSec, 0)),
@@ -198,6 +238,9 @@ export function VideoStudioPage() {
       startFrame: {
         ...selectedScene.startFrame,
         imageUrl: prevCarryFrameUrl,
+        mediaId: prevCarryMediaId,
+        upscaledUrl: undefined,
+        upscaledMediaId: undefined,
         status: 'ready',
       },
     });
@@ -208,10 +251,21 @@ export function VideoStudioPage() {
     );
   };
 
-  const handleAssignImageToSlot = (url: string, slot: 'startFrame' | 'endFrame') => {
+  const handleAssignImageToSlot = (
+    url: string,
+    slot: 'startFrame' | 'endFrame',
+    mediaId?: string
+  ) => {
     if (!selectedScene) return;
     updateScene(selectedScene.id, {
-      [slot]: { ...selectedScene[slot], imageUrl: url, status: 'ready' },
+      [slot]: {
+        ...selectedScene[slot],
+        imageUrl: url,
+        mediaId,
+        upscaledUrl: undefined,
+        upscaledMediaId: undefined,
+        status: 'ready',
+      },
     });
     flash(`Assigned image to ${slot === 'startFrame' ? 'First Frame' : 'Last Frame (Target)'}.`);
   };
@@ -243,6 +297,14 @@ export function VideoStudioPage() {
   };
 
   const renderClipForScene = async (sc: SceneItem) => {
+    const controller = new AbortController();
+    abortVideoRef.current = controller;
+
+    const startMediaId = sc.startFrame.upscaledMediaId || sc.startFrame.mediaId;
+    const startUrl = sc.startFrame.upscaledUrl || sc.startFrame.imageUrl;
+    const endMediaId = sc.endFrame.upscaledMediaId || sc.endFrame.mediaId;
+    const endUrl = sc.endFrame.upscaledUrl || sc.endFrame.imageUrl;
+
     const taskId = addGenerationTask({
       workspace: 'video',
       label: `Clip S${String(sc.order).padStart(2, '0')} · ${sc.title}`,
@@ -251,41 +313,85 @@ export function VideoStudioPage() {
       promptSnapshot: composedMotionPrompt.slice(0, 140),
     });
     updateScene(sc.id, { videoStatus: 'generating' });
+
     try {
-      const blob = await renderScenesToVideoBlob(project, [sc], {
-        width: project.aspectRatio === '9:16' ? 720 : 1280,
-        height: project.aspectRatio === '9:16' ? 1280 : 720,
-        fps: outputFps,
-        includeSubtitles: false,
-        includeAudio: false,
-        onProgress: setProgress,
-      });
-      const { mediaId, objectUrl } = await saveMediaBlob(blob, `scene-${sc.order}-${Date.now()}.webm`);
+      const videoRes = await generateAIVideo(
+        {
+          project,
+          scene: sc,
+          model: videoModel,
+          genMode,
+          prompt: composedMotionPrompt,
+          negativePrompt: 'flicker, morphing, distorted limbs, watermark, text, jumpy cut',
+          motionIntensity,
+          durationSec: sc.durationSec,
+          fps: outputFps,
+          aspectRatio: project.aspectRatio,
+          seed,
+          startFrame:
+            genMode !== 't2v' && (startMediaId || startUrl)
+              ? { mediaId: startMediaId, url: startUrl }
+              : undefined,
+          endFrame:
+            genMode === 'first-last' && (endMediaId || endUrl)
+              ? { mediaId: endMediaId, url: endUrl }
+              : undefined,
+          signal: controller.signal,
+          onProgress: (pct, label) => {
+            setProgress(pct);
+            if (label) setRenderStageLabel(label);
+          },
+        },
+        engineSettings
+      );
+
+      const ext = videoRes.blob.type.includes('mp4') ? 'mp4' : 'webm';
+      const { mediaId, objectUrl } = await saveMediaBlob(
+        videoRes.blob,
+        `scene-${sc.order}-${videoRes.seedUsed}.${ext}`
+      );
+      const generationKind = videoRes.isAnimaticFallback ? 'animatic' : 'ai';
+
       updateScene(sc.id, {
         videoUrl: objectUrl,
         videoMediaId: mediaId,
+        videoGenerationKind: generationKind,
         videoStatus: 'ready',
       });
       appendSceneVideoVersion(sc.id, {
         url: objectUrl,
         mediaId,
         prompt: composedMotionPrompt,
-        model: videoModel,
+        model: videoRes.modelUsed,
         durationSec: sc.durationSec,
         fps: outputFps,
-        seed,
-        sourceStartUrl: sc.startFrame.imageUrl,
-        sourceEndUrl: sc.endFrame.imageUrl,
+        seed: videoRes.seedUsed,
+        generationKind,
+        sourceStartUrl: startUrl,
+        sourceStartMediaId: startMediaId,
+        sourceEndUrl: genMode === 'first-last' ? endUrl : undefined,
+        sourceEndMediaId: genMode === 'first-last' ? endMediaId : undefined,
       });
-      updateGenerationTask(taskId, { status: 'completed' });
-      flash(`Generated motion clip for S${String(sc.order).padStart(2, '0')} (version saved).`);
+      updateGenerationTask(taskId, { status: 'completed', model: videoRes.modelUsed });
+      flash(
+        videoRes.isAnimaticFallback
+          ? `Rendered Animatic Preview for S${String(sc.order).padStart(2, '0')} (${outputFps}fps).`
+          : `Generated AI Video Clip for S${String(sc.order).padStart(2, '0')} via ${videoRes.modelUsed}!`
+      );
     } catch (err) {
-      updateScene(sc.id, { videoStatus: 'error' });
+      const isCancelled = (err as Error)?.name === 'AbortError';
+      updateScene(sc.id, { videoStatus: isCancelled ? 'idle' : 'error' });
       updateGenerationTask(taskId, {
-        status: 'failed',
-        error: err instanceof Error ? err.message : 'Clip render failed',
+        status: isCancelled ? 'cancelled' : 'failed',
+        error: isCancelled
+          ? 'Cancelled by user'
+          : err instanceof Error
+          ? err.message
+          : 'Clip generation failed',
       });
-      flash('Video clip generation failed.');
+      flash(isCancelled ? 'Video generation cancelled.' : 'Video clip generation failed.');
+    } finally {
+      abortVideoRef.current = null;
     }
   };
 
@@ -319,6 +425,7 @@ export function VideoStudioPage() {
     updateScene(selectedScene.id, {
       videoUrl: ver.url,
       videoMediaId: ver.mediaId,
+      videoGenerationKind: ver.generationKind,
       videoStatus: 'ready',
     });
     flash(`Switched to clip version (${ver.model}).`);
@@ -530,13 +637,13 @@ export function VideoStudioPage() {
                           <span className="truncate font-medium">{img.label}</span>
                           <div className="flex items-center gap-1">
                             <button
-                              onClick={() => handleAssignImageToSlot(img.url, 'startFrame')}
+                              onClick={() => handleAssignImageToSlot(img.url, 'startFrame', img.mediaId)}
                               className="px-1.5 py-0.5 rounded bg-[#191C21] border border-[#30353E] text-[10px] hover:border-[#F04B5B]"
                             >
                               Set First
                             </button>
                             <button
-                              onClick={() => handleAssignImageToSlot(img.url, 'endFrame')}
+                              onClick={() => handleAssignImageToSlot(img.url, 'endFrame', img.mediaId)}
                               className="px-1.5 py-0.5 rounded bg-[#191C21] border border-[#30353E] text-[10px] hover:border-[#F04B5B]"
                             >
                               Set Last
@@ -674,7 +781,7 @@ export function VideoStudioPage() {
                 <div className="p-2.5 rounded bg-[#E7A33E]/10 border border-[#E7A33E]/35 flex items-center justify-between gap-2 text-[11px] text-[#E7A33E]">
                   <span className="inline-flex items-center gap-1.5">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    <strong>Source version changed:</strong> This shot&apos;s First Frame was updated after the active clip was generated. Regenerate to sync.
+                    <strong>Source version changed:</strong> This shot&apos;s {sourceChangeDetail} was updated after the active clip was generated. Regenerate to sync.
                   </span>
                   <button
                     onClick={handleGenerateClip}
@@ -788,8 +895,22 @@ export function VideoStudioPage() {
                   {rendering && (
                     <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded bg-[#191C21]/95 border border-[#30353E] text-[11px] font-mono text-[#F2F4F7] flex items-center gap-2">
                       <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F04B5B]" />
-                      Rendering Clip… {Math.round(progress)}%
+                      <span>{renderStageLabel} {Math.round(progress)}%</span>
                     </div>
+                  )}
+
+                  {selectedScene.videoUrl && (
+                    <span
+                      className={`absolute top-2.5 left-2.5 text-[10px] font-medium px-2 py-0.5 rounded border ${
+                        selectedScene.videoGenerationKind === 'ai'
+                          ? 'bg-[#35B779]/15 border-[#35B779]/40 text-[#35B779]'
+                          : 'bg-[#E7A33E]/15 border-[#E7A33E]/40 text-[#E7A33E]'
+                      }`}
+                    >
+                      {selectedScene.videoGenerationKind === 'ai'
+                        ? 'AI Generated'
+                        : 'Animatic Preview'}
+                    </span>
                   )}
 
                   <span className="absolute top-2.5 right-2.5 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#101216]/85 border border-[#30353E] text-[#A6ADB8]">
@@ -884,12 +1005,28 @@ export function VideoStudioPage() {
                             : 'border-[#30353E] hover:border-[#A6ADB8]/60'
                         }`}
                       >
-                        <div className="text-[11px] font-mono text-[#F2F4F7]">
-                          Take v{clipVersions.length - i} · {ver.durationSec}s
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#F2F4F7]">
+                          <span>
+                            Take v{clipVersions.length - i} · {ver.durationSec}s
+                          </span>
+                          <span
+                            className={`text-[9px] px-1 rounded ${
+                              ver.generationKind === 'ai'
+                                ? 'bg-[#35B779]/15 text-[#35B779]'
+                                : 'bg-[#E7A33E]/15 text-[#E7A33E]'
+                            }`}
+                          >
+                            {ver.generationKind === 'ai' ? 'AI' : 'Animatic'}
+                          </span>
                         </div>
-                        <div className="text-[10px] text-[#A6ADB8] truncate max-w-[160px]">
+                        <div className="text-[10px] text-[#A6ADB8] truncate max-w-[180px]">
                           {ver.model}
                         </div>
+                        {ver.seed && (
+                          <div className="text-[9px] font-mono text-[#A6ADB8]/80">
+                            Seed {ver.seed} · {ver.fps ?? outputFps}fps
+                          </div>
+                        )}
                       </button>
                     ))}
                   </div>
@@ -1116,6 +1253,15 @@ export function VideoStudioPage() {
                     )}
                     <span>{rendering ? 'Rendering Motion Clip...' : 'Generate Motion Clip'}</span>
                   </button>
+                  {rendering && (
+                    <button
+                      onClick={() => abortVideoRef.current?.abort()}
+                      className="w-full h-7 rounded bg-[#22262D] hover:bg-[#2A2F38] border border-[#E65A62]/50 text-[11px] text-[#E65A62] inline-flex items-center justify-center gap-1"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Cancel Clip Generation</span>
+                    </button>
+                  )}
                   <button
                     onClick={handleGenerateMissingClips}
                     disabled={rendering}

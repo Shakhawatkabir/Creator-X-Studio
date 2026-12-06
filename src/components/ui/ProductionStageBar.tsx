@@ -71,12 +71,28 @@ export function ProductionStageBar() {
     const hasImages = hasScenes && readyFrames === project.scenes.length;
 
     const readyClips = project.scenes.filter((s) => Boolean(s.videoUrl)).length;
-    const staleClips = project.scenes.filter(
-      (s) =>
-        s.videoVersions?.[0]?.sourceStartUrl &&
-        s.startFrame.imageUrl &&
-        s.videoVersions[0].sourceStartUrl !== s.startFrame.imageUrl
-    ).length;
+    const staleClips = project.scenes.filter((s) => {
+      const latestVer = s.videoVersions?.[0];
+      if (!latestVer) return false;
+      const curStart =
+        s.startFrame.upscaledMediaId ||
+        s.startFrame.mediaId ||
+        s.startFrame.upscaledUrl ||
+        s.startFrame.imageUrl ||
+        '';
+      const prevStart = latestVer.sourceStartMediaId || latestVer.sourceStartUrl || '';
+      const startDiff = Boolean(prevStart && curStart && prevStart !== curStart);
+
+      const curEnd =
+        s.endFrame.upscaledMediaId ||
+        s.endFrame.mediaId ||
+        s.endFrame.upscaledUrl ||
+        s.endFrame.imageUrl ||
+        '';
+      const prevEnd = latestVer.sourceEndMediaId || latestVer.sourceEndUrl || '';
+      const endDiff = Boolean(prevEnd && prevEnd !== curEnd);
+      return startDiff || endDiff;
+    }).length;
     const hasVideo = hasScenes && readyClips > 0 && staleClips === 0;
 
     return {

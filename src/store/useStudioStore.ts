@@ -511,6 +511,8 @@ export interface HandoffContext {
   to: StudioPageId;
   summary: string;
   timestamp: string;
+  characterId?: string;
+  referenceMediaIds?: string[];
 }
 
 interface StudioState {
@@ -540,7 +542,11 @@ interface StudioState {
   setLocalBridgeOnline: (online: boolean) => void;
   retrySaveProject: () => void;
   dismissSaveError: () => void;
-  handoffToPage: (to: StudioPageId, summary: string) => void;
+  handoffToPage: (
+    to: StudioPageId,
+    summary: string,
+    extra?: { characterId?: string; referenceMediaIds?: string[] }
+  ) => void;
   clearHandoffContext: () => void;
   setStageApproval: (stage: PreProdStageId, approved: boolean, note?: string) => void;
   logAgentRun: (entry: Omit<AgentRunLog, 'id' | 'createdAt'>) => string;
@@ -693,7 +699,7 @@ export const useStudioStore = create<StudioState>()(
 
       dismissSaveError: () => set({ saveError: null }),
 
-      handoffToPage: (to, summary) =>
+      handoffToPage: (to, summary, extra) =>
         set((state) => ({
           activePage: to,
           handoffContext: {
@@ -701,6 +707,7 @@ export const useStudioStore = create<StudioState>()(
             to,
             summary,
             timestamp: nowIso(),
+            ...(extra ?? {}),
           },
         })),
 

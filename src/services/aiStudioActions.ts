@@ -1,5 +1,6 @@
 import { useStudioStore } from '../store/useStudioStore';
 import { generateAIImage, generateAIText } from './aiEngine';
+import { persistImageSourceToVault } from '../utils/mediaDb';
 import {
   exportAllPromptsTxt,
   exportCharacterBibleJson,
@@ -129,16 +130,32 @@ export async function runStudioAICommand(rawInput: string): Promise<string> {
   // 2. Live Image Generation from chat
   else if (q.includes('generate start frame') && activeScene) {
     const prompt = activeScene.startFrame.prompt || activeScene.visualPrompt || activeScene.description;
-    const url = await generateAIImage(prompt, { width: 1280, height: 720 }, engineSettings);
+    const gen = await generateAIImage(prompt, { aspectRatio: project.aspectRatio }, engineSettings);
+    const { mediaId, url } = await persistImageSourceToVault(gen.imageUrl, `scene-${activeScene.order}-start.png`);
     updateScene(activeScene.id, {
-      startFrame: { ...activeScene.startFrame, imageUrl: url, status: 'ready' },
+      startFrame: {
+        ...activeScene.startFrame,
+        imageUrl: url,
+        mediaId,
+        upscaledUrl: undefined,
+        upscaledMediaId: undefined,
+        status: 'ready',
+      },
     });
     instantReply = `Generated Start Frame for Scene ${activeScene.order}: ${activeScene.title}!`;
   } else if (q.includes('generate end frame') && activeScene) {
     const prompt = activeScene.endFrame.prompt || activeScene.visualPrompt || activeScene.description;
-    const url = await generateAIImage(prompt, { width: 1280, height: 720 }, engineSettings);
+    const gen = await generateAIImage(prompt, { aspectRatio: project.aspectRatio }, engineSettings);
+    const { mediaId, url } = await persistImageSourceToVault(gen.imageUrl, `scene-${activeScene.order}-end.png`);
     updateScene(activeScene.id, {
-      endFrame: { ...activeScene.endFrame, imageUrl: url, status: 'ready' },
+      endFrame: {
+        ...activeScene.endFrame,
+        imageUrl: url,
+        mediaId,
+        upscaledUrl: undefined,
+        upscaledMediaId: undefined,
+        status: 'ready',
+      },
     });
     instantReply = `Generated End Frame for Scene ${activeScene.order}: ${activeScene.title}!`;
   }

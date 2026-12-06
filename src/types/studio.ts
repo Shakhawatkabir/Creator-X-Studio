@@ -137,10 +137,13 @@ export interface VideoVersionItem {
   durationSec: number;
   fps?: number;
   seed?: number;
+  generationKind?: 'ai' | 'animatic';
   createdAt: string;
   approved?: boolean;
   sourceStartUrl?: string;
+  sourceStartMediaId?: string;
   sourceEndUrl?: string;
+  sourceEndMediaId?: string;
 }
 
 export interface GenerationTaskItem {
@@ -251,6 +254,7 @@ export interface SceneItem {
   endFrame: SceneFrameAsset;
   videoUrl?: string;
   videoMediaId?: string;
+  videoGenerationKind?: 'ai' | 'animatic';
   videoStatus: 'idle' | 'generating' | 'ready' | 'error';
   transition: 'cut' | 'crossfade' | 'fade-black' | 'whip-pan';
   trimStartSec: number;

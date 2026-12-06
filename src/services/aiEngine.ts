@@ -1,5 +1,7 @@
-import type { EngineSettings } from '../types/studio';
+import type { EngineSettings, SceneItem, StudioProject } from '../types/studio';
 import { bridgeFetch } from '../utils/bridgeClient';
+import { loadMediaBlob } from '../utils/mediaDb';
+import { renderAnimaticPreviewFallback } from '../utils/videoRenderer';
 import {
   DEFAULT_OPENROUTER_TASK_MODELS,
   TASK_ROUTING_META,
@@ -291,74 +293,522 @@ export async function generateAIText(
   return await res.text();
 }
 
+export type ReferenceRole = 'character' | 'style' | 'start_frame' | 'end_frame';
+
+export interface ImageReferenceInput {
+  mediaId?: string;
+  dataUrl?: string;
+  url?: string;
+  role: ReferenceRole;
+  weight: number;
+  label?: string;
+}
+
+export interface GenerateAIImageOptions {
+  model?: string;
+  negativePrompt?: string;
+  referenceImages?: ImageReferenceInput[];
+  seed?: number;
+  aspectRatio?: StudioProject['aspectRatio'];
+  width?: number;
+  height?: number;
+  signal?: AbortSignal;
+}
+
+export interface GenerateAIImageResult {
+  imageUrl: string;
+  modelUsed: string;
+  seedUsed: number;
+  width: number;
+  height: number;
+}
+
+export function resolveImageDimensions(
+  aspectRatio: StudioProject['aspectRatio'] = '16:9',
+  explicitWidth?: number,
+  explicitHeight?: number
+): { width: number; height: number } {
+  if (explicitWidth && explicitHeight) {
+    return { width: explicitWidth, height: explicitHeight };
+  }
+  switch (aspectRatio) {
+    case '9:16':
+      return { width: 768, height: 1344 };
+    case '1:1':
+      return { width: 1024, height: 1024 };
+    case '2.39:1':
+      return { width: 1536, height: 640 }; // True 2.39:1 anamorphic widescreen (divisible by 64)
+    case '16:9':
+    default:
+      return { width: 1280, height: 720 };
+  }
+}
+
+export function resolveVideoDimensions(
+  aspectRatio: StudioProject['aspectRatio'] = '16:9'
+): { width: number; height: number } {
+  switch (aspectRatio) {
+    case '9:16':
+      return { width: 720, height: 1280 };
+    case '1:1':
+      return { width: 960, height: 960 };
+    case '2.39:1':
+      return { width: 1280, height: 536 }; // Anamorphic 2.39:1 (even / divisible by 8)
+    case '16:9':
+    default:
+      return { width: 1280, height: 720 };
+  }
+}
+
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  return await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to encode Blob to data URL'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function resolveMediaSourceToDataUrl(source?: {
+  mediaId?: string;
+  dataUrl?: string;
+  url?: string;
+}): Promise<string | undefined> {
+  if (!source) return undefined;
+  if (source.dataUrl?.startsWith('data:')) return source.dataUrl;
+  if (source.mediaId) {
+    const blob = await loadMediaBlob(source.mediaId);
+    if (blob) return await blobToDataUrl(blob);
+  }
+  if (source.url) {
+    if (source.url.startsWith('data:')) return source.url;
+    if (source.url.startsWith('blob:')) {
+      const res = await fetch(source.url);
+      return await blobToDataUrl(await res.blob());
+    }
+    if (source.url.startsWith('https://')) {
+      try {
+        const res = await fetch(source.url, { mode: 'cors' });
+        if (res.ok) return await blobToDataUrl(await res.blob());
+      } catch {
+        return source.url; // server can safely fetch https:// URL directly
+      }
+    }
+  }
+  return undefined;
+}
+
+function mapUiImageModelToProviders(uiModel?: string): {
+  hfModel: string;
+  pollinationsModel: string;
+} {
+  const m = (uiModel || '').toLowerCase();
+  if (m.includes('photoreal') || m.includes('cinema')) {
+    return {
+      hfModel: 'stabilityai/stable-diffusion-xl-base-1.0',
+      pollinationsModel: 'flux-realism',
+    };
+  }
+  if (m.includes('3d') || m.includes('stylized')) {
+    return {
+      hfModel: 'playgroundai/playground-v2.5-1024px-aesthetic',
+      pollinationsModel: 'flux-3d',
+    };
+  }
+  if (m.includes('flux')) {
+    return {
+      hfModel: 'black-forest-labs/FLUX.1-schnell',
+      pollinationsModel: 'flux',
+    };
+  }
+  return {
+    hfModel: 'black-forest-labs/FLUX.1-schnell',
+    pollinationsModel: 'flux',
+  };
+}
+
 /**
- * Generates an image using:
- * 1) Local ComfyUI via Bridge (Local / Hybrid mode)
- * 2) Hugging Face FLUX.1-schnell (if huggingfaceToken is provided)
- * 3) Zero-key Free Pollinations Flux URL
+ * Unified AI Image Generator (`generateAIImage`):
+ * Transmits `model`, `negativePrompt`, `referenceImages` (resolved from IndexedDB `mediaId`s),
+ * `seed`, and `aspectRatio` (including `2.39:1` -> `1536x640`) across:
+ * 1) Local ComfyUI via Bridge (`/api/image/generate` with real `LoadImage -> VAEEncode` reference conditioning)
+ * 2) Hugging Face Inference API (mapped to selected model + `negative_prompt` / `width` / `height` / `seed`)
+ * 3) Pollinations Flux model-mapped endpoint (`model=flux | flux-realism | flux-3d`)
  */
 export async function generateAIImage(
   prompt: string,
-  options: { width?: number; height?: number; seed?: number },
+  options: GenerateAIImageOptions,
   settings: EngineSettings
-): Promise<string> {
-  const width = options.width ?? 1280;
-  const height = options.height ?? 720;
-  const seed = options.seed ?? Math.floor(Math.random() * 1_000_000);
+): Promise<GenerateAIImageResult> {
+  const { width, height } = resolveImageDimensions(
+    options.aspectRatio,
+    options.width,
+    options.height
+  );
+  const seed = options.seed ?? Math.floor(Math.random() * 900_000) + 100_000;
+  const negativePrompt = options.negativePrompt?.trim() || '';
+  const refs = options.referenceImages ?? [];
+  const { hfModel, pollinationsModel } = mapUiImageModelToProviders(options.model);
 
+  // Resolve reference images from IndexedDB `mediaId` / URLs for provider transmission
+  const resolvedRefs = await Promise.all(
+    refs.map(async (r) => {
+      const dataUrl = await resolveMediaSourceToDataUrl(r);
+      return {
+        role: r.role,
+        weight: r.weight,
+        label: r.label,
+        dataUrl,
+      };
+    })
+  );
+  const validRefs = resolvedRefs.filter((r) => Boolean(r.dataUrl));
+
+  // 1. Local ComfyUI Bridge (supports reference image VAEEncode conditioning + exact checkpoint selection)
   if (settings.mode !== 'web-free') {
     try {
       const res = await bridgeFetch(settings.localBridgeUrl, '/api/image/generate', {
         method: 'POST',
+        signal: options.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           comfyUiUrl: settings.comfyUiUrl,
+          model: options.model,
           prompt,
+          negativePrompt,
           width,
           height,
           seed,
+          referenceImages: validRefs,
         }),
       });
       if (res.ok) {
         const data = await res.json();
-        if (data.imageUrl) return data.imageUrl;
+        if (data.imageUrl) {
+          return {
+            imageUrl: data.imageUrl,
+            modelUsed: data.engine || options.model || 'ComfyUI',
+            seedUsed: seed,
+            width,
+            height,
+          };
+        }
       }
-    } catch {
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') throw err;
       if (settings.mode === 'local') {
         throw new Error('Local ComfyUI bridge is offline. Start `npm.cmd run bridge` and ComfyUI.');
       }
     }
   }
 
-  // Optional Hugging Face Inference FLUX.1-schnell
+  // If cloud text-to-image is used AND visual reference images exist, extract concise visual traits via VL model if OpenRouter key is available
+  let conditionedPrompt = prompt.trim() || 'cinematic film still, atmospheric lighting';
+  if (validRefs.length > 0) {
+    const refLabels = validRefs
+      .map((r) => `${r.role} ref${r.label ? ` (${r.label})` : ''} [weight ${r.weight.toFixed(2)}]`)
+      .join(', ');
+    const { key: orKey } = resolveOpenRouterKey(settings);
+    const firstRefData = validRefs[0].dataUrl;
+    if (orKey && firstRefData?.startsWith('data:image/')) {
+      try {
+        const vlRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          signal: options.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${orKey}`,
+            'X-Title': 'Creator X Studio Reference Conditioning',
+          },
+          body: JSON.stringify({
+            model: 'nvidia/nemotron-3.5-super-vl:free',
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  {
+                    type: 'text',
+                    text: 'Describe the exact facial features, hair, skin tone, clothing, and color palette in 1 concise phrase (max 35 words) for strict image-generation identity lock.',
+                  },
+                  { type: 'image_url', image_url: { url: firstRefData } },
+                ],
+              },
+            ],
+          }),
+        });
+        if (vlRes.ok) {
+          const vlJson = await vlRes.json();
+          const desc = vlJson?.choices?.[0]?.message?.content?.trim();
+          if (desc) {
+            conditionedPrompt = `${conditionedPrompt} | Reference visual lock (${refLabels}): ${desc}`;
+          }
+        }
+      } catch {
+        // non-fatal if VL rate-limited
+      }
+    }
+  }
+
+  // 2. Hugging Face Inference API (model-mapped + negative_prompt + dimensions + seed)
   if (settings.huggingfaceToken.trim()) {
     try {
-      const hfRes = await fetch(
-        'https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell',
-        {
+      const hfRes = await fetch(`https://api-inference.huggingface.co/models/${hfModel}`, {
+        method: 'POST',
+        signal: options.signal,
+        headers: {
+          Authorization: `Bearer ${settings.huggingfaceToken.trim()}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          inputs: conditionedPrompt,
+          parameters: {
+            ...(negativePrompt ? { negative_prompt: negativePrompt } : {}),
+            width,
+            height,
+            seed,
+          },
+        }),
+      });
+      if (hfRes.ok) {
+        const blob = await hfRes.blob();
+        const dataUrl = await blobToDataUrl(blob);
+        return {
+          imageUrl: dataUrl,
+          modelUsed: `HF (${hfModel.split('/')[1] || hfModel})`,
+          seedUsed: seed,
+          width,
+          height,
+        };
+      }
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') throw err;
+    }
+  }
+
+  // 3. Pollinations Flux API (transmits mapped `model`, `width`, `height`, `seed`, and structured `negativePrompt`)
+  const fullPollinationsPrompt = negativePrompt
+    ? `${conditionedPrompt} --no ${negativePrompt}`
+    : conditionedPrompt;
+  const encoded = encodeURIComponent(fullPollinationsPrompt.slice(0, 1600));
+  const imageUrl = `https://image.pollinations.ai/prompt/${encoded}?model=${encodeURIComponent(
+    pollinationsModel
+  )}&width=${width}&height=${height}&seed=${seed}&nologo=true&enhance=true`;
+
+  return {
+    imageUrl,
+    modelUsed: `Pollinations (${pollinationsModel})`,
+    seedUsed: seed,
+    width,
+    height,
+  };
+}
+
+export interface GenerateAIVideoOptions {
+  project: StudioProject;
+  scene: SceneItem;
+  model: string;
+  genMode: 'i2v' | 'first-last' | 't2v';
+  prompt: string;
+  negativePrompt?: string;
+  motionIntensity: 'low' | 'balanced' | 'high';
+  durationSec: number;
+  fps: 24 | 30 | 60;
+  aspectRatio: StudioProject['aspectRatio'];
+  seed: number;
+  startFrame?: { mediaId?: string; url?: string };
+  endFrame?: { mediaId?: string; url?: string };
+  signal?: AbortSignal;
+  onProgress?: (percent: number, stageLabel?: string) => void;
+}
+
+export interface GenerateAIVideoResult {
+  blob: Blob;
+  modelUsed: string;
+  seedUsed: number;
+  isAnimaticFallback: boolean;
+}
+
+/**
+ * Real AI Video Generation Pipeline (`generateAIVideo`):
+ * 1) If user explicitly selected `"Offline Animatic Preview"`, runs `renderAnimaticPreviewFallback` with `ignoreExistingVideoUrl: true`.
+ * 2) Dispatches to Local Bridge `/api/video/generate` (ComfyUI Wan 2.1/2.2 I2V, Wan First+Last Frame, or LTX-Video).
+ * 3) Dispatches to Hugging Face Video Inference API (`Wan-AI/Wan2.1-I2V-14B-480P` / `Wan-AI/Wan2.1-T2V-1.3B` / `Lightricks/LTX-Video`) if `huggingfaceToken` is set.
+ * 4) If no AI video backend/provider is online or configured, cleanly falls back to `renderAnimaticPreviewFallback` (fresh from keyframes, NEVER reusing old `videoUrl`) and flags `isAnimaticFallback: true`.
+ */
+export async function generateAIVideo(
+  opts: GenerateAIVideoOptions,
+  settings: EngineSettings
+): Promise<GenerateAIVideoResult> {
+  const { width, height } = resolveVideoDimensions(opts.aspectRatio);
+  const explicitOffline = opts.model.toLowerCase().includes('offline animatic');
+
+  // Resolve fresh keyframe binaries strictly from `startFrame` / `endFrame` (never `scene.videoUrl`)
+  const startFrameDataUrl =
+    opts.genMode !== 't2v' ? await resolveMediaSourceToDataUrl(opts.startFrame) : undefined;
+  const endFrameDataUrl =
+    opts.genMode === 'first-last' ? await resolveMediaSourceToDataUrl(opts.endFrame) : undefined;
+
+  if (!explicitOffline) {
+    // 1. Local Bridge ComfyUI Video Engine (Wan 2.1 / Wan 2.2 / LTX-Video)
+    if (settings.mode !== 'web-free') {
+      try {
+        opts.onProgress?.(12, 'Dispatching to Local ComfyUI Video Engine...');
+        const res = await bridgeFetch(settings.localBridgeUrl, '/api/video/generate', {
           method: 'POST',
+          signal: opts.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            comfyUiUrl: settings.comfyUiUrl,
+            model: opts.model,
+            genMode: opts.genMode,
+            prompt: opts.prompt,
+            negativePrompt: opts.negativePrompt,
+            motionIntensity: opts.motionIntensity,
+            durationSec: opts.durationSec,
+            fps: opts.fps,
+            width,
+            height,
+            seed: opts.seed,
+            startFrameDataUrl,
+            endFrameDataUrl,
+          }),
+        });
+        if (res.ok) {
+          opts.onProgress?.(92, 'Downloading rendered AI video clip...');
+          const blob = await res.blob();
+          if (blob.size > 0) {
+            const modelHeader = res.headers.get('X-Model-Used') || opts.model;
+            opts.onProgress?.(100, 'Complete');
+            return {
+              blob,
+              modelUsed: modelHeader,
+              seedUsed: opts.seed,
+              isAnimaticFallback: false,
+            };
+          }
+        } else if (settings.mode === 'local') {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(
+            errData.error ||
+              'Local ComfyUI video engine unavailable. Install Wan 2.1/LTX-Video nodes or switch to Hybrid/Offline Animatic mode.'
+          );
+        }
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') throw err;
+        if (settings.mode === 'local') throw err;
+      }
+    }
+
+    // 2. Hugging Face Cloud Video Inference (Wan 2.1 / LTX-Video)
+    if (settings.huggingfaceToken.trim()) {
+      const mLower = opts.model.toLowerCase();
+      const hfVideoModel = mLower.includes('ltx')
+        ? 'Lightricks/LTX-Video'
+        : startFrameDataUrl && opts.genMode !== 't2v'
+        ? 'Wan-AI/Wan2.1-I2V-14B-480P'
+        : 'Wan-AI/Wan2.1-T2V-1.3B';
+      try {
+        opts.onProgress?.(18, `Generating via ${hfVideoModel}...`);
+        const numFrames = Math.max(17, Math.min(81, Math.round(opts.durationSec * opts.fps)));
+        const hfBody =
+          startFrameDataUrl && opts.genMode !== 't2v'
+            ? {
+                inputs: startFrameDataUrl,
+                parameters: {
+                  prompt: opts.prompt,
+                  negative_prompt: opts.negativePrompt,
+                  num_frames: numFrames,
+                  fps: opts.fps,
+                  seed: opts.seed,
+                  guidance_scale:
+                    opts.motionIntensity === 'high'
+                      ? 7.0
+                      : opts.motionIntensity === 'low'
+                      ? 4.5
+                      : 6.0,
+                },
+              }
+            : {
+                inputs: opts.prompt,
+                parameters: {
+                  negative_prompt: opts.negativePrompt,
+                  num_frames: numFrames,
+                  fps: opts.fps,
+                  seed: opts.seed,
+                },
+              };
+
+        const hfRes = await fetch(`https://api-inference.huggingface.co/models/${hfVideoModel}`, {
+          method: 'POST',
+          signal: opts.signal,
           headers: {
             Authorization: `Bearer ${settings.huggingfaceToken.trim()}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ inputs: prompt }),
-        }
-      );
-      if (hfRes.ok) {
-        const blob = await hfRes.blob();
-        return await new Promise<string>((resolve) => {
-          const reader = new FileReader();
-          reader.onloadend = () => resolve(String(reader.result || ''));
-          reader.readAsDataURL(blob);
+          body: JSON.stringify(hfBody),
         });
+        if (hfRes.ok) {
+          const blob = await hfRes.blob();
+          if (blob.size > 0) {
+            opts.onProgress?.(100, 'Complete');
+            return {
+              blob,
+              modelUsed: `HF (${hfVideoModel.split('/')[1]})`,
+              seedUsed: opts.seed,
+              isAnimaticFallback: false,
+            };
+          }
+        }
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') throw err;
       }
-    } catch {
-      // fall back to zero-key Pollinations Flux
     }
   }
 
-  const cleanPrompt = encodeURIComponent(prompt.trim() || 'cinematic film still, atmospheric lighting');
-  return `https://image.pollinations.ai/prompt/${cleanPrompt}?width=${width}&height=${height}&seed=${seed}&nologo=true`;
+  // 3. Explicit Offline Animatic Preview Fallback (builds fresh from current startFrame/endFrame, NEVER reusing old scene.videoUrl)
+  opts.onProgress?.(10, 'Rendering Offline Animatic Preview...');
+  const freshSceneSnapshot: SceneItem = {
+    ...opts.scene,
+    durationSec: opts.durationSec,
+    videoUrl: undefined,
+    videoMediaId: undefined,
+    startFrame: {
+      ...opts.scene.startFrame,
+      imageUrl: opts.startFrame?.url ?? opts.scene.startFrame.imageUrl,
+      mediaId: opts.startFrame?.mediaId ?? opts.scene.startFrame.mediaId,
+    },
+    endFrame: {
+      ...opts.scene.endFrame,
+      imageUrl:
+        opts.genMode === 'first-last'
+          ? opts.endFrame?.url ?? opts.scene.endFrame.imageUrl
+          : undefined,
+      mediaId:
+        opts.genMode === 'first-last'
+          ? opts.endFrame?.mediaId ?? opts.scene.endFrame.mediaId
+          : undefined,
+    },
+  };
+
+  const blob = await renderAnimaticPreviewFallback(opts.project, [freshSceneSnapshot], {
+    width,
+    height,
+    fps: opts.fps,
+    includeSubtitles: false,
+    includeAudio: false,
+    ignoreExistingVideoUrl: true,
+    signal: opts.signal,
+    onProgress: (pct) => opts.onProgress?.(pct, 'Rendering Animatic Preview...'),
+  });
+
+  return {
+    blob,
+    modelUsed: explicitOffline
+      ? 'Offline Animatic Preview'
+      : `${opts.model} (Animatic Fallback — configure ComfyUI Video or HF Token for AI Video)`,
+    seedUsed: opts.seed,
+    isAnimaticFallback: true,
+  };
 }
 
 /**
