@@ -803,7 +803,7 @@ async function runComfyTxt2Img({
   const { prompt_id: promptId } = await queueRes.json();
   if (!promptId) throw new Error('ComfyUI did not return prompt_id');
 
-  const deadline = Date.now() + 90_000;
+  const deadline = Date.now() + 180_000;
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 900));
     const histRes = await fetch(`${comfyUiUrl}/history/${promptId}`);
@@ -825,7 +825,7 @@ async function runComfyTxt2Img({
       };
     }
   }
-  throw new Error('ComfyUI generation timed out after 90s');
+  throw new Error('ComfyUI generation timed out after 180s');
 }
 
 async function runComfyVideoWorkflow({
