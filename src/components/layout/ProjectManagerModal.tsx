@@ -24,7 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
-import { AppLogo } from '../ui/AppLogo';
+import { AppLogo, BrandWordmark } from '../ui/AppLogo';
 import { exportFullProjectJson } from '../../utils/exporters';
 import {
   exportNativeCxStudioPackage,
@@ -293,8 +293,9 @@ export function ProjectManagerModal({
           <div className="flex items-center gap-3 min-w-0">
             <AppLogo size={32} />
             <div className="min-w-0">
-              <div className="text-sm font-semibold text-white tracking-tight truncate">
-                Creator X Studio — Home &amp; Project Manager
+              <div className="text-sm font-semibold text-white tracking-tight truncate flex items-center gap-1.5">
+                <BrandWordmark markSize={15} />
+                <span>— Home &amp; Project Manager</span>
               </div>
               <div className="text-[11px] text-zinc-400 flex items-center gap-2 truncate">
                 <span className="flex items-center gap-1">

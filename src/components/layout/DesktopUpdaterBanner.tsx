@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BrandWordmark } from '../ui/AppLogo';
 import { APP_SEMVER, isNewerVersion } from '../../utils/updaterUtils';
 
 interface UpdateStatusPayload {
@@ -151,8 +152,9 @@ export function DesktopUpdaterBanner() {
             <p className="text-[14px] font-normal text-zinc-200 tracking-wide">
               {headingLabel}
             </p>
-            <h2 className="text-[26px] sm:text-[30px] font-normal tracking-tight text-white leading-tight">
-              Creator X Studio {displayVersion}
+            <h2 className="text-[26px] sm:text-[30px] font-normal tracking-tight text-white leading-tight flex items-center gap-2">
+              <BrandWordmark markSize={26} />
+              {displayVersion && <span>{displayVersion}</span>}
             </h2>
             {status.message && (
               <p className="text-[12px] text-zinc-300/90 leading-snug pt-1">

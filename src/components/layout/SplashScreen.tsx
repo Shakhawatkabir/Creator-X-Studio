@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import { AppLogo } from '../ui/AppLogo';
+import { AppLogo, BrandWordmark } from '../ui/AppLogo';
 import { APP_DISPLAY_VERSION, APP_SEMVER, SPLASH_BOOT_PHASES } from '../../utils/updaterUtils';
 
 interface SplashScreenProps {
@@ -88,9 +88,11 @@ export function SplashScreen({ mode = 'loading', onComplete }: SplashScreenProps
         {/* Top-Right Studio Brand Mark (+ Close button in About mode) */}
         <div className="absolute top-6 right-7 flex items-center gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="text-[15px] font-light tracking-tight text-white/90">
-              Creator X
-            </span>
+            <BrandWordmark
+              markSize={14}
+              showStudio={false}
+              className="text-[15px] font-light tracking-tight text-white/90"
+            />
             <AppLogo size={26} />
           </div>
           {mode === 'about' && (
@@ -112,7 +114,7 @@ export function SplashScreen({ mode = 'loading', onComplete }: SplashScreenProps
 
           <div className="space-y-1.5">
             <h1 className="text-[32px] sm:text-[38px] font-bold tracking-tight text-white leading-[1.08]">
-              Creator X Studio
+              <BrandWordmark markSize={34} />
             </h1>
             <p className="text-[18px] sm:text-[21px] font-light tracking-[0.26em] text-zinc-200 uppercase">
               STUDIO {APP_DISPLAY_VERSION}

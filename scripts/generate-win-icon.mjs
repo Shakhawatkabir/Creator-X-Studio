@@ -1,6 +1,6 @@
 /**
  * Pure Node.js generator for Creator X Studio's Windows app icon (`build/icon.png` + `build/icon.ico`).
- * Matches the unified Creator X Studio logo (dark graphite rounded tile + white/crimson X + center dot).
+ * Matches the unified Creator X Studio logo (dark graphite rounded tile + red geometric ribbon emblem).
  * Zero external dependencies — embeds a crisp 256x256 PNG directly inside the Windows ICO container.
  */
 import fs from 'node:fs';
@@ -21,19 +21,34 @@ function setPixel(x, y, r, g, b, a) {
   pixels[i + 3] = Math.min(255, Math.round(a + pixels[i + 3] * inv));
 }
 
-function distToSegment(px, py, x1, y1, x2, y2) {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const lenSq = dx * dx + dy * dy;
-  const t = lenSq === 0 ? 0 : Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
-  const cx = x1 + t * dx;
-  const cy = y1 + t * dy;
-  return Math.hypot(px - cx, py - cy);
+// 10-vertex geometric ribbon emblem transformed to 256x256 matching AppLogo (`translate(8.3, 8.3) scale(0.74)` in 64x64)
+const POLY = [
+  [10.5, 51],
+  [32, 13],
+  [53.5, 13],
+  [42.7, 32],
+  [40.8, 28.8],
+  [47.7, 16.5],
+  [34.0, 16.5],
+  [16.3, 47.5],
+  [30.2, 47.5],
+  [32.0, 51.0],
+].map(([px, py]) => [(8.3 + px * 0.74) * 4, (8.3 + py * 0.74) * 4]);
+
+function pointInPoly(px, py) {
+  let inside = false;
+  for (let i = 0, j = POLY.length - 1; i < POLY.length; j = i++) {
+    const [xi, yi] = POLY[i];
+    const [xj, yj] = POLY[j];
+    const intersect = yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
 }
 
 const margin = 8;
 const radius = 56;
-const strokeHalf = 13.5;
+const SUB = 4; // 4x4 supersampling for crisp anti-aliased edges
 
 for (let y = 0; y < SIZE; y++) {
   for (let x = 0; x < SIZE; x++) {
@@ -44,8 +59,8 @@ for (let y = 0; y < SIZE; y++) {
     if (outside <= 1) {
       const aa = Math.max(0, Math.min(1, 1 - outside));
       const grad = (x + y) / (SIZE * 2);
-      const bgR = Math.round(30 - grad * 16);
-      const bgG = Math.round(31 - grad * 16);
+      const bgR = Math.round(30 - grad * 17);
+      const bgG = Math.round(31 - grad * 17);
       const bgB = Math.round(36 - grad * 18);
       setPixel(x, y, bgR, bgG, bgB, Math.round(255 * aa));
 
@@ -54,30 +69,17 @@ for (let y = 0; y < SIZE; y++) {
       }
     }
 
-    const dL1 = distToSegment(x, y, 76, 72, 128, 128);
-    const dL2 = distToSegment(x, y, 128, 128, 76, 184);
-    const dL = Math.min(dL1, dL2);
-    if (dL <= strokeHalf + 1.2) {
-      const aa = Math.max(0, Math.min(1, strokeHalf + 1 - dL));
-      setPixel(x, y, 255, 255, 255, Math.round(255 * aa));
+    let hits = 0;
+    for (let sy = 0; sy < SUB; sy++) {
+      for (let sx = 0; sx < SUB; sx++) {
+        if (pointInPoly(x + (sx + 0.5) / SUB, y + (sy + 0.5) / SUB)) {
+          hits += 1;
+        }
+      }
     }
-
-    const dR1 = distToSegment(x, y, 180, 72, 128, 128);
-    const dR2 = distToSegment(x, y, 128, 128, 180, 184);
-    const dR = Math.min(dR1, dR2);
-    if (dR <= strokeHalf + 1.2) {
-      const aa = Math.max(0, Math.min(1, strokeHalf + 1 - dR));
-      const g = (y - 72) / 112;
-      const r = Math.round(255 - g * 35);
-      const gr = Math.round(95 - g * 57);
-      const b = Math.round(109 - g * 71);
-      setPixel(x, y, r, gr, b, Math.round(255 * aa));
-    }
-
-    const dc = Math.hypot(x - 128, y - 128);
-    if (dc <= 15) {
-      const aa = Math.max(0, Math.min(1, 15 - dc));
-      setPixel(x, y, 255, 255, 255, Math.round(255 * aa));
+    if (hits > 0) {
+      const cov = hits / (SUB * SUB);
+      setPixel(x, y, 255, 10, 10, Math.round(255 * cov));
     }
   }
 }

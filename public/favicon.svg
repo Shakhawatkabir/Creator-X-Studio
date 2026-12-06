@@ -2,15 +2,11 @@
   <defs>
     <linearGradient id="cxLogoBg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#1E1F24"/>
-      <stop offset="100%" stop-color="#0E0F12"/>
-    </linearGradient>
-    <linearGradient id="cxLogoAccent" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#FF5F6D"/>
-      <stop offset="100%" stop-color="#DC2626"/>
+      <stop offset="100%" stop-color="#0D0E12"/>
     </linearGradient>
   </defs>
   <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#cxLogoBg)" stroke="rgba(255,255,255,0.16)" stroke-width="2.5"/>
-  <path d="M19 18L32 32L19 46" fill="none" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M45 18L32 32L45 46" fill="none" stroke="url(#cxLogoAccent)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="32" cy="32" r="3.5" fill="#FFFFFF"/>
+  <g transform="translate(8.3 8.3) scale(0.74)">
+    <path d="M10.5 51 L32 13 L53.5 13 L42.7 32 L40.8 28.8 L47.7 16.5 L34.0 16.5 L16.3 47.5 L30.2 47.5 L32.0 51 Z" fill="#FF0A0A"/>
+  </g>
 </svg>

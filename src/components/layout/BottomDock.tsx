@@ -1,6 +1,6 @@
 import { useMemo, type SVGProps } from 'react';
 import { useStudioStore } from '../../store/useStudioStore';
-import { AppLogo } from '../ui/AppLogo';
+import { AppLogo, BrandWordmark } from '../ui/AppLogo';
 import { evaluateAllDockTrafficLights } from '../../services/approvalEngine';
 import type { StudioPageId } from '../../types/studio';
 
@@ -193,9 +193,10 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
           title="Creator X Studio — Switch or Manage Projects"
         >
           <AppLogo size={17} />
-          <span className="text-[11px] font-semibold tracking-tight text-zinc-100 whitespace-nowrap">
-            Creator X Studio
-          </span>
+          <BrandWordmark
+            markSize={11}
+            className="text-[11px] font-semibold tracking-tight text-zinc-100"
+          />
         </button>
 
         {/* Center: Compact Studio Workflow Tabs + Proportionate 3-LED Traffic Lights */}
