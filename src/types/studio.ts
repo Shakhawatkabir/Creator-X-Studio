@@ -61,6 +61,7 @@ export interface StageApprovalRecord {
   stale?: boolean;
   staleReason?: string;
   note?: string;
+  affectedItemIds?: string[];
 }
 
 export interface ProductionWarning {
@@ -154,6 +155,8 @@ export interface ChatMessage {
 }
 
 export interface CharacterTurnaround {
+  fullBody?: string;
+  fullBodyMediaId?: string;
   front?: string;
   frontMediaId?: string;
   side?: string;
@@ -164,12 +167,28 @@ export interface CharacterTurnaround {
   expressionsMediaId?: string;
 }
 
+export interface CharacterReferenceVersionItem {
+  id: string;
+  slot: 'primary' | 'fullBody' | 'front' | 'side' | 'threeQuarter' | 'expressions';
+  url?: string;
+  mediaId?: string;
+  prompt: string;
+  seed: number;
+  model: string;
+  createdAt: string;
+  approved?: boolean;
+  source?: 'generated' | 'uploaded' | 'upscaled';
+}
+
 export interface CharacterOutfitVariant {
   id: string;
   name: string;
   description: string;
   imageUrl?: string;
   mediaId?: string;
+  sceneIds?: string[];
+  colorsAndMaterials?: string;
+  accessories?: string;
 }
 
 export interface CharacterProfile {
@@ -188,6 +207,7 @@ export interface CharacterProfile {
   upscaledImageUrl?: string;
   upscaledMediaId?: string;
   turnaround?: CharacterTurnaround;
+  referenceVersions?: CharacterReferenceVersionItem[];
   lockLevel?: 'unlocked' | 'soft' | 'hard';
   continuityRules?: string;
   facialTraits?: string;
@@ -197,7 +217,217 @@ export interface CharacterProfile {
   expressionGuidelines?: string;
   approvalStatus?: 'draft' | 'approved';
   outfitVariants?: CharacterOutfitVariant[];
+  stale?: boolean;
+  staleReason?: string;
   updatedAt: string;
+}
+
+export interface IdeaCorrectionReport {
+  detectedCorrections: string[];
+  suggestedImprovements: string[];
+  ambiguities: string[];
+}
+
+export interface BlueprintCharacterRequirement {
+  id: string;
+  name: string;
+  role: string;
+  age: string;
+  appearanceSummary: string;
+  physicalCharacteristics: string;
+  personality: string;
+  wardrobeSummary: string;
+  voiceDirection: string;
+  sceneIds: string[];
+}
+
+export interface BlueprintShotPlan {
+  id: string;
+  scenePlanId: string;
+  shotOrder: number;
+  shotType: string;
+  cameraAngle: string;
+  lens: string;
+  focalPerspective: string;
+  cameraMovement: string;
+  characterBlocking: string;
+  subjectAction: string;
+  composition: string;
+  durationSec: number;
+  transition: SceneItem['transition'];
+  plannedCutType: 'Hard Cut' | 'Match Cut' | 'J-Cut / L-Cut' | 'Dissolve' | 'Smash Cut';
+  dialogue: string;
+  voiceoverCue: string;
+  musicCue: string;
+  sfxCue: string;
+  visualContinuityRefs: string[];
+  characterIds: string[];
+  visualPrompt?: string;
+}
+
+export interface BlueprintScenePlan {
+  id: string;
+  order: number;
+  title: string;
+  narrativePurpose: string;
+  description: string;
+  location: string;
+  timeOfDay: string;
+  durationSec: number;
+  requiredCharacterIds: string[];
+  environment: string;
+  props: string[];
+  lighting: string;
+  narrativeBeat: string;
+  continuityRequirements: string;
+  transition: SceneItem['transition'];
+  shotIds: string[];
+}
+
+export interface BlueprintEnvironmentPlan {
+  id: string;
+  name: string;
+  description: string;
+  stylingDetails: string;
+  backgroundDetails: string;
+  environmentalObjects: string[];
+  foregroundMidBackground: string;
+  lightingSetup: string;
+  timeOfDay: string;
+  sceneIds: string[];
+}
+
+export type BlueprintSectionKey =
+  | 'overview'
+  | 'refinedIdea'
+  | 'story'
+  | 'creativeDirection'
+  | 'scenePlans'
+  | 'shotPlans'
+  | 'characterRequirements'
+  | 'environmentPlan'
+  | 'wardrobeDirection'
+  | 'audioPlan'
+  | 'technicalSettings'
+  | 'productionNotes';
+
+export interface ProductionBlueprint {
+  id: string;
+  version: number;
+  label: string;
+  createdAt: string;
+  updatedAt: string;
+  originalIdea: string;
+  refinedIdea: string;
+  refinedMode: 'original-kept' | 'refined' | 'manual';
+  languageDetected: string;
+  corrections: IdeaCorrectionReport;
+  assumptions: string[];
+  overview: {
+    title: string;
+    logline: string;
+    genre: string;
+    subgenre: string;
+    coreMessage: string;
+  };
+  creativeDirection: {
+    tone: string;
+    narrativeStructure: NonNullable<CreativeBrief['narrativeStructure']>;
+    visualStyle: string;
+    cinematicRefs: string;
+    colorMood: string;
+    aspectRatio: StudioProject['aspectRatio'];
+    targetDurationSec: number;
+    audience: string;
+    platform: string;
+    language: string;
+  };
+  story: {
+    completeStory: string;
+    screenplay: string;
+    dialogueSummary: string;
+    narrationPlan: string;
+  };
+  characterRequirements: BlueprintCharacterRequirement[];
+  scenePlans: BlueprintScenePlan[];
+  shotPlans: BlueprintShotPlan[];
+  environmentPlan: BlueprintEnvironmentPlan[];
+  wardrobeDirection: {
+    overview: string;
+    continuityRules: string;
+  };
+  audioPlan: {
+    voiceDirection: string;
+    musicDirection: string;
+    soundEffectDirection: string;
+    dialoguePacing: string;
+  };
+  technicalSettings: {
+    aspectRatio: StudioProject['aspectRatio'];
+    fps: StudioProject['fps'];
+    resolution: string;
+    pacingNotes: string;
+    expectedEditorialCuts: number;
+    totalRuntimeSec: number;
+    shotDurationSumSec: number;
+  };
+  productionNotes: {
+    complexity: 'Low' | 'Moderate' | 'High Cinema';
+    productionRisks: string[];
+    continuityNotes: string[];
+  };
+  approvalMetadata: {
+    status: 'draft' | 'approved' | 'stale';
+    approvedAt?: string;
+    approvedVersion?: number;
+    staleFields?: string[];
+    dependentImpacts?: string[];
+  };
+}
+
+export interface SceneAppearancePlan {
+  id: string;
+  sceneId: string;
+  shotId?: string;
+  characterId: string;
+  outfit: string;
+  clothingColorsAndMaterials: string;
+  accessories: string;
+  hairState: string;
+  makeupDetails: string;
+  weatherOrDamageState: string;
+  emotionalExpression: string;
+  bodyPosture: string;
+  props: string;
+  characterPosition: string;
+  environmentInteraction: string;
+  continuityCarryOverNote?: string;
+  previewUrl?: string;
+  previewMediaId?: string;
+  approvalStatus?: 'draft' | 'approved';
+  stale?: boolean;
+  staleReason?: string;
+}
+
+export interface BlueprintChangeRequest {
+  id: string;
+  fromStage: 'characters' | 'storyboard';
+  sceneId?: string;
+  shotId?: string;
+  targetField: string;
+  requestedValue: string;
+  reason: string;
+  status: 'pending' | 'accepted' | 'dismissed';
+  createdAt: string;
+}
+
+export interface IdeaReferenceAttachment {
+  id: string;
+  name: string;
+  kind: 'image' | 'document' | 'note';
+  url?: string;
+  mediaId?: string;
+  note?: string;
 }
 
 export interface CreativeBrief {
@@ -225,6 +455,7 @@ export interface StoryVersionItem {
   logline: string;
   storyScript: string;
   creativeBrief?: CreativeBrief;
+  blueprintSnapshot?: ProductionBlueprint;
   createdAt: string;
   status: 'draft' | 'approved';
 }
@@ -462,8 +693,17 @@ export interface SceneItem {
   timeOfDay?: string;
   environmentRefUrl?: string;
   environmentRefMediaId?: string;
+  environmentDetails?: string;
+  props?: string;
+  characterBlocking?: string;
+  subjectAction?: string;
+  focalPerspective?: string;
+  sourceScenePlanId?: string;
+  sourceShotPlanId?: string;
   continuityNotes?: string;
   approvalStatus?: 'draft' | 'in_review' | 'approved';
+  stale?: boolean;
+  staleReason?: string;
   frameVersions?: FrameVersionItem[];
   videoVersions?: VideoVersionItem[];
 }
@@ -715,12 +955,15 @@ export interface EngineSettings {
 
 export interface StudioProject {
   id: string;
+  pipelineSchemaVersion?: number;
   title: string;
   logline: string;
   genre: string;
   aspectRatio: '16:9' | '9:16' | '1:1' | '2.39:1';
   fps: 24 | 30 | 60;
+  originalIdea?: string;
   ideaNotes: string;
+  ideaReferenceAttachments?: IdeaReferenceAttachment[];
   projectNotes?: string;
   timelineResolution?: string;
   pixelAspectRatio?: 'Square' | 'Cinemascope';
@@ -741,6 +984,10 @@ export interface StudioProject {
   markOutSec?: number | null;
   audioClips: AudioClipItem[];
   creativeBrief?: CreativeBrief;
+  productionBlueprint?: ProductionBlueprint;
+  blueprintVersions?: ProductionBlueprint[];
+  sceneAppearances?: SceneAppearancePlan[];
+  blueprintChangeRequests?: BlueprintChangeRequest[];
   conceptVariations?: { id: string; title: string; logline: string; pitch: string }[];
   storyVersions?: StoryVersionItem[];
   stageApprovals?: Partial<Record<PreProdStageId, StageApprovalRecord>>;

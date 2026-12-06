@@ -2,12 +2,18 @@ import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { DEFAULT_OPENROUTER_TASK_MODELS } from '../data/openrouterModels';
 import { persistImageSourceToVault } from '../utils/mediaDb';
+import {
+  CURRENT_PIPELINE_SCHEMA_VERSION,
+  migrateProjectToV42Pipeline,
+} from '../services/approvalEngine';
 import type {
   AgentPowerTier,
   AgentRunLog,
   AudioClipItem,
   AudioVersionItem,
+  BlueprintChangeRequest,
   CharacterProfile,
+  CharacterReferenceVersionItem,
   ChatMessage,
   ColorGradeSettings,
   ColorStillItem,
@@ -21,6 +27,8 @@ import type {
   OverlayClipItem,
   PreProdStageId,
   ProblemSolverLog,
+  ProductionBlueprint,
+  SceneAppearancePlan,
   SceneItem,
   StageApprovalRecord,
   StoryVersionItem,
@@ -367,6 +375,14 @@ function stripVolatileOrBase64Url(url?: string): string | undefined {
 export function sanitizeProjectForStorage(proj: StudioProject): StudioProject {
   return {
     ...proj,
+    ideaReferenceAttachments: proj.ideaReferenceAttachments?.map((att) => ({
+      ...att,
+      url: stripVolatileOrBase64Url(att.url),
+    })),
+    sceneAppearances: proj.sceneAppearances?.map((app) => ({
+      ...app,
+      previewUrl: stripVolatileOrBase64Url(app.previewUrl),
+    })),
     characters: proj.characters.map((c) => ({
       ...c,
       referenceImageUrl: stripVolatileOrBase64Url(c.referenceImageUrl),
@@ -374,12 +390,17 @@ export function sanitizeProjectForStorage(proj: StudioProject): StudioProject {
       turnaround: c.turnaround
         ? {
             ...c.turnaround,
+            fullBody: stripVolatileOrBase64Url(c.turnaround.fullBody),
             front: stripVolatileOrBase64Url(c.turnaround.front),
             side: stripVolatileOrBase64Url(c.turnaround.side),
             threeQuarter: stripVolatileOrBase64Url(c.turnaround.threeQuarter),
             expressions: stripVolatileOrBase64Url(c.turnaround.expressions),
           }
         : undefined,
+      referenceVersions: c.referenceVersions?.map((rv) => ({
+        ...rv,
+        url: stripVolatileOrBase64Url(rv.url),
+      })),
       outfitVariants: c.outfitVariants?.map((ov) => ({
         ...ov,
         imageUrl: stripVolatileOrBase64Url(ov.imageUrl),
@@ -674,6 +695,27 @@ interface StudioState {
   saveStoryVersion: (label?: string, status?: 'draft' | 'approved') => void;
   restoreStoryVersion: (versionId: string) => void;
   setStoryVersionStatus: (versionId: string, status: 'draft' | 'approved') => void;
+  updateProductionBlueprint: (
+    updater: Partial<ProductionBlueprint> | ((prev: ProductionBlueprint) => ProductionBlueprint),
+    dirtyFieldLabel?: string
+  ) => void;
+  saveBlueprintVersion: (label?: string) => void;
+  restoreBlueprintVersion: (versionId: string) => void;
+  appendCharacterReferenceVersion: (
+    charId: string,
+    version: Omit<CharacterReferenceVersionItem, 'id' | 'createdAt'>
+  ) => void;
+  upsertSceneAppearance: (plan: SceneAppearancePlan) => void;
+  updateSceneAppearance: (id: string, patch: Partial<SceneAppearancePlan>) => void;
+  propagateAppearanceStateForward: (
+    fromSceneId: string,
+    characterId: string,
+    weatherOrDamageState: string
+  ) => void;
+  addBlueprintChangeRequest: (
+    req: Omit<BlueprintChangeRequest, 'id' | 'createdAt' | 'status'>
+  ) => void;
+  resolveBlueprintChangeRequest: (id: string, action: 'accepted' | 'dismissed') => void;
   duplicateCharacter: (id: string) => void;
   appendSceneFrameVersion: (sceneId: string, version: Omit<FrameVersionItem, 'id' | 'createdAt'>) => void;
   appendSceneVideoVersion: (sceneId: string, version: Omit<VideoVersionItem, 'id' | 'createdAt'>) => void;
@@ -744,10 +786,13 @@ interface StudioState {
     genre: string;
     aspectRatio: StudioProject['aspectRatio'];
     ideaNotes: string;
+    originalIdea?: string;
     storyScript: string;
     characters: CharacterProfile[];
     scenes: SceneItem[];
     audioClips: AudioClipItem[];
+    productionBlueprint?: ProductionBlueprint;
+    sceneAppearances?: SceneAppearancePlan[];
   }) => void;
 
   addCharacter: (partial?: Partial<CharacterProfile>) => void;
@@ -1151,6 +1196,297 @@ export const useStudioStore = create<StudioState>()(
             updatedAt: nowIso(),
           };
           return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      updateProductionBlueprint: (updater, dirtyFieldLabel) =>
+        set((state) => {
+          const currentBp = state.project.productionBlueprint;
+          if (!currentBp) return state;
+          const nextBp: ProductionBlueprint =
+            typeof updater === 'function'
+              ? updater(currentBp)
+              : { ...currentBp, ...updater, updatedAt: nowIso() };
+          const staleFields = dirtyFieldLabel
+            ? Array.from(new Set([...(nextBp.approvalMetadata.staleFields ?? []), dirtyFieldLabel]))
+            : nextBp.approvalMetadata.staleFields;
+          const patchedBp: ProductionBlueprint = {
+            ...nextBp,
+            updatedAt: nowIso(),
+            approvalMetadata: {
+              ...nextBp.approvalMetadata,
+              staleFields,
+              status: dirtyFieldLabel && nextBp.approvalMetadata.status === 'approved'
+                ? 'stale'
+                : nextBp.approvalMetadata.status,
+            },
+          };
+          const nextApprovals = dirtyFieldLabel
+            ? markDownstreamStagesStale(
+                state.project.stageApprovals,
+                'brainstorm',
+                `IDEA Blueprint updated (${dirtyFieldLabel}) — review Cast & Board.`
+              )
+            : state.project.stageApprovals;
+
+          const updated: StudioProject = {
+            ...state.project,
+            pipelineSchemaVersion: CURRENT_PIPELINE_SCHEMA_VERSION,
+            title: patchedBp.overview.title,
+            logline: patchedBp.overview.logline,
+            genre: patchedBp.overview.genre,
+            originalIdea: patchedBp.originalIdea,
+            ideaNotes: patchedBp.refinedIdea,
+            storyScript: patchedBp.story.screenplay,
+            productionBlueprint: patchedBp,
+            stageApprovals: nextApprovals,
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      saveBlueprintVersion: (label) =>
+        set((state) => {
+          const bp = state.project.productionBlueprint;
+          if (!bp) return state;
+          const existing = state.project.blueprintVersions ?? [];
+          const nextVerNum = existing.length + 1;
+          const snapshot: ProductionBlueprint = {
+            ...bp,
+            id: uid('bpver'),
+            version: nextVerNum,
+            label: label?.trim() || `v${nextVerNum} Blueprint Snapshot`,
+            updatedAt: nowIso(),
+          };
+          const updated: StudioProject = {
+            ...state.project,
+            blueprintVersions: [snapshot, ...existing].slice(0, 20),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      restoreBlueprintVersion: (versionId) =>
+        set((state) => {
+          const snap = (state.project.blueprintVersions ?? []).find((v) => v.id === versionId);
+          if (!snap) return state;
+          const updated: StudioProject = {
+            ...state.project,
+            title: snap.overview.title,
+            logline: snap.overview.logline,
+            genre: snap.overview.genre,
+            originalIdea: snap.originalIdea,
+            ideaNotes: snap.refinedIdea,
+            storyScript: snap.story.screenplay,
+            productionBlueprint: { ...snap, updatedAt: nowIso() },
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      appendCharacterReferenceVersion: (charId, version) =>
+        set((state) => {
+          const entry: CharacterReferenceVersionItem = {
+            ...version,
+            id: uid('crver'),
+            createdAt: nowIso(),
+          };
+          const updated: StudioProject = {
+            ...state.project,
+            characters: state.project.characters.map((c) =>
+              c.id === charId
+                ? {
+                    ...c,
+                    referenceVersions: [entry, ...(c.referenceVersions ?? [])].slice(0, 24),
+                    updatedAt: nowIso(),
+                  }
+                : c
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      upsertSceneAppearance: (plan) =>
+        set((state) => {
+          const existing = state.project.sceneAppearances ?? [];
+          const hasMatch = existing.some(
+            (a) => a.id === plan.id || (a.sceneId === plan.sceneId && a.characterId === plan.characterId)
+          );
+          const nextApps = hasMatch
+            ? existing.map((a) =>
+                a.id === plan.id || (a.sceneId === plan.sceneId && a.characterId === plan.characterId)
+                  ? { ...a, ...plan }
+                  : a
+              )
+            : [...existing, plan];
+          const updated: StudioProject = {
+            ...state.project,
+            sceneAppearances: nextApps,
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      updateSceneAppearance: (id, patch) =>
+        set((state) => {
+          const target = (state.project.sceneAppearances ?? []).find((a) => a.id === id);
+          if (!target) return state;
+          const clearingStale = patch.stale === false && Object.keys(patch).length <= 2;
+          const nextScenes = clearingStale
+            ? state.project.scenes
+            : state.project.scenes.map((sc) =>
+                sc.id === target.sceneId && (sc.startFrame.imageUrl || sc.videoUrl)
+                  ? {
+                      ...sc,
+                      stale: true,
+                      staleReason: 'Cast wardrobe/appearance updated for this scene — review & regenerate frame.',
+                    }
+                  : sc
+              );
+          const nextApprovals = clearingStale
+            ? state.project.stageApprovals
+            : markDownstreamStagesStale(
+                state.project.stageApprovals,
+                'characters',
+                `Scene appearance modified for S${nextScenes.find((s) => s.id === target.sceneId)?.order ?? ''}.`
+              );
+          const updated: StudioProject = {
+            ...state.project,
+            stageApprovals: nextApprovals,
+            scenes: nextScenes,
+            sceneAppearances: (state.project.sceneAppearances ?? []).map((a) =>
+              a.id === id ? { ...a, ...patch } : a
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      propagateAppearanceStateForward: (fromSceneId, characterId, weatherOrDamageState) =>
+        set((state) => {
+          const startOrder =
+            state.project.scenes.find((s) => s.id === fromSceneId)?.order ?? 1;
+          const forwardIds = new Set(
+            state.project.scenes
+              .filter((s) => s.order >= startOrder && s.characterIds.includes(characterId))
+              .map((s) => s.id)
+          );
+          const nextApps = (state.project.sceneAppearances ?? []).map((a) =>
+            a.characterId === characterId && forwardIds.has(a.sceneId)
+              ? {
+                  ...a,
+                  weatherOrDamageState,
+                  continuityCarryOverNote:
+                    a.sceneId === fromSceneId
+                      ? a.continuityCarryOverNote
+                      : `Continuity propagated from S${startOrder}: ${weatherOrDamageState}`,
+                }
+              : a
+          );
+          const updated: StudioProject = {
+            ...state.project,
+            sceneAppearances: nextApps,
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      addBlueprintChangeRequest: (req) =>
+        set((state) => {
+          const created: BlueprintChangeRequest = {
+            ...req,
+            id: uid('bcreq'),
+            status: 'pending',
+            createdAt: nowIso(),
+          };
+          const updated: StudioProject = {
+            ...state.project,
+            blueprintChangeRequests: [created, ...(state.project.blueprintChangeRequests ?? [])].slice(0, 30),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      resolveBlueprintChangeRequest: (id, action) =>
+        set((state) => {
+          const target = (state.project.blueprintChangeRequests ?? []).find((r) => r.id === id);
+          let nextScenes = state.project.scenes;
+          let nextBp = state.project.productionBlueprint;
+
+          if (target && action === 'accepted') {
+            if (target.sceneId && (target.targetField === 'cameraAngle' || target.targetField === 'shotType')) {
+              nextScenes = state.project.scenes.map((sc) =>
+                sc.id === target.sceneId
+                  ? {
+                      ...sc,
+                      [target.targetField]: target.requestedValue,
+                      stale: Boolean(sc.startFrame.imageUrl || sc.videoUrl),
+                      staleReason: 'Accepted camera change request from CAST.',
+                    }
+                  : sc
+              );
+              if (nextBp) {
+                nextBp = {
+                  ...nextBp,
+                  shotPlans: nextBp.shotPlans.map((sh) =>
+                    sh.id === target.shotId || sh.id === target.sceneId
+                      ? { ...sh, [target.targetField]: target.requestedValue }
+                      : sh
+                  ),
+                };
+              }
+            }
+          }
+
+          const updated: StudioProject = {
+            ...state.project,
+            scenes: nextScenes,
+            productionBlueprint: nextBp,
+            blueprintChangeRequests: (state.project.blueprintChangeRequests ?? []).map((r) =>
+              r.id === id ? { ...r, status: action } : r
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
             project: updated,
             projects: syncProjectList(state.projects, updated),
           };
@@ -1584,26 +1920,39 @@ export const useStudioStore = create<StudioState>()(
       updateScene: (id, patch) =>
         set((state) => {
           const keys = Object.keys(patch) as (keyof SceneItem)[];
-          const touchedStoryboard = keys.some((k) => STORYBOARD_SCENE_FIELDS.has(k));
+          const isOnlyClearingStale = patch.stale === false && keys.length <= 2;
+          const touchedStoryboard = !isOnlyClearingStale && keys.some((k) => STORYBOARD_SCENE_FIELDS.has(k));
           const touchedFrames = keys.some((k) => k === 'startFrame' || k === 'endFrame');
+          const currentScene = state.project.scenes.find((s) => s.id === id);
           let nextApprovals = state.project.stageApprovals;
+          let injectedStalePatch: Partial<SceneItem> = {};
+
           if (touchedStoryboard) {
             nextApprovals = markDownstreamStagesStale(
               nextApprovals,
               'storyboard',
-              'Scene breakdown or script/audio cues changed after downstream approval.'
+              `Board shot "${currentScene?.title || id}" modified after downstream approval.`
             );
+            if (currentScene && (currentScene.startFrame.imageUrl || currentScene.videoUrl)) {
+              injectedStalePatch = {
+                stale: true,
+                staleReason: 'Shot details updated after frames/video were rendered — regenerate to sync.',
+              };
+            }
           } else if (touchedFrames) {
             nextApprovals = markDownstreamStagesStale(
               nextApprovals,
               'images',
-              'Scene start/end keyframe changed after Stage 05 approval.'
+              `Scene "${currentScene?.title || id}" start/end frame updated — verify Stage 05 Video.`
             );
           }
+
           const updated = {
             ...state.project,
             stageApprovals: nextApprovals,
-            scenes: state.project.scenes.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+            scenes: state.project.scenes.map((s) =>
+              s.id === id ? { ...s, ...injectedStalePatch, ...patch } : s
+            ),
             updatedAt: nowIso(),
           };
           return {
@@ -2004,17 +2353,33 @@ export const useStudioStore = create<StudioState>()(
 
       applyGeneratedPipeline: (payload) =>
         set((state) => {
+          const nextApprovals = markDownstreamStagesStale(
+            state.project.stageApprovals,
+            'brainstorm',
+            'IDEA ProductionBlueprint rebuilt — review Cast & downstream stages.'
+          );
+          const blueprint = payload.productionBlueprint;
+          const blueprintVersions = blueprint
+            ? [blueprint, ...(state.project.blueprintVersions ?? [])].slice(0, 20)
+            : state.project.blueprintVersions;
+
           const updated: StudioProject = {
             ...state.project,
+            pipelineSchemaVersion: CURRENT_PIPELINE_SCHEMA_VERSION,
             title: payload.title,
             logline: payload.logline,
             genre: payload.genre,
             aspectRatio: payload.aspectRatio,
             ideaNotes: payload.ideaNotes,
+            originalIdea: payload.originalIdea ?? state.project.originalIdea ?? payload.ideaNotes,
             storyScript: payload.storyScript,
             characters: payload.characters,
             scenes: payload.scenes,
             audioClips: payload.audioClips,
+            productionBlueprint: blueprint ?? state.project.productionBlueprint,
+            blueprintVersions,
+            sceneAppearances: payload.sceneAppearances ?? state.project.sceneAppearances,
+            stageApprovals: nextApprovals,
             updatedAt: nowIso(),
           };
           return {
@@ -2093,16 +2458,44 @@ export const useStudioStore = create<StudioState>()(
           const touchedIdentity = Object.keys(patch).some((k) =>
             CHARACTER_IDENTITY_FIELDS.has(k as keyof CharacterProfile)
           );
+          const targetChar = state.project.characters.find((c) => c.id === id);
           const nextApprovals = touchedIdentity
             ? markDownstreamStagesStale(
                 state.project.stageApprovals,
                 'characters',
-                'Character identity or visual reference changed after downstream approval.'
+                `Character "${targetChar?.name || id}" identity or visual reference updated after downstream approval.`
               )
             : state.project.stageApprovals;
+
+          // Precision invalidation: mark ONLY scenes & sceneAppearances referencing this character
+          const nextScenes = touchedIdentity
+            ? state.project.scenes.map((sc) =>
+                sc.characterIds.includes(id)
+                  ? {
+                      ...sc,
+                      stale: true,
+                      staleReason: `Cast identity/reference changed for "${targetChar?.name || id}" — regenerate shot to maintain consistency.`,
+                    }
+                  : sc
+              )
+            : state.project.scenes;
+          const nextAppearances = touchedIdentity
+            ? state.project.sceneAppearances?.map((app) =>
+                app.characterId === id
+                  ? {
+                      ...app,
+                      stale: true,
+                      staleReason: 'Base character traits or portrait changed — verify scene look.',
+                    }
+                  : app
+              )
+            : state.project.sceneAppearances;
+
           const updated = {
             ...state.project,
             stageApprovals: nextApprovals,
+            scenes: nextScenes,
+            sceneAppearances: nextAppearances,
             characters: state.project.characters.map((c) =>
               c.id === id ? { ...c, ...patch, updatedAt: nowIso() } : c
             ),
@@ -2256,6 +2649,14 @@ export const useStudioStore = create<StudioState>()(
           if (Object.keys(urlMap).length === 0) return state;
           const hydrateProj = (p: StudioProject): StudioProject => ({
             ...p,
+            ideaReferenceAttachments: p.ideaReferenceAttachments?.map((att) =>
+              att.mediaId && urlMap[att.mediaId] ? { ...att, url: urlMap[att.mediaId] } : att
+            ),
+            sceneAppearances: p.sceneAppearances?.map((app) =>
+              app.previewMediaId && urlMap[app.previewMediaId]
+                ? { ...app, previewUrl: urlMap[app.previewMediaId] }
+                : app
+            ),
             characters: p.characters.map((c) => ({
               ...c,
               ...(c.referenceMediaId && urlMap[c.referenceMediaId]
@@ -2268,6 +2669,9 @@ export const useStudioStore = create<StudioState>()(
                 ? {
                     turnaround: {
                       ...c.turnaround,
+                      ...(c.turnaround.fullBodyMediaId && urlMap[c.turnaround.fullBodyMediaId]
+                        ? { fullBody: urlMap[c.turnaround.fullBodyMediaId] }
+                        : {}),
                       ...(c.turnaround.frontMediaId && urlMap[c.turnaround.frontMediaId]
                         ? { front: urlMap[c.turnaround.frontMediaId] }
                         : {}),
@@ -2283,6 +2687,9 @@ export const useStudioStore = create<StudioState>()(
                     },
                   }
                 : {}),
+              referenceVersions: c.referenceVersions?.map((rv) =>
+                rv.mediaId && urlMap[rv.mediaId] ? { ...rv, url: urlMap[rv.mediaId] } : rv
+              ),
               outfitVariants: c.outfitVariants?.map((ov) =>
                 ov.mediaId && urlMap[ov.mediaId] ? { ...ov, imageUrl: urlMap[ov.mediaId] } : ov
               ),
@@ -2429,11 +2836,11 @@ export const useStudioStore = create<StudioState>()(
 
       importProjectJson: (incoming) =>
         set((state) => {
-          const normalized: StudioProject = {
+          const normalized: StudioProject = migrateProjectToV42Pipeline({
             ...incoming,
             id: incoming.id || uid('proj'),
             updatedAt: nowIso(),
-          };
+          });
           return {
             project: normalized,
             projects: syncProjectList(state.projects, normalized),
@@ -2442,6 +2849,7 @@ export const useStudioStore = create<StudioState>()(
             playheadSec: 0,
             selectedSceneId: normalized.scenes[0]?.id ?? null,
             selectedCharacterId: normalized.characters[0]?.id ?? null,
+            activePage: 'brainstorm',
           };
         }),
 
@@ -2480,18 +2888,20 @@ export const useStudioStore = create<StudioState>()(
         };
         const rawProjects =
           Array.isArray(p.projects) && p.projects.length > 0 ? p.projects : currentState.projects;
-        const mergedProjects = p.project ? syncProjectList(rawProjects, p.project) : rawProjects;
-        const targetId = p.activeProjectId || p.project?.id || mergedProjects[0]?.id;
+        const migratedProjects = (p.project ? syncProjectList(rawProjects, p.project) : rawProjects).map(
+          migrateProjectToV42Pipeline
+        );
+        const targetId = p.activeProjectId || p.project?.id || migratedProjects[0]?.id;
         const activeProject =
-          mergedProjects.find((proj) => proj.id === targetId) ||
-          mergedProjects[0] ||
-          currentState.project;
+          migratedProjects.find((proj) => proj.id === targetId) ||
+          migratedProjects[0] ||
+          migrateProjectToV42Pipeline(currentState.project);
         const { project: _legacyDuplicate, ...restPersisted } = p;
         void _legacyDuplicate;
         return {
           ...currentState,
           ...restPersisted,
-          projects: mergedProjects,
+          projects: migratedProjects,
           project: activeProject,
           selectedSceneId: activeProject.scenes[0]?.id ?? null,
           selectedCharacterId: activeProject.characters[0]?.id ?? null,

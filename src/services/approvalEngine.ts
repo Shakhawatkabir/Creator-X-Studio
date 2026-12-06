@@ -1,9 +1,14 @@
 import { validatePromptRequest } from './promptDoctor';
+import {
+  buildSceneAppearancesFromBlueprint,
+  synthesizeBlueprintFromLegacyProject,
+} from './flowPipeline';
 import type {
   GenerationTaskItem,
   PreProdStageId,
   ProductionWarning,
   SignalColor,
+  StageApprovalRecord,
   StageLifecycleState,
   StageValidationReport,
   StudioPageId,
@@ -79,6 +84,74 @@ export function isStageLocked(project: StudioProject, stage: PreProdStageId): St
   }
 
   return { locked: false };
+}
+
+export const CURRENT_PIPELINE_SCHEMA_VERSION = 42;
+
+/**
+ * Safely migrates legacy pre-v4.2 projects (where Board preceded Cast) to the
+ * deterministic IDEA -> CAST -> BOARD -> IMAGE -> VIDEO workflow.
+ * - Preserves all characters, scenes, frames, videos, prompts, media IDs, and audio.
+ * - Revalidates historical stageApprovals so upstream Cast gaps mark Board/Image/Video stale.
+ * - Synthesizes a valid ProductionBlueprint if one does not yet exist.
+ */
+export function migrateProjectToV42Pipeline(project: StudioProject): StudioProject {
+  if ((project.pipelineSchemaVersion ?? 0) >= CURRENT_PIPELINE_SCHEMA_VERSION && project.productionBlueprint) {
+    return project;
+  }
+
+  const prevApprovals = { ...(project.stageApprovals ?? {}) };
+  const nextApprovals: Partial<Record<PreProdStageId, StageApprovalRecord>> = {};
+  let upstreamOk = true;
+
+  for (const st of PRE_PROD_STAGE_ORDER) {
+    const rec = prevApprovals[st];
+    if (!rec) {
+      upstreamOk = false;
+      continue;
+    }
+    if (!upstreamOk && rec.approved) {
+      nextApprovals[st] = {
+        ...rec,
+        approved: false,
+        status: 'stale',
+        stale: true,
+        staleReason:
+          rec.staleReason ||
+          `Migrated to IDEA -> CAST -> BOARD order: verify ${STAGE_LABELS[PRE_PROD_STAGE_ORDER[PRE_PROD_STAGE_ORDER.indexOf(st) - 1]]} before re-approving ${STAGE_LABELS[st]}.`,
+      };
+      continue;
+    }
+    nextApprovals[st] = rec;
+    if (!rec.approved || rec.stale) {
+      upstreamOk = false;
+    }
+  }
+
+  const blueprint = project.productionBlueprint ?? synthesizeBlueprintFromLegacyProject(project);
+  const migratedScenes = project.scenes.map((sc, idx) => ({
+    ...sc,
+    order: typeof sc.order === 'number' && sc.order > 0 ? sc.order : idx + 1,
+    sourceScenePlanId: sc.sourceScenePlanId ?? blueprint.scenePlans[idx]?.id ?? blueprint.scenePlans[0]?.id,
+    sourceShotPlanId: sc.sourceShotPlanId ?? blueprint.shotPlans[idx]?.id ?? sc.id,
+  }));
+
+  const sceneAppearances =
+    project.sceneAppearances && project.sceneAppearances.length > 0
+      ? project.sceneAppearances
+      : project.characters.length > 0 && migratedScenes.length > 0
+        ? buildSceneAppearancesFromBlueprint(blueprint, project.characters, migratedScenes)
+        : [];
+
+  return {
+    ...project,
+    pipelineSchemaVersion: CURRENT_PIPELINE_SCHEMA_VERSION,
+    originalIdea: project.originalIdea || project.ideaNotes || project.logline || '',
+    stageApprovals: nextApprovals,
+    productionBlueprint: blueprint,
+    scenes: migratedScenes,
+    sceneAppearances,
+  };
 }
 
 function makeWarning(
@@ -247,7 +320,74 @@ export function evaluateStageValidation(
           title: 'Aspect ratio mismatch between Brief (16:9) and Notes (9:16 vertical)',
           description: 'Notes mention vertical 9:16 framing while project aspect ratio is set to 16:9.',
           possibleCause: 'Target platform was changed without updating project aspect ratio.',
-          recommendedAction: 'Align Project Aspect Ratio with target platform before Storyboarding.',
+          recommendedAction: 'Align Project Aspect Ratio with target platform before CAST.',
+        })
+      );
+    }
+
+    // Blueprint Scene vs Shot plan + runtime reconciliation check
+    const bp = project.productionBlueprint;
+    if (bp) {
+      if (bp.scenePlans.length === 0 || bp.shotPlans.length === 0) {
+        blockers.push(
+          makeWarning(project.id, stage, {
+            id: 'bs_blueprint_plans_missing',
+            severity: 'critical',
+            title: 'ProductionBlueprint missing structured ScenePlans or ShotPlans',
+            description: 'Stage 01 IDEA must plan scenes, shots, and camera setups before CAST begins.',
+            possibleCause: 'Blueprint sections were cleared or not generated yet.',
+            recommendedAction: 'Click Build Blueprint in Stage 01 IDEA.',
+          })
+        );
+      } else {
+        passedChecks.push(
+          `Structured blueprint ready (${bp.scenePlans.length} scenes · ${bp.shotPlans.length} shots · ${bp.technicalSettings.expectedEditorialCuts} cuts)`
+        );
+        const targetRt = bp.creativeDirection.targetDurationSec;
+        const shotSum = bp.shotPlans.reduce((a, sh) => a + sh.durationSec, 0);
+        if (Math.abs(shotSum - targetRt) > 5) {
+          warnings.push(
+            makeWarning(project.id, stage, {
+              id: 'bs_runtime_drift',
+              severity: 'warning',
+              title: `Shot durations (${shotSum}s) differ from target runtime (${targetRt}s)`,
+              description: 'Total shot durations should reconcile closely with target duration.',
+              possibleCause: 'Individual shot durations were edited without updating runtime target.',
+              recommendedAction: 'Reconcile durations in Shot & Camera Plan or update Target Duration.',
+            })
+          );
+        } else {
+          passedChecks.push(`Runtime reconciled (${shotSum}s / ${targetRt}s target)`);
+        }
+
+        const missingCam = bp.shotPlans.filter((sh) => !sh.cameraAngle?.trim() || !sh.shotType?.trim());
+        if (missingCam.length > 0) {
+          blockers.push(
+            makeWarning(project.id, stage, {
+              id: 'bs_camera_plan_gap',
+              severity: 'critical',
+              title: `${missingCam.length} shot(s) missing camera angle or shot type`,
+              description: 'Every ShotPlan must define framing and camera angle for CAST & BOARD alignment.',
+              possibleCause: 'Shot & Camera Plan table is incomplete.',
+              recommendedAction: 'Specify camera angles inside Shot & Camera Plan tab.',
+            })
+          );
+        } else {
+          passedChecks.push('Camera & lens plan defined across all shots');
+        }
+      }
+    }
+
+    const pendingChangeReqs = (project.blueprintChangeRequests ?? []).filter((r) => r.status === 'pending');
+    if (pendingChangeReqs.length > 0) {
+      warnings.push(
+        makeWarning(project.id, stage, {
+          id: 'bs_change_requests_pending',
+          severity: 'warning',
+          title: `${pendingChangeReqs.length} blueprint change request(s) from Cast awaiting review`,
+          description: pendingChangeReqs[0].reason,
+          possibleCause: 'CAST workspace requested a camera angle or scene adjustment.',
+          recommendedAction: 'Review and accept/dismiss requests in Blueprint Inspector.',
         })
       );
     }
@@ -257,14 +397,14 @@ export function evaluateStageValidation(
         makeWarning(project.id, stage, {
           id: 'sb_no_scenes',
           severity: 'critical',
-          title: 'Storyboard has zero scenes',
-          description: 'Storyboard requires at least one ordered scene shot plan.',
-          possibleCause: 'All scenes were deleted or Brainstorm outline failed.',
-          recommendedAction: 'Generate Storyboard shots or add a scene.',
+          title: 'Board has zero shots',
+          description: 'Board requires at least one ordered scene shot plan from IDEA & CAST.',
+          possibleCause: 'All scenes were deleted or Blueprint generation failed.',
+          recommendedAction: 'Generate Board shots or add a shot.',
         })
       );
     } else {
-      passedChecks.push(`${project.scenes.length} ordered storyboard scenes present`);
+      passedChecks.push(`${project.scenes.length} ordered storyboard shots present`);
     }
 
     const charIds = new Set(project.characters.map((c) => c.id));
@@ -272,18 +412,20 @@ export function evaluateStageValidation(
     let missingCoreSceneFields = 0;
     let missingPromptDetails = 0;
     let missingAudioCues = 0;
+    let staleShotCount = 0;
 
     project.scenes.forEach((sc, idx) => {
+      if (sc.stale) staleShotCount += 1;
       if (sc.order !== idx + 1) {
         blockers.push(
           makeWarning(project.id, stage, {
             id: `sb_order_${sc.id}`,
             severity: 'critical',
             sceneId: sc.id,
-            title: `Scene #${idx + 1} order mismatch`,
-            description: `Scene "${sc.title}" reports order ${sc.order} instead of ${idx + 1}.`,
-            possibleCause: 'Scene list was mutated outside reorder action.',
-            recommendedAction: 'Reorder or save scene sequence in Storyboard.',
+            title: `Shot #${idx + 1} order mismatch`,
+            description: `Shot "${sc.title}" reports order ${sc.order} instead of ${idx + 1}.`,
+            possibleCause: 'Shot list was mutated outside reorder action.',
+            recommendedAction: 'Reorder or save sequence in Board.',
           })
         );
       }
@@ -295,10 +437,10 @@ export function evaluateStageValidation(
             id: `sb_missing_${sc.id}`,
             severity: 'critical',
             sceneId: sc.id,
-            title: `Scene ${idx + 1} missing required production info`,
-            description: `Scene "${sc.title || `#${idx + 1}`}" needs title, visual action description, and positive duration.`,
-            possibleCause: 'Incomplete AI breakdown or cleared inspector fields.',
-            recommendedAction: 'Fill Scene Title, Action Description, and Duration in Inspector.',
+            title: `Shot ${idx + 1} missing required production info`,
+            description: `Shot "${sc.title || `#${idx + 1}`}" needs title, action description, and positive duration.`,
+            possibleCause: 'Incomplete breakdown or cleared inspector fields.',
+            recommendedAction: 'Fill Title, Action Description, and Duration in Inspector.',
           })
         );
       }
@@ -310,10 +452,10 @@ export function evaluateStageValidation(
             id: `sb_orphan_char_${sc.id}`,
             severity: 'critical',
             sceneId: sc.id,
-            title: `Scene ${idx + 1} links deleted/unknown character ID`,
-            description: `Scene "${sc.title}" references a character profile that no longer exists.`,
-            possibleCause: 'Character was deleted after scene assignment.',
-            recommendedAction: 'Unlink missing character tag or restore character.',
+            title: `Shot ${idx + 1} links removed character ID`,
+            description: `Shot "${sc.title}" references a character no longer in CAST.`,
+            possibleCause: 'Character was deleted after assignment.',
+            recommendedAction: 'Unlink removed character or restore in CAST.',
           })
         );
       }
@@ -327,8 +469,21 @@ export function evaluateStageValidation(
       }
     });
 
+    if (staleShotCount > 0) {
+      warnings.push(
+        makeWarning(project.id, stage, {
+          id: 'sb_stale_shots',
+          severity: 'warning',
+          title: `${staleShotCount} shot(s) marked STALE after upstream CAST/IDEA edits`,
+          description: 'Upstream character or blueprint edits may affect these shots; review & regenerate affected shots.',
+          possibleCause: 'Cast appearance, character traits, or IDEA blueprint changed.',
+          recommendedAction: 'Regenerate flagged stale shots or confirm unchanged shots.',
+        })
+      );
+    }
+
     if (missingCoreSceneFields === 0 && project.scenes.length > 0 && !hasOrphanChar) {
-      passedChecks.push('Scene sequence, metadata, and character relationships validated');
+      passedChecks.push('Shot sequence, camera plan alignment, and character links validated');
     }
 
     if (missingPromptDetails > 0) {
@@ -336,10 +491,10 @@ export function evaluateStageValidation(
         makeWarning(project.id, stage, {
           id: 'sb_cam_light',
           severity: 'warning',
-          title: `${missingPromptDetails} scene(s) missing camera move or lighting direction`,
+          title: `${missingPromptDetails} shot(s) missing camera move or lighting direction`,
           description: 'Explicit camera & lighting improve keyframe & video continuity.',
           possibleCause: 'Shot Inspector fields left blank.',
-          recommendedAction: 'Run AI Shot Polish or specify Camera/Lighting.',
+          recommendedAction: 'Specify Camera/Lighting in Shot Inspector.',
         })
       );
     }
@@ -349,8 +504,8 @@ export function evaluateStageValidation(
         makeWarning(project.id, stage, {
           id: 'sb_audio_cues',
           severity: 'warning',
-          title: `${missingAudioCues} scene(s) have no VO, dialogue, SFX, or music cues`,
-          description: 'Stage 05 audio synthesis works best when every scene lists sound or dialogue intent.',
+          title: `${missingAudioCues} shot(s) have no VO, dialogue, SFX, or music cues`,
+          description: 'Stage 05 audio synthesis works best when shots list sound or dialogue intent.',
           possibleCause: 'Audio cues not planned yet.',
           recommendedAction: 'Add SFX/Music/VO cues in Shot Inspector or skip later in Stage 05.',
         })
@@ -358,15 +513,16 @@ export function evaluateStageValidation(
     }
   } else if (stage === 'characters') {
     const referencedCharIds = new Set(project.scenes.flatMap((s) => s.characterIds));
-    if (project.characters.length === 0 && referencedCharIds.size > 0) {
+    const bpReqCount = project.productionBlueprint?.characterRequirements?.length ?? 0;
+    if (project.characters.length === 0 && (referencedCharIds.size > 0 || bpReqCount > 0)) {
       blockers.push(
         makeWarning(project.id, stage, {
           id: 'ch_missing_cast',
           severity: 'critical',
-          title: 'Storyboard references characters, but Character Bible is empty',
-          description: 'Linked characters must be defined and visually referenced before generating Images.',
-          possibleCause: 'Characters were not extracted from script.',
-          recommendedAction: 'Click AI Extract Characters or add cast manually.',
+          title: 'IDEA blueprint defines characters, but CAST bible is empty',
+          description: 'Required cast members from IDEA must be defined and visually referenced before BOARD.',
+          possibleCause: 'Characters have not been extracted from IDEA yet.',
+          recommendedAction: 'Click Sync Cast from IDEA or add cast profiles manually.',
         })
       );
     } else if (project.characters.length === 0) {
@@ -386,7 +542,9 @@ export function evaluateStageValidation(
           ch.referenceImageUrl ||
             ch.referenceMediaId ||
             ch.turnaround?.front ||
-            ch.turnaround?.frontMediaId
+            ch.turnaround?.frontMediaId ||
+            ch.turnaround?.fullBody ||
+            ch.turnaround?.fullBodyMediaId
         );
         if (!ch.name.trim() || (!ch.appearance.trim() && !ch.visualPrompt.trim())) {
           blockers.push(
@@ -394,10 +552,10 @@ export function evaluateStageValidation(
               id: `ch_incomplete_${ch.id}`,
               severity: 'critical',
               assetId: ch.id,
-              title: `Character "${ch.name || 'Unnamed'}" missing identity traits`,
-              description: 'Name and physical appearance / visual prompt are required for consistent rendering.',
+              title: `Cast member "${ch.name || 'Unnamed'}" missing identity traits`,
+              description: 'Name and physical appearance / visual prompt are required before BOARD.',
               possibleCause: 'Character profile fields are blank.',
-              recommendedAction: 'Complete Character Bible fields in Stage 03.',
+              recommendedAction: 'Complete Character Bible fields in Stage 02 CAST.',
             })
           );
         }
@@ -408,10 +566,10 @@ export function evaluateStageValidation(
               id: `ch_noref_${ch.id}`,
               severity: 'critical',
               assetId: ch.id,
-              title: `Cast character "${ch.name}" lacks a visual reference image`,
-              description: 'Characters assigned to scenes require a generated or uploaded main/front reference portrait.',
-              possibleCause: 'Reference turnaround has not been rendered yet.',
-              recommendedAction: 'Generate Main Portrait or Front Turnaround in Characters.',
+              title: `Cast member "${ch.name}" lacks a visual reference image`,
+              description: 'Characters assigned to scenes require a generated or uploaded main/front portrait.',
+              possibleCause: 'Reference portrait has not been rendered yet.',
+              recommendedAction: 'Generate Main Portrait or Front View in CAST.',
             })
           );
         } else if (hasRefImg && ch.approvalStatus !== 'approved') {
@@ -420,15 +578,14 @@ export function evaluateStageValidation(
               id: `ch_unapproved_${ch.id}`,
               severity: 'warning',
               assetId: ch.id,
-              title: `Character "${ch.name}" reference not marked Approved`,
-              description: 'Lock and approve reference image to enforce strict visual conditioning in Stage 04.',
-              possibleCause: 'User has not clicked Approve & Lock Identity.',
+              title: `Cast member "${ch.name}" reference awaiting explicit approval`,
+              description: 'Approve reference portrait to lock identity consistency before BOARD.',
+              possibleCause: 'User has not marked portrait Approved.',
               recommendedAction: 'Inspect portrait in Full-Screen Viewer and mark Approved.',
             })
           );
         }
 
-        // Hard-Lock consistency check
         if (ch.lockLevel === 'hard') {
           const promptCheck = validatePromptRequest({
             prompt: ch.visualPrompt,
@@ -452,8 +609,54 @@ export function evaluateStageValidation(
           }
         }
       }
+
+      // Scene-specific appearance & sequential weather/damage continuity validation
+      const appearances = project.sceneAppearances ?? [];
+      const scenesWithCast = project.scenes.filter((s) => s.characterIds.length > 0);
+      if (scenesWithCast.length > 0 && appearances.length === 0) {
+        warnings.push(
+          makeWarning(project.id, stage, {
+            id: 'ch_no_scene_appearances',
+            severity: 'warning',
+            title: 'Scene-specific wardrobe & appearance plans not generated',
+            description: 'Generate per-scene appearances so wardrobe, hair, and weather states stay continuous in BOARD.',
+            possibleCause: 'Scene Appearance matrix has not been initialized yet.',
+            recommendedAction: 'Click Sync Appearances in CAST -> Scene Appearances tab.',
+          })
+        );
+      } else if (appearances.length > 0) {
+        passedChecks.push(`Scene-specific wardrobe & continuity configured (${appearances.length} entries)`);
+        // Check sequential continuity carryover per character
+        for (const ch of project.characters) {
+          const charApps = project.scenes
+            .map((sc) => ({ sc, app: appearances.find((a) => a.sceneId === sc.id && a.characterId === ch.id) }))
+            .filter((x) => Boolean(x.app));
+          for (let i = 1; i < charApps.length; i += 1) {
+            const prev = charApps[i - 1];
+            const curr = charApps[i];
+            const prevWetOrDmg = /wet|rain|soaked|torn|blood|dust|mud|snow/i.test(prev.app?.weatherOrDamageState || '');
+            const currClean = /clean|intact/i.test(curr.app?.weatherOrDamageState || '');
+            const explained = /change|fresh|dry|clean clothes/i.test(`${curr.sc.description} ${curr.app?.continuityCarryOverNote || ''}`);
+            if (prevWetOrDmg && currClean && !explained) {
+              warnings.push(
+                makeWarning(project.id, stage, {
+                  id: `ch_cont_${ch.id}_${curr.sc.id}`,
+                  severity: 'warning',
+                  sceneId: curr.sc.id,
+                  assetId: ch.id,
+                  title: `Continuity alert: ${ch.name} weather/damage state reset in S${curr.sc.order}`,
+                  description: `S${prev.sc.order} has "${prev.app?.weatherOrDamageState}", while S${curr.sc.order} resets to Clean without wardrobe change noted.`,
+                  possibleCause: 'Scene state did not carry forward from previous scene.',
+                  recommendedAction: 'Propagate state forward in Scene Appearances or document costume change.',
+                })
+              );
+            }
+          }
+        }
+      }
+
       if (blockers.length === 0) {
-        passedChecks.push(`Character Bible & visual references verified (${project.characters.length} profiles)`);
+        passedChecks.push(`Character Bible, visual refs & IDEA alignment verified (${project.characters.length} cast)`);
       }
     }
   } else if (stage === 'images') {

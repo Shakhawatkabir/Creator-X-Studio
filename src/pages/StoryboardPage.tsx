@@ -201,18 +201,33 @@ export function StoryboardPage() {
   const handleGenerateFrame = async (scene: SceneItem) => {
     if (generatingIds[scene.id]) return;
     setGeneratingIds((m) => ({ ...m, [scene.id]: true }));
+    const sceneAppearanceList = project.sceneAppearances ?? [];
     const linkedChars = project.characters
       .filter((c) => scene.characterIds.includes(c.id))
-      .map((c) => `${c.name} (${c.appearance}, ${c.outfit})`)
+      .map((c) => {
+        const look = sceneAppearanceList.find(
+          (a) => a.sceneId === scene.id && a.characterId === c.id
+        );
+        const wardrobe = look
+          ? [look.outfit, look.clothingColorsAndMaterials, look.accessories, look.weatherOrDamageState]
+              .filter(Boolean)
+              .join(', ')
+          : c.outfit;
+        return `${c.name} (${c.appearance}, ${wardrobe})`;
+      })
       .join('; ');
     const prompt = [
       scene.shotType || 'Cinematic shot',
       scene.cameraAngle ? `${scene.cameraAngle} angle` : '',
+      scene.focalPerspective ? `${scene.focalPerspective} perspective` : '',
       scene.visualPrompt || scene.description || scene.title,
       linkedChars ? `Characters: ${linkedChars}` : '',
+      scene.characterBlocking ? `Blocking: ${scene.characterBlocking}` : '',
+      scene.subjectAction ? `Action: ${scene.subjectAction}` : '',
       scene.location ? `Location: ${scene.location}` : '',
       scene.timeOfDay ? `Time: ${scene.timeOfDay}` : '',
       scene.lighting ? `Lighting: ${scene.lighting}` : '',
+      scene.props ? `Props: ${scene.props}` : '',
     ]
       .filter(Boolean)
       .join('. ');
@@ -295,6 +310,8 @@ export function StoryboardPage() {
           upscaledMediaId: undefined,
           status: 'ready',
         },
+        stale: false,
+        staleReason: undefined,
       });
       appendSceneFrameVersion(scene.id, {
         slot: 'startFrame',
@@ -333,6 +350,18 @@ export function StoryboardPage() {
     }
     setBatchGenerating(false);
     flash(`Finished generating ${missing.length} missing frames.`);
+  };
+
+  const staleScenes = useMemo(() => project.scenes.filter((s) => s.stale), [project.scenes]);
+
+  const handleRegenerateStaleShots = async () => {
+    if (staleScenes.length === 0 || batchGenerating) return;
+    setBatchGenerating(true);
+    for (const sc of staleScenes) {
+      await handleGenerateFrame(sc);
+    }
+    setBatchGenerating(false);
+    flash(`Regenerated ${staleScenes.length} stale shot(s) with updated CAST/IDEA refs.`);
   };
 
   const handleUploadFrame = async (file: File) => {
@@ -435,6 +464,19 @@ export function StoryboardPage() {
           >
             <Download className="w-3.5 h-3.5 text-[#A6ADB8]" />
             <span>CSV</span>
+          </button>
+          <button
+            onClick={handleGenerateMissingFrames}
+            disabled={batchGenerating}
+            title="Auto-generate the storyboard frame-by-frame from the story + Idea camera angles"
+            className="h-8 px-3 rounded border border-[#69A9E8]/40 bg-[#0A84FF]/15 hover:bg-[#0A84FF]/25 text-[12px] font-medium text-[#64B5FF] inline-flex items-center gap-1.5 disabled:opacity-50"
+          >
+            {batchGenerating ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5" />
+            )}
+            <span>{batchGenerating ? 'Building Board...' : 'Auto-Generate Board'}</span>
           </button>
           <button
             onClick={() => {
@@ -670,6 +712,34 @@ export function StoryboardPage() {
             </div>
           </div>
 
+          {/* Stale Upstream Dependency Alert Strip */}
+          {staleScenes.length > 0 && (
+            <div className="shrink-0 px-4 py-2 bg-[#FF9F0A]/15 border-b border-[#FF9F0A]/35 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-[11px] text-amber-200 min-w-0">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                <span className="truncate">
+                  <strong>{staleScenes.length} Shot(s) Out of Sync:</strong>{' '}
+                  {staleScenes[0].staleReason || 'Upstream CAST or IDEA changes affected only these dependent shots.'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => updateScene(staleScenes[0].id, { stale: false, staleReason: undefined })}
+                  className="text-[11px] text-[#A6ADB8] hover:text-white cursor-pointer"
+                >
+                  Mark Reviewed
+                </button>
+                <button
+                  onClick={() => void handleRegenerateStaleShots()}
+                  disabled={batchGenerating}
+                  className="h-6 px-2.5 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-semibold text-[11px] disabled:opacity-50 cursor-pointer"
+                >
+                  {batchGenerating ? 'Syncing…' : `Regenerate ${staleScenes.length} Stale Shot(s)`}
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Continuity Warning Strip */}
           {continuityWarnings.length > 0 && (
             <div className="shrink-0 px-4 py-2 bg-[#E7A33E]/10 border-b border-[#E7A33E]/30 flex items-center justify-between gap-3">
@@ -757,6 +827,14 @@ export function StoryboardPage() {
                           <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#101216]/85 border border-[#30353E] text-[#A6ADB8]">
                             {scene.durationSec}s
                           </span>
+                          {scene.stale && (
+                            <span
+                              title={scene.staleReason || 'Affected by upstream CAST/IDEA change'}
+                              className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-400 text-black font-bold"
+                            >
+                              STALE
+                            </span>
+                          )}
                         </div>
                         <span
                           className={`absolute top-2 right-2 text-[10px] px-1.5 py-0.5 rounded border bg-[#101216]/90 ${badge.cls}`}
@@ -1479,7 +1557,7 @@ export function StoryboardPage() {
             ) : (
               <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />
             )}
-            <span>{batchGenerating ? 'Generating Missing...' : 'Generate Missing Frames'}</span>
+            <span>{batchGenerating ? 'Generating Scene by Scene...' : 'Generate All Missing Frames'}</span>
           </button>
           <button
             onClick={handleApproveStoryboard}

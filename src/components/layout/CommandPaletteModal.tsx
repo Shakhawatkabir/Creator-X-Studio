@@ -29,11 +29,11 @@ export function CommandPaletteModal({
 
   const actions: { label: string; category: string; run: () => void }[] = [
     ...([
-      ['brainstorm', 'Go to 1. Brainstorm (AI Flow & Chat)'],
-      ['storyboard', 'Go to 2. Storyboard (Multi-Scene)'],
-      ['characters', 'Go to 3. Characters Studio'],
+      ['brainstorm', 'Go to 1. Idea (Natural Language & Production Blueprint)'],
+      ['characters', 'Go to 2. Cast (Characters, Turnarounds & Scene Appearances)'],
+      ['storyboard', 'Go to 3. Board (Storyboard Shots & Continuity)'],
       ['images', 'Go to 4. Image Studio (Start/End + Upscayl)'],
-      ['video', 'Go to 5. Video Studio (Wan / LTX / Hunyuan)'],
+      ['video', 'Go to 5. Video & Sound (Wan / LTX / VO / Music / SFX)'],
       ['edit', 'Go to 6. Edit Page (NLE Timeline)'],
       ['color', 'Go to 7. Color Grading (Wheels, Nodes & LUTs)'],
       ['audio', 'Go to 8. Fairlight Audio (VO, Music, SFX)'],
@@ -43,8 +43,8 @@ export function CommandPaletteModal({
       category: 'Navigate',
       run: () => setActivePage(id),
     })),
-    { label: 'Add New Scene to Storyboard', category: 'Create', run: () => { addScene(); setActivePage('storyboard'); } },
     { label: 'Add New Character Profile', category: 'Create', run: () => { addCharacter(); setActivePage('characters'); } },
+    { label: 'Add New Shot to Board', category: 'Create', run: () => { addScene(); setActivePage('storyboard'); } },
     { label: 'Open Project Manager', category: 'Studio', run: onOpenProjects },
     { label: 'Configure Local AI Engines (Ollama / Upscayl / ComfyUI)', category: 'Studio', run: () => setSettingsOpen(true) },
     { label: 'Export Idea & Story (.md)', category: 'Export', run: () => exportIdeaAndStoryMarkdown(project) },

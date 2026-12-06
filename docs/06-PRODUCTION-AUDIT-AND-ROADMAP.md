@@ -1,7 +1,7 @@
 # Creator X Studio — Production Codebase Audit & Architecture Upgrade
 
 ## 1. Existing Capabilities (Verified & Preserved)
-- **9-Workspace Studio Shell (`src/App.tsx`, `src/components/layout/BottomDock.tsx`, `TopBar.tsx`)**: Preserves exact workspace order (`01 Brainstorm`, `02 Storyboard`, `03 Characters`, `04 Images`, `05 Video & Sound`, `06 Edit`, `07 Color`, `08 Fairlight`, `09 Deliver`).
+- **9-Workspace Studio Shell (`src/App.tsx`, `src/components/layout/BottomDock.tsx`, `TopBar.tsx`)**: Preserves exact workspace order (`01 Idea`, `02 Cast`, `03 Board`, `04 Image`, `05 Video & Sound`, `06 Edit`, `07 Color`, `08 Fairlight`, `09 Deliver`).
 - **Post-Production Suite (Workspaces 06–09)**: Multi-track NLE timeline (`EditPage`), DaVinci Resolve-style Primaries/Qualifier/Scopes/LUTs (`ColorPage`), Web Audio Fairlight DSP mixer & loudness metering (`AudioPage`), and WebM/FFmpeg transcode render queue (`DeliverPage`).
 - **IndexedDB Media Vault (`src/utils/mediaDb.ts`)**: Stores binary `Blob`s (`image/*`, `video/*`, `audio/*`) outside `localStorage` with ref-counted ObjectURL cleanup (`useResolvedMediaUrl.ts`).
 - **Hardened Loopback Bridge (`server/index.mjs`)**: Bound to `127.0.0.1:4310`, exact-origin CORS allowlist, timing-safe Bearer session token authentication, request size caps, and DNS-verified SSRF protection.

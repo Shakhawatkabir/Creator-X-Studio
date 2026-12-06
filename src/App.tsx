@@ -168,9 +168,18 @@ export function App() {
     const neededIds = new Set<string>();
 
     const collectFromProject = (proj: typeof project) => {
+      for (const att of proj.ideaReferenceAttachments ?? []) {
+        if (att.mediaId && !att.url) neededIds.add(att.mediaId);
+      }
+      for (const app of proj.sceneAppearances ?? []) {
+        if (app.previewMediaId && !app.previewUrl) neededIds.add(app.previewMediaId);
+      }
       for (const c of proj.characters) {
         if (c.referenceMediaId && !c.referenceImageUrl) neededIds.add(c.referenceMediaId);
         if (c.upscaledMediaId && !c.upscaledImageUrl) neededIds.add(c.upscaledMediaId);
+        if (c.turnaround?.fullBodyMediaId && !c.turnaround.fullBody) {
+          neededIds.add(c.turnaround.fullBodyMediaId);
+        }
         if (c.turnaround?.frontMediaId && !c.turnaround.front) neededIds.add(c.turnaround.frontMediaId);
         if (c.turnaround?.sideMediaId && !c.turnaround.side) neededIds.add(c.turnaround.sideMediaId);
         if (c.turnaround?.threeQuarterMediaId && !c.turnaround.threeQuarter) {
@@ -178,6 +187,9 @@ export function App() {
         }
         if (c.turnaround?.expressionsMediaId && !c.turnaround.expressions) {
           neededIds.add(c.turnaround.expressionsMediaId);
+        }
+        for (const rv of c.referenceVersions ?? []) {
+          if (rv.mediaId && !rv.url) neededIds.add(rv.mediaId);
         }
         for (const ov of c.outfitVariants ?? []) {
           if (ov.mediaId && !ov.imageUrl) neededIds.add(ov.mediaId);

@@ -1,4 +1,4 @@
-import { evaluateAllStages } from '../services/approvalEngine';
+import { evaluateAllStages, migrateProjectToV42Pipeline } from '../services/approvalEngine';
 import { loadMediaBlob, saveMediaBlob } from './mediaDb';
 import { buildZipBlob, buildZipBytes, computeCrc32, extractZipEntries, type ZipInputEntry } from './zipArchive';
 import type { AgentRunLog, SceneItem, StudioProject } from '../types/studio';
@@ -78,6 +78,14 @@ function stripSecretsAndVolatileUrls(proj: StudioProject): StudioProject {
   return {
     ...proj,
     // Strip transient blob:/data: preview URLs; binary payloads travel inside folders with mediaId mapping
+    ideaReferenceAttachments: proj.ideaReferenceAttachments?.map((att) => ({
+      ...att,
+      url: cleanUrl(att.url),
+    })),
+    sceneAppearances: proj.sceneAppearances?.map((app) => ({
+      ...app,
+      previewUrl: cleanUrl(app.previewUrl),
+    })),
     characters: proj.characters.map((c) => ({
       ...c,
       referenceImageUrl: cleanUrl(c.referenceImageUrl),
@@ -85,15 +93,25 @@ function stripSecretsAndVolatileUrls(proj: StudioProject): StudioProject {
       turnaround: c.turnaround
         ? {
             ...c.turnaround,
+            fullBody: cleanUrl(c.turnaround.fullBody),
             front: cleanUrl(c.turnaround.front),
             side: cleanUrl(c.turnaround.side),
             threeQuarter: cleanUrl(c.turnaround.threeQuarter),
             expressions: cleanUrl(c.turnaround.expressions),
           }
         : undefined,
+      referenceVersions: c.referenceVersions?.map((rv) => ({
+        ...rv,
+        url: cleanUrl(rv.url),
+      })),
+      outfitVariants: c.outfitVariants?.map((ov) => ({
+        ...ov,
+        imageUrl: cleanUrl(ov.imageUrl),
+      })),
     })),
     scenes: proj.scenes.map((s) => ({
       ...s,
+      environmentRefUrl: cleanUrl(s.environmentRefUrl),
       startFrame: {
         ...s.startFrame,
         imageUrl: cleanUrl(s.startFrame.imageUrl),
@@ -284,19 +302,29 @@ export async function assembleCxStudioEntries(
     }
   );
 
-  // 03_CHARACTERS (+ binary portrait & turnaround PNGs)
+  // 03_CHARACTERS (+ binary portrait, full-body, turnaround, version & outfit PNGs)
   entries.push({
     path: `${root}/03_CHARACTERS/character_bibles/characters.json`,
     data: JSON.stringify(cleanProject.characters, null, 2),
   });
+  for (const att of project.ideaReferenceAttachments ?? []) {
+    await attachBinary(att.mediaId, `01_BRAINSTORM/attachments/${safeSlug(att.name)}`, 'png');
+  }
+  for (const app of project.sceneAppearances ?? []) {
+    await attachBinary(app.previewMediaId, `03_CHARACTERS/scene_appearances/${app.sceneId}_${app.characterId}`, 'png');
+  }
   for (const c of project.characters) {
     const slug = safeSlug(c.name || c.id);
     await attachBinary(c.referenceMediaId, `03_CHARACTERS/references/${slug}_main`, 'png');
     await attachBinary(c.upscaledMediaId, `03_CHARACTERS/references/${slug}_upscaled`, 'png');
+    await attachBinary(c.turnaround?.fullBodyMediaId, `03_CHARACTERS/turnaround_sheets/${slug}_fullbody`, 'png');
     await attachBinary(c.turnaround?.frontMediaId, `03_CHARACTERS/turnaround_sheets/${slug}_front`, 'png');
     await attachBinary(c.turnaround?.sideMediaId, `03_CHARACTERS/turnaround_sheets/${slug}_side`, 'png');
     await attachBinary(c.turnaround?.threeQuarterMediaId, `03_CHARACTERS/turnaround_sheets/${slug}_3quarter`, 'png');
     await attachBinary(c.turnaround?.expressionsMediaId, `03_CHARACTERS/turnaround_sheets/${slug}_expressions`, 'png');
+    for (const rv of c.referenceVersions ?? []) {
+      await attachBinary(rv.mediaId, `03_CHARACTERS/versions/${slug}_${rv.slot}_${rv.id}`, 'png');
+    }
     for (const ov of c.outfitVariants ?? []) {
       await attachBinary(ov.mediaId, `03_CHARACTERS/outfits/${slug}_${safeSlug(ov.name || ov.id)}`, 'png');
     }
@@ -578,6 +606,16 @@ export async function unpackCxStudioArchive(
     const relinked: StudioProject = {
       ...proj,
       id: finalId,
+      ideaReferenceAttachments: proj.ideaReferenceAttachments?.map((att) => ({
+        ...att,
+        mediaId: remapId(att.mediaId),
+        url: remapUrl(att.mediaId, att.url),
+      })),
+      sceneAppearances: proj.sceneAppearances?.map((app) => ({
+        ...app,
+        previewMediaId: remapId(app.previewMediaId),
+        previewUrl: remapUrl(app.previewMediaId, app.previewUrl),
+      })),
       characters: proj.characters.map((c) => ({
         ...c,
         referenceMediaId: remapId(c.referenceMediaId),
@@ -587,6 +625,8 @@ export async function unpackCxStudioArchive(
         turnaround: c.turnaround
           ? {
               ...c.turnaround,
+              fullBodyMediaId: remapId(c.turnaround.fullBodyMediaId),
+              fullBody: remapUrl(c.turnaround.fullBodyMediaId, c.turnaround.fullBody),
               frontMediaId: remapId(c.turnaround.frontMediaId),
               front: remapUrl(c.turnaround.frontMediaId, c.turnaround.front),
               sideMediaId: remapId(c.turnaround.sideMediaId),
@@ -597,6 +637,11 @@ export async function unpackCxStudioArchive(
               expressions: remapUrl(c.turnaround.expressionsMediaId, c.turnaround.expressions),
             }
           : undefined,
+        referenceVersions: c.referenceVersions?.map((rv) => ({
+          ...rv,
+          mediaId: remapId(rv.mediaId),
+          url: remapUrl(rv.mediaId, rv.url),
+        })),
         outfitVariants: c.outfitVariants?.map((ov) => ({
           ...ov,
           mediaId: remapId(ov.mediaId),
@@ -794,6 +839,13 @@ export function parseAndValidateProjectBundle(
         gain: { r: 0, g: 0, b: 0 },
       },
       creativeBrief: candidate.creativeBrief,
+      originalIdea: typeof candidate.originalIdea === 'string' ? candidate.originalIdea : candidate.ideaNotes,
+      productionBlueprint: candidate.productionBlueprint,
+      blueprintVersions: Array.isArray(candidate.blueprintVersions) ? candidate.blueprintVersions : [],
+      sceneAppearances: Array.isArray(candidate.sceneAppearances) ? candidate.sceneAppearances : [],
+      blueprintChangeRequests: Array.isArray(candidate.blueprintChangeRequests) ? candidate.blueprintChangeRequests : [],
+      ideaReferenceAttachments: Array.isArray(candidate.ideaReferenceAttachments) ? candidate.ideaReferenceAttachments : [],
+      pipelineSchemaVersion: candidate.pipelineSchemaVersion,
       conceptVariations: Array.isArray(candidate.conceptVariations) ? candidate.conceptVariations : [],
       storyVersions: Array.isArray(candidate.storyVersions) ? candidate.storyVersions : [],
       stageApprovals: candidate.stageApprovals ?? parsed.stageApprovals ?? {},
@@ -809,7 +861,7 @@ export function parseAndValidateProjectBundle(
       updatedAt: new Date().toISOString(),
     };
 
-    return { ok: true, project: sanitized };
+    return { ok: true, project: migrateProjectToV42Pipeline(sanitized) };
   } catch {
     return { ok: false, error: 'Could not parse JSON. Please select a valid .cxproj.json or .cxstudio file.' };
   }
