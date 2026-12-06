@@ -1449,3 +1449,69 @@ test('21. Idea Board same-project branching, resetIdeaWorkspace, and MD/TXT expo
     useStudioStore.getState().importProjectJson(beforeProject);
   }
 });
+
+test('22. Whole-app UI code audit: zero dead buttons, zero Electron-unsafe dialogs/paths, zero Bengali UI strings', async () => {
+  const root = process.cwd();
+  const tsxFiles: string[] = [];
+  async function walk(dir: string) {
+    for (const ent of await fs.readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) await walk(full);
+      else if (/\.tsx$/.test(ent.name)) tsxFiles.push(full);
+    }
+  }
+  await walk(path.join(root, 'src'));
+
+  assert.ok(tsxFiles.length >= 25, `Expected full UI file tree, found ${tsxFiles.length} tsx files`);
+
+  for (const file of tsxFiles) {
+    const content = await fs.readFile(file, 'utf8');
+    assert.equal(
+      /window\.(alert|confirm|prompt)\(/.test(content),
+      false,
+      `Electron-unsafe blocking dialog found in ${file}`
+    );
+    assert.equal(
+      /[\u0980-\u09FF]/.test(content),
+      false,
+      `Leftover Bengali Unicode string found in UI component ${file}`
+    );
+    assert.equal(
+      /onClick=\{\(\)\s*=>\s*\{\s*\}\}/.test(content),
+      false,
+      `Empty no-op onClick handler found in ${file}`
+    );
+    assert.equal(
+      /href=["']#["']/.test(content),
+      false,
+      `Dead href="#" link found in ${file}`
+    );
+    assert.equal(
+      /\b(src|href)=["']\/(?!\/)/.test(content),
+      false,
+      `Root-relative asset path (breaks Electron file://) found in ${file}`
+    );
+  }
+
+  const expectedPages = [
+    'BrainstormPage.tsx',
+    'CharacterPage.tsx',
+    'StoryboardPage.tsx',
+    'ImageStudioPage.tsx',
+    'VideoStudioPage.tsx',
+    'EditPage.tsx',
+    'ColorPage.tsx',
+    'AudioPage.tsx',
+    'DeliverPage.tsx',
+  ];
+  for (const pageFile of expectedPages) {
+    const raw = await fs.readFile(path.join(root, 'src', 'pages', pageFile), 'utf8');
+    const buttonCount = (raw.match(/<button\b/g) ?? []).length;
+    const clickCount = (raw.match(/onClick=/g) ?? []).length;
+    assert.ok(buttonCount > 0, `${pageFile} has no interactive buttons`);
+    assert.ok(
+      clickCount >= buttonCount,
+      `${pageFile} has ${buttonCount} <button> elements but only ${clickCount} onClick handlers`
+    );
+  }
+});

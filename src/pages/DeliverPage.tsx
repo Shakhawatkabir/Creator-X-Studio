@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -146,6 +146,8 @@ export function DeliverPage() {
   const [loop, setLoop] = useState(true);
   const [bypassPreviewGrade, setBypassPreviewGrade] = useState(false);
   const [canvasFullScreen, setCanvasFullScreen] = useState(false);
+  const [folderMenuOpen, setFolderMenuOpen] = useState(false);
+  const locationInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!canvasFullScreen) return;
@@ -461,26 +463,56 @@ export function DeliverPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-12 items-center gap-2">
+              <div className="grid grid-cols-12 items-center gap-2 relative">
                 <span className="col-span-3 text-right text-[11px] text-zinc-400">Location</span>
                 <div className="col-span-9 flex items-center gap-1.5">
                   <input
+                    ref={locationInputRef}
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
                     className="flex-1 min-w-0 studio-input rounded-md px-2.5 py-1 text-zinc-300 font-mono text-[10px]"
                   />
                   <button
                     type="button"
-                    onClick={() => {
-                      const next = window.prompt('Export folder path:', location);
-                      if (next && next.trim()) setLocation(next.trim());
-                    }}
-                    className="btn-studio btn-secondary px-2.5 py-1 text-[10px] shrink-0"
+                    onClick={() => setFolderMenuOpen((v) => !v)}
+                    className="btn-studio btn-secondary px-2.5 py-1 text-[10px] shrink-0 cursor-pointer"
                     title="Choose Export Location"
                   >
                     Browse
                   </button>
                 </div>
+                {folderMenuOpen && (
+                  <div className="col-start-4 col-span-9 mt-1 p-1.5 rounded-lg bg-[#18191E] border border-white/15 shadow-xl space-y-1 z-30">
+                    {[
+                      '~/Desktop/CreatorX Exports',
+                      '~/Downloads',
+                      '~/Videos/Creator X Studio',
+                    ].map((presetPath) => (
+                      <button
+                        key={presetPath}
+                        type="button"
+                        onClick={() => {
+                          setLocation(presetPath);
+                          setFolderMenuOpen(false);
+                        }}
+                        className="w-full text-left px-2 py-1 rounded hover:bg-white/10 text-[10px] font-mono text-zinc-200 cursor-pointer"
+                      >
+                        {presetPath}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFolderMenuOpen(false);
+                        locationInputRef.current?.focus();
+                        locationInputRef.current?.select();
+                      }}
+                      className="w-full text-left px-2 py-1 rounded hover:bg-white/10 text-[10px] text-[#FCA5A5] cursor-pointer"
+                    >
+                      Type Custom Path...
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-12 items-center gap-2 pt-1">

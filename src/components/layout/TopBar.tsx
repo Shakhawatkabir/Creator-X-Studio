@@ -641,7 +641,8 @@ export function TopBar({
               void desk.checkForUpdates();
               onNotify('Checking GitHub Releases for online updates...');
             } else {
-              onNotify('Online auto-updates are active in the installed Windows desktop app (.exe).');
+              window.dispatchEvent(new CustomEvent('creatorx:check-updates'));
+              onNotify('Checking GitHub Releases for updates...');
             }
           },
         },

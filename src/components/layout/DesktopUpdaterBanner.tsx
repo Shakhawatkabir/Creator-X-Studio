@@ -37,10 +37,11 @@ export function DesktopUpdaterBanner() {
       });
     }
 
-    // Silent online release check when running in web mode (never pops up on network error)
+    // Online release check when running in web mode (on startup + Help -> Check for Updates...)
     let cancelled = false;
     const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
+
+    const runOnlineCheck = async () => {
       try {
         const res = await fetch(
           'https://api.github.com/repos/Shakhawatkabir/Creator-X-Studio/releases/latest',
@@ -64,11 +65,21 @@ export function DesktopUpdaterBanner() {
       } catch {
         // Ignore offline / API rate-limit failures silently in web mode
       }
+    };
+
+    const timer = window.setTimeout(() => {
+      void runOnlineCheck();
     }, 2800);
+
+    const onManualCheck = () => {
+      void runOnlineCheck();
+    };
+    window.addEventListener('creatorx:check-updates', onManualCheck);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      window.removeEventListener('creatorx:check-updates', onManualCheck);
       controller.abort();
     };
   }, []);

@@ -110,7 +110,7 @@ export function UserPrefsSections({
               className="col-span-4 studio-input rounded px-2.5 py-1 text-zinc-100"
             >
               <option value="English">English</option>
-              <option value="Bengali">বাংলা (Bengali)</option>
+              <option value="Bengali">Bengali</option>
               <option value="Banglish">Banglish + English</option>
             </select>
           </div>
@@ -218,7 +218,7 @@ export function UserPrefsSections({
               className="col-span-5 studio-input rounded px-2.5 py-1.5"
             >
               <option value="English">English</option>
-              <option value="Bengali">বাংলা (Bengali)</option>
+              <option value="Bengali">Bengali</option>
               <option value="Banglish">Banglish + English</option>
             </select>
           </div>
