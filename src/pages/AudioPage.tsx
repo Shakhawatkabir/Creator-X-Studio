@@ -658,7 +658,7 @@ export function AudioPage() {
   };
 
   return (
-    <div className="h-full flex flex-col bg-[#05070F] overflow-hidden select-none">
+    <div className="h-full flex flex-col bg-[#121212] overflow-hidden select-none">
       {/* Unified Resolve 21 Fairlight Sub-Header */}
       <div className="min-h-9 resolve-subbar px-3 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
         <div className="flex items-center gap-2 min-w-0">
@@ -741,7 +741,7 @@ export function AudioPage() {
         {/* LEFT: Resizable Fairlight Sound Library / Fairlight FX */}
         <aside
           style={{ width: `${leftWidth}px` }}
-          className="shrink-0 bg-[#101622] flex flex-col overflow-hidden text-xs min-w-[270px]"
+          className="shrink-0 bg-[#1C1C1C] flex flex-col overflow-hidden text-xs min-w-[270px]"
         >
           <div className="resolve-panel-header px-2 py-1 flex items-center gap-1 text-[10px] font-semibold">
             <button
@@ -767,11 +767,11 @@ export function AudioPage() {
                 <button
                   key={item.id}
                   onClick={() => applyFairlightFxPreset(item.id)}
-                  className="w-full text-left p-2 rounded-md bg-[#0E121C] hover:bg-[#192133] border border-[#1F293F] hover:border-cyan-500/50 transition-colors cursor-pointer space-y-0.5"
+                  className="w-full text-left p-2 rounded-md bg-[#171717] hover:bg-[#222222] border border-[#292929] hover:border-cyan-500/50 transition-colors cursor-pointer space-y-0.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-[11px] text-zinc-100">{item.name}</span>
-                    <span className="text-[8px] font-mono px-1.5 py-0.5 rounded bg-[#1C2539] text-cyan-300">
+                    <span className="text-[8px] font-mono px-1.5 py-0.5 rounded bg-[#292929] text-cyan-300">
                       {item.tag}
                     </span>
                   </div>
@@ -791,7 +791,7 @@ export function AudioPage() {
               </div>
 
               {/* Live Mic / Playback VU Bar */}
-              <div className="h-2 bg-[#080A10] rounded-full border border-[#1B2544] overflow-hidden p-0.5">
+              <div className="h-2 bg-[#121212] rounded-full border border-[#292929] overflow-hidden p-0.5">
                 <div
                   style={{ width: `${Math.max(2, liveVu)}%` }}
                   className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-500 transition-all duration-75"
@@ -846,7 +846,7 @@ export function AudioPage() {
                 {SFX_LIBRARY.map((sfx) => (
                   <div
                     key={sfx.id}
-                    className="flex items-center justify-between gap-2 p-2 rounded-md bg-[#0E121C] border border-[#1F293F]"
+                    className="flex items-center justify-between gap-2 p-2 rounded-md bg-[#171717] border border-[#292929]"
                   >
                     <div className="min-w-0">
                       <div className="font-medium text-zinc-100 flex items-center gap-1.5">
@@ -925,12 +925,12 @@ export function AudioPage() {
         />
 
         {/* CENTER: Resolve 21 Fairlight Meter Bridge + Video Monitor + Multi-Track Strip + Mixing Console */}
-        <section className="flex-1 bg-[#0D111A] flex flex-col min-w-[280px] overflow-hidden">
+        <section className="flex-1 bg-[#171717] flex flex-col min-w-[280px] overflow-hidden">
           {/* TOP: RESOLVE 21 METER BRIDGE + LOUDNESS BS.1770-4 + MINI VIDEO MONITOR */}
           {showMeters && (
-            <div className="h-32 bg-[#0F141F] border-b border-[#1B2544] flex items-stretch shrink-0 overflow-hidden">
+            <div className="h-32 bg-[#1C1C1C] border-b border-[#292929] flex items-stretch shrink-0 overflow-hidden">
               {/* Multi-Channel Meter Bridge */}
-              <div className="flex-1 px-3 py-2 flex items-stretch gap-3 overflow-x-auto border-r border-[#1B2544]">
+              <div className="flex-1 px-3 py-2 flex items-stretch gap-3 overflow-x-auto border-r border-[#292929]">
                 <div className="flex items-end gap-2">
                   {project.audioClips.slice(0, 8).map((c, i) => {
                     const lvl = c.muted
@@ -941,7 +941,7 @@ export function AudioPage() {
                     return (
                       <div key={c.id} className="flex flex-col items-center gap-1 h-full">
                         <span className="text-[8px] font-mono text-zinc-500">{i + 1}</span>
-                        <div className="flex-1 w-2.5 bg-[#080A10] border border-[#1D263A] rounded-xs flex flex-col justify-end p-[1px]">
+                        <div className="flex-1 w-2.5 bg-[#121212] border border-[#292929] rounded-xs flex flex-col justify-end p-[1px]">
                           <div
                             style={{ height: `${lvl}%` }}
                             className="w-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all duration-75"
@@ -953,12 +953,12 @@ export function AudioPage() {
                 </div>
 
                 {/* Bus 1 & Control Room Meter */}
-                <div className="border-l border-[#1B2544] pl-3 flex items-stretch gap-3">
+                <div className="border-l border-[#292929] pl-3 flex items-stretch gap-3">
                   <div className="flex flex-col items-center gap-1">
                     <span className="text-[8px] font-mono text-cyan-300">Bus 1</span>
                     <div className="flex-1 flex gap-0.5">
                       {[0, 1].map((ch) => (
-                        <div key={ch} className="w-2 bg-[#080A10] border border-[#1D263A] rounded-xs flex flex-col justify-end p-[1px]">
+                        <div key={ch} className="w-2 bg-[#121212] border border-[#292929] rounded-xs flex flex-col justify-end p-[1px]">
                           <div
                             style={{
                               height: `${
@@ -998,8 +998,8 @@ export function AudioPage() {
                       <span className={`text-right ${liveTruePeak > -1 ? 'text-rose-400' : 'text-cyan-300'}`}>{liveTruePeak.toFixed(1)}</span>
                     </div>
                     <div className="flex gap-1 text-[8px]">
-                      <button onClick={() => setLoudnessTarget('-14')} className={`flex-1 rounded py-0.5 cursor-pointer ${loudnessTarget === '-14' ? 'bg-cyan-500/25 text-cyan-200' : 'bg-[#0A0D13] text-zinc-500'}`}>-14 Web</button>
-                      <button onClick={() => setLoudnessTarget('-23')} className={`flex-1 rounded py-0.5 cursor-pointer ${loudnessTarget === '-23' ? 'bg-cyan-500/25 text-cyan-200' : 'bg-[#0A0D13] text-zinc-500'}`}>-23 TV</button>
+                      <button onClick={() => setLoudnessTarget('-14')} className={`flex-1 rounded py-0.5 cursor-pointer ${loudnessTarget === '-14' ? 'bg-cyan-500/25 text-cyan-200' : 'bg-[#121212] text-zinc-500'}`}>-14 Web</button>
+                      <button onClick={() => setLoudnessTarget('-23')} className={`flex-1 rounded py-0.5 cursor-pointer ${loudnessTarget === '-23' ? 'bg-cyan-500/25 text-cyan-200' : 'bg-[#121212] text-zinc-500'}`}>-23 TV</button>
                     </div>
                   </div>
                 </div>
@@ -1028,7 +1028,7 @@ export function AudioPage() {
           )}
 
           {/* MIDDLE RESOLVE 21 FAIRLIGHT TRANSPORT & DIM MONITOR BAR (Exact Screenshot 3) */}
-          <div className="h-9 bg-[#111724] border-b border-[#1B2544] px-3 flex items-center justify-between gap-2 text-[10px] shrink-0">
+          <div className="h-9 bg-[#1C1C1C] border-b border-[#292929] px-3 flex items-center justify-between gap-2 text-[10px] shrink-0">
             <div className="flex items-center gap-3">
               <span className="resolve-timecode text-xs font-bold text-zinc-100">
                 01:00:{String(Math.floor(playheadSec)).padStart(2, '0')}:00
@@ -1071,7 +1071,7 @@ export function AudioPage() {
               <button
                 onClick={() => setDimMonitor((d) => !d)}
                 className={`px-2 py-0.5 rounded text-[9px] font-bold cursor-pointer ${
-                  dimMonitor ? 'bg-[#F87171] text-white' : 'bg-[#1C2539] text-zinc-400 hover:text-white'
+                  dimMonitor ? 'bg-[#F87171] text-white' : 'bg-[#292929] text-zinc-400 hover:text-white'
                 }`}
                 title="Dim Control Room Monitor (-20dB)"
               >
@@ -1083,8 +1083,8 @@ export function AudioPage() {
           {/* LOWER SIDE-BY-SIDE SPLIT: Fairlight Audio Timeline (Left) + Docked Fairlight Mixer (Right) */}
           <div className="flex-1 flex min-h-0 overflow-hidden">
             {/* LEFT: Full-Height Multi-Track Fairlight Audio Timeline (Draggable Clip Gain Line + Fade Handles) */}
-            <div className="flex-1 min-w-[240px] bg-[#0A0D15] border-r border-[#1B2544] flex flex-col overflow-hidden">
-              <div className="h-6 bg-[#0F141F] border-b border-[#1D263A] px-2 flex items-center justify-between text-[9px] font-mono text-zinc-500 shrink-0">
+            <div className="flex-1 min-w-[240px] bg-[#121212] border-r border-[#292929] flex flex-col overflow-hidden">
+              <div className="h-6 bg-[#1C1C1C] border-b border-[#292929] px-2 flex items-center justify-between text-[9px] font-mono text-zinc-500 shrink-0">
                 <span>Tracks (A1–A3 + Bus 1)</span>
                 <span>01:00:00:00 — Drag White Gain Line</span>
               </div>
@@ -1095,13 +1095,13 @@ export function AudioPage() {
                   const laneLabel = laneType === 'voiceover' ? 'Audio 1 (VO)' : laneType === 'music' ? 'Audio 2 (Music)' : 'Audio 3 (SFX)';
                   const laneColor =
                     laneType === 'voiceover'
-                      ? 'bg-[#17352B] border-emerald-500/45 text-emerald-100'
+                      ? 'bg-[#1A2B24] border-emerald-500/45 text-emerald-100'
                       : laneType === 'music'
                         ? 'bg-[#362915] border-amber-500/45 text-amber-100'
-                        : 'bg-[#143038] border-teal-500/45 text-teal-100';
+                        : 'bg-[#292929] border-teal-500/45 text-teal-100';
                   return (
                     <div key={laneType} className="flex items-stretch gap-2 min-h-[54px]">
-                      <div className="w-28 shrink-0 bg-[#111724] border border-[#202A42] rounded p-1.5 text-[9px] font-mono flex flex-col justify-between">
+                      <div className="w-28 shrink-0 bg-[#1C1C1C] border border-[#292929] rounded p-1.5 text-[9px] font-mono flex flex-col justify-between">
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-zinc-100">{laneCode}</span>
                           <span className="text-[8px] text-zinc-500 truncate ml-1">{laneLabel.split(' ')[2]}</span>
@@ -1111,7 +1111,7 @@ export function AudioPage() {
                           <span className="text-zinc-500">2.0</span>
                         </div>
                       </div>
-                      <div className="flex-1 bg-[#0F131E] rounded border border-[#1B2337] flex items-center gap-1.5 px-1.5 py-1 overflow-x-auto">
+                      <div className="flex-1 bg-[#171717] rounded border border-[#292929] flex items-center gap-1.5 px-1.5 py-1 overflow-x-auto">
                         {laneClips.length === 0 ? (
                           <span className="text-[9px] text-zinc-600 px-1.5">Empty {laneLabel}</span>
                         ) : (
@@ -1187,12 +1187,12 @@ export function AudioPage() {
                 })}
 
                 {/* Bus 1 Master Lane */}
-                <div className="flex items-stretch gap-2 h-9 pt-1 border-t border-[#1B2337]">
-                  <div className="w-28 shrink-0 bg-[#111724] border border-[#F87171]/40 rounded px-1.5 py-1 text-[9px] font-mono flex items-center justify-between">
+                <div className="flex items-stretch gap-2 h-9 pt-1 border-t border-[#292929]">
+                  <div className="w-28 shrink-0 bg-[#1C1C1C] border border-[#F87171]/40 rounded px-1.5 py-1 text-[9px] font-mono flex items-center justify-between">
                     <span className="font-bold text-[#FCA5A5]">B1</span>
                     <span className="text-zinc-400">Bus 1</span>
                   </div>
-                  <div className="flex-1 bg-[#0F141F] rounded border border-[#1D263A] px-2 flex items-center justify-between text-[9px] font-mono text-zinc-500">
+                  <div className="flex-1 bg-[#1C1C1C] rounded border border-[#292929] px-2 flex items-center justify-between text-[9px] font-mono text-zinc-500">
                     <span>Main Stereo Output Bus • 48 kHz</span>
                     <span className="text-emerald-400">{masterVol}%</span>
                   </div>
@@ -1202,7 +1202,7 @@ export function AudioPage() {
 
             {/* RIGHT: DOCKED RESOLVE 21 FAIRLIGHT MIXER CONSOLE */}
             {showMixer && (
-            <div className="w-[46%] max-w-[560px] min-w-[300px] overflow-x-auto p-2.5 flex gap-2 items-stretch bg-[#0D111A]">
+            <div className="w-[46%] max-w-[560px] min-w-[300px] overflow-x-auto p-2.5 flex gap-2 items-stretch bg-[#171717]">
             {project.audioClips.map((clip, idx) => {
               const accent =
                 clip.type === 'voiceover'
@@ -1240,7 +1240,7 @@ export function AudioPage() {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1">
                         <span className={`font-mono font-bold uppercase ${accent}`}>A{idx + 1}</span>
-                        <span className="text-[8px] font-mono px-1 rounded bg-[#0D1019] text-zinc-400 border border-[#1F293F]">
+                        <span className="text-[8px] font-mono px-1 rounded bg-[#171717] text-zinc-400 border border-[#292929]">
                           {clip.channels ?? '2.0'}
                         </span>
                       </div>
@@ -1287,14 +1287,14 @@ export function AudioPage() {
                     </div>
                     {/* Active Fairlight DSP Order Pills + Mini Dynamics Knee Curve */}
                     <div className="flex flex-wrap items-center gap-1 text-[8px] font-mono">
-                      <span className={`px-1 rounded border ${hasFx ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' : 'bg-[#0D1019] border-[#1B2544] text-zinc-600'}`}>FX</span>
-                      <span className={`px-1 rounded border ${hasComp || hasLim ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300' : 'bg-[#0D1019] border-[#1B2544] text-zinc-600'}`}>DY</span>
-                      <span className={`px-1 rounded border ${hasEq ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300' : 'bg-[#0D1019] border-[#1B2544] text-zinc-600'}`}>EQ</span>
+                      <span className={`px-1 rounded border ${hasFx ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' : 'bg-[#171717] border-[#292929] text-zinc-600'}`}>FX</span>
+                      <span className={`px-1 rounded border ${hasComp || hasLim ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300' : 'bg-[#171717] border-[#292929] text-zinc-600'}`}>DY</span>
+                      <span className={`px-1 rounded border ${hasEq ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300' : 'bg-[#171717] border-[#292929] text-zinc-600'}`}>EQ</span>
                     </div>
                     {/* Resolve 21 Mini Dynamics Transfer Curve Box */}
-                    <div className="h-7 bg-[#090C12] border border-[#1D263A] rounded px-1 py-0.5 flex items-center justify-between gap-1">
+                    <div className="h-7 bg-[#121212] border border-[#292929] rounded px-1 py-0.5 flex items-center justify-between gap-1">
                       <svg viewBox="0 0 40 24" className="w-10 h-full shrink-0">
-                        <line x1={0} y1={24} x2={40} y2={0} stroke="#212B43" strokeWidth="0.8" />
+                        <line x1={0} y1={24} x2={40} y2={0} stroke="#292929" strokeWidth="0.8" />
                         <polyline
                           points={hasComp ? '0,24 22,10 40,6' : '0,24 40,0'}
                           fill="none"
@@ -1307,7 +1307,7 @@ export function AudioPage() {
                       </span>
                     </div>
                     {/* Mini Waveform Strip */}
-                    <div className="h-6 bg-[#080A10] border border-[#1D263A] rounded px-1 flex items-end gap-[1px] py-0.5">
+                    <div className="h-6 bg-[#121212] border border-[#292929] rounded px-1 flex items-end gap-[1px] py-0.5">
                       {peaks.map((p, i) => (
                         <div
                           key={i}
@@ -1348,7 +1348,7 @@ export function AudioPage() {
                   </div>
 
                   <div className="flex-1 my-2 flex items-center justify-center gap-3">
-                    <div className="w-2.5 h-32 bg-[#080A10] rounded-full border border-[#1B2544] flex flex-col justify-end overflow-hidden p-0.5">
+                    <div className="w-2.5 h-32 bg-[#121212] rounded-full border border-[#292929] flex flex-col justify-end overflow-hidden p-0.5">
                       <div
                         style={{ height: `${meterHeight}%` }}
                         className="w-full rounded-full bg-gradient-to-t from-emerald-500 via-amber-400 to-rose-500 transition-all duration-100"
@@ -1365,7 +1365,7 @@ export function AudioPage() {
                     />
                   </div>
 
-                  <div className="text-center font-mono text-zinc-200 bg-[#0D1019] py-1 rounded-md border border-[#1B2544] flex items-center justify-center gap-1">
+                  <div className="text-center font-mono text-zinc-200 bg-[#171717] py-1 rounded-md border border-[#292929] flex items-center justify-center gap-1">
                     <span>{clip.muted ? 'MUTE' : `${clip.volume}%`}</span>
                     {(clip.volumeKeyframes?.length ?? 0) > 2 && (
                       <span className="text-[8px] px-1 rounded bg-amber-500/20 text-amber-300">DUCK</span>
@@ -1378,13 +1378,13 @@ export function AudioPage() {
             {/* Master Bus + Broadcast Loudness Meter (LUFS & True Peak dBTP) */}
             <div className="flex gap-2 ml-auto shrink-0">
               {/* Broadcast LUFS Loudness Meter */}
-              <div className="w-36 shrink-0 bg-[#101520] border border-[#222C44] rounded-lg flex flex-col justify-between p-2.5 text-[10px]">
+              <div className="w-36 shrink-0 bg-[#1C1C1C] border border-[#292929] rounded-lg flex flex-col justify-between p-2.5 text-[10px]">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="font-mono font-bold text-cyan-300">LOUDNESS</span>
                     <span className="text-[8px] font-mono text-zinc-400">ITU-R BS.1770</span>
                   </div>
-                  <div className="flex rounded bg-[#0A0D13] border border-[#1E283E] p-0.5 text-[8px]">
+                  <div className="flex rounded bg-[#121212] border border-[#292929] p-0.5 text-[8px]">
                     <button
                       onClick={() => setLoudnessTarget('-14')}
                       className={`flex-1 py-0.5 rounded cursor-pointer ${
@@ -1405,7 +1405,7 @@ export function AudioPage() {
                 </div>
 
                 <div className="space-y-2 my-2 font-mono">
-                  <div className="bg-[#090C12] border border-[#1D263A] rounded p-1.5">
+                  <div className="bg-[#121212] border border-[#292929] rounded p-1.5">
                     <div className="text-[8px] text-zinc-500">INTEGRATED</div>
                     <div className={`text-sm font-bold ${
                       Math.abs(liveIntegratedLufs - Number(loudnessTarget)) <= 2.5 ? 'text-emerald-400' : 'text-amber-300'
@@ -1413,13 +1413,13 @@ export function AudioPage() {
                       {liveIntegratedLufs.toFixed(1)} <span className="text-[8px] font-normal text-zinc-500">LUFS</span>
                     </div>
                   </div>
-                  <div className="bg-[#090C12] border border-[#1D263A] rounded p-1.5">
+                  <div className="bg-[#121212] border border-[#292929] rounded p-1.5">
                     <div className="text-[8px] text-zinc-500">SHORT-TERM</div>
                     <div className="text-xs font-semibold text-zinc-200">
                       {playingClipId ? liveShortTermLufs.toFixed(1) : '-∞'} <span className="text-[8px] font-normal text-zinc-500">LUFS</span>
                     </div>
                   </div>
-                  <div className="bg-[#090C12] border border-[#1D263A] rounded p-1.5">
+                  <div className="bg-[#121212] border border-[#292929] rounded p-1.5">
                     <div className="text-[8px] text-zinc-500">TRUE PEAK</div>
                     <div className={`text-xs font-semibold ${liveTruePeak > -1.0 ? 'text-rose-400' : 'text-emerald-400'}`}>
                       {liveTruePeak.toFixed(1)} <span className="text-[8px] font-normal text-zinc-500">dBTP</span>
@@ -1427,13 +1427,13 @@ export function AudioPage() {
                   </div>
                 </div>
 
-                <div className="text-[8px] text-zinc-400 text-center border-t border-[#1D263A] pt-1">
+                <div className="text-[8px] text-zinc-400 text-center border-t border-[#292929] pt-1">
                   Target: <strong className="text-cyan-300">{loudnessTarget} LUFS</strong> • Max -1.0 dBTP
                 </div>
               </div>
 
               {/* Master Bus Strip */}
-              <div className="w-32 shrink-0 bg-[#111724] border border-[#F87171]/50 rounded-lg flex flex-col justify-between p-2.5 text-[10px] shadow-lg">
+              <div className="w-32 shrink-0 bg-[#1C1C1C] border border-[#F87171]/50 rounded-lg flex flex-col justify-between p-2.5 text-[10px] shadow-lg">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="font-mono font-bold text-[#FCA5A5]">M1 MASTER</span>
@@ -1451,7 +1451,7 @@ export function AudioPage() {
                     {[0, 1].map((ch) => (
                       <div
                         key={ch}
-                        className="w-2 h-36 bg-[#080A10] rounded-full border border-[#1B2544] flex flex-col justify-end overflow-hidden p-0.5"
+                        className="w-2 h-36 bg-[#121212] rounded-full border border-[#292929] flex flex-col justify-end overflow-hidden p-0.5"
                       >
                         <div
                           style={{
@@ -1477,7 +1477,7 @@ export function AudioPage() {
                   />
                 </div>
 
-                <div className="text-center font-mono text-rose-200 bg-[#0D1019] py-1 rounded-md border border-[#202A42]">
+                <div className="text-center font-mono text-rose-200 bg-[#171717] py-1 rounded-md border border-[#292929]">
                   {masterVol}%
                 </div>
               </div>

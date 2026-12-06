@@ -26,19 +26,19 @@
   }
 
   ::selection {
-    background: rgba(240, 75, 91, 0.34);
+    background: rgba(239, 68, 68, 0.34);
     color: #ffffff;
   }
 
-  /* Tactile Liquid Glass Checkboxes (Resolve Charcoal + Crimson/Emerald Check) */
+  /* Tactile Liquid Glass Checkboxes (Resolve Graphite + Crimson Check) */
   input[type="checkbox"].resolve-check {
     -webkit-appearance: none;
     appearance: none;
     width: 16px;
     height: 16px;
     border-radius: 6px;
-    background-color: rgba(24, 26, 31, 0.9);
-    border: 1px solid rgba(255, 255, 255, 0.22);
+    background-color: rgba(30, 30, 34, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.20);
     display: inline-grid;
     place-content: center;
     cursor: pointer;
@@ -67,7 +67,7 @@
   }
 }
 
-/* ── Additional Studio & Card Helpers ─────────────────────────────────────── */
+/* ── Studio Cards, Tabs & Animations ─────────────────────────────────────── */
 .cx-card-hover {
   transition:
     transform 240ms var(--lg-spring-pop),
@@ -79,8 +79,8 @@
   transform: translateY(-2px);
   border-color: rgba(255, 255, 255, 0.22);
   box-shadow:
-    0 24px 52px -22px rgba(0, 0, 0, 0.95),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    0 24px 52px -22px rgba(0, 0, 0, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 .cx-tab {
@@ -92,7 +92,7 @@
   border-radius: 9999px;
   font-size: 11.5px;
   font-weight: 500;
-  color: #9ca3af;
+  color: #a1a1aa;
   border: 1px solid transparent;
   transition: all 200ms var(--lg-spring-pop);
   cursor: pointer;
@@ -106,8 +106,8 @@
 
 .cx-tab-active {
   color: #ffffff;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.19) 0%, rgba(255, 255, 255, 0.08) 100%);
-  border-color: rgba(255, 255, 255, 0.24);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.07) 100%);
+  border-color: rgba(255, 255, 255, 0.22);
   box-shadow: var(--lg-shadow-bubble);
 }
 
@@ -119,9 +119,9 @@
   border-radius: 9999px;
   font-size: 10.5px;
   font-weight: 500;
-  color: #e5e7eb;
+  color: #e4e4e7;
   background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.13);
 }
 
 .cx-kbd {
@@ -130,8 +130,8 @@
   padding: 0.1rem 0.38rem;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e4e4e7;
 }
 
 .cx-label {
@@ -139,16 +139,16 @@
   font-weight: 600;
   letter-spacing: 0.11em;
   text-transform: uppercase;
-  color: #9ca3af;
+  color: #a1a1aa;
 }
 
 .cx-divider {
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
 }
 
 .cx-hero-title {
-  background: linear-gradient(100deg, #ffffff 0%, #e5e7eb 55%, #f87171 100%);
+  background: linear-gradient(100deg, #ffffff 0%, #e4e4e7 55%, #f87171 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -166,9 +166,9 @@
   background: linear-gradient(
     100deg,
     transparent 20%,
-    rgba(255, 255, 255, 0.1) 45%,
-    rgba(255, 255, 255, 0.2) 50%,
-    rgba(255, 255, 255, 0.1) 55%,
+    rgba(255, 255, 255, 0.09) 45%,
+    rgba(255, 255, 255, 0.18) 50%,
+    rgba(255, 255, 255, 0.09) 55%,
     transparent 80%
   );
   transform: translateX(-100%);
@@ -196,31 +196,38 @@
   animation: cx-fade-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* ── Global Neutral Charcoal Black + Liquid Glass Remap across legacy utilities ── */
+/* ── Global DaVinci Neutral Graphite + Frosted Glass Utility Remap ───────── */
 @layer utilities {
-  /* Deep Charcoal Black Canvas Shades (eliminates leftover navy/blue backgrounds) */
   .bg-\[\#05070F\],
   .bg-\[\#070B18\],
+  .bg-\[\#080A10\],
   .bg-\[\#080D1C\],
   .bg-\[\#090C12\],
+  .bg-\[\#0A0B0E\],
   .bg-\[\#0A0D15\],
   .bg-\[\#0A1124\],
+  .bg-\[\#0B0E15\],
   .bg-\[\#0B1226\] {
-    background-color: rgba(11, 12, 15, 0.84);
+    background-color: rgba(17, 17, 19, 0.88);
   }
 
+  .bg-\[\#0D1019\],
   .bg-\[\#0E121B\],
   .bg-\[\#0E121C\],
+  .bg-\[\#0F1014\],
   .bg-\[\#0F131D\],
   .bg-\[\#0F131E\],
   .bg-\[\#0F141F\],
+  .bg-\[\#101115\],
   .bg-\[\#101216\],
   .bg-\[\#10141C\],
   .bg-\[\#101520\],
+  .bg-\[\#101622\],
+  .bg-\[\#111317\],
   .bg-\[\#111623\],
   .bg-\[\#111724\] {
-    background-color: rgba(15, 16, 20, 0.80);
-    backdrop-filter: blur(14px) saturate(140%);
+    background-color: rgba(24, 24, 27, 0.84);
+    backdrop-filter: blur(14px) saturate(130%);
   }
 
   .bg-\[\#121724\],
@@ -232,11 +239,12 @@
   .bg-\[\#141A28\],
   .bg-\[\#141A29\],
   .bg-\[\#141B2A\],
+  .bg-\[\#15171C\],
   .bg-\[\#161D2D\],
   .bg-\[\#161D2E\],
   .bg-\[\#171E2F\] {
-    background-color: rgba(21, 22, 27, 0.72);
-    backdrop-filter: blur(18px) saturate(145%);
+    background-color: rgba(31, 31, 35, 0.80);
+    backdrop-filter: blur(18px) saturate(135%);
   }
 
   .bg-\[\#182031\],
@@ -245,7 +253,10 @@
   .bg-\[\#1A2234\],
   .bg-\[\#1A2235\],
   .bg-\[\#1A2440\],
+  .bg-\[\#1B2438\],
   .bg-\[\#1B2544\],
+  .bg-\[\#1C2539\],
+  .bg-\[\#1D263A\],
   .bg-\[\#1D263C\],
   .bg-\[\#1E273C\],
   .bg-\[\#1F283E\],
@@ -254,18 +265,22 @@
   .bg-\[\#223052\],
   .bg-\[\#283552\],
   .bg-\[\#2B3A60\] {
-    background-color: rgba(29, 31, 37, 0.72);
-    backdrop-filter: blur(16px) saturate(145%);
+    background-color: rgba(39, 39, 44, 0.78);
+    backdrop-filter: blur(16px) saturate(135%);
   }
 
-  /* Specular Neutral Borders */
+  .border-\[\#1B2544\],
+  .border-\[\#1C253A\],
+  .border-\[\#1D263A\],
   .border-\[\#1D263C\],
   .border-\[\#1F293F\],
   .border-\[\#1F2940\],
   .border-\[\#202A42\],
   .border-\[\#212B42\],
   .border-\[\#212C44\],
+  .border-\[\#222C44\],
   .border-\[\#222C45\],
+  .border-\[\#222D46\],
   .border-\[\#232E47\],
   .border-\[\#232E48\],
   .border-\[\#242F49\],
@@ -281,10 +296,9 @@
   .border-\[\#2B3A60\],
   .border-\[\#2C3958\],
   .border-\[\#2C3959\] {
-    border-color: rgba(255, 255, 255, 0.11);
+    border-color: rgba(255, 255, 255, 0.10);
   }
 
-  /* Legacy Electric Blue -> DaVinci Resolve Crimson Red / Coral Glass */
   .bg-\[\#4F8CFF\],
   .bg-\[\#3B76E8\],
   .bg-\[\#0A84FF\],
@@ -302,6 +316,6 @@
   .border-\[\#4F8CFF\],
   .border-\[\#3B82F6\],
   .border-\[\#0A84FF\] {
-    border-color: rgba(240, 75, 91, 0.58);
+    border-color: rgba(239, 68, 68, 0.58);
   }
 }

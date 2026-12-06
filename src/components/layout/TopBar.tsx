@@ -825,11 +825,11 @@ export function TopBar({
                       className="w-full px-2.5 py-1.5 text-left text-[11px] hover:bg-white/[0.09] text-zinc-100 flex items-center justify-between rounded-lg cursor-pointer"
                     >
                       <span className="truncate">
-                        <span className="text-slate-500 mr-1">{m.menu} ›</span>
+                        <span className="-zinc- mr-1">{m.menu} ›</span>
                         {m.label}
                       </span>
                       {m.shortcut && (
-                        <span className="text-[10px] text-slate-400 font-mono ml-2">
+                        <span className="text-[10px] -zinc- font-mono ml-2">
                           {m.shortcut}
                         </span>
                       )}
@@ -852,7 +852,7 @@ export function TopBar({
                   entry.action?.();
                   setOpenMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-left text-[11px] flex items-center justify-between gap-4 hover:bg-[#F04B5B]/12 disabled:opacity-35 disabled:hover:bg-transparent text-slate-200 hover:text-white cursor-pointer"
+                className="w-full px-3 py-1.5 text-left text-[11px] flex items-center justify-between gap-4 hover:bg-[#F04B5B]/12 disabled:opacity-35 disabled:hover:bg-transparent -zinc- hover:text-white cursor-pointer"
               >
                 <span className="flex items-center gap-2 truncate">
                   <span className="w-3 flex items-center justify-center shrink-0">
@@ -861,7 +861,7 @@ export function TopBar({
                   <span className="truncate">{entry.label}</span>
                 </span>
                 {entry.shortcut && (
-                  <span className="text-[10px] text-slate-500 font-mono shrink-0">
+                  <span className="text-[10px] -zinc- font-mono shrink-0">
                     {entry.shortcut}
                   </span>
                 )}

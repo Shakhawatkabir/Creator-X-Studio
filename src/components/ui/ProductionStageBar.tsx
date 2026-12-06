@@ -279,7 +279,7 @@ export function ProductionStageBar() {
         <button
           onClick={() => setSettingsOpen(true)}
           title="18 Agents · 30 Skills · Power Tier Settings"
-          className="hidden md:inline-flex h-7 px-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] text-slate-200 items-center gap-1.5 cursor-pointer"
+          className="hidden md:inline-flex h-7 px-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] -zinc- items-center gap-1.5 cursor-pointer"
         >
           {activeAgent ? (
             <>
@@ -307,7 +307,7 @@ export function ProductionStageBar() {
         <button
           onClick={() => fileRef.current?.click()}
           title="Import .cxstudio ZIP Package or .cxproj.json"
-          className="h-7 px-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 inline-flex items-center gap-1 text-[11px] cursor-pointer"
+          className="h-7 px-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 -zinc- inline-flex items-center gap-1 text-[11px] cursor-pointer"
         >
           <Upload className="w-3.5 h-3.5" />
           <span className="hidden xl:inline">Import</span>
@@ -315,7 +315,7 @@ export function ProductionStageBar() {
         <button
           onClick={() => void handleExportPackage()}
           title="Export Portable Native .cxstudio Package (with binary PNG/WebM/WAV media)"
-          className="h-7 px-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 inline-flex items-center gap-1 text-[11px] cursor-pointer"
+          className="h-7 px-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 -zinc- inline-flex items-center gap-1 text-[11px] cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" />
           <span className="hidden xl:inline">.cxstudio</span>
@@ -384,7 +384,7 @@ export function ProductionStageBar() {
 
       {/* Stage Locked Popover Banner */}
       {lockNotice && (
-        <div className="absolute top-12 left-4 z-50 max-w-md p-3 rounded-2xl bg-[#101115]/95 backdrop-blur-2xl border border-[#F87171]/40 shadow-2xl text-xs space-y-2">
+        <div className="absolute top-12 left-4 z-50 max-w-md p-3 rounded-2xl bg-[#171717]/95 backdrop-blur-2xl border border-[#F87171]/40 shadow-2xl text-xs space-y-2">
           <div className="flex items-center justify-between gap-2 text-[#FCA5A5] font-semibold">
             <span className="inline-flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5" />
@@ -411,7 +411,7 @@ export function ProductionStageBar() {
 
       {/* Centralized Production Diagnostics & Warnings Drawer */}
       {diagOpen && (
-        <div className="absolute top-12 right-4 z-50 w-[min(92vw,500px)] max-h-[70vh] overflow-y-auto p-4 rounded-2xl bg-[#101115]/96 backdrop-blur-2xl border border-white/12 shadow-2xl space-y-3">
+        <div className="absolute top-12 right-4 z-50 w-[min(92vw,500px)] max-h-[70vh] overflow-y-auto p-4 rounded-2xl bg-[#171717]/96 backdrop-blur-2xl border border-white/12 shadow-2xl space-y-3">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-xs font-semibold text-white">

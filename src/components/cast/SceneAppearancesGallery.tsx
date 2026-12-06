@@ -154,13 +154,13 @@ export function SceneAppearancesGallery({
   return (
     <div className="max-w-5xl mx-auto space-y-4">
       {/* Toolbar */}
-      <div className="p-3.5 rounded-xl bg-[#101115]/90 backdrop-blur-xl border border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+      <div className="p-3.5 rounded-xl bg-[#171717]/90 backdrop-blur-xl border border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-[13px] font-semibold text-[#F8FAFC] flex items-center gap-2">
+          <h3 className="text-[13px] font-semibold text-[#F4F4F5] flex items-center gap-2">
             <Shirt className="w-4 h-4 text-[#FCA5A5]" />
             Scene-Specific Wardrobe, Weather State &amp; Blocking Continuity
           </h3>
-          <p className="text-[11px] text-[#94A3B8]">
+          <p className="text-[11px] text-[#A1A1AA]">
             Configure per-scene outfits, wet/damage states, props, and character placement strictly aligned with IDEA&apos;s camera plan.
           </p>
         </div>
@@ -168,7 +168,7 @@ export function SceneAppearancesGallery({
           <select
             value={sceneFilter}
             onChange={(e) => setSceneFilter(e.target.value)}
-            className="h-7 px-2 rounded-lg bg-[#131C36] border border-white/10 text-[11px] text-[#F8FAFC]"
+            className="h-7 px-2 rounded-lg bg-[#222222] border border-white/10 text-[11px] text-[#F4F4F5]"
           >
             <option value="all">All Scenes ({project.scenes.length})</option>
             {project.scenes.map((sc) => (
@@ -180,7 +180,7 @@ export function SceneAppearancesGallery({
           <select
             value={charFilter}
             onChange={(e) => setCharFilter(e.target.value)}
-            className="h-7 px-2 rounded-lg bg-[#131C36] border border-white/10 text-[11px] text-[#F8FAFC]"
+            className="h-7 px-2 rounded-lg bg-[#222222] border border-white/10 text-[11px] text-[#F4F4F5]"
           >
             <option value="all">All Cast ({project.characters.length})</option>
             {selectedCharacterId && (
@@ -205,12 +205,12 @@ export function SceneAppearancesGallery({
       </div>
 
       {appearances.length === 0 ? (
-        <div className="p-8 rounded-2xl bg-[#101115] border border-dashed border-white/15 text-center space-y-2.5">
+        <div className="p-8 rounded-2xl bg-[#171717] border border-dashed border-white/15 text-center space-y-2.5">
           <UserCheck className="w-7 h-7 text-[#FCA5A5] mx-auto" />
-          <p className="text-[13px] font-medium text-[#F8FAFC]">
+          <p className="text-[13px] font-medium text-[#F4F4F5]">
             No scene-specific appearance plans yet
           </p>
-          <p className="text-[11px] text-[#94A3B8] max-w-md mx-auto">
+          <p className="text-[11px] text-[#A1A1AA] max-w-md mx-auto">
             Generate appearance continuity sheets for every character across every scene before approving CAST.
           </p>
           <button
@@ -232,14 +232,14 @@ export function SceneAppearancesGallery({
             );
 
             return (
-              <section key={sc.id} className="rounded-2xl bg-[#101115]/90 border border-white/[0.08] overflow-hidden">
+              <section key={sc.id} className="rounded-2xl bg-[#171717]/90 border border-white/[0.08] overflow-hidden">
                 {/* Scene Camera Alignment Header (Read-Only from IDEA) */}
-                <div className="px-4 py-2.5 bg-[#151B2A] border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+                <div className="px-4 py-2.5 bg-[#222222] border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/10 text-[#F8FAFC]">
+                    <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/10 text-[#F4F4F5]">
                       S{String(sc.order).padStart(2, '0')}
                     </span>
-                    <span className="text-[13px] font-semibold text-[#F8FAFC]">{sc.title}</span>
+                    <span className="text-[13px] font-semibold text-[#F4F4F5]">{sc.title}</span>
                     <span className="text-[11px] font-mono text-[#FCA5A5] flex items-center gap-1">
                       <Camera className="w-3 h-3" />
                       IDEA Camera Lock: {sc.shotType || 'Medium'} · {sc.cameraAngle || 'Eye-Level'} · {sc.lensComposition || '35mm'}
@@ -264,13 +264,13 @@ export function SceneAppearancesGallery({
                       value={camReqValue}
                       onChange={(e) => setCamReqValue(e.target.value)}
                       placeholder="Proposed angle (e.g. Dutch Tilt / Overhead)"
-                      className="h-7 px-2 rounded bg-[#0A0B0E] border border-white/15 text-[#F8FAFC] w-44"
+                      className="h-7 px-2 rounded bg-[#121212] border border-white/15 text-[#F4F4F5] w-44"
                     />
                     <input
                       value={camReqReason}
                       onChange={(e) => setCamReqReason(e.target.value)}
                       placeholder="Why this framing helps cast performance..."
-                      className="h-7 px-2 rounded bg-[#0A0B0E] border border-white/15 text-[#F8FAFC] flex-1 min-w-[180px]"
+                      className="h-7 px-2 rounded bg-[#121212] border border-white/15 text-[#F4F4F5] flex-1 min-w-[180px]"
                     />
                     <button
                       onClick={() => {
@@ -331,7 +331,7 @@ export function SceneAppearancesGallery({
                   )}
 
                   {scApps.length === 0 ? (
-                    <p className="text-[11px] text-[#94A3B8]/70">
+                    <p className="text-[11px] text-[#A1A1AA]/70">
                       No cast assigned to this shot (or filtered out).
                     </p>
                   ) : (
@@ -346,12 +346,12 @@ export function SceneAppearancesGallery({
                             className={`p-3 rounded-xl border grid grid-cols-1 md:grid-cols-[164px_1fr] gap-3 ${
                               app.stale
                                 ? 'bg-amber-500/[0.06] border-amber-400/40'
-                                : 'bg-[#151B2A]/90 border-white/10'
+                                : 'bg-[#222222]/90 border-white/10'
                             }`}
                           >
                             {/* Visual Preview Card */}
                             <div className="space-y-2">
-                              <div className="aspect-square rounded-lg bg-[#0A0B0E] border border-white/10 overflow-hidden relative flex items-center justify-center">
+                              <div className="aspect-square rounded-lg bg-[#121212] border border-white/10 overflow-hidden relative flex items-center justify-center">
                                 {app.previewUrl ? (
                                   <>
                                     <img
@@ -369,7 +369,7 @@ export function SceneAppearancesGallery({
                                     </button>
                                   </>
                                 ) : (
-                                  <div className="text-center text-[#94A3B8]/45 text-[10px] px-2">
+                                  <div className="text-center text-[#A1A1AA]/45 text-[10px] px-2">
                                     S{sc.order} Look Preview
                                   </div>
                                 )}
@@ -398,7 +398,7 @@ export function SceneAppearancesGallery({
                                 className={`w-full h-6 rounded-lg border text-[10px] inline-flex items-center justify-center gap-1 cursor-pointer ${
                                   app.approvalStatus === 'approved'
                                     ? 'border-[#34D399]/40 bg-[#34D399]/15 text-[#34D399]'
-                                    : 'border-white/10 bg-white/[0.04] text-[#94A3B8]'
+                                    : 'border-white/10 bg-white/[0.04] text-[#A1A1AA]'
                                 }`}
                               >
                                 <CheckCircle2 className="w-3 h-3" />
@@ -410,8 +410,8 @@ export function SceneAppearancesGallery({
                             <div className="space-y-2 text-[11px]">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex items-center gap-2">
-                                  <span className="text-[13px] font-semibold text-[#F8FAFC]">{ch.name}</span>
-                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-[#94A3B8]">{ch.role}</span>
+                                  <span className="text-[13px] font-semibold text-[#F4F4F5]">{ch.name}</span>
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-[#A1A1AA]">{ch.role}</span>
                                   {app.continuityCarryOverNote && (
                                     <span className="text-[10px] text-[#FCA5A5]">{app.continuityCarryOverNote}</span>
                                   )}
@@ -440,35 +440,35 @@ export function SceneAppearancesGallery({
 
                               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                                 <div>
-                                  <label className="text-[9px] uppercase text-[#94A3B8]">Outfit</label>
+                                  <label className="text-[9px] uppercase text-[#A1A1AA]">Outfit</label>
                                   <input
                                     value={app.outfit}
                                     onChange={(e) => updateSceneAppearance(app.id, { outfit: e.target.value })}
-                                    className="mt-0.5 w-full h-7 px-2 rounded bg-[#0A0B0E] border border-white/10 text-[#F8FAFC]"
+                                    className="mt-0.5 w-full h-7 px-2 rounded bg-[#121212] border border-white/10 text-[#F4F4F5]"
                                   />
                                 </div>
                                 <div>
-                                  <label className="text-[9px] uppercase text-[#94A3B8]">Colors &amp; Materials</label>
+                                  <label className="text-[9px] uppercase text-[#A1A1AA]">Colors &amp; Materials</label>
                                   <input
                                     value={app.clothingColorsAndMaterials}
                                     onChange={(e) =>
                                       updateSceneAppearance(app.id, { clothingColorsAndMaterials: e.target.value })
                                     }
-                                    className="mt-0.5 w-full h-7 px-2 rounded bg-[#0A0B0E] border border-white/10 text-[#F8FAFC]"
+                                    className="mt-0.5 w-full h-7 px-2 rounded bg-[#121212] border border-white/10 text-[#F4F4F5]"
                                   />
                                 </div>
                                 <div>
-                                  <label className="text-[9px] uppercase text-[#94A3B8]">Rain / Wet / Damage State</label>
+                                  <label className="text-[9px] uppercase text-[#A1A1AA]">Rain / Wet / Damage State</label>
                                   <input
                                     value={app.weatherOrDamageState}
                                     onChange={(e) =>
                                       updateSceneAppearance(app.id, { weatherOrDamageState: e.target.value })
                                     }
-                                    className="mt-0.5 w-full h-7 px-2 rounded bg-[#0A0B0E] border border-white/10 text-[#F8FAFC]"
+                                    className="mt-0.5 w-full h-7 px-2 rounded bg-[#121212] border border-white/10 text-[#F4F4F5]"
                                   />
                                 </div>
                                 <div>
-                                  <label className="text-[9px] uppercase text-[#94A3B8]">Hair &amp; Makeup State</label>
+                                  <label className="text-[9px] uppercase text-[#A1A1AA]">Hair &amp; Makeup State</label>
                                   <input
                                     value={`${app.hairState}${app.makeupDetails ? ` · ${app.makeupDetails}` : ''}`}
                                     onChange={(e) => {
@@ -478,11 +478,11 @@ export function SceneAppearancesGallery({
                                         makeupDetails: makeup ?? app.makeupDetails,
                                       });
                                     }}
-                                    className="mt-0.5 w-full h-7 px-2 rounded bg-[#0A0B0E] border border-white/10 text-[#F8FAFC]"
+                                    className="mt-0.5 w-full h-7 px-2 rounded bg-[#121212] border border-white/10 text-[#F4F4F5]"
                                   />
                                 </div>
                                 <div>
-                                  <label className="text-[9px] uppercase text-[#94A3B8]">Accessories &amp; Props</label>
+                                  <label className="text-[9px] uppercase text-[#A1A1AA]">Accessories &amp; Props</label>
                                   <input
                                     value={`${app.accessories}${app.props ? ` | ${app.props}` : ''}`}
                                     onChange={(e) => {
@@ -492,11 +492,11 @@ export function SceneAppearancesGallery({
                                         props: pr ?? app.props,
                                       });
                                     }}
-                                    className="mt-0.5 w-full h-7 px-2 rounded bg-[#0A0B0E] border border-white/10 text-[#F8FAFC]"
+                                    className="mt-0.5 w-full h-7 px-2 rounded bg-[#121212] border border-white/10 text-[#F4F4F5]"
                                   />
                                 </div>
                                 <div>
-                                  <label className="text-[9px] uppercase text-[#94A3B8]">Expression &amp; Posture</label>
+                                  <label className="text-[9px] uppercase text-[#A1A1AA]">Expression &amp; Posture</label>
                                   <input
                                     value={`${app.emotionalExpression} · ${app.bodyPosture}`}
                                     onChange={(e) => {
@@ -506,7 +506,7 @@ export function SceneAppearancesGallery({
                                         bodyPosture: pos ?? app.bodyPosture,
                                       });
                                     }}
-                                    className="mt-0.5 w-full h-7 px-2 rounded bg-[#0A0B0E] border border-white/10 text-[#F8FAFC]"
+                                    className="mt-0.5 w-full h-7 px-2 rounded bg-[#121212] border border-white/10 text-[#F4F4F5]"
                                   />
                                 </div>
                               </div>

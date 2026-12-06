@@ -48,7 +48,7 @@ export function ResolveToggle({
       }}
       title={title}
       className={`w-7 h-3.5 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 flex items-center ${
-        checked ? 'bg-[#0F1014] border border-[#2C3958] justify-end' : 'bg-[#0F1014] border border-[#222C44] justify-start'
+        checked ? 'bg-[#171717] border border-[#323232] justify-end' : 'bg-[#171717] border border-[#292929] justify-start'
       }`}
     >
       <span
@@ -107,7 +107,7 @@ export function EditInspectorTitle({
   return (
     <aside
       style={{ width: `${width}px` }}
-      className="shrink-0 bg-[#131926] flex flex-col overflow-hidden text-xs min-w-[240px]"
+      className="shrink-0 bg-[#1C1C1C] flex flex-col overflow-hidden text-xs min-w-[240px]"
     >
       {/* Header */}
       <div className="resolve-panel-header px-3 py-1.5 flex items-center justify-between text-[11px]">
@@ -124,12 +124,12 @@ export function EditInspectorTitle({
       </div>
 
       {/* Resolve 21 Segmented Sub-Tabs: Title | Settings */}
-      <div className="p-1.5 bg-[#111317] border-b border-[#1F2940]">
-        <div className="grid grid-cols-2 rounded bg-[#0D1019] border border-[#222C45] p-0.5 text-[10px]">
+      <div className="p-1.5 bg-[#171717] border-b border-[#292929]">
+        <div className="grid grid-cols-2 rounded bg-[#171717] border border-[#323232] p-0.5 text-[10px]">
           <button
             onClick={() => setSubTab('title')}
             className={`py-1 rounded-xs cursor-pointer transition-colors ${
-              subTab === 'title' ? 'bg-[#22242B] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
+              subTab === 'title' ? 'bg-[#222222] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             {isTitle ? 'Title' : 'Generator'}
@@ -137,7 +137,7 @@ export function EditInspectorTitle({
           <button
             onClick={() => setSubTab('settings')}
             className={`py-1 rounded-xs cursor-pointer transition-colors ${
-              subTab === 'settings' ? 'bg-[#22242B] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
+              subTab === 'settings' ? 'bg-[#222222] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             Settings
@@ -151,7 +151,7 @@ export function EditInspectorTitle({
             {isTitle ? (
               <>
                 {/* TEXT BOX + POSITION */}
-                <div className="rounded border border-[#282B33] bg-[#0A1124] p-2.5 space-y-2">
+                <div className="rounded border border-[#292929] bg-[#1C1C1C] p-2.5 space-y-2">
                   <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-200">
                     <span>Text</span>
                     <button
@@ -198,7 +198,7 @@ export function EditInspectorTitle({
                 </div>
 
                 {/* FORMATTING (Font, Font Face, Size, Alignment, Anchor, Color) */}
-                <div className="rounded border border-[#282B33] bg-[#0A1124] p-2.5 space-y-2">
+                <div className="rounded border border-[#292929] bg-[#1C1C1C] p-2.5 space-y-2">
                   <div className="text-[11px] font-semibold text-zinc-200">Formatting</div>
                   <div className="grid grid-cols-12 items-center gap-1.5">
                     <span className="col-span-4 text-right text-zinc-400">Font</span>
@@ -297,8 +297,8 @@ export function EditInspectorTitle({
                 </div>
 
                 {/* DROP SHADOW (Screenshot 1) */}
-                <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
-                  <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between">
+                <div className="rounded border border-[#292929] bg-[#1C1C1C] overflow-hidden">
+                  <div className="px-2.5 py-1.5 bg-[#222222] flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
                         checked={shadow.enabled}
@@ -358,8 +358,8 @@ export function EditInspectorTitle({
                 </div>
 
                 {/* BACKGROUND BOX (Screenshot 1) */}
-                <div className="rounded border border-[#282B33] bg-[#0A1124] overflow-hidden">
-                  <div className="px-2.5 py-1.5 bg-[#171E2F] flex items-center justify-between">
+                <div className="rounded border border-[#292929] bg-[#1C1C1C] overflow-hidden">
+                  <div className="px-2.5 py-1.5 bg-[#222222] flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <ResolveToggle
                         checked={bg.enabled}
@@ -431,7 +431,7 @@ export function EditInspectorTitle({
               </>
             ) : (
               /* SOLID / GRADIENT GENERATOR CONTROLS */
-              <div className="rounded border border-[#282B33] bg-[#0A1124] p-2.5 space-y-2.5">
+              <div className="rounded border border-[#292929] bg-[#1C1C1C] p-2.5 space-y-2.5">
                 <div className="text-[11px] font-semibold text-zinc-200">Generator</div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="space-y-1">
@@ -459,7 +459,7 @@ export function EditInspectorTitle({
         ) : (
           /* SETTINGS TAB: Transform, Composite & Timing */
           <div className="space-y-2.5">
-            <div className="rounded border border-[#282B33] bg-[#0A1124] p-2.5 space-y-2">
+            <div className="rounded border border-[#292929] bg-[#1C1C1C] p-2.5 space-y-2">
               <div className="text-[11px] font-semibold text-zinc-200">Transform & Composite</div>
               <label className="block space-y-0.5">
                 <div className="flex justify-between text-zinc-400">
@@ -495,7 +495,7 @@ export function EditInspectorTitle({
               </label>
             </div>
 
-            <div className="rounded border border-[#282B33] bg-[#0A1124] p-2.5 grid grid-cols-2 gap-2">
+            <div className="rounded border border-[#292929] bg-[#1C1C1C] p-2.5 grid grid-cols-2 gap-2">
               <label className="space-y-1">
                 <span className="text-zinc-400">Start (s)</span>
                 <input type="number" min={0} step={0.5} value={overlay.startTimeSec} onChange={(e) => onUpdate({ startTimeSec: Math.max(0, Number(e.target.value)) })} className="w-full studio-input rounded px-2 py-1 font-mono text-zinc-100" />

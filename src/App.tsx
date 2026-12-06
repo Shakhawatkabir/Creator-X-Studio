@@ -512,7 +512,7 @@ export function App() {
           {saveState === 'error' && saveError && (
             <div
               role="alert"
-              className="shrink-0 px-4 py-2 bg-[#F87171]/15 border-b border-[#F87171]/50 flex flex-wrap items-center justify-between gap-2 text-xs text-[#F8FAFC]"
+              className="shrink-0 px-4 py-2 bg-[#F87171]/15 border-b border-[#F87171]/50 flex flex-wrap items-center justify-between gap-2 text-xs text-[#F4F4F5]"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <AlertTriangle className="w-4 h-4 text-[#F87171] shrink-0" />
@@ -523,7 +523,7 @@ export function App() {
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   onClick={retrySaveProject}
-                  className="h-7 px-2.5 rounded bg-[#1A2440] hover:bg-[#223052] border border-[#263252] text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                  className="h-7 px-2.5 rounded bg-[#292929] hover:bg-[#323232] border border-[#323232] text-[11px] inline-flex items-center gap-1 cursor-pointer"
                 >
                   <RefreshCw className="w-3 h-3" />
                   Retry Save
@@ -538,7 +538,7 @@ export function App() {
                 <button
                   onClick={dismissSaveError}
                   aria-label="Dismiss storage error"
-                  className="p-1 text-[#94A3B8] hover:text-white cursor-pointer"
+                  className="p-1 text-[#A1A1AA] hover:text-white cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>

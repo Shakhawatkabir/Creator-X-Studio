@@ -397,7 +397,7 @@ export function DeliverPage() {
   };
 
   return (
-    <div className="h-full flex flex-col bg-[#05070F] overflow-hidden select-none">
+    <div className="h-full flex flex-col bg-[#121212] overflow-hidden select-none">
       {/* RESOLVE 21 DELIVER SUB-HEADER */}
       <div className="min-h-9 resolve-subbar px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
         <div className="flex items-center gap-2">
@@ -418,7 +418,7 @@ export function DeliverPage() {
         {/* LEFT: Resizable Render Settings */}
         <aside
           style={{ width: `${leftWidth}px` }}
-          className="shrink-0 bg-[#101622] flex flex-col overflow-hidden text-xs min-w-[260px]"
+          className="shrink-0 bg-[#1C1C1C] flex flex-col overflow-hidden text-xs min-w-[260px]"
         >
           <div className="resolve-panel-header px-3 py-1.5 text-[11px] font-semibold text-zinc-200">
             Render Settings — {preset}
@@ -489,7 +489,7 @@ export function DeliverPage() {
             </div>
 
             {/* Segmented Settings Tabs */}
-            <div className="grid grid-cols-4 bg-[#0D1019] border border-[#212B43] rounded-lg p-0.5 text-[10px]">
+            <div className="grid grid-cols-4 bg-[#171717] border border-[#292929] rounded-lg p-0.5 text-[10px]">
               {(
                 [
                   ['video', 'Video'],
@@ -581,7 +581,7 @@ export function DeliverPage() {
                   Chapters from Markers ({project.markers?.length ?? 0})
                 </label>
 
-                <div className="border-t border-[#1E273C] pt-2 space-y-2">
+                <div className="border-t border-[#292929] pt-2 space-y-2">
                   <div className="grid grid-cols-12 items-center gap-2">
                     <span className="col-span-4 text-right text-zinc-400">Profile</span>
                     <select value={encodingProfile} onChange={(e) => setEncodingProfile(e.target.value as typeof encodingProfile)} className="col-span-8 studio-input rounded-md px-2 py-1 text-zinc-100">
@@ -653,7 +653,7 @@ export function DeliverPage() {
                 </div>
 
                 {/* Data Burn-In Panel (Resolve Workspace -> Data Burn-In) */}
-                <div className="rounded-md border border-[#212B43] bg-[#0E121C] p-2.5 space-y-1.5">
+                <div className="rounded-md border border-[#292929] bg-[#171717] p-2.5 space-y-1.5">
                   <label className="flex items-center justify-between text-zinc-200 cursor-pointer font-semibold">
                     <span>Data Burn-In (Timecode / Watermark)</span>
                     <input
@@ -664,7 +664,7 @@ export function DeliverPage() {
                     />
                   </label>
                   {burnIn.enabled && (
-                    <div className="space-y-1.5 pt-1 border-t border-[#1D263A] text-[10px]">
+                    <div className="space-y-1.5 pt-1 border-t border-[#292929] text-[10px]">
                       <div className="grid grid-cols-2 gap-1.5 text-zinc-300">
                         <label className="flex items-center gap-1.5 cursor-pointer">
                           <input type="checkbox" checked={burnIn.showTimecode} onChange={(e) => setBurnIn((b) => ({ ...b, showTimecode: e.target.checked }))} className="accent-[#F87171]" />
@@ -694,7 +694,7 @@ export function DeliverPage() {
                 </div>
 
                 {/* Collapsible Advanced Settings (DaVinci Resolve Quality Flags) */}
-                <div className="rounded-md border border-[#212B43] bg-[#0E121C] overflow-hidden">
+                <div className="rounded-md border border-[#292929] bg-[#171717] overflow-hidden">
                   <button
                     onClick={() => setShowAdvanced((s) => !s)}
                     className="w-full px-2.5 py-1.5 flex items-center justify-between text-[10px] font-semibold text-zinc-300 hover:text-white cursor-pointer"
@@ -703,7 +703,7 @@ export function DeliverPage() {
                     <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
                   </button>
                   {showAdvanced && (
-                    <div className="px-2.5 pb-2.5 pt-1 border-t border-[#1D263A] space-y-1.5 text-[10px] text-zinc-300">
+                    <div className="px-2.5 pb-2.5 pt-1 border-t border-[#292929] space-y-1.5 text-[10px] text-zinc-300">
                       <label className="flex items-center gap-2 cursor-pointer">
                         <input type="checkbox" checked={forceHighestSizing} onChange={(e) => setForceHighestSizing(e.target.checked)} className="accent-[#F87171]" />
                         Force sizing to highest quality
@@ -837,7 +837,7 @@ export function DeliverPage() {
             )}
           </div>
 
-          <div className="p-2.5 border-t border-[#1F2940] bg-[#0F141F] flex flex-wrap items-center justify-between gap-2">
+          <div className="p-2.5 border-t border-[#292929] bg-[#1C1C1C] flex flex-wrap items-center justify-between gap-2">
             <span className="text-[10px] text-zinc-400">
               Est. Size: <strong className="text-zinc-200 font-mono">{estMb} MB</strong>
             </span>
@@ -858,7 +858,7 @@ export function DeliverPage() {
           className={
             canvasFullScreen
               ? 'fixed inset-0 z-[120] bg-[#050608] flex flex-col overflow-hidden'
-              : 'flex-1 bg-[#0E121B] flex flex-col min-w-[260px] overflow-hidden'
+              : 'flex-1 bg-[#171717] flex flex-col min-w-[260px] overflow-hidden'
           }
         >
           <div className="h-8 resolve-panel-header px-3 flex items-center justify-between text-[10px] resolve-timecode text-zinc-400">
@@ -892,7 +892,7 @@ export function DeliverPage() {
             ) : (
               <div
                 style={{ filter: cssFilter }}
-                className="w-full h-full bg-[#10141F] flex flex-col items-center justify-center text-center text-xs text-zinc-400 p-4 space-y-1"
+                className="w-full h-full bg-[#1C1C1C] flex flex-col items-center justify-center text-center text-xs text-zinc-400 p-4 space-y-1"
               >
                 <Film className="w-7 h-7 text-zinc-600" />
                 <div className="text-zinc-100 font-semibold">
@@ -943,7 +943,7 @@ export function DeliverPage() {
             )}
           </CanvasViewport>
 
-          <div className="h-9 bg-[#111724] border-t border-[#1B2544] px-3 flex items-center justify-between gap-2 shrink-0">
+          <div className="h-9 bg-[#1C1C1C] border-t border-[#292929] px-3 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 text-[10px] resolve-timecode text-zinc-200">
               <span className="font-bold">01:{toTc(activeIdx * (activeScene?.durationSec ?? 3), fps).slice(3)}</span>
               <button
@@ -985,7 +985,7 @@ export function DeliverPage() {
             <button
               onClick={() => setBypassPreviewGrade((b) => !b)}
               className={`px-2 py-0.5 rounded text-[9px] font-mono cursor-pointer ${
-                bypassPreviewGrade ? 'bg-rose-500/20 text-rose-300' : 'bg-[#1C2539] text-zinc-400 hover:text-white'
+                bypassPreviewGrade ? 'bg-rose-500/20 text-rose-300' : 'bg-[#292929] text-zinc-400 hover:text-white'
               }`}
               title="Toggle Color Grade Preview (Shift+D)"
             >
@@ -1003,7 +1003,7 @@ export function DeliverPage() {
         {/* RIGHT: Resizable Render Queue */}
         <aside
           style={{ width: `${rightWidth}px` }}
-          className="shrink-0 bg-[#101622] flex flex-col overflow-hidden text-xs min-w-[210px]"
+          className="shrink-0 bg-[#1C1C1C] flex flex-col overflow-hidden text-xs min-w-[210px]"
         >
           <div className="resolve-panel-header px-3 py-1.5 text-[11px] font-semibold text-zinc-200">
             Render Queue
@@ -1026,7 +1026,7 @@ export function DeliverPage() {
                   <div className="text-[10px] text-zinc-400">
                     {job.format} • {job.codec} • {job.resolution} @ {job.fps}fps
                   </div>
-                  <div className="h-1.5 bg-[#090C12] rounded-full overflow-hidden">
+                  <div className="h-1.5 bg-[#121212] rounded-full overflow-hidden">
                     <div
                       style={{ width: `${job.progress}%` }}
                       className={`h-full transition-all duration-200 ${job.status === 'done' ? 'bg-emerald-400' : 'bg-[#F87171]'}`}
@@ -1048,7 +1048,7 @@ export function DeliverPage() {
             )}
           </div>
 
-          <div className="p-2.5 border-t border-[#1F2940] bg-[#0F141F]">
+          <div className="p-2.5 border-t border-[#292929] bg-[#1C1C1C]">
             <button
               onClick={handleRenderAll}
               disabled={queue.length === 0 || rendering}
@@ -1070,7 +1070,7 @@ export function DeliverPage() {
       {/* RESIZABLE BOTTOM DELIVER TIMELINE (Multi-Track V1 + A1-A3 View like Resolve 21) */}
       <section
         style={{ height: `${Math.max(132, bottomHeight)}px` }}
-        className="bg-[#0D111A] flex flex-col shrink-0 overflow-hidden"
+        className="bg-[#171717] flex flex-col shrink-0 overflow-hidden"
       >
         <div className="h-7 resolve-panel-header px-3 flex items-center justify-between gap-3 text-[11px]">
           <div className="flex items-center gap-2">
@@ -1101,8 +1101,8 @@ export function DeliverPage() {
         </div>
 
         <div className="flex-1 flex overflow-x-auto overflow-y-auto">
-          <div className="w-36 shrink-0 bg-[#111724] border-r border-[#1F2940] flex flex-col justify-between py-1.5 px-2 text-[9px] font-mono">
-            <div className="resolve-timecode text-xs font-bold text-zinc-200 text-center pb-1 border-b border-[#1C253A]">
+          <div className="w-36 shrink-0 bg-[#1C1C1C] border-r border-[#292929] flex flex-col justify-between py-1.5 px-2 text-[9px] font-mono">
+            <div className="resolve-timecode text-xs font-bold text-zinc-200 text-center pb-1 border-b border-[#292929]">
               01:00:00:00
             </div>
             <div className="flex items-center justify-between text-sky-300"><span>V1</span><span className="text-zinc-500">{project.scenes.length} clips</span></div>
@@ -1120,7 +1120,7 @@ export function DeliverPage() {
                     style={{ width: `${Math.max(84, s.durationSec * deliverZoom)}px` }}
                     className={`h-10 rounded-sm px-2 text-left border cursor-pointer truncate flex items-center gap-1.5 ${
                       activeScene?.id === s.id
-                        ? 'bg-[#2A4A6B] border-[#F87171] text-white'
+                        ? 'bg-[#2E1F23] border-[#F87171] text-white'
                         : `${tagCls.bg} text-sky-100`
                     }`}
                   >
@@ -1136,7 +1136,7 @@ export function DeliverPage() {
             {/* A1-A3 Audio Row */}
             <div className="flex items-center gap-1">
               {project.audioClips.length === 0 ? (
-                <div className="h-6 px-2 rounded-sm bg-[#101520] border border-dashed border-[#1F283E] text-[9px] text-zinc-500 flex items-center">
+                <div className="h-6 px-2 rounded-sm bg-[#1C1C1C] border border-dashed border-[#292929] text-[9px] text-zinc-500 flex items-center">
                   No audio tracks — add VO/Music in Fairlight
                 </div>
               ) : (
@@ -1146,12 +1146,12 @@ export function DeliverPage() {
                     style={{ width: `${Math.max(84, c.durationSec * deliverZoom)}px` }}
                     className={`h-6 rounded-sm px-2 border text-[9px] flex items-center justify-between truncate ${
                       c.muted
-                        ? 'bg-[#131926] border-[#202940] text-zinc-500 line-through'
+                        ? 'bg-[#1C1C1C] border-[#292929] text-zinc-500 line-through'
                         : c.type === 'voiceover'
-                          ? 'bg-[#17352B] border-emerald-500/45 text-emerald-100'
+                          ? 'bg-[#1A2B24] border-emerald-500/45 text-emerald-100'
                           : c.type === 'music'
                             ? 'bg-[#362915] border-amber-500/45 text-amber-100'
-                            : 'bg-[#143038] border-teal-500/45 text-teal-100'
+                            : 'bg-[#292929] border-teal-500/45 text-teal-100'
                     }`}
                   >
                     <span className="truncate">{c.name}</span>

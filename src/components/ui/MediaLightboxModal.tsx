@@ -216,7 +216,7 @@ export function MediaLightboxModal({
       {/* Top Apple Frosted Glass Bar */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="min-h-12 px-4 py-2 rounded-2xl bg-[#121826]/88 backdrop-blur-xl border border-white/10 flex flex-wrap items-center justify-between gap-2.5 shrink-0 shadow-2xl"
+        className="min-h-12 px-4 py-2 rounded-2xl bg-[#1C1C1C]/88 backdrop-blur-xl border border-white/10 flex flex-wrap items-center justify-between gap-2.5 shrink-0 shadow-2xl"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <span
@@ -388,11 +388,11 @@ export function MediaLightboxModal({
         }}
         onPointerUp={() => setDragging(false)}
         onPointerLeave={() => setDragging(false)}
-        className={`flex-1 min-h-0 my-3 rounded-2xl bg-[#0B0E16]/92 border border-white/10 overflow-hidden flex items-center justify-center relative ${zoom > 1 && mediaType !== 'audio' ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+        className={`flex-1 min-h-0 my-3 rounded-2xl bg-[#171717]/92 border border-white/10 overflow-hidden flex items-center justify-center relative ${zoom > 1 && mediaType !== 'audio' ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
           }`}
       >
         {mediaType === 'audio' ? (
-          <div className="w-full max-w-2xl p-6 rounded-2xl bg-[#121826]/90 border border-white/10 space-y-5">
+          <div className="w-full max-w-2xl p-6 rounded-2xl bg-[#1C1C1C]/90 border border-white/10 space-y-5">
             <div className="flex items-center justify-between text-xs text-white/70">
               <span className="font-semibold text-white">{title}</span>
               {typeof durationSec === 'number' && (
@@ -432,7 +432,7 @@ export function MediaLightboxModal({
                 <select
                   value={compareVersion.id}
                   onChange={(e) => setCompareVerId(e.target.value)}
-                  className="h-6 px-2 rounded bg-[#1B2336] border border-white/15 text-[11px] text-white"
+                  className="h-6 px-2 rounded bg-[#292929] border border-white/15 text-[11px] text-white"
                 >
                   {versions.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -496,7 +496,7 @@ export function MediaLightboxModal({
       {/* Bottom Frosted Glass Bar: Version History + Non-destructive Restore + Prompt Doctor */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="rounded-2xl bg-[#121826]/88 backdrop-blur-xl border border-white/10 p-3 space-y-2.5 shrink-0 shadow-2xl"
+        className="rounded-2xl bg-[#1C1C1C]/88 backdrop-blur-xl border border-white/10 p-3 space-y-2.5 shrink-0 shadow-2xl"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 overflow-x-auto">

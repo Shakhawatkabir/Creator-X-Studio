@@ -1,71 +1,71 @@
 /* ============================================================================
  * Creator X Studio — Liquid Glass Dark Design Tokens
- * DaVinci Resolve Studio Charcoal Black + Crimson Accent + Apple Liquid Glass
+ * Exact DaVinci Resolve Studio 21 Neutral Graphite + Crimson + Frosted Glass
  * ============================================================================ */
 
 :root {
-  /* Core DaVinci Obsidian & Matte Graphite Canvas (zero blue tint) */
-  --lg-bg-void: #08090b;
-  --lg-bg-canvas: #0d0e11;
-  --lg-bg-elevated: #141519;
+  /* Core True-Neutral DaVinci Graphite & Matte Black (zero blue channel shift) */
+  --lg-bg-void: #111113;
+  --lg-bg-canvas: #151518;
+  --lg-bg-elevated: #1e1e22;
 
-  /* Smoked Translucent Dark Glass Surfaces */
-  --lg-glass-1: rgba(20, 21, 25, 0.68);
-  --lg-glass-2: rgba(28, 30, 35, 0.64);
-  --lg-glass-3: rgba(40, 42, 49, 0.60);
-  --lg-glass-capsule: rgba(22, 23, 28, 0.76);
-  --lg-glass-active: rgba(255, 255, 255, 0.14);
-  --lg-glass-hover: rgba(255, 255, 255, 0.085);
+  /* Smoked Frosted Graphite Glass Surfaces */
+  --lg-glass-1: rgba(33, 33, 37, 0.78);
+  --lg-glass-2: rgba(41, 41, 46, 0.74);
+  --lg-glass-3: rgba(52, 52, 58, 0.70);
+  --lg-glass-capsule: rgba(26, 26, 30, 0.84);
+  --lg-glass-active: rgba(255, 255, 255, 0.13);
+  --lg-glass-hover: rgba(255, 255, 255, 0.08);
 
   /* Specular Rim & Carved Optical Borders */
-  --lg-border-subtle: rgba(255, 255, 255, 0.09);
-  --lg-border-glass: rgba(255, 255, 255, 0.14);
-  --lg-border-specular: rgba(255, 255, 255, 0.26);
-  --lg-inset-top: rgba(255, 255, 255, 0.20);
-  --lg-inset-bottom: rgba(255, 255, 255, 0.04);
+  --lg-border-subtle: rgba(255, 255, 255, 0.085);
+  --lg-border-glass: rgba(255, 255, 255, 0.13);
+  --lg-border-specular: rgba(255, 255, 255, 0.24);
+  --lg-inset-top: rgba(255, 255, 255, 0.18);
+  --lg-inset-bottom: rgba(0, 0, 0, 0.28);
 
-  /* Typography & Neutral Silver Ink */
-  --lg-text-primary: #f2f4f7;
-  --lg-text-secondary: #9ca3af;
-  --lg-text-muted: #6b7280;
+  /* Neutral Graphite Typography & Silver Ink */
+  --lg-text-primary: #f4f4f5;
+  --lg-text-secondary: #a1a1aa;
+  --lg-text-muted: #71717a;
 
-  /* DaVinci Resolve & Apple Semantic Accents */
+  /* DaVinci Resolve Studio Semantic Accents */
   --lg-accent-crimson: #ef4444;
   --lg-accent-coral: #f04b5b;
-  --lg-accent-red: #ff453a;
+  --lg-accent-red: #ef4444;
   --lg-accent-green: #22c55e;
   --lg-accent-amber: #f59e0b;
 
   /* Carved Squircles & Smooth Pill Capsules */
   --lg-radius-pill: 9999px;
-  --lg-radius-xl: 20px;
-  --lg-radius-lg: 15px;
-  --lg-radius-md: 12px;
+  --lg-radius-xl: 18px;
+  --lg-radius-lg: 14px;
+  --lg-radius-md: 11px;
   --lg-radius-sm: 8px;
 
-  /* Frosted Blur & Carved Shadows */
-  --lg-blur-heavy: blur(30px) saturate(165%);
-  --lg-blur-medium: blur(22px) saturate(150%);
-  --lg-blur-light: blur(14px) saturate(135%);
-  --lg-shadow-float: 0 24px 60px -16px rgba(0, 0, 0, 0.92), 0 8px 24px -8px rgba(0, 0, 0, 0.72);
+  /* Frosted Blur & Carved Optical Shadows */
+  --lg-blur-heavy: blur(28px) saturate(140%);
+  --lg-blur-medium: blur(20px) saturate(135%);
+  --lg-blur-light: blur(14px) saturate(125%);
+  --lg-shadow-float: 0 22px 54px -16px rgba(0, 0, 0, 0.9), 0 8px 22px -8px rgba(0, 0, 0, 0.72);
   --lg-shadow-bubble:
-    inset 0 1px 1px rgba(255, 255, 255, 0.30),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
-    0 8px 20px -6px rgba(0, 0, 0, 0.72);
+    inset 0 1px 1px rgba(255, 255, 255, 0.26),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+    0 8px 20px -6px rgba(0, 0, 0, 0.75);
 
   /* Pop-Pop Tactile Spring Curves */
   --lg-spring-pop: cubic-bezier(0.22, 1.4, 0.36, 1);
   --lg-ease-smooth: cubic-bezier(0.2, 0.75, 0.25, 1);
 
-  /* Compatibility mappings for existing Resolve & Studio CSS variables */
-  --cx-bg: #08090b;
-  --cx-bg-2: #0e0f13;
-  --cx-surface: rgba(20, 21, 25, 0.72);
-  --cx-surface-2: rgba(31, 33, 39, 0.68);
-  --cx-border: rgba(255, 255, 255, 0.11);
-  --cx-border-strong: rgba(255, 255, 255, 0.22);
-  --cx-text: #f2f4f7;
-  --cx-muted: #9ca3af;
+  /* Shared Resolve & Studio CSS variable compatibility */
+  --cx-bg: #111113;
+  --cx-bg-2: #161619;
+  --cx-surface: rgba(33, 33, 37, 0.80);
+  --cx-surface-2: rgba(43, 43, 48, 0.76);
+  --cx-border: rgba(255, 255, 255, 0.10);
+  --cx-border-strong: rgba(255, 255, 255, 0.20);
+  --cx-text: #f4f4f5;
+  --cx-muted: #a1a1aa;
   --cx-primary: #ef4444;
   --cx-primary-2: #f87171;
   --cx-cyan: #d4d4d8;
@@ -73,15 +73,15 @@
   --cx-danger: #ef4444;
   --cx-amber: #f59e0b;
 
-  --resolve-bg: #090a0d;
-  --resolve-panel: #121317;
-  --resolve-panel-alt: #181a20;
-  --resolve-header: #0f1014;
-  --resolve-surface: #202229;
-  --resolve-menu: #15161b;
-  --resolve-input: #0a0b0e;
-  --resolve-border: rgba(255, 255, 255, 0.11);
-  --resolve-border-strong: rgba(255, 255, 255, 0.22);
+  --resolve-bg: #111113;
+  --resolve-panel: #212125;
+  --resolve-panel-alt: #26262b;
+  --resolve-header: #19191c;
+  --resolve-surface: #2c2c32;
+  --resolve-menu: #1d1d21;
+  --resolve-input: #141417;
+  --resolve-border: rgba(255, 255, 255, 0.10);
+  --resolve-border-strong: rgba(255, 255, 255, 0.20);
   --resolve-red: #ef4444;
   --resolve-red-hi: #f87171;
   --resolve-amber: #f59e0b;

@@ -316,7 +316,7 @@ export function EditTimeline({
         onDragOver={(e) => handleTrackDragOver(trackId, e)}
         onDragLeave={() => setDropTrackHighlight(null)}
         onDrop={(e) => handleTrackDrop(trackId, e)}
-        className={`border-b border-[#1A2235] relative transition-colors ${
+        className={`border-b border-[#292929] relative transition-colors ${
           tr.muted ? 'opacity-45' : ''
         } ${isDrop ? 'bg-cyan-500/15 ring-1 ring-inset ring-cyan-400/60' : ''}`}
       >
@@ -431,18 +431,18 @@ export function EditTimeline({
           onZoomTimeline(e.deltaY < 0 ? 6 : -6);
         }
       }}
-      className="bg-[#0F131D] overflow-auto relative shrink-0 select-none"
+      className="bg-[#171717] overflow-auto relative shrink-0 select-none"
     >
       <div className="flex min-w-max min-h-full">
         {/* LEFT RESOLVE 21 TRACK HEADERS COLUMN */}
-        <div className="w-40 shrink-0 bg-[#131928] border-r border-[#222C44] sticky left-0 z-30 flex flex-col">
+        <div className="w-40 shrink-0 bg-[#1C1C1C] border-r border-[#292929] sticky left-0 z-30 flex flex-col">
           {/* Big Timecode Header */}
-          <div className="h-7 border-b border-[#222C44] flex items-center justify-center resolve-timecode text-sm font-bold text-zinc-100 bg-[#121724]">
+          <div className="h-7 border-b border-[#292929] flex items-center justify-center resolve-timecode text-sm font-bold text-zinc-100 bg-[#1C1C1C]">
             {toTimecode(playheadSec, project.fps)}
           </div>
 
           {/* ST1 Subtitle Track Header */}
-          <div className="h-8 border-b border-[#1D263A] px-2 flex items-center justify-between text-[10px]">
+          <div className="h-8 border-b border-[#292929] px-2 flex items-center justify-between text-[10px]">
             <div className="flex items-center gap-1.5">
               <span className="px-1.5 py-0.5 rounded-xs bg-[#332914] border border-amber-500/60 font-mono font-bold text-amber-200 text-[9px]">
                 ST1
@@ -460,9 +460,9 @@ export function EditTimeline({
           </div>
 
           {/* V2 Track Header */}
-          <div className="h-9 border-b border-[#1D263A] px-2 flex items-center justify-between text-[10px]">
+          <div className="h-9 border-b border-[#292929] px-2 flex items-center justify-between text-[10px]">
             <div className="flex items-center gap-1.5">
-              <span className="px-1.5 py-0.5 rounded-xs bg-[#192032] border border-[#F87171]/60 font-mono font-bold text-rose-200 text-[9px]">
+              <span className="px-1.5 py-0.5 rounded-xs bg-[#222222] border border-[#F87171]/60 font-mono font-bold text-rose-200 text-[9px]">
                 V2
               </span>
               <span className="text-zinc-400 text-[9px] truncate">Titles</span>
@@ -478,10 +478,10 @@ export function EditTimeline({
           </div>
 
           {/* V1 Track Header (with Auto Track Selector <> + dynamic height) */}
-          <div style={{ height: `${videoTrackHeight}px` }} className="border-b border-[#1D263A] px-2 flex items-center justify-between text-[10px]">
+          <div style={{ height: `${videoTrackHeight}px` }} className="border-b border-[#292929] px-2 flex items-center justify-between text-[10px]">
             <div>
               <div className="flex items-center gap-1">
-                <span className="px-1.5 py-0.5 rounded-xs bg-[#192032] border border-[#F87171]/60 font-mono font-bold text-rose-200 text-[9px]">
+                <span className="px-1.5 py-0.5 rounded-xs bg-[#222222] border border-[#F87171]/60 font-mono font-bold text-rose-200 text-[9px]">
                   V1
                 </span>
                 <button
@@ -521,7 +521,7 @@ export function EditTimeline({
               : 80;
             const dbStr = st.muted ? '-∞' : `${((avgVol - 85) * 0.4).toFixed(1)}`;
             return (
-              <div key={id} style={{ height: `${audioTrackHeight}px` }} className="border-b border-[#1D263A] px-2 flex items-center justify-between text-[9px]">
+              <div key={id} style={{ height: `${audioTrackHeight}px` }} className="border-b border-[#292929] px-2 flex items-center justify-between text-[9px]">
                 <div className="flex items-center gap-1">
                   <span className={`font-mono font-bold ${col}`}>{id}</span>
                   <button
@@ -539,10 +539,10 @@ export function EditTimeline({
                   <button onClick={() => updateTrackState(id, { locked: !st.locked })} className={`p-0.5 cursor-pointer ${st.locked ? 'text-amber-400' : 'text-zinc-600 hover:text-zinc-300'}`} title={`Lock ${id}`}>
                     {st.locked ? <Lock className="w-2.5 h-2.5" /> : <Unlock className="w-2.5 h-2.5" />}
                   </button>
-                  <button onClick={() => updateTrackState(id, { solo: !st.solo })} className={`px-1 rounded-xs font-bold cursor-pointer ${st.solo ? 'bg-amber-400 text-zinc-950' : 'bg-[#1C2539] text-zinc-400'}`} title={`Solo ${id}`}>
+                  <button onClick={() => updateTrackState(id, { solo: !st.solo })} className={`px-1 rounded-xs font-bold cursor-pointer ${st.solo ? 'bg-amber-400 text-zinc-950' : 'bg-[#292929] text-zinc-400'}`} title={`Solo ${id}`}>
                     S
                   </button>
-                  <button onClick={() => updateTrackState(id, { muted: !st.muted })} className={`px-1 rounded-xs font-bold cursor-pointer ${st.muted ? 'bg-[#F87171] text-white' : 'bg-[#1C2539] text-zinc-400'}`} title={`Mute ${id}`}>
+                  <button onClick={() => updateTrackState(id, { muted: !st.muted })} className={`px-1 rounded-xs font-bold cursor-pointer ${st.muted ? 'bg-[#F87171] text-white' : 'bg-[#292929] text-zinc-400'}`} title={`Mute ${id}`}>
                     M
                   </button>
                   <span className="font-mono text-[8px] text-zinc-500 w-7 text-right hidden sm:inline">
@@ -571,7 +571,7 @@ export function EditTimeline({
               setPlayheadSec(applySnap(raw));
               setDrag({ kind: 'scrub' });
             }}
-            className="h-7 bg-[#111623] border-b border-[#222C44] relative cursor-ew-resize"
+            className="h-7 bg-[#1C1C1C] border-b border-[#292929] relative cursor-ew-resize"
           >
             {/* Shaded In/Out Range Bar */}
             {(project.markInSec != null || project.markOutSec != null) && (
@@ -588,7 +588,7 @@ export function EditTimeline({
               <div
                 key={s}
                 style={{ left: `${s * pxPerSec}px` }}
-                className="absolute top-0 bottom-0 border-l border-[#222C45] pl-1 text-[9px] resolve-timecode text-zinc-500 flex items-center pointer-events-none"
+                className="absolute top-0 bottom-0 border-l border-[#323232] pl-1 text-[9px] resolve-timecode text-zinc-500 flex items-center pointer-events-none"
               >
                 {s % 4 === 0 ? toTimecode(s, project.fps) : ''}
               </div>
@@ -613,7 +613,7 @@ export function EditTimeline({
           </div>
 
           {/* ST1 SUBTITLE TRACK (Editable Timed Captions) */}
-          <div className={`h-8 border-b border-[#1B2438] relative ${!st1State.visible ? 'opacity-35' : ''}`}>
+          <div className={`h-8 border-b border-[#292929] relative ${!st1State.visible ? 'opacity-35' : ''}`}>
             {subtitles.map((sub: SubtitleCue) => {
               const isSel = selectedSubtitleId === sub.id;
               return (
@@ -669,7 +669,7 @@ export function EditTimeline({
             onDragOver={(e) => handleTrackDragOver('V2', e)}
             onDragLeave={() => setDropTrackHighlight(null)}
             onDrop={(e) => handleTrackDrop('V2', e)}
-            className={`h-9 border-b border-[#1B2438] relative transition-colors ${
+            className={`h-9 border-b border-[#292929] relative transition-colors ${
               !v2State.visible ? 'opacity-35' : ''
             } ${dropTrackHighlight === 'V2' ? 'bg-violet-500/15 ring-1 ring-inset ring-violet-400/60' : ''}`}
           >
@@ -731,7 +731,7 @@ export function EditTimeline({
             onDragOver={(e) => handleTrackDragOver('V1', e)}
             onDragLeave={() => setDropTrackHighlight(null)}
             onDrop={(e) => handleTrackDrop('V1', e)}
-            className={`border-b border-[#1B2438] relative transition-colors ${
+            className={`border-b border-[#292929] relative transition-colors ${
               !v1State.visible ? 'opacity-35' : ''
             } ${dropTrackHighlight === 'V1' ? 'bg-cyan-500/15 ring-1 ring-inset ring-cyan-400/60' : ''}`}
           >
@@ -785,8 +785,8 @@ export function EditTimeline({
                     toolMode === 'blade' ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
                   } ${
                     isSelected
-                      ? 'bg-[#2B4C6F] border-[#F87171] text-white shadow'
-                      : `${tagCls.bg} text-sky-100 hover:border-sky-300`
+                      ? 'bg-[#2E1F23] border-[#F87171] text-white shadow'
+                      : `${tagCls.bg} text-zinc-100 hover:border-white/35`
                   }`}
                 >
                   <span className={`w-1 h-full shrink-0 ${tagCls.bar}`} />
@@ -875,9 +875,9 @@ export function EditTimeline({
           </div>
 
           {/* A1 / A2 / A3 AUDIO TRACKS WITH LIVE WAVEFORM BARS */}
-          {renderAudioRow('A1', voClips, 'bg-[#153628] border-[#297557] text-emerald-100', 'bg-emerald-400')}
+          {renderAudioRow('A1', voClips, 'bg-[#292929] border-[#297557] text-emerald-100', 'bg-emerald-400')}
           {renderAudioRow('A2', musicClips, 'bg-[#3B2C13] border-[#785C26] text-amber-100', 'bg-amber-400')}
-          {renderAudioRow('A3', sfxClips, 'bg-[#143338] border-[#266973] text-teal-100', 'bg-teal-400')}
+          {renderAudioRow('A3', sfxClips, 'bg-[#292929] border-[#266973] text-teal-100', 'bg-teal-400')}
 
           {/* Magnetic Snap Guide Line */}
           {snapGuideSec != null && (

@@ -164,8 +164,8 @@ export function EditViewerToolbarControls({
                   onClick={() => onChange({ aspectMask: state.aspectMask === m ? 'Default' : m })}
                   className={`py-1.5 rounded border text-center font-mono text-[9px] cursor-pointer transition-colors ${
                     state.aspectMask === m
-                      ? 'bg-[#222C45] border-white text-white font-bold'
-                      : 'bg-[#111622] border-[#242F48] text-zinc-400 hover:border-zinc-400 hover:text-zinc-100'
+                      ? 'bg-[#323232] border-white text-white font-bold'
+                      : 'bg-[#1C1C1C] border-[#323232] text-zinc-400 hover:border-zinc-400 hover:text-zinc-100'
                   }`}
                 >
                   {m}
@@ -174,7 +174,7 @@ export function EditViewerToolbarControls({
             </div>
           </div>
 
-          <div className="border-t border-[#282B33]" />
+          <div className="border-t border-[#292929]" />
 
           {/* Broadcast and Film */}
           <div className="space-y-1.5">
@@ -186,8 +186,8 @@ export function EditViewerToolbarControls({
                   onClick={() => onChange({ aspectMask: m })}
                   className={`py-1.5 rounded border text-center font-mono text-[9px] cursor-pointer transition-colors ${
                     state.aspectMask === m
-                      ? 'bg-[#222C45] border-white text-white font-bold'
-                      : 'bg-[#111622] border-[#242F48] text-zinc-400 hover:border-zinc-400 hover:text-zinc-100'
+                      ? 'bg-[#323232] border-white text-white font-bold'
+                      : 'bg-[#1C1C1C] border-[#323232] text-zinc-400 hover:border-zinc-400 hover:text-zinc-100'
                   }`}
                 >
                   {m}
@@ -196,7 +196,7 @@ export function EditViewerToolbarControls({
             </div>
           </div>
 
-          <div className="border-t border-[#282B33]" />
+          <div className="border-t border-[#292929]" />
 
           {/* Safe Area Guides */}
           <div className="space-y-1.5">
@@ -215,8 +215,8 @@ export function EditViewerToolbarControls({
                   onClick={() => onChange({ [key]: !state[key] })}
                   className={`py-1.5 rounded border text-center text-[9px] cursor-pointer ${
                     state[key]
-                      ? 'bg-[#222C45] border-cyan-400 text-cyan-200 font-semibold'
-                      : 'bg-[#111622] border-[#242F48] text-zinc-400 hover:text-zinc-100'
+                      ? 'bg-[#323232] border-cyan-400 text-cyan-200 font-semibold'
+                      : 'bg-[#1C1C1C] border-[#323232] text-zinc-400 hover:text-zinc-100'
                   }`}
                 >
                   {label}
@@ -225,7 +225,7 @@ export function EditViewerToolbarControls({
             </div>
           </div>
 
-          <div className="border-t border-[#282B33]" />
+          <div className="border-t border-[#292929]" />
 
           {/* Ruler Guides */}
           <div className="space-y-1.5">
@@ -235,8 +235,8 @@ export function EditViewerToolbarControls({
                 onClick={() => onChange({ rulers: !state.rulers })}
                 className={`py-1.5 rounded border text-center text-[9px] cursor-pointer ${
                   state.rulers
-                    ? 'bg-[#222C45] border-cyan-400 text-cyan-200 font-semibold'
-                    : 'bg-[#111622] border-[#242F48] text-zinc-400 hover:text-zinc-100'
+                    ? 'bg-[#323232] border-cyan-400 text-cyan-200 font-semibold'
+                    : 'bg-[#1C1C1C] border-[#323232] text-zinc-400 hover:text-zinc-100'
                 }`}
               >
                 Rulers
@@ -245,8 +245,8 @@ export function EditViewerToolbarControls({
                 onClick={() => onChange({ guides: !state.guides })}
                 className={`py-1.5 rounded border text-center text-[9px] cursor-pointer ${
                   state.guides
-                    ? 'bg-[#222C45] border-cyan-400 text-cyan-200 font-semibold'
-                    : 'bg-[#111622] border-[#242F48] text-zinc-400 hover:text-zinc-100'
+                    ? 'bg-[#323232] border-cyan-400 text-cyan-200 font-semibold'
+                    : 'bg-[#1C1C1C] border-[#323232] text-zinc-400 hover:text-zinc-100'
                 }`}
               >
                 Grid Guides (3×3)

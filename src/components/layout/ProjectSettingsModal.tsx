@@ -158,11 +158,11 @@ export function ProjectSettingsModal({
                     <div className="grid grid-cols-12 items-center gap-3">
                       <span className="col-span-4 text-right text-zinc-400">For</span>
                       <div className="col-span-8 flex items-center gap-2 text-zinc-300 font-mono">
-                        <span className="px-2.5 py-1 rounded bg-[#0F141F] border border-[#26324E]">
+                        <span className="px-2.5 py-1 rounded bg-[#1C1C1C] border border-[#323232]">
                           {useVertical ? 1080 : currentRes.w}
                         </span>
                         <span className="text-zinc-500">x</span>
-                        <span className="px-2.5 py-1 rounded bg-[#0F141F] border border-[#26324E]">
+                        <span className="px-2.5 py-1 rounded bg-[#1C1C1C] border border-[#323232]">
                           {useVertical ? 1920 : currentRes.h}
                         </span>
                         <span className="text-zinc-500 font-sans text-[11px]">processing</span>
@@ -226,7 +226,7 @@ export function ProjectSettingsModal({
 
                 <div className="space-y-2">
                   <div className="text-xs font-semibold text-zinc-200">Project Identity</div>
-                  <div className="p-4 rounded border border-[#2B3A60] bg-[#161D2E] space-y-3">
+                  <div className="p-4 rounded-2xl lg-glass-soft space-y-3">
                     <div className="grid grid-cols-12 items-center gap-3">
                       <span className="col-span-4 text-right text-zinc-400">Project Name</span>
                       <input
@@ -249,16 +249,16 @@ export function ProjectSettingsModal({
             )}
 
             {cat === 'color' && (
-              <div className="p-4 rounded border border-[#2B3A60] bg-[#161D2E] space-y-2 text-zinc-300">
+              <div className="p-4 rounded-2xl lg-glass-soft space-y-2 text-zinc-300">
                 <div className="font-semibold text-zinc-100">Color Science</div>
                 <p className="text-zinc-400">Active Pipeline: DaVinci YRGB + Live CSS/Canvas 32-bit Sync</p>
-                <p className="text-zinc-400">Current Look Preset: <span className="text-cyan-300">{project.colorGrade.preset}</span></p>
+                <p className="text-zinc-400">Current Look Preset: <span className="text-[#F87171] font-medium">{project.colorGrade.preset}</span></p>
                 <p className="text-zinc-400">Saved Gallery Stills: {(project.colorStills ?? []).length}</p>
               </div>
             )}
 
             {cat === 'subtitles' && (
-              <div className="p-4 rounded border border-[#2B3A60] bg-[#161D2E] space-y-2 text-zinc-300">
+              <div className="p-4 rounded-2xl lg-glass-soft space-y-2 text-zinc-300">
                 <div className="font-semibold text-zinc-100">Subtitles & AI Transcripts</div>
                 <p className="text-zinc-400">
                   Voiceover lines written in Storyboard, Edit, or Fairlight automatically generate timecoded `.srt` subtitles and optional burn-in captions during Deliver video rendering.
@@ -267,7 +267,7 @@ export function ProjectSettingsModal({
             )}
 
             {cat === 'fairlight' && (
-              <div className="p-4 rounded border border-[#2B3A60] bg-[#161D2E] space-y-2 text-zinc-300">
+              <div className="p-4 rounded-2xl lg-glass-soft space-y-2 text-zinc-300">
                 <div className="font-semibold text-zinc-100">Fairlight Audio Engine</div>
                 <p className="text-zinc-400">Master Bus: 48 kHz Stereo • Active Clips: {project.audioClips.length}</p>
                 <p className="text-zinc-400">Built-in Web Audio SFX Synthesizer + Kokoro-82M / F5-TTS / ACE-Step Local Bridge support.</p>
@@ -290,7 +290,7 @@ export function ProjectSettingsModal({
         </div>
 
         {/* Bottom Resolve 21 Action Footer (Cancel + Coral-Outlined Save) */}
-        <footer className="h-12 bg-[#141B2A] border-t border-[#26314C] px-4 flex items-center justify-end gap-2.5 shrink-0">
+        <footer className="h-12 bg-[#222222] border-t border-[#323232] px-4 flex items-center justify-end gap-2.5 shrink-0">
           <button onClick={onClose} className="btn-studio btn-secondary btn-pill px-6 py-1.5 text-xs">
             Cancel
           </button>

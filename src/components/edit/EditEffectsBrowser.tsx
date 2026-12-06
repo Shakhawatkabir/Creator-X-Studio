@@ -155,7 +155,7 @@ export function EditEffectsBrowser({
         indent ? 'pl-4 pr-2' : 'px-2'
       } ${
         category === id && !q
-          ? 'bg-[#202A42] text-white font-semibold border-l-2 border-[#F87171]'
+          ? 'bg-[#292929] text-white font-semibold border-l-2 border-[#F87171]'
           : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]'
       }`}
     >
@@ -164,9 +164,9 @@ export function EditEffectsBrowser({
   );
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-[#131926]">
+    <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-[#1C1C1C]">
       {/* Search Bar */}
-      <div className="p-1.5 border-b border-[#1F2940] flex items-center gap-1.5 bg-[#141A29]">
+      <div className="p-1.5 border-b border-[#292929] flex items-center gap-1.5 bg-[#222222]">
         <div className="relative flex-1">
           <Search className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-zinc-500" />
           <input
@@ -181,7 +181,7 @@ export function EditEffectsBrowser({
       {/* Authentic DaVinci Resolve 21 2-Column Effects Library */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* LEFT TREE SIDEBAR */}
-        <div className="w-[104px] shrink-0 bg-[#101520] border-r border-[#202A42] overflow-y-auto p-1.5 space-y-0.5">
+        <div className="w-[104px] shrink-0 bg-[#1C1C1C] border-r border-[#292929] overflow-y-auto p-1.5 space-y-0.5">
           <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-500 px-1.5 pt-0.5">
             Toolbox
           </div>
@@ -202,7 +202,7 @@ export function EditEffectsBrowser({
           </div>
           {treeRow('audiofx', 'Fairlight FX', true)}
 
-          <div className="pt-2 mt-2 border-t border-[#1B2544]">
+          <div className="pt-2 mt-2 border-t border-[#292929]">
             {treeRow('favorites', `★ Favorites (${favorites.length})`, false)}
           </div>
         </div>
@@ -214,7 +214,7 @@ export function EditEffectsBrowser({
             <div className="space-y-2.5">
               {VIDEO_TRANSITION_GROUPS.map((grp) => (
                 <div key={grp.group} className="space-y-1">
-                  <div className="text-[10px] font-semibold text-zinc-400 border-b border-[#1D263C] pb-0.5">
+                  <div className="text-[10px] font-semibold text-zinc-400 border-b border-[#292929] pb-0.5">
                     {grp.group}
                   </div>
                   {grp.items.map((tr) => (
@@ -230,8 +230,8 @@ export function EditEffectsBrowser({
                       onClick={() => activeScene && updateScene(activeScene.id, { transition: tr.mapTo })}
                       className={`w-full rounded border px-2 py-1 flex items-center justify-between text-[10px] cursor-grab ${
                         activeScene?.transition === tr.mapTo && tr.key === 'cross-dissolve'
-                          ? 'bg-[#222C45] border-[#F87171] text-white'
-                          : 'bg-[#0F141F] border-[#222C45] text-zinc-200 hover:border-zinc-500'
+                          ? 'bg-[#323232] border-[#F87171] text-white'
+                          : 'bg-[#1C1C1C] border-[#323232] text-zinc-200 hover:border-zinc-500'
                       }`}
                     >
                       <span className="flex items-center gap-1.5 truncate">
@@ -248,7 +248,7 @@ export function EditEffectsBrowser({
           {/* AUDIO TRANSITIONS (Cross Fade +3dB / 0dB / -3dB) */}
           {!q && category === 'audio-transitions' && (
             <div className="space-y-1.5">
-              <div className="text-[10px] font-semibold text-zinc-400 border-b border-[#1D263C] pb-0.5">
+              <div className="text-[10px] font-semibold text-zinc-400 border-b border-[#292929] pb-0.5">
                 Cross Fade (Apply to Audio Clips)
               </div>
               {AUDIO_TRANSITIONS.map((at) => (
@@ -259,7 +259,7 @@ export function EditEffectsBrowser({
                       updateAudioClip(c.id, { fadeInSec: at.fadeSec, fadeOutSec: at.fadeSec })
                     );
                   }}
-                  className="w-full rounded border border-[#222C45] bg-[#0F141F] hover:border-emerald-400/70 px-2 py-1.5 flex items-center justify-between text-[10px] text-zinc-200 cursor-pointer"
+                  className="w-full rounded border border-[#323232] bg-[#1C1C1C] hover:border-emerald-400/70 px-2 py-1.5 flex items-center justify-between text-[10px] text-zinc-200 cursor-pointer"
                   title={`Apply ${at.fadeSec}s Fade In / Out to all audio clips`}
                 >
                   <span className="flex items-center gap-1.5 truncate">
@@ -287,7 +287,7 @@ export function EditEffectsBrowser({
                     )
                   }
                   onClick={() => addV2Preset(item.preset)}
-                  className="w-full rounded border border-[#222C45] bg-[#0F141F] hover:border-cyan-400/70 px-2 py-1.5 flex items-center justify-between gap-1.5 text-[10px] text-zinc-200 cursor-grab"
+                  className="w-full rounded border border-[#323232] bg-[#1C1C1C] hover:border-cyan-400/70 px-2 py-1.5 flex items-center justify-between gap-1.5 text-[10px] text-zinc-200 cursor-grab"
                   title="Click to add at playhead or Drag onto V2"
                 >
                   <span className="flex items-center gap-1.5 min-w-0">
@@ -344,7 +344,7 @@ export function EditEffectsBrowser({
                     )
                   }
                   onClick={() => addV2Preset(gen.preset)}
-                  className="w-full rounded border border-[#222C45] bg-[#0F141F] hover:border-violet-400/70 px-2 py-1.5 flex items-center justify-between text-[10px] text-zinc-200 cursor-grab"
+                  className="w-full rounded border border-[#323232] bg-[#1C1C1C] hover:border-violet-400/70 px-2 py-1.5 flex items-center justify-between text-[10px] text-zinc-200 cursor-grab"
                 >
                   <span className="flex items-center gap-1.5 truncate">
                     <Palette className="w-3 h-3 text-violet-400 shrink-0" />
@@ -402,12 +402,12 @@ export function EditEffectsBrowser({
                                 title={`Click to apply "${fx.name}" to active clip or Drag directly onto any V1 clip`}
                                 className={`rounded border flex items-center justify-between gap-1.5 overflow-hidden text-[10px] transition-colors cursor-grab active:cursor-grabbing ${
                                   alreadyApplied
-                                    ? 'bg-[#1F293F] border-[#F87171]/80 text-white'
-                                    : 'bg-[#0F141F] border-[#212C44] text-zinc-200 hover:border-zinc-400'
+                                    ? 'bg-[#292929] border-[#F87171]/80 text-white'
+                                    : 'bg-[#1C1C1C] border-[#292929] text-zinc-200 hover:border-zinc-400'
                                 }`}
                               >
                                 <div className="flex items-center gap-1.5 min-w-0">
-                                  <span className="w-7 h-6 bg-[#171F30] border-r border-[#212C44] flex items-center justify-center shrink-0">
+                                  <span className="w-7 h-6 bg-[#222222] border-r border-[#292929] flex items-center justify-center shrink-0">
                                     {fx.inspectorCategory === 'audio' ? (
                                       <Volume2 className="w-3 h-3 text-emerald-400" />
                                     ) : fx.group.includes('Blur') ? (

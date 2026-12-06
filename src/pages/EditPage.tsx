@@ -946,7 +946,7 @@ export function EditPage() {
   const PRESET_ZOOMS = [25, 50, 75, 100, 150, 200, 300, 400];
 
   return (
-    <div className="h-full flex flex-col bg-[#05070F] overflow-hidden select-none">
+    <div className="h-full flex flex-col bg-[#121212] overflow-hidden select-none">
       {/* RESOLVE 21 EDIT SUB-HEADER (Media Pool | Effects | Index | Sound Library ... Quick Export | Mixer | Inspector) */}
       <div className="min-h-9 resolve-subbar px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
         <div className="flex flex-wrap items-center gap-1">
@@ -1084,7 +1084,7 @@ export function EditPage() {
           className={
             canvasFullScreen
               ? 'fixed inset-0 z-[120] bg-[#050608] flex flex-col overflow-hidden'
-              : 'flex-1 bg-[#0F141F] flex flex-col min-w-[260px] overflow-hidden'
+              : 'flex-1 bg-[#1C1C1C] flex flex-col min-w-[260px] overflow-hidden'
           }
         >
           <div className="h-8 resolve-panel-header px-3 flex items-center justify-between gap-2 text-[10px] text-zinc-400 shrink-0">
@@ -1102,7 +1102,7 @@ export function EditPage() {
                     if (next <= 1) setCanvasPan({ x: 0, y: 0 });
                   }
                 }}
-                className="bg-[#0E121C] border border-[#26324E] rounded px-1.5 py-0.5 text-zinc-200 focus:outline-none cursor-pointer font-mono"
+                className="bg-[#171717] border border-[#323232] rounded px-1.5 py-0.5 text-zinc-200 focus:outline-none cursor-pointer font-mono"
                 title="Canvas Zoom (Use Mouse Scroll on Canvas to Zoom In / Out)"
               >
                 <option value="fit">Fit</option>
@@ -1118,7 +1118,7 @@ export function EditPage() {
               {viewerZoomMode === 'custom' && (
                 <button
                   onClick={resetCanvasView}
-                  className="px-1.5 py-0.5 rounded bg-[#1C2539] hover:bg-[#283450] text-cyan-300 text-[9px] font-mono cursor-pointer"
+                  className="px-1.5 py-0.5 rounded bg-[#292929] hover:bg-[#323232] text-cyan-300 text-[9px] font-mono cursor-pointer"
                   title="Reset Canvas Zoom & Pan to Fit (Double-Click Canvas)"
                 >
                   Fit
@@ -1146,7 +1146,7 @@ export function EditPage() {
               </button>
               {timelineMenuOpen && (
                 <div className="absolute top-6 left-1/2 -translate-x-1/2 z-50 w-52 rounded resolve-menu-dropdown p-1.5 space-y-1 text-[10px] shadow-2xl">
-                  <div className="px-2 py-1 text-zinc-400 border-b border-[#222D46]">
+                  <div className="px-2 py-1 text-zinc-400 border-b border-[#323232]">
                     {project.scenes.length} Clips · {project.fps} fps · {Math.round(totalSec)}s
                   </div>
                   <button
@@ -1154,7 +1154,7 @@ export function EditPage() {
                       setPlayheadSec(0);
                       setTimelineMenuOpen(false);
                     }}
-                    className="w-full text-left px-2 py-1 rounded hover:bg-[#222C45] text-zinc-200 cursor-pointer"
+                    className="w-full text-left px-2 py-1 rounded hover:bg-[#323232] text-zinc-200 cursor-pointer"
                   >
                     Jump to Timeline Start (Home)
                   </button>
@@ -1163,7 +1163,7 @@ export function EditPage() {
                       clearInOut();
                       setTimelineMenuOpen(false);
                     }}
-                    className="w-full text-left px-2 py-1 rounded hover:bg-[#222C45] text-zinc-200 cursor-pointer"
+                    className="w-full text-left px-2 py-1 rounded hover:bg-[#323232] text-zinc-200 cursor-pointer"
                   >
                     Clear In / Out Marks (Alt+X)
                   </button>
@@ -1172,7 +1172,7 @@ export function EditPage() {
                       handleZoomToFit();
                       setTimelineMenuOpen(false);
                     }}
-                    className="w-full text-left px-2 py-1 rounded hover:bg-[#222C45] text-zinc-200 cursor-pointer"
+                    className="w-full text-left px-2 py-1 rounded hover:bg-[#323232] text-zinc-200 cursor-pointer"
                   >
                     Toggle Zoom to Fit (Shift+Z)
                   </button>
@@ -1210,7 +1210,7 @@ export function EditPage() {
                       setViewerGuides((g) => ({ ...g, rulers: !g.rulers }));
                       setViewerMenuOpen(false);
                     }}
-                    className="w-full text-left px-2 py-1 rounded hover:bg-[#222C45] text-zinc-200 cursor-pointer"
+                    className="w-full text-left px-2 py-1 rounded hover:bg-[#323232] text-zinc-200 cursor-pointer"
                   >
                     {viewerGuides.rulers ? 'Hide Viewer Rulers' : 'Show Viewer Rulers'}
                   </button>
@@ -1219,7 +1219,7 @@ export function EditPage() {
                       setViewerGuides((g) => ({ ...g, safeAction: !g.safeAction, safeTitle: !g.safeTitle }));
                       setViewerMenuOpen(false);
                     }}
-                    className="w-full text-left px-2 py-1 rounded hover:bg-[#222C45] text-zinc-200 cursor-pointer"
+                    className="w-full text-left px-2 py-1 rounded hover:bg-[#323232] text-zinc-200 cursor-pointer"
                   >
                     Toggle Safe Area Guides
                   </button>
@@ -1228,7 +1228,7 @@ export function EditPage() {
                       resetCanvasView();
                       setViewerMenuOpen(false);
                     }}
-                    className="w-full text-left px-2 py-1 rounded hover:bg-[#222C45] text-zinc-200 cursor-pointer"
+                    className="w-full text-left px-2 py-1 rounded hover:bg-[#323232] text-zinc-200 cursor-pointer"
                   >
                     Reset Zoom &amp; Pan (Z)
                   </button>
@@ -1242,8 +1242,8 @@ export function EditPage() {
             {/* Optional Source Viewer (Dual Mode, hidden during Full Screen Canvas) */}
             {dualViewer && !canvasFullScreen && (
               <div
-                className={`flex-1 border-r border-[#212B43] flex flex-col items-center justify-center p-3 relative ${
-                  uiPreferences.grayViewerBackground ? 'bg-[#1D263B]' : 'bg-[#090C12]'
+                className={`flex-1 border-r border-[#292929] flex flex-col items-center justify-center p-3 relative ${
+                  uiPreferences.grayViewerBackground ? 'bg-[#292929]' : 'bg-[#121212]'
                 }`}
               >
                 <span className="absolute top-2 left-2.5 text-[9px] uppercase tracking-wider font-mono text-zinc-500">
@@ -1329,7 +1329,7 @@ export function EditPage() {
                 setIsPanningCanvas(false);
               }}
               className={`flex-1 relative flex items-center justify-center overflow-hidden transition-colors ${
-                uiPreferences.grayViewerBackground ? 'bg-[#1D263B]' : 'bg-[#06070B]'
+                uiPreferences.grayViewerBackground ? 'bg-[#292929]' : 'bg-[#121212]'
               } ${isPanningCanvas ? 'cursor-grabbing' : viewerZoom > 1 && !transformOverlay ? 'cursor-grab' : ''}`}
             >
               {/* === MAIN CANVAS: STRICTLY CLIPPED (overflow-hidden) — ALL V1/V2/FX/SUBTITLES/GUIDES LIVE ONLY INSIDE HERE === */}
@@ -1414,7 +1414,7 @@ export function EditPage() {
                         className="w-full h-full object-contain"
                       />
                     ) : (
-                      <div className="w-full h-full bg-[#0E1017] flex flex-col items-center justify-center text-center p-6">
+                      <div className="w-full h-full bg-[#171717] flex flex-col items-center justify-center text-center p-6">
                         <span className="text-[10px] font-mono text-cyan-400 uppercase tracking-widest">
                           S{displayScene?.order ?? 1} • {displayScene?.cameraMove}
                         </span>
@@ -1467,7 +1467,7 @@ export function EditPage() {
                           className="w-full h-full object-contain"
                         />
                       ) : (
-                        <div className="w-full h-full bg-[#0E1017] flex items-center justify-center text-xs text-zinc-400">
+                        <div className="w-full h-full bg-[#171717] flex items-center justify-center text-xs text-zinc-400">
                           S{nextDisplayScene.order}: {nextDisplayScene.title}
                         </div>
                       )}
@@ -1667,7 +1667,7 @@ export function EditPage() {
           </div>
 
           {/* Scrubber + Resolve 21 Transport Controls */}
-          <div className="bg-[#131926] border-t border-[#202A42] px-3 py-1.5 space-y-1.5 shrink-0">
+          <div className="bg-[#1C1C1C] border-t border-[#292929] px-3 py-1.5 space-y-1.5 shrink-0">
             {/* Scrubber track with visible Mark In / Mark Out range & Markers */}
             <div className="relative flex items-center h-4">
               {(project.markInSec != null || project.markOutSec != null) && (
@@ -1717,7 +1717,7 @@ export function EditPage() {
                     setViewerOverlayMode(e.target.value as typeof viewerOverlayMode);
                     setTransformOverlay(true);
                   }}
-                  className="h-6 px-1 rounded bg-[#0E121C] border border-[#222C45] text-[10px] text-zinc-300 cursor-pointer"
+                  className="h-6 px-1 rounded bg-[#171717] border border-[#323232] text-[10px] text-zinc-300 cursor-pointer"
                   title="Viewer Overlay Mode"
                 >
                   <option value="transform">Transform</option>
@@ -1911,7 +1911,7 @@ export function EditPage() {
             <Subtitles className="w-3.5 h-3.5 text-amber-300" />
           </button>
 
-          <span className="w-px h-4 bg-[#283552] mx-0.5" />
+          <span className="w-px h-4 bg-[#323232] mx-0.5" />
 
           <button
             onClick={() => setToolMode('select')}
@@ -1944,7 +1944,7 @@ export function EditPage() {
             <Scissors className="w-3.5 h-3.5" />
           </button>
 
-          <span className="w-px h-4 bg-[#283552] mx-0.5" />
+          <span className="w-px h-4 bg-[#323232] mx-0.5" />
 
           <button
             onClick={handleSplitAtPlayhead}
@@ -1997,7 +1997,7 @@ export function EditPage() {
             +Shot
           </button>
 
-          <span className="w-px h-4 bg-[#283552] mx-0.5" />
+          <span className="w-px h-4 bg-[#323232] mx-0.5" />
 
           <button
             onClick={() => setSnapping((s) => !s)}
@@ -2036,7 +2036,7 @@ export function EditPage() {
             {markers.length > 0 && <span className="font-mono text-cyan-300">{markers.length}</span>}
           </button>
 
-          <span className="w-px h-4 bg-[#283552] mx-0.5" />
+          <span className="w-px h-4 bg-[#323232] mx-0.5" />
 
           <button
             onClick={() => setMarkIn(playheadSec)}

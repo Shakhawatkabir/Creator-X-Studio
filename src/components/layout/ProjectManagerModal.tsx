@@ -236,7 +236,7 @@ export function ProjectManagerModal({
 
           <button
             onClick={onClose}
-            className="p-2 rounded-full bg-[#151C2B] hover:bg-[#212C44] border border-[#242F49] text-zinc-400 hover:text-white transition-colors cursor-pointer"
+            className="p-2 rounded-full bg-[#222222] hover:bg-[#292929] border border-[#323232] text-zinc-400 hover:text-white transition-colors cursor-pointer"
             title="Close Project Hub (Esc)"
           >
             <X className="w-4 h-4" />
@@ -247,9 +247,9 @@ export function ProjectManagerModal({
       {/* BODY: Main Projects Stage + Right Project Inspector */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* MAIN PROJECTS STAGE */}
-        <main className="flex-1 flex flex-col min-w-0 overflow-hidden bg-gradient-to-b from-[#0E121B] to-[#0A0D15]">
+        <main className="flex-1 flex flex-col min-w-0 overflow-hidden bg-gradient-to-b from-[#171717] to-[#121212]">
           {/* Filter Pills + Sort + Grid/List Toolbar */}
-          <div className="px-5 py-3 border-b border-[#1A2234] flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="px-5 py-3 border-b border-[#222222] flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -265,7 +265,7 @@ export function ProjectManagerModal({
                   onClick={() => setAspectFilter(id)}
                   className={`px-3 py-1 rounded-full text-[11px] font-medium transition-all cursor-pointer border ${aspectFilter === id
                       ? 'bg-[#F87171]/15 border-[#F87171] text-rose-200'
-                      : 'bg-[#111623] border-[#1F2940] text-zinc-400 hover:text-zinc-200 hover:border-zinc-500'
+                      : 'bg-[#1C1C1C] border-[#292929] text-zinc-400 hover:text-zinc-200 hover:border-zinc-500'
                     }`}
                 >
                   {label}
@@ -278,7 +278,7 @@ export function ProjectManagerModal({
                 onClick={() => setShowArchived((v) => !v)}
                 className={`px-2.5 py-1 rounded-md border text-[11px] inline-flex items-center gap-1 cursor-pointer ${showArchived
                     ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
-                    : 'bg-[#111623] border-[#202A42] text-zinc-400 hover:text-zinc-200'
+                    : 'bg-[#1C1C1C] border-[#292929] text-zinc-400 hover:text-zinc-200'
                   }`}
               >
                 <Archive className="w-3 h-3" />
@@ -287,17 +287,17 @@ export function ProjectManagerModal({
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                className="bg-[#111623] border border-[#202A42] rounded-md px-2.5 py-1 text-[11px] text-zinc-300 focus:outline-none cursor-pointer"
+                className="bg-[#1C1C1C] border border-[#292929] rounded-md px-2.5 py-1 text-[11px] text-zinc-300 focus:outline-none cursor-pointer"
               >
                 <option value="recent">Sort: Recently Updated</option>
                 <option value="name">Sort: Name (A–Z)</option>
                 <option value="scenes">Sort: Most Scenes</option>
               </select>
 
-              <div className="flex items-center bg-[#111623] border border-[#202A42] rounded-md p-0.5">
+              <div className="flex items-center bg-[#1C1C1C] border border-[#292929] rounded-md p-0.5">
                 <button
                   onClick={() => setViewMode('grid')}
-                  className={`p-1.5 rounded-xs cursor-pointer ${viewMode === 'grid' ? 'bg-[#222C45] text-white' : 'text-zinc-500 hover:text-zinc-200'
+                  className={`p-1.5 rounded-xs cursor-pointer ${viewMode === 'grid' ? 'bg-[#323232] text-white' : 'text-zinc-500 hover:text-zinc-200'
                     }`}
                   title="Grid View"
                 >
@@ -305,7 +305,7 @@ export function ProjectManagerModal({
                 </button>
                 <button
                   onClick={() => setViewMode('list')}
-                  className={`p-1.5 rounded-xs cursor-pointer ${viewMode === 'list' ? 'bg-[#222C45] text-white' : 'text-zinc-500 hover:text-zinc-200'
+                  className={`p-1.5 rounded-xs cursor-pointer ${viewMode === 'list' ? 'bg-[#323232] text-white' : 'text-zinc-500 hover:text-zinc-200'
                     }`}
                   title="List View"
                 >
@@ -319,7 +319,7 @@ export function ProjectManagerModal({
           {creatingNew && (
             <form
               onSubmit={handleCreateSubmit}
-              className="mx-5 mt-4 p-4 rounded-xl bg-[#121826] border border-[#F87171]/50 shadow-2xl space-y-3 shrink-0"
+              className="mx-5 mt-4 p-4 rounded-xl bg-[#1C1C1C] border border-[#F87171]/50 shadow-2xl space-y-3 shrink-0"
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-xs font-semibold text-white">
@@ -380,7 +380,7 @@ export function ProjectManagerModal({
                     }}
                     className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${newAspect === ap.id
                         ? 'bg-[#F87171]/15 border-[#F87171] text-white'
-                        : 'bg-[#0D111B] border-[#1F293F] text-zinc-400 hover:border-zinc-500'
+                        : 'bg-[#171717] border-[#292929] text-zinc-400 hover:border-zinc-500'
                       }`}
                   >
                     <div className="text-[11px] font-semibold">{ap.label}</div>
@@ -414,9 +414,9 @@ export function ProjectManagerModal({
                 {/* Quick Create Project Tile */}
                 <button
                   onClick={() => setCreatingNew(true)}
-                  className="group rounded-xl border-2 border-dashed border-[#232D46] hover:border-[#F87171] bg-[#101520]/60 hover:bg-[#151B2A] transition-all p-5 flex flex-col items-center justify-center gap-2.5 min-h-[210px] cursor-pointer"
+                  className="group rounded-xl border-2 border-dashed border-[#323232] hover:border-[#F87171] bg-[#1C1C1C]/60 hover:bg-[#222222] transition-all p-5 flex flex-col items-center justify-center gap-2.5 min-h-[210px] cursor-pointer"
                 >
-                  <div className="w-11 h-11 rounded-full bg-[#192032] group-hover:bg-[#F87171] text-zinc-300 group-hover:text-white flex items-center justify-center transition-colors shadow-lg">
+                  <div className="w-11 h-11 rounded-full bg-[#222222] group-hover:bg-[#F87171] text-zinc-300 group-hover:text-white flex items-center justify-center transition-colors shadow-lg">
                     <Plus className="w-5 h-5" />
                   </div>
                   <div className="text-xs font-semibold text-zinc-200 group-hover:text-white">
@@ -441,13 +441,13 @@ export function ProjectManagerModal({
                       key={proj.id}
                       onClick={() => setSelectedId(proj.id)}
                       onDoubleClick={() => handleOpenProject(proj.id)}
-                      className={`group rounded-xl overflow-hidden border transition-all cursor-pointer flex flex-col bg-[#111724] ${isSelected
+                      className={`group rounded-xl overflow-hidden border transition-all cursor-pointer flex flex-col bg-[#1C1C1C] ${isSelected
                           ? 'border-[#F87171] ring-1 ring-[#F87171]/50 shadow-[0_12px_32px_rgba(229,72,77,0.16)]'
-                          : 'border-[#1E273D] hover:border-zinc-500/80 hover:-translate-y-0.5'
+                          : 'border-[#292929] hover:border-zinc-500/80 hover:-translate-y-0.5'
                         }`}
                     >
                       {/* 16:9 Cinema Poster */}
-                      <div className="w-full aspect-video relative overflow-hidden bg-gradient-to-br from-[#1B2030] via-[#13151E] to-[#0A0D14]">
+                      <div className="w-full aspect-video relative overflow-hidden bg-gradient-to-br from-[#222222] via-[#1C1C1C] to-[#121212]">
                         {thumb ? (
                           <img
                             src={thumb}
@@ -538,7 +538,7 @@ export function ProjectManagerModal({
                             e.stopPropagation();
                             handleOpenProject(proj.id);
                           }}
-                          className="shrink-0 px-2.5 py-1 rounded-full bg-[#1C2539] group-hover:bg-[#F87171] text-[10px] font-semibold text-zinc-200 group-hover:text-white transition-colors cursor-pointer"
+                          className="shrink-0 px-2.5 py-1 rounded-full bg-[#292929] group-hover:bg-[#F87171] text-[10px] font-semibold text-zinc-200 group-hover:text-white transition-colors cursor-pointer"
                         >
                           Open
                         </button>
@@ -559,8 +559,8 @@ export function ProjectManagerModal({
                       onClick={() => setSelectedId(proj.id)}
                       onDoubleClick={() => handleOpenProject(proj.id)}
                       className={`px-4 py-2.5 rounded-lg border flex items-center justify-between gap-4 text-xs cursor-pointer transition-colors ${isSelected
-                          ? 'bg-[#171F30] border-[#F87171] text-white'
-                          : 'bg-[#101622] border-[#1E273D] text-zinc-300 hover:border-zinc-500'
+                          ? 'bg-[#222222] border-[#F87171] text-white'
+                          : 'bg-[#1C1C1C] border-[#292929] text-zinc-300 hover:border-zinc-500'
                         }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -601,14 +601,14 @@ export function ProjectManagerModal({
 
         {/* RIGHT: SELECTED PROJECT INSPECTOR DRAWER */}
         {selectedProject && (
-          <aside className="w-76 shrink-0 hidden lg:flex flex-col bg-[#0F131E] border-l border-[#1D263A] p-4 justify-between overflow-y-auto">
+          <aside className="w-76 shrink-0 hidden lg:flex flex-col bg-[#171717] border-l border-[#292929] p-4 justify-between overflow-y-auto">
             <div className="space-y-4">
               <div className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500">
                 Selected Project
               </div>
 
               {/* Preview Poster */}
-              <div className="w-full aspect-video rounded-lg overflow-hidden border border-[#222C45] bg-[#090C12] relative flex items-center justify-center">
+              <div className="w-full aspect-video rounded-lg overflow-hidden border border-[#323232] bg-[#121212] relative flex items-center justify-center">
                 {selectedThumbUrl ? (
                   <img
                     src={selectedThumbUrl}
@@ -672,21 +672,21 @@ export function ProjectManagerModal({
 
               {/* 2x2 Project Telemetry Cards */}
               <div className="grid grid-cols-2 gap-2 text-[10px]">
-                <div className="p-2.5 rounded-lg bg-[#0C1019] border border-[#1D263B]">
+                <div className="p-2.5 rounded-lg bg-[#171717] border border-[#292929]">
                   <div className="text-zinc-500 flex items-center gap-1"><Film className="w-3 h-3" /> Scenes</div>
                   <div className="font-mono font-bold text-zinc-100 text-xs mt-0.5">{selectedProject.scenes.length}</div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-[#0C1019] border border-[#1D263B]">
+                <div className="p-2.5 rounded-lg bg-[#171717] border border-[#292929]">
                   <div className="text-zinc-500 flex items-center gap-1"><Clock className="w-3 h-3" /> Duration</div>
                   <div className="font-mono font-bold text-zinc-100 text-xs mt-0.5">{selectedTotalSec}s</div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-[#0C1019] border border-[#1D263B]">
+                <div className="p-2.5 rounded-lg bg-[#171717] border border-[#292929]">
                   <div className="text-zinc-500 flex items-center gap-1"><FolderOpen className="w-3 h-3" /> Format</div>
                   <div className="font-mono font-bold text-zinc-100 text-xs mt-0.5">
                     {selectedProject.aspectRatio} • {selectedProject.fps}p
                   </div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-[#0C1019] border border-[#1D263B]">
+                <div className="p-2.5 rounded-lg bg-[#171717] border border-[#292929]">
                   <div className="text-zinc-500 flex items-center gap-1"><Music className="w-3 h-3" /> Audio</div>
                   <div className="font-mono font-bold text-zinc-100 text-xs mt-0.5">
                     {selectedProject.audioClips.length} tracks
@@ -696,7 +696,7 @@ export function ProjectManagerModal({
             </div>
 
             {/* Action Buttons */}
-            <div className="space-y-2 pt-4 border-t border-[#1D263A]">
+            <div className="space-y-2 pt-4 border-t border-[#292929]">
               <button
                 onClick={() => handleOpenProject(selectedProject.id)}
                 className="w-full btn-studio btn-primary btn-pill py-2 text-xs shadow-lg shadow-rose-950/40"
