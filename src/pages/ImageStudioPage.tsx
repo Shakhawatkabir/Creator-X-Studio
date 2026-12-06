@@ -196,13 +196,22 @@ export function ImageStudioPage() {
   };
 
   const buildFinalPrompt = (basePrompt: string) => {
+    const appList = project.sceneAppearances ?? [];
     const charRefs =
       genMode === 'ref'
         ? project.characters
             .filter((c) => selectedCharIds.includes(c.id))
             .map((c) => {
               const lockTag = (c.lockLevel ?? 'hard') === 'hard' ? '[LOCKED IDENTITY]' : '';
-              return `${lockTag} ${c.name}: ${c.appearance}, wearing ${c.outfit}${
+              const sceneLook = selectedScene
+                ? appList.find((a) => a.sceneId === selectedScene.id && a.characterId === c.id)
+                : undefined;
+              const wardrobe = sceneLook
+                ? [sceneLook.outfit, sceneLook.clothingColorsAndMaterials, sceneLook.weatherOrDamageState]
+                    .filter(Boolean)
+                    .join(', ')
+                : c.outfit;
+              return `${lockTag} ${c.name}: ${c.appearance}, wearing ${wardrobe}${
                 c.continuityRules ? ` (${c.continuityRules})` : ''
               }`;
             })
@@ -231,6 +240,7 @@ export function ImageStudioPage() {
         });
       }
       const turnSlots: [string | undefined, string | undefined, string][] = [
+        [ch.turnaround?.fullBodyMediaId, ch.turnaround?.fullBody, 'Full-Body'],
         [ch.turnaround?.frontMediaId, ch.turnaround?.front, 'Front'],
         [ch.turnaround?.threeQuarterMediaId, ch.turnaround?.threeQuarter, '3/4'],
         [ch.turnaround?.sideMediaId, ch.turnaround?.side, 'Side'],
@@ -249,6 +259,17 @@ export function ImageStudioPage() {
       }
     }
 
+    // Condition on CAST scene Environment / Angle plate when available
+    if (selectedScene && (selectedScene.environmentRefMediaId || selectedScene.environmentRefUrl)) {
+      refs.push({
+        mediaId: selectedScene.environmentRefMediaId,
+        url: selectedScene.environmentRefUrl,
+        role: 'style',
+        weight: 0.65,
+        label: `${selectedScene.location || selectedScene.title} Env`,
+      });
+    }
+
     // When generating End Frame B and Start Frame A already exists, condition on Start Frame A for shot continuity
     if (
       activeSlot === 'endFrame' &&
@@ -265,7 +286,7 @@ export function ImageStudioPage() {
     }
 
     return refs;
-  }, [genMode, project.characters, selectedCharIds, refWeight, handoffRefMediaIds, activeSlot, selectedScene]);
+  }, [genMode, project.characters, project.sceneAppearances, selectedCharIds, refWeight, handoffRefMediaIds, activeSlot, selectedScene]);
 
   const runGenerateForSlot = async (scene: SceneItem, slot: SlotKey, customPrompt?: string) => {
     const rawPrompt = (customPrompt ?? promptText).trim() || scene.visualPrompt || scene.title;

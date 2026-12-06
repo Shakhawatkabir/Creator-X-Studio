@@ -4,12 +4,23 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import {
+  CURRENT_PIPELINE_SCHEMA_VERSION,
   PRE_PROD_STAGE_ORDER,
+  STAGE_LABELS,
   evaluateAllStages,
   evaluateStageValidation,
   isPreProdStage,
   isStageLocked,
+  migrateProjectToV42Pipeline,
 } from '../src/services/approvalEngine';
+import {
+  buildSceneAppearancesFromBlueprint,
+  detectIdeaLanguage,
+  generateFullFlowPipeline,
+  refineRawIdeaText,
+  synthesizeBlueprintFromLegacyProject,
+} from '../src/services/flowPipeline';
+import { sanitizeProjectForStorage, useStudioStore } from '../src/store/useStudioStore';
 import { STUDIO_SKILLS, validateSkillExecutionInput } from '../src/services/skillRegistry';
 import {
   STUDIO_AGENTS,
@@ -364,4 +375,178 @@ test('5. Security checks: zero VITE_ secrets in source & hardened Bridge / API e
   assert.match(bridgeSrc, /BIND_HOST\s*=\s*'127\.0\.0\.1'/);
   assert.match(bridgeSrc, /ALLOWED_AGENT_MODELS/);
   assert.match(bridgeSrc, /verifyBearerToken/);
+});
+
+test('6. Idea refinement preserves originalIdea, builds ScenePlan vs ShotPlan Blueprint, and reconciles runtime', async () => {
+  const rawBangla = 'ekta bristy veja rate dhaka rooftop e courier arif memory drive niye douracche';
+  assert.equal(detectIdeaLanguage(rawBangla), 'Banglish / Romanized Bengali');
+  assert.equal(detectIdeaLanguage('একটি বৃষ্টির রাতে ঢাকার ছাদে'), 'Bengali');
+
+  const offlineSettings = {
+    mode: 'local' as const,
+    localBridgeUrl: '',
+    ollamaUrl: 'http://127.0.0.1:1',
+    ollamaModel: 'qwen2.5:7b',
+    comfyUiUrl: '',
+    localAudioUrl: '',
+    upscaylBinaryPath: '',
+    upscaylModel: '',
+    geminiApiKey: '',
+    groqApiKey: '',
+    huggingfaceToken: '',
+  };
+
+  const refined = await refineRawIdeaText(rawBangla, offlineSettings);
+  assert.equal(refined.originalIdea, rawBangla, 'Original idea must remain immutable');
+  assert.ok(refined.refinedIdea.length >= rawBangla.length);
+
+  const flowOut = await generateFullFlowPipeline(
+    {
+      idea: refined.refinedIdea,
+      originalIdea: rawBangla,
+      refinedMode: 'refined',
+      sceneCount: 'auto',
+      characterCount: 2,
+      targetDurationSec: 30,
+      stylePreset: 'Sci-Fi Noir',
+      aspectRatio: '16:9',
+      fps: 24,
+      tone: 'Noir, Tense',
+    },
+    offlineSettings
+  );
+
+  const bp = flowOut.productionBlueprint;
+  assert.equal(bp.originalIdea, rawBangla);
+  assert.ok(bp.scenePlans.length >= 2, 'Blueprint must define dramatic ScenePlans');
+  assert.ok(
+    bp.shotPlans.length > bp.scenePlans.length,
+    'Multi-shot ShotPlans must exceed ScenePlan count (Scene != Shot)'
+  );
+  assert.equal(flowOut.scenes.length, bp.shotPlans.length);
+  const sumSec = bp.shotPlans.reduce((a, sh) => a + sh.durationSec, 0);
+  assert.equal(sumSec, 30, 'Shot durations must reconcile cleanly to target runtime');
+  assert.ok(flowOut.scenes.every((sc) => Boolean(sc.sourceShotPlanId && sc.sourceScenePlanId)));
+
+  // Consecutive camera angles should vary logically
+  const angles = new Set(bp.shotPlans.map((s) => s.cameraAngle));
+  assert.ok(angles.size >= 3, 'Camera plan must introduce varied camera angles across shots');
+});
+
+test('7. CAST works without BOARD, carries weather continuity, migrates legacy v4.0 approvals & enforces precision invalidation', () => {
+  assert.equal(STAGE_LABELS.brainstorm, '01 · Idea');
+  assert.equal(STAGE_LABELS.characters, '02 · Cast');
+  assert.equal(STAGE_LABELS.storyboard, '03 · Board');
+
+  // Legacy project where STORYBOARD was approved BEFORE CHARACTERS in v4.0 order
+  const legacyV40 = makeValidProject({
+    pipelineSchemaVersion: undefined,
+    stageApprovals: {
+      brainstorm: { approved: true, status: 'approved' },
+      storyboard: { approved: true, status: 'approved' },
+      characters: { approved: false, status: 'rejected' },
+    },
+  });
+  const migrated = migrateProjectToV42Pipeline(legacyV40);
+  assert.equal(migrated.pipelineSchemaVersion, CURRENT_PIPELINE_SCHEMA_VERSION);
+  assert.ok(migrated.productionBlueprint, 'Legacy project gains synthesized ProductionBlueprint');
+  assert.equal(migrated.scenes[0].videoMediaId, 'med_vid_1', 'Legacy media IDs must remain intact');
+  assert.equal(migrated.stageApprovals?.brainstorm?.approved, true);
+  assert.equal(
+    migrated.stageApprovals?.storyboard?.approved,
+    false,
+    'Downstream BOARD approval cannot stay valid when upstream CAST is unapproved'
+  );
+  assert.equal(migrated.stageApprovals?.storyboard?.stale, true);
+
+  // CAST validates independently without BOARD having generated artwork
+  const castReadyNoBoard = makeValidProject({
+    stageApprovals: {
+      brainstorm: { approved: true, status: 'approved' },
+    },
+    scenes: [
+      {
+        ...makeValidProject().scenes[0],
+        startFrame: { prompt: '', status: 'idle', imageUrl: undefined, mediaId: undefined },
+        endFrame: { prompt: '', status: 'idle', imageUrl: undefined, mediaId: undefined },
+        videoUrl: undefined,
+        videoMediaId: undefined,
+        videoStatus: 'idle',
+      },
+    ],
+  });
+  const castBp = synthesizeBlueprintFromLegacyProject(castReadyNoBoard);
+  const castApps = buildSceneAppearancesFromBlueprint(castBp, castReadyNoBoard.characters, castReadyNoBoard.scenes);
+  const castReport = evaluateStageValidation(
+    { ...castReadyNoBoard, productionBlueprint: castBp, sceneAppearances: castApps },
+    'characters'
+  );
+  assert.equal(castReport.blockers.length, 0, 'CAST validates cleanly before BOARD frames exist');
+
+  // Rain continuity alert when S1 is wet and S2 resets to Clean without wardrobe change
+  const base = makeValidProject();
+  const s2 = { ...base.scenes[0], id: 'scene_2', order: 2, title: 'Subway Tunnel', description: 'Running indoors.' };
+  const continuityProj = makeValidProject({
+    stageApprovals: { brainstorm: { approved: true, status: 'approved' } },
+    scenes: [base.scenes[0], s2],
+    sceneAppearances: [
+      {
+        id: 'app1', sceneId: 'scene_1', characterId: 'char_arif',
+        outfit: 'Black Trench Coat', clothingColorsAndMaterials: 'Wet matte weave',
+        accessories: 'Cartridge', hairState: 'Wet', makeupDetails: 'Rain sheen',
+        weatherOrDamageState: 'Wet / rain-soaked clothes', emotionalExpression: 'Focused',
+        bodyPosture: 'Forward', props: 'Drive', characterPosition: 'Center', environmentInteraction: 'Rooftop rain',
+      },
+      {
+        id: 'app2', sceneId: 'scene_2', characterId: 'char_arif',
+        outfit: 'Black Trench Coat', clothingColorsAndMaterials: 'Matte weave',
+        accessories: 'Cartridge', hairState: 'Neat', makeupDetails: 'Natural',
+        weatherOrDamageState: 'Clean & intact', emotionalExpression: 'Focused',
+        bodyPosture: 'Walking', props: 'Drive', characterPosition: 'Center', environmentInteraction: 'Tunnel',
+      },
+    ],
+  });
+  const contCheck = evaluateStageValidation(continuityProj, 'characters');
+  assert.ok(
+    contCheck.warnings.some((w) => w.id.startsWith('ch_cont_')),
+    'CAST continuity validation must warn when wet state drops to Clean without explanation'
+  );
+
+  // Store precision downstream invalidation: changing char_arif marks ONLY scenes referencing char_arif stale
+  useStudioStore.setState((st) => ({
+    ...st,
+    project: makeValidProject({
+      scenes: [
+        makeValidProject().scenes[0],
+        {
+          ...makeValidProject().scenes[0],
+          id: 'scene_unrelated',
+          order: 2,
+          title: 'Empty City Horizon',
+          characterIds: [],
+          stale: false,
+        },
+      ],
+      stageApprovals: {
+        brainstorm: { approved: true, status: 'approved' },
+        characters: { approved: true, status: 'approved' },
+        storyboard: { approved: true, status: 'approved' },
+      },
+    }),
+  }));
+  useStudioStore.getState().updateCharacter('char_arif', { hairstyle: 'Short buzzcut' });
+  const afterCharEdit = useStudioStore.getState().project;
+  assert.equal(afterCharEdit.stageApprovals?.storyboard?.stale, true, 'Upstream CAST edit marks BOARD stale');
+  assert.equal(afterCharEdit.scenes[0].stale, true, 'Scene referencing char_arif marked stale');
+  assert.notEqual(afterCharEdit.scenes[1].stale, true, 'Unrelated scene stays clean (precision invalidation)');
+
+  // Sanitize strips volatile URLs across new appearance & turnaround fields
+  const sanitized = sanitizeProjectForStorage({
+    ...afterCharEdit,
+    sceneAppearances: [
+      { ...continuityProj.sceneAppearances![0], previewUrl: 'data:image/png;base64,ABC', previewMediaId: 'm1' },
+    ],
+  });
+  assert.equal(sanitized.sceneAppearances?.[0].previewUrl, undefined);
+  assert.equal(sanitized.sceneAppearances?.[0].previewMediaId, 'm1');
 });
