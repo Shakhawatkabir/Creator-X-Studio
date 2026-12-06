@@ -1555,9 +1555,11 @@ export function EditPage() {
                     viewportRef.current?.setPointerCapture(e.pointerId);
                   }
                 }}
-                className={`relative shrink-0 overflow-hidden bg-black shadow-[0_0_0_1px_rgba(255,255,255,0.09),0_18px_48px_rgba(0,0,0,0.85)] ${
-                  transformOverlay ? 'cursor-move' : ''
-                }`}
+                className={`relative shrink-0 overflow-hidden bg-black ${
+                  displayScene
+                    ? 'shadow-[0_0_0_1px_rgba(255,255,255,0.09),0_18px_48px_rgba(0,0,0,0.85)]'
+                    : ''
+                } ${transformOverlay ? 'cursor-move' : ''}`}
               >
                 {/* Fusion Repeat FX Clones Behind Main Clip (Strictly Inside Main Canvas) */}
                 {v1Visible &&
@@ -1617,13 +1619,7 @@ export function EditPage() {
                         className="w-full h-full object-contain"
                       />
                     ) : (
-                      <div className="w-full h-full bg-[#171717] flex flex-col items-center justify-center text-center p-6">
-                        <span className="text-[10px] font-mono text-cyan-400 uppercase tracking-widest">
-                          S{displayScene?.order ?? 1} • {displayScene?.cameraMove}
-                        </span>
-                        <div className="text-sm font-bold text-zinc-100 mt-1">{displayScene?.title}</div>
-                        <p className="text-[11px] text-zinc-400 mt-1 max-w-sm">{displayScene?.description}</p>
-                      </div>
+                      <div className="w-full h-full bg-black" />
                     )}
 
                     {/* On-Screen Transform Bounding Handles */}
@@ -1860,11 +1856,13 @@ export function EditPage() {
                     </div>
                   )}
 
-                {/* Social Media / Broadcast Aspect Masks, Safe Area Guides & Rulers (Strictly Inside Main Canvas!) */}
-                <ViewerGuideCanvasOverlay
-                  state={viewerGuides}
-                  globalSafeGuides={uiPreferences.showSafeAreaGuides}
-                />
+                {/* Social Media / Broadcast Aspect Masks, Safe Area Guides & Rulers (Only when active clip exists) */}
+                {displayScene && (
+                  <ViewerGuideCanvasOverlay
+                    state={viewerGuides}
+                    globalSafeGuides={uiPreferences.showSafeAreaGuides}
+                  />
+                )}
               </div>
             </div>
           </div>

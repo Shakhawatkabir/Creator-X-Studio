@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Eye, EyeOff, Flag, Lock, Minus, Plus, Subtitles, Unlock, Zap } from 'lucide-react';
+import { Eye, EyeOff, Film, Flag, Lock, Minus, Plus, Subtitles, Unlock, Zap } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { getClipColorClasses } from '../../utils/colorFilter';
 import { generateFallbackPeaks } from '../../utils/audioTools';
@@ -510,139 +510,200 @@ export function EditTimeline({
     >
       <div className="flex min-w-max min-h-full">
         {/* LEFT RESOLVE 21 TRACK HEADERS COLUMN */}
-        <div className="w-40 shrink-0 bg-[#1C1C1C] border-r border-[#292929] sticky left-0 z-30 flex flex-col">
+        <div className="w-[216px] shrink-0 bg-[#1B1C20] border-r border-[#2C2D33] sticky left-0 z-30 flex flex-col">
           {/* Big Timecode Header */}
-          <div className="h-7 border-b border-[#292929] flex items-center justify-center resolve-timecode text-sm font-bold text-zinc-100 bg-[#1C1C1C]">
+          <div className="h-7 border-b border-[#2C2D33] flex items-center justify-center resolve-timecode text-sm font-bold text-zinc-100 bg-[#1B1C20]">
             {toTimecode(playheadSec, project.fps)}
           </div>
 
-          {/* ST1 Subtitle Track Header */}
-          <div className="h-8 border-b border-[#292929] px-2 flex items-center justify-between text-[10px]">
-            <div className="flex items-center gap-1.5">
-              <span className="px-1.5 py-0.5 rounded-xs bg-[#332914] border border-amber-500/60 font-mono font-bold text-amber-200 text-[9px]">
+          {/* ST1 Subtitle Track Header (Strictly at Top Above Video Tracks) */}
+          <div className="h-8 border-b border-[#2C2D33] relative flex items-center justify-between pr-2 text-[10px]">
+            <span className="w-[3px] self-stretch bg-amber-500/80 shrink-0" />
+            <div className="w-3.5 self-stretch border-r border-white/[0.06] shrink-0" />
+            <div className="flex items-center gap-2 pl-2 flex-1 min-w-0">
+              <span className="w-[34px] h-[20px] rounded-[5px] bg-[#2B2418] border border-amber-500/60 font-mono font-bold text-amber-200 text-[10px] flex items-center justify-center shrink-0">
                 ST1
               </span>
-              <span className="text-zinc-400 text-[9px] truncate">Captions ({subtitles.length})</span>
+              <span className="text-zinc-400 text-[9px] truncate">Subtitles</span>
             </div>
-            <div className="flex items-center gap-1 text-zinc-500">
-              <button onClick={() => updateTrackState('ST1', { locked: !st1State.locked })} className={`p-0.5 cursor-pointer ${st1State.locked ? 'text-amber-400' : 'hover:text-zinc-200'}`} title="Lock ST1">
-                {st1State.locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+            <div className="flex items-center gap-1.5 text-zinc-400 shrink-0">
+              <button
+                onClick={() => updateTrackState('ST1', { locked: !st1State.locked })}
+                className={`p-0.5 cursor-pointer ${st1State.locked ? 'text-amber-400' : 'hover:text-zinc-100'}`}
+                title="Lock ST1"
+              >
+                {st1State.locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3 opacity-60" />}
               </button>
-              <button onClick={() => updateTrackState('ST1', { visible: !st1State.visible })} className={`p-0.5 cursor-pointer ${!st1State.visible ? 'text-rose-400' : 'text-zinc-300 hover:text-white'}`} title="Toggle ST1 Visibility">
+              <button
+                onClick={() => updateTrackState('ST1', { visible: !st1State.visible })}
+                className={`p-0.5 cursor-pointer ${!st1State.visible ? 'text-rose-400' : 'text-zinc-300 hover:text-white'}`}
+                title="Toggle ST1 Visibility"
+              >
                 {st1State.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
               </button>
             </div>
           </div>
 
-          {/* Dynamic Overlay Video Track Headers (Vn ... V2) + Add/Remove Video Layer Controls */}
+          {/* Dynamic Overlay Video Track Headers (Vn ... V2) */}
           {overlayTrackIndices.map((vIdx, idxInList) => {
             const vId = `V${vIdx}` as TrackId;
             const vSt = getTrack(vId);
             return (
-              <div key={vId} className="h-9 border-b border-[#292929] px-2 flex items-center justify-between text-[10px]">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="px-1.5 py-0.5 rounded-xs bg-[#222222] border border-[#F87171]/60 font-mono font-bold text-rose-200 text-[9px]">
+              <div key={vId} className="h-9 border-b border-[#25262B] relative flex items-center pr-2 text-[10px] bg-[#1B1C20]">
+                <span className="w-[3px] self-stretch bg-[#4C8CC4] shrink-0" />
+                <div className="w-3.5 self-stretch border-r border-white/[0.06] shrink-0" />
+                <div className="flex items-center gap-2 pl-2 flex-1 min-w-0">
+                  <span className="w-[34px] h-[20px] rounded-[5px] bg-[#2D1B1D] border border-[#A84A4A] font-sans font-bold text-zinc-100 text-[10px] flex items-center justify-center shrink-0">
                     {vId}
                   </span>
-                  <span className="text-zinc-400 text-[9px] truncate">
-                    {vIdx === 2 ? 'Titles' : `Overlay ${vIdx}`}
-                  </span>
+                  <button
+                    onClick={() => updateTrackState(vId, { locked: !vSt.locked })}
+                    className={`p-0.5 cursor-pointer ${vSt.locked ? 'text-amber-400' : 'text-zinc-500 hover:text-zinc-200'}`}
+                    title={`Lock ${vId}`}
+                  >
+                    <Lock className="w-3 h-3" />
+                  </button>
+                  <button
+                    onClick={() => updateTrackState(vId, { autoSelect: !(vSt.autoSelect ?? true) })}
+                    className={`px-0.5 text-[9px] font-mono cursor-pointer ${
+                      (vSt.autoSelect ?? true) ? 'text-zinc-200' : 'text-zinc-600'
+                    }`}
+                    title={`Auto Track Selector (${vId})`}
+                  >
+                    &lt;|&gt;
+                  </button>
+                  <button
+                    onClick={() => updateTrackState(vId, { visible: !vSt.visible })}
+                    className={`p-0.5 cursor-pointer ${!vSt.visible ? 'text-zinc-600 opacity-50' : 'text-zinc-200 hover:text-white'}`}
+                    title={`Toggle ${vId} Video Output`}
+                  >
+                    <Film className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-                <div className="flex items-center gap-1 text-zinc-500">
-                  {idxInList === 0 && (
-                    <>
+                {idxInList === 0 && (
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      onClick={addVideoTrack}
+                      className="p-0.5 text-zinc-400 hover:text-emerald-300 cursor-pointer"
+                      title="Add Video Layer (V+)"
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
+                    {videoTrackCount > 2 && (
                       <button
-                        onClick={addVideoTrack}
-                        className="p-0.5 text-emerald-400 hover:text-emerald-300 cursor-pointer"
-                        title="Add Video Layer (V+)"
+                        onClick={removeVideoTrack}
+                        className="p-0.5 text-zinc-400 hover:text-rose-300 cursor-pointer"
+                        title="Remove Top Video Layer"
                       >
-                        <Plus className="w-3 h-3" />
+                        <Minus className="w-3 h-3" />
                       </button>
-                      {videoTrackCount > 2 && (
-                        <button
-                          onClick={removeVideoTrack}
-                          className="p-0.5 text-zinc-400 hover:text-rose-300 cursor-pointer"
-                          title="Remove Top Video Layer"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                      )}
-                    </>
-                  )}
-                  <button onClick={() => updateTrackState(vId, { locked: !vSt.locked })} className={`p-0.5 cursor-pointer ${vSt.locked ? 'text-amber-400' : 'hover:text-zinc-200'}`} title={`Lock ${vId}`}>
-                    {vSt.locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-                  </button>
-                  <button onClick={() => updateTrackState(vId, { visible: !vSt.visible })} className={`p-0.5 cursor-pointer ${!vSt.visible ? 'text-rose-400' : 'text-zinc-300 hover:text-white'}`} title={`Toggle ${vId} Visibility`}>
-                    {vSt.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
-                  </button>
-                </div>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
 
-          {/* V1 Track Header (with Auto Track Selector <> + dynamic height) */}
-          <div style={{ height: `${videoTrackHeight}px` }} className="border-b border-[#292929] px-2 flex items-center justify-between text-[10px]">
-            <div>
-              <div className="flex items-center gap-1">
-                <span className="px-1.5 py-0.5 rounded-xs bg-[#222222] border border-[#F87171]/60 font-mono font-bold text-rose-200 text-[9px]">
-                  V1
-                </span>
-                <button
-                  onClick={() => updateTrackState('V1', { autoSelect: !(v1State.autoSelect ?? true) })}
-                  className={`px-1 rounded text-[8px] font-mono cursor-pointer ${
-                    (v1State.autoSelect ?? true) ? 'bg-cyan-500/20 text-cyan-300' : 'text-zinc-600'
-                  }`}
-                  title="Auto Track Selector (<>)"
-                >
-                  &lt;&gt;
-                </button>
-              </div>
-              <div className="text-[9px] text-zinc-500 mt-0.5">{project.scenes.length} Clips</div>
-            </div>
-            <div className="flex items-center gap-1 text-zinc-500">
-              <button onClick={() => updateTrackState('V1', { locked: !v1State.locked })} className={`p-0.5 cursor-pointer ${v1State.locked ? 'text-amber-400' : 'hover:text-zinc-200'}`} title="Lock V1">
-                {v1State.locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+          {/* V1 Track Header (with Video/Audio Heavy Divider at Bottom) */}
+          <div
+            style={{ height: `${videoTrackHeight}px` }}
+            className="border-b-2 border-[#0D0E11] shadow-[0_1px_0_rgba(255,255,255,0.06)] relative flex items-center pr-2 text-[10px] bg-[#1B1C20]"
+          >
+            <span className="w-[3px] self-stretch bg-[#4C8CC4] shrink-0" />
+            <div className="w-3.5 self-stretch border-r border-white/[0.06] shrink-0" />
+            <div className="flex items-center gap-2 pl-2 flex-1 min-w-0">
+              <span className="w-[34px] h-[20px] rounded-[5px] bg-[#2D1B1D] border border-[#A84A4A] font-sans font-bold text-zinc-100 text-[10px] flex items-center justify-center shrink-0">
+                V1
+              </span>
+              <button
+                onClick={() => updateTrackState('V1', { locked: !v1State.locked })}
+                className={`p-0.5 cursor-pointer ${v1State.locked ? 'text-amber-400' : 'text-zinc-500 hover:text-zinc-200'}`}
+                title="Lock V1"
+              >
+                <Lock className="w-3 h-3" />
               </button>
-              <button onClick={() => updateTrackState('V1', { visible: !v1State.visible })} className={`p-0.5 cursor-pointer ${!v1State.visible ? 'text-rose-400' : 'text-zinc-300 hover:text-white'}`} title="Toggle V1 Visibility">
-                {v1State.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+              <button
+                onClick={() => updateTrackState('V1', { autoSelect: !(v1State.autoSelect ?? true) })}
+                className={`px-0.5 text-[9px] font-mono cursor-pointer ${
+                  (v1State.autoSelect ?? true) ? 'text-zinc-200' : 'text-zinc-600'
+                }`}
+                title="Auto Track Selector (V1)"
+              >
+                &lt;|&gt;
+              </button>
+              <button
+                onClick={() => updateTrackState('V1', { visible: !v1State.visible })}
+                className={`p-0.5 cursor-pointer ${!v1State.visible ? 'text-zinc-600 opacity-50' : 'text-zinc-200 hover:text-white'}`}
+                title="Toggle V1 Video Output"
+              >
+                <Film className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
 
-          {/* Dynamic Audio Track Headers (A1..An) + Add/Remove Audio Layer Controls */}
+          {/* Dynamic Audio Track Headers (A1..An) */}
           {audioTrackIndices.map((aIdx) => {
             const id = `A${aIdx}` as TrackId;
-            const theme = AUDIO_ROW_THEMES[(aIdx - 1) % AUDIO_ROW_THEMES.length];
             const st = getTrack(id);
-            const tClips = project.audioClips.filter((c) => getAudioTrackIdx(c) === aIdx);
-            const avgVol = tClips.length
-              ? Math.round(tClips.reduce((a, c) => a + c.volume, 0) / tClips.length)
-              : 80;
-            const dbStr = st.muted ? '-∞' : `${((avgVol - 85) * 0.4).toFixed(1)}`;
             return (
-              <div key={id} style={{ height: `${audioTrackHeight}px` }} className="border-b border-[#292929] px-2 flex items-center justify-between text-[9px]">
-                <div className="flex items-center gap-1">
-                  <span className={`font-mono font-bold ${theme.col}`}>{id}</span>
-                  <button
-                    onClick={() => updateTrackState(id, { autoSelect: !(st.autoSelect ?? true) })}
-                    className={`px-0.5 rounded text-[8px] font-mono cursor-pointer ${
-                      (st.autoSelect ?? true) ? 'text-cyan-300' : 'text-zinc-600'
-                    }`}
-                    title={`Auto Track Selector (${id})`}
-                  >
-                    &lt;T&gt;
-                  </button>
-                  <span className="text-zinc-500 text-[8px]">{theme.sub}</span>
+              <div
+                key={id}
+                style={{ height: `${audioTrackHeight}px` }}
+                className="border-b border-[#25262B] relative flex items-center justify-between pr-2 text-[10px] bg-[#1B1C20]"
+              >
+                <div className="flex items-center self-stretch min-w-0">
+                  <span className="w-[3px] self-stretch bg-[#4CA66B] shrink-0" />
+                  <div className="w-3.5 self-stretch border-r border-white/[0.06] shrink-0" />
+                  <div className="flex items-center gap-2 pl-2">
+                    <span className="w-[34px] h-[20px] rounded-[5px] bg-[#2D1B1D] border border-[#A84A4A] font-sans font-bold text-zinc-100 text-[10px] flex items-center justify-center shrink-0">
+                      {id}
+                    </span>
+                    <button
+                      onClick={() => updateTrackState(id, { locked: !st.locked })}
+                      className={`p-0.5 cursor-pointer ${st.locked ? 'text-amber-400' : 'text-zinc-500 hover:text-zinc-200'}`}
+                      title={`Lock ${id}`}
+                    >
+                      <Lock className="w-3 h-3" />
+                    </button>
+                    <button
+                      onClick={() => updateTrackState(id, { autoSelect: !(st.autoSelect ?? true) })}
+                      className={`px-0.5 text-[9px] font-mono cursor-pointer ${
+                        (st.autoSelect ?? true) ? 'text-zinc-200' : 'text-zinc-600'
+                      }`}
+                      title={`Auto Track Selector (${id})`}
+                    >
+                      &lt;|&gt;
+                    </button>
+                    <button
+                      onClick={() => updateTrackState(id, { solo: !st.solo })}
+                      className={`w-[18px] h-[18px] rounded-[4px] font-semibold text-[9px] flex items-center justify-center cursor-pointer ${
+                        st.solo ? 'bg-amber-400 text-zinc-950' : 'bg-[#2C2D33] text-zinc-300 hover:bg-[#363840]'
+                      }`}
+                      title={`Solo ${id}`}
+                    >
+                      S
+                    </button>
+                    <button
+                      onClick={() => updateTrackState(id, { muted: !st.muted })}
+                      className={`w-[18px] h-[18px] rounded-[4px] font-semibold text-[9px] flex items-center justify-center cursor-pointer ${
+                        st.muted ? 'bg-[#EF4444] text-white' : 'bg-[#2C2D33] text-zinc-300 hover:bg-[#363840]'
+                      }`}
+                      title={`Mute ${id}`}
+                    >
+                      M
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 shrink-0">
+                  <span className="font-mono text-[10px] text-zinc-400">2.0</span>
                   {aIdx === audioTrackCount && (
-                    <>
+                    <div className="flex items-center gap-0.5 ml-0.5">
                       <button
                         onClick={addAudioTrack}
-                        className="p-0.5 text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                        className="p-0.5 text-zinc-400 hover:text-emerald-300 cursor-pointer"
                         title="Add Audio Layer (A+)"
                       >
-                        <Plus className="w-2.5 h-2.5" />
+                        <Plus className="w-3 h-3" />
                       </button>
                       {audioTrackCount > 1 && (
                         <button
@@ -650,23 +711,11 @@ export function EditTimeline({
                           className="p-0.5 text-zinc-400 hover:text-rose-300 cursor-pointer"
                           title="Remove Bottom Audio Layer"
                         >
-                          <Minus className="w-2.5 h-2.5" />
+                          <Minus className="w-3 h-3" />
                         </button>
                       )}
-                    </>
+                    </div>
                   )}
-                  <button onClick={() => updateTrackState(id, { locked: !st.locked })} className={`p-0.5 cursor-pointer ${st.locked ? 'text-amber-400' : 'text-zinc-600 hover:text-zinc-300'}`} title={`Lock ${id}`}>
-                    {st.locked ? <Lock className="w-2.5 h-2.5" /> : <Unlock className="w-2.5 h-2.5" />}
-                  </button>
-                  <button onClick={() => updateTrackState(id, { solo: !st.solo })} className={`px-1 rounded-xs font-bold cursor-pointer ${st.solo ? 'bg-amber-400 text-zinc-950' : 'bg-[#292929] text-zinc-400'}`} title={`Solo ${id}`}>
-                    S
-                  </button>
-                  <button onClick={() => updateTrackState(id, { muted: !st.muted })} className={`px-1 rounded-xs font-bold cursor-pointer ${st.muted ? 'bg-[#F87171] text-white' : 'bg-[#292929] text-zinc-400'}`} title={`Mute ${id}`}>
-                    M
-                  </button>
-                  <span className="font-mono text-[8px] text-zinc-500 w-6 text-right hidden sm:inline">
-                    {dbStr}
-                  </span>
                 </div>
               </div>
             );
