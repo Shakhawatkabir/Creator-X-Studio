@@ -1,8 +1,26 @@
-import { useMemo, type SVGProps } from 'react';
+import { useEffect, useMemo, useRef, useState, type SVGProps } from 'react';
+import {
+  Bot,
+  Command,
+  Download,
+  Loader2,
+  Sparkles,
+  Upload,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { useWorkforceStore } from '../../store/useWorkforceStore';
 import { BrandWordmark } from '../ui/AppLogo';
 import { evaluateAllDockTrafficLights } from '../../services/approvalEngine';
-import type { StudioPageId } from '../../types/studio';
+import {
+  checkLocalComfyUpdate,
+  fetchLocalSetupJobs,
+  startBackgroundComfyUpdate,
+  type LocalSetupJob,
+} from '../../services/localSetupClient';
+import { exportFullProjectJson } from '../../utils/exporters';
+import type { StudioPageId, StudioProject } from '../../types/studio';
 
 type IconProps = SVGProps<SVGSVGElement>;
 
@@ -143,8 +161,109 @@ const DOCK_PAGES: {
     { id: 'deliver', step: 9, label: 'Export', fullTitle: 'Deliver & Render', icon: ExportDeliverIcon },
   ];
 
-export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
-  const { activePage, setActivePage, setSettingsOpen, project, generationTasks } = useStudioStore();
+export interface BottomDockProps {
+  aiChatOpen: boolean;
+  onToggleAiChat: () => void;
+  onOpenProjects: () => void;
+  onOpenCommand: () => void;
+  onNotify: (msg: string) => void;
+}
+
+export function BottomDock({
+  aiChatOpen,
+  onToggleAiChat,
+  onOpenProjects,
+  onOpenCommand,
+  onNotify,
+}: BottomDockProps) {
+  const {
+    activePage,
+    setActivePage,
+    setSettingsOpen,
+    project,
+    generationTasks,
+    engineSettings,
+    localBridgeOnline,
+    importProjectJson,
+  } = useStudioStore();
+  const { setPanelOpen: setWorkforceOpen, runs: wfRuns, approvals: wfApprovals } = useWorkforceStore();
+  const activeWfCount = wfRuns.filter((r) => r.status === 'running' || r.status === 'awaiting_approval').length;
+  const pendingWfApprovals = wfApprovals.filter((a) => a.status === 'pending').length;
+
+  const [localJobs, setLocalJobs] = useState<LocalSetupJob[]>([]);
+  const autoCheckedRef = useRef(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!localBridgeOnline) {
+      setLocalJobs([]);
+      return;
+    }
+    const bridgeUrl = engineSettings.localBridgeUrl || 'http://localhost:4310';
+    let cancelled = false;
+    const pollJobs = async () => {
+      try {
+        const jobs = await fetchLocalSetupJobs(bridgeUrl);
+        if (!cancelled) {
+          setLocalJobs(jobs.filter((j) => j.status === 'running' || j.status === 'queued'));
+        }
+      } catch {
+        // ignore if bridge restarted
+      }
+    };
+    void pollJobs();
+    const timer = window.setInterval(() => {
+      void pollJobs();
+    }, 3500);
+
+    if (
+      !autoCheckedRef.current &&
+      (engineSettings.autoUpdateLocalEngines ?? true) &&
+      (engineSettings.backgroundDownloadsEnabled ?? true)
+    ) {
+      autoCheckedRef.current = true;
+      void checkLocalComfyUpdate(bridgeUrl, engineSettings.comfyUiDir)
+        .then((info) => {
+          if (!cancelled && info?.updateAvailable) {
+            return startBackgroundComfyUpdate(
+              bridgeUrl,
+              engineSettings.comfyUiDir,
+              engineSettings.cpuTextEncoderSafeguard ?? true
+            );
+          }
+          return undefined;
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [
+    localBridgeOnline,
+    engineSettings.localBridgeUrl,
+    engineSettings.comfyUiDir,
+    engineSettings.autoUpdateLocalEngines,
+    engineSettings.backgroundDownloadsEnabled,
+    engineSettings.cpuTextEncoderSafeguard,
+  ]);
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as StudioProject;
+      if (parsed?.scenes && parsed?.title) {
+        importProjectJson(parsed);
+        onNotify(`Imported project "${parsed.title}".`);
+      }
+    } catch {
+      onNotify('Invalid project JSON file.');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const trafficLights = useMemo(
     () => evaluateAllDockTrafficLights(project, generationTasks),
@@ -189,7 +308,7 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
         {/* Far Left: Compact Studio Emblem + Brand */}
         <button
           onClick={onOpenProjects}
-          className="hidden sm:inline-flex items-center gap-2 px-2 py-1 rounded-md hover:bg-white/[0.07] text-zinc-200 hover:text-white transition-all cursor-pointer shrink-0"
+          className="hidden xl:inline-flex items-center gap-2 px-2 py-1 rounded-md hover:bg-white/[0.07] text-zinc-200 hover:text-white transition-all cursor-pointer shrink-0"
           title="Creator X Studio — Switch or Manage Projects"
         >
           <BrandWordmark
@@ -234,7 +353,7 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
                 title={`${page.step}. ${page.fullTitle} (Alt+${page.step}) · [${traffic.statusLabel}] ${traffic.reason}${
                   count ? ` — ${count.tooltip}` : ''
                 }`}
-                className={`relative h-full min-w-[60px] sm:min-w-[68px] px-2 rounded-t-md flex flex-col items-center justify-center gap-0.5 transition-all focus:outline-none focus-visible:ring-1 focus-visible:ring-[#EF4444]/60 shrink-0 cursor-pointer ${
+                className={`relative h-full min-w-[52px] sm:min-w-[60px] px-1.5 rounded-t-md flex flex-col items-center justify-center gap-0.5 transition-all focus:outline-none focus-visible:ring-1 focus-visible:ring-[#EF4444]/60 shrink-0 cursor-pointer ${
                   isActive
                     ? 'bg-[#09090B]/95 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.10)]'
                     : 'text-zinc-400 hover:text-white hover:bg-white/[0.06]'
@@ -292,8 +411,101 @@ export function BottomDock({ onOpenProjects }: { onOpenProjects: () => void }) {
           })}
         </nav>
 
-        {/* Far Right: Compact Home & Studio Settings */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        {/* Far Right: AI Panel, Agents, Command Palette, Local Bridge, Import/Export, Home & Studio Settings */}
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            onClick={onToggleAiChat}
+            className={`px-2 h-7 rounded-md text-[10.5px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer ${
+              aiChatOpen
+                ? 'bg-gradient-to-b from-[#F04B5B] to-[#DC2626] text-white border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]'
+                : 'lg-glass-soft text-white/90 hover:text-white'
+            }`}
+            title="Toggle AI Director Panel (Ctrl+J)"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#FCA5A5]" />
+            <span className="hidden md:inline font-semibold">AI Panel</span>
+          </button>
+
+          <button
+            onClick={() => setWorkforceOpen(true)}
+            className="h-7 px-2 rounded-md bg-[#F04B5B]/15 hover:bg-[#F04B5B]/25 border border-[#F04B5B]/45 text-white text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0"
+            title="Open Agent Control Center — AI Production Workforce OS"
+          >
+            <Bot className="w-3.5 h-3.5 text-[#F04B5B]" />
+            <span className="hidden md:inline">Agents</span>
+            {(activeWfCount > 0 || pendingWfApprovals > 0) && (
+              <span className="px-1 py-0.5 rounded bg-[#F04B5B] text-white font-mono text-[9px] leading-none">
+                {pendingWfApprovals > 0 ? `${pendingWfApprovals}!` : activeWfCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={onOpenCommand}
+            className="hidden 2xl:inline-flex items-center gap-1 h-7 px-2 rounded-md lg-glass-soft text-[10.5px] text-white/80 hover:text-white cursor-pointer"
+            title="Command Palette (Ctrl+K)"
+          >
+            <Command className="w-3.5 h-3.5 text-white/70" />
+            <span>⌘K</span>
+          </button>
+
+          {localJobs.length > 0 && (
+            <button
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent('creatorx:open-settings-section', {
+                    detail: { tab: 'system', section: 'local_setup' },
+                  })
+                )
+              }
+              className="h-7 px-2 rounded-md bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-[10px] font-mono inline-flex items-center gap-1 cursor-pointer shrink-0"
+              title={`Background: ${localJobs[0].label} (${localJobs[0].percent}%)`}
+            >
+              <Loader2 className="w-3 h-3 animate-spin" />
+              <span>{localJobs[0].percent}%</span>
+            </button>
+          )}
+
+          <button
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent('creatorx:open-settings-section', {
+                  detail: { tab: 'system', section: 'local_setup' },
+                })
+              )
+            }
+            className={`lg-circle-btn w-7 h-7 cursor-pointer ${
+              localBridgeOnline
+                ? '!bg-[#22C55E]/15 !border-[#22C55E]/45 text-[#22C55E]'
+                : 'text-white/75 hover:text-white'
+            }`}
+            title="Local Setup, Models & System Preferences (Ctrl+,)"
+          >
+            {localBridgeOnline ? (
+              <Wifi className="w-3.5 h-3.5 text-[#22C55E]" />
+            ) : (
+              <WifiOff className="w-3.5 h-3.5 text-white/55" />
+            )}
+          </button>
+
+          <input ref={fileRef} type="file" accept=".json" onChange={handleImportFile} className="hidden" />
+          <button
+            onClick={() => fileRef.current?.click()}
+            className="hidden sm:inline-flex lg-circle-btn w-7 h-7 text-white/80 hover:text-white cursor-pointer items-center justify-center"
+            title="Import Project JSON"
+          >
+            <Upload className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => exportFullProjectJson(project)}
+            className="hidden sm:inline-flex lg-circle-btn w-7 h-7 text-white/80 hover:text-white cursor-pointer items-center justify-center"
+            title="Export Project JSON (Ctrl+E)"
+          >
+            <Download className="w-3.5 h-3.5" />
+          </button>
+
+          <span className="h-4 w-px bg-white/10 mx-0.5 shrink-0" />
+
           <button
             onClick={onOpenProjects}
             className="lg-circle-btn w-7 h-7 text-zinc-200 hover:text-white cursor-pointer"

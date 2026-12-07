@@ -4,28 +4,38 @@ import {
   BookmarkPlus,
   CheckCircle2,
   ChevronDown,
+  FolderKanban,
   History,
   Layers,
+  Redo2,
   RefreshCw,
   RotateCcw,
+  SlidersHorizontal,
+  Undo2,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
-import type { StudioPageId } from '../../types/studio';
+import { formatTimecode } from './TopBar';
 import { MediaGalleryModal } from '../ui/MediaGalleryModal';
 
-const PIPELINE_CHAIN: { id: StudioPageId; label: string }[] = [
-  { id: 'brainstorm', label: 'Idea Lab' },
-  { id: 'characters', label: 'Cast & Assets' },
-  { id: 'storyboard', label: 'Storyboard' },
-  { id: 'images', label: 'Image Studio' },
-  { id: 'video', label: 'Video' },
-];
+export interface GlobalSyncVersionBarProps {
+  onOpenProjects: () => void;
+  onOpenProjectSettings: () => void;
+}
 
-export function GlobalSyncVersionBar() {
+export function GlobalSyncVersionBar({
+  onOpenProjects,
+  onOpenProjectSettings,
+}: GlobalSyncVersionBarProps) {
   const {
     activePage,
     project,
-    setActivePage,
+    playheadSec,
+    past,
+    future,
+    engineSettings,
+    undo,
+    redo,
+    updateProjectMeta,
     syncPipelineAcrossPages,
     createPipelineSnapshot,
     restorePipelineSnapshot,
@@ -80,15 +90,96 @@ export function GlobalSyncVersionBar() {
 
   return (
     <>
-      <div className="h-8 shrink-0 border-b border-white/[0.07] bg-[#101013]/95 backdrop-blur-md px-3 flex items-center justify-between gap-2 text-[11px] select-none z-20">
-        {/* LEFT: Pipeline Dependency Chain & Sync State */}
-        <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto">
+      {/* Unified Studio Control, Timecode & Pipeline Sync Bar */}
+      <div className="h-9 shrink-0 border-b border-white/[0.08] lg-glass-soft px-3 flex items-center justify-between gap-2 text-xs select-none z-20">
+        {/* LEFT: Undo/Redo, Projects, Project Setup & Editable Title */}
+        <div className="flex items-center gap-1.5 min-w-0">
+          <button
+            onClick={undo}
+            disabled={past.length === 0}
+            className="lg-circle-btn w-6 h-6 text-white/80 hover:text-white disabled:opacity-30 cursor-pointer shrink-0"
+            title={`Undo (Ctrl+Z) — ${past.length}`}
+          >
+            <Undo2 className="w-3 h-3" />
+          </button>
+          <button
+            onClick={redo}
+            disabled={future.length === 0}
+            className="lg-circle-btn w-6 h-6 text-white/80 hover:text-white disabled:opacity-30 cursor-pointer shrink-0"
+            title={`Redo (Ctrl+Y) — ${future.length}`}
+          >
+            <Redo2 className="w-3 h-3" />
+          </button>
+
+          <span className="h-4 w-px bg-white/10 mx-0.5 shrink-0" />
+
+          <button
+            onClick={onOpenProjects}
+            className="h-6 px-2 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[10.5px] font-medium text-zinc-200 hover:text-white inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+            title="Projects / Home Manager"
+          >
+            <FolderKanban className="w-3 h-3 text-[#F04B5B]" />
+            <span className="hidden sm:inline">Projects</span>
+          </button>
+
+          <button
+            onClick={onOpenProjectSettings}
+            className="hidden xl:inline-flex items-center gap-1 h-6 px-2 rounded-md bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[10.5px] text-zinc-300 hover:text-white cursor-pointer shrink-0"
+            title="Video Project Settings (Format, Frame Rate, Color & Audio)"
+          >
+            <SlidersHorizontal className="w-3 h-3 text-zinc-400" />
+            <span>Project Setup</span>
+          </button>
+
+          <input
+            value={project.title}
+            onChange={(e) => updateProjectMeta({ title: e.target.value })}
+            className="bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.08] text-[11.5px] font-semibold text-white/95 focus:outline-none px-2 h-6 rounded-md border border-white/[0.08] focus:border-[#F04B5B]/60 w-32 sm:w-40 lg:w-44 truncate transition-all"
+            title="Click to rename active project"
+          />
+        </div>
+
+        {/* CENTER: Live Synced Timecode + Format Badge + Engine Mode */}
+        <div className="hidden lg:flex items-center gap-2 min-w-0 shrink-0">
+          <div className="flex items-center gap-2 bg-white/[0.05] border border-white/12 rounded-md px-2.5 py-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] shrink-0">
+            <span className="resolve-timecode text-[10.5px] font-semibold text-white">
+              {formatTimecode(playheadSec, project.fps)}
+            </span>
+            <span className="h-2.5 w-px bg-white/15" />
+            <button
+              type="button"
+              onClick={onOpenProjectSettings}
+              className="text-[10.5px] text-white/75 hover:text-white whitespace-nowrap cursor-pointer"
+              title="Change Aspect Ratio or FPS"
+            >
+              {project.aspectRatio} • {project.fps}p
+            </button>
+            <span className="h-2.5 w-px bg-white/15" />
+            <span className="text-[9.5px] font-mono uppercase text-emerald-300/85">
+              {engineSettings.mode}
+            </span>
+          </div>
+        </div>
+
+        {/* RIGHT: Sync Status, Sync Now, Snapshot, Version History & Media Gallery */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {syncNotice && (
+            <span className="hidden 2xl:inline text-[10px] text-emerald-300 font-mono truncate max-w-[180px]">
+              {syncNotice}
+            </span>
+          )}
+
           <span
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-medium shrink-0 ${
+            className={`hidden md:inline-flex items-center gap-1 px-2 h-6 rounded-md border text-[10px] font-medium shrink-0 ${
               currentOutdated || anyOutdated
                 ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
                 : 'bg-emerald-500/12 border-emerald-500/35 text-emerald-200'
             }`}
+            title={
+              anyOutdated
+                ? `Outdated stages: ${outdatedStages.join(', ')}`
+                : `All pipeline modules synced at ${currentVersionLabel}`
+            }
           >
             {currentOutdated || anyOutdated ? (
               <AlertTriangle className="w-3 h-3 text-amber-300" />
@@ -97,56 +188,24 @@ export function GlobalSyncVersionBar() {
             )}
             <span>
               {currentOutdated
-                ? 'Outdated · Sync Available'
+                ? 'Outdated · Sync'
                 : anyOutdated
-                  ? 'Downstream Sync Available'
-                  : `Synced with Idea Lab ${currentVersionLabel}`}
+                  ? 'Sync Available'
+                  : `Synced ${currentVersionLabel}`}
             </span>
           </span>
-
-          <div className="hidden xl:flex items-center gap-1 text-[10px] text-zinc-400 shrink-0">
-            {PIPELINE_CHAIN.map((node, idx) => {
-              const isCurrent = activePage === node.id;
-              const isOutdated = outdatedStages.includes(node.id);
-              return (
-                <div key={node.id} className="flex items-center gap-1">
-                  {idx > 0 && <span className="text-zinc-600">-&gt;</span>}
-                  <button
-                    onClick={() => setActivePage(node.id)}
-                    className={`px-1.5 py-0.5 rounded transition-colors cursor-pointer ${
-                      isCurrent
-                        ? 'bg-white/15 text-white font-semibold'
-                        : isOutdated
-                          ? 'text-amber-300 hover:bg-amber-500/15'
-                          : 'hover:text-zinc-200 hover:bg-white/[0.06]'
-                    }`}
-                  >
-                    {node.label}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
 
           {anyOutdated && (
             <button
               onClick={handleGlobalSync}
               className="h-6 px-2 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-white text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+              title="Propagate Idea & Cast changes downstream non-destructively"
             >
               <RefreshCw className="w-2.5 h-2.5" />
               <span>Sync Now</span>
             </button>
           )}
 
-          {syncNotice && (
-            <span className="hidden sm:inline text-[10px] text-emerald-300 font-mono truncate">
-              {syncNotice}
-            </span>
-          )}
-        </div>
-
-        {/* RIGHT: Snapshot Version Dropdown & Unified Media Gallery */}
-        <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={handleCreateSnapshot}
             className="h-6 px-2 rounded bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-[10px] text-zinc-200 inline-flex items-center gap-1 cursor-pointer"

@@ -1,29 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Bot,
-  Check,
-  Command,
-  Download,
-  FolderKanban,
-  Loader2,
-  Redo2,
-  Search,
-  SlidersHorizontal,
-  Sparkles,
-  Undo2,
-  Upload,
-  Wifi,
-  WifiOff,
-} from 'lucide-react';
+import { Check, Search } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
-import { useWorkforceStore } from '../../store/useWorkforceStore';
 import { BrandWordmark } from '../ui/AppLogo';
-import {
-  checkLocalComfyUpdate,
-  fetchLocalSetupJobs,
-  startBackgroundComfyUpdate,
-  type LocalSetupJob,
-} from '../../services/localSetupClient';
 import {
   exportAllPromptsTxt,
   exportCmx3600Edl,
@@ -44,7 +22,7 @@ interface MenuEntry {
   action?: () => void;
 }
 
-function formatTimecode(totalSeconds: number, fps: number): string {
+export function formatTimecode(totalSeconds: number, fps: number): string {
   const hrs = Math.floor(totalSeconds / 3600) + 1;
   const mins = Math.floor((totalSeconds % 3600) / 60);
   const secs = Math.floor(totalSeconds % 60);
@@ -82,8 +60,6 @@ export function TopBar({
     past,
     future,
     uiPreferences,
-    engineSettings,
-    localBridgeOnline,
     undo,
     redo,
     setActivePage,
@@ -104,75 +80,14 @@ export function TopBar({
     autoColorBalance,
     addColorStill,
     addAudioClip,
-    updateProjectMeta,
     updateUIPreferences,
     importProjectJson,
   } = useStudioStore();
 
   const [openMenu, setOpenMenu] = useState<string | null>(null);
-  const { setPanelOpen: setWorkforceOpen, runs: wfRuns, approvals: wfApprovals } = useWorkforceStore();
-  const activeWfCount = wfRuns.filter((r) => r.status === 'running' || r.status === 'awaiting_approval').length;
-  const pendingWfApprovals = wfApprovals.filter((a) => a.status === 'pending').length;
   const [menuPos, setMenuPos] = useState<{ left: number; top: number }>({ left: 8, top: 40 });
   const [helpQuery, setHelpQuery] = useState('');
-  const [localJobs, setLocalJobs] = useState<LocalSetupJob[]>([]);
-  const autoCheckedRef = useRef(false);
   const headerRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    if (!localBridgeOnline) {
-      setLocalJobs([]);
-      return;
-    }
-    const bridgeUrl = engineSettings.localBridgeUrl || 'http://localhost:4310';
-    let cancelled = false;
-    const pollJobs = async () => {
-      try {
-        const jobs = await fetchLocalSetupJobs(bridgeUrl);
-        if (!cancelled) {
-          setLocalJobs(jobs.filter((j) => j.status === 'running' || j.status === 'queued'));
-        }
-      } catch {
-        // ignore if bridge restarted
-      }
-    };
-    void pollJobs();
-    const timer = window.setInterval(() => {
-      void pollJobs();
-    }, 3500);
-
-    if (
-      !autoCheckedRef.current &&
-      (engineSettings.autoUpdateLocalEngines ?? true) &&
-      (engineSettings.backgroundDownloadsEnabled ?? true)
-    ) {
-      autoCheckedRef.current = true;
-      void checkLocalComfyUpdate(bridgeUrl, engineSettings.comfyUiDir)
-        .then((info) => {
-          if (!cancelled && info?.updateAvailable) {
-            return startBackgroundComfyUpdate(
-              bridgeUrl,
-              engineSettings.comfyUiDir,
-              engineSettings.cpuTextEncoderSafeguard ?? true
-            );
-          }
-          return undefined;
-        })
-        .catch(() => {});
-    }
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [
-    localBridgeOnline,
-    engineSettings.localBridgeUrl,
-    engineSettings.comfyUiDir,
-    engineSettings.autoUpdateLocalEngines,
-    engineSettings.backgroundDownloadsEnabled,
-    engineSettings.cpuTextEncoderSafeguard,
-  ]);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -802,172 +717,7 @@ export function TopBar({
 
           <div className="w-4 shrink-0" />
         </div>
-
-        {/* Row 2: Rebalanced Studio Toolbar (Uses Freed Space for Projects, Title, Format, Undo/Redo & AI Controls) */}
-        <div className="h-10 px-3 flex items-center justify-between gap-2 text-xs border-b border-white/[0.08] lg-glass-soft">
-          {/* LEFT: Undo/Redo, Projects Home, Project Setup, Editable Title */}
-          <div className="flex items-center gap-1.5 min-w-0">
-            <button
-              onClick={undo}
-              disabled={past.length === 0}
-              className="lg-circle-btn w-7 h-7 text-white/80 hover:text-white disabled:opacity-30 cursor-pointer shrink-0"
-              title={`Undo (Ctrl+Z) — ${past.length}`}
-            >
-              <Undo2 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={redo}
-              disabled={future.length === 0}
-              className="lg-circle-btn w-7 h-7 text-white/80 hover:text-white disabled:opacity-30 cursor-pointer shrink-0"
-              title={`Redo (Ctrl+Y) — ${future.length}`}
-            >
-              <Redo2 className="w-3.5 h-3.5" />
-            </button>
-
-            <span className="h-4 w-px bg-white/10 mx-0.5 shrink-0" />
-
-            <button
-              onClick={onOpenProjects}
-              className="h-7 px-2.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] font-medium text-zinc-200 hover:text-white inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-              title="Projects / Home Manager"
-            >
-              <FolderKanban className="w-3.5 h-3.5 text-[#F04B5B]" />
-              <span className="hidden sm:inline">Projects</span>
-            </button>
-
-            <button
-              onClick={onOpenProjectSettings}
-              className="hidden md:inline-flex items-center gap-1 h-7 px-2 rounded-md bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[10.5px] text-zinc-300 hover:text-white cursor-pointer shrink-0"
-              title="Video Project Settings (Format, Frame Rate, Color & Audio)"
-            >
-              <SlidersHorizontal className="w-3 h-3 text-zinc-400" />
-              <span>Project Setup</span>
-            </button>
-
-            <input
-              value={project.title}
-              onChange={(e) => updateProjectMeta({ title: e.target.value })}
-              className="bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.08] text-[12px] font-semibold text-white/95 focus:outline-none px-2.5 h-7 rounded-md border border-white/[0.08] focus:border-[#F04B5B]/60 w-36 sm:w-44 lg:w-52 truncate transition-all"
-              title="Click to rename active project"
-            />
-          </div>
-
-          {/* CENTER: Live Synced Timecode + Format Badge + Engine Mode */}
-          <div className="hidden lg:flex items-center gap-2 min-w-0">
-            <div className="flex items-center gap-2 bg-white/[0.05] border border-white/12 rounded-md px-3 py-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] shrink-0">
-              <span className="resolve-timecode text-[11px] font-semibold text-white">
-                {formatTimecode(playheadSec, project.fps)}
-              </span>
-              <span className="h-2.5 w-px bg-white/15" />
-              <button
-                type="button"
-                onClick={onOpenProjectSettings}
-                className="text-[10.5px] text-white/75 hover:text-white whitespace-nowrap cursor-pointer"
-                title="Change Aspect Ratio or FPS"
-              >
-                {project.aspectRatio} • {project.fps}p
-              </button>
-              <span className="h-2.5 w-px bg-white/15" />
-              <span className="text-[9.5px] font-mono uppercase text-emerald-300/85">
-                {engineSettings.mode}
-              </span>
-            </div>
-          </div>
-
-          {/* RIGHT: AI Panel, Agents, Command Palette, Bridge, Import/Export */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              onClick={onToggleAiChat}
-              className={`px-2.5 h-7 rounded-md text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                aiChatOpen
-                  ? 'bg-gradient-to-b from-[#F04B5B] to-[#DC2626] text-white border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]'
-                  : 'lg-glass-soft text-white/90 hover:text-white'
-              }`}
-              title="Toggle AI Director Panel (Ctrl+J)"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#FCA5A5]" />
-              <span className="hidden sm:inline font-semibold">AI Panel</span>
-            </button>
-
-            <button
-              onClick={() => setWorkforceOpen(true)}
-              className="h-7 px-2.5 rounded-md bg-[#F04B5B]/15 hover:bg-[#F04B5B]/25 border border-[#F04B5B]/45 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
-              title="Open Agent Control Center — AI Production Workforce OS"
-            >
-              <Bot className="w-3.5 h-3.5 text-[#F04B5B]" />
-              <span className="hidden sm:inline">Agents</span>
-              {(activeWfCount > 0 || pendingWfApprovals > 0) && (
-                <span className="px-1 py-0.5 rounded bg-[#F04B5B] text-white font-mono text-[9.5px] leading-none">
-                  {pendingWfApprovals > 0 ? `${pendingWfApprovals}!` : activeWfCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={onOpenCommand}
-              className="hidden md:inline-flex items-center gap-1 h-7 px-2 rounded-md lg-glass-soft text-[10.5px] text-white/80 hover:text-white cursor-pointer"
-              title="Command Palette (Ctrl+K)"
-            >
-              <Command className="w-3.5 h-3.5 text-white/70" />
-              <span>⌘K</span>
-            </button>
-
-            {localJobs.length > 0 && (
-              <button
-                onClick={() =>
-                  window.dispatchEvent(
-                    new CustomEvent('creatorx:open-settings-section', {
-                      detail: { tab: 'system', section: 'local_setup' },
-                    })
-                  )
-                }
-                className="h-7 px-2 rounded-md bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-[10.5px] font-mono inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-                title={`Background: ${localJobs[0].label} (${localJobs[0].percent}%)`}
-              >
-                <Loader2 className="w-3 h-3 animate-spin" />
-                <span>{localJobs[0].percent}%</span>
-              </button>
-            )}
-
-            <button
-              onClick={() =>
-                window.dispatchEvent(
-                  new CustomEvent('creatorx:open-settings-section', {
-                    detail: { tab: 'system', section: 'local_setup' },
-                  })
-                )
-              }
-              className={`lg-circle-btn w-7 h-7 cursor-pointer ${
-                localBridgeOnline
-                  ? '!bg-[#22C55E]/15 !border-[#22C55E]/45 text-[#22C55E]'
-                  : 'text-white/75 hover:text-white'
-              }`}
-              title="Local Setup, Models & System Preferences (Ctrl+,)"
-            >
-              {localBridgeOnline ? (
-                <Wifi className="w-3.5 h-3.5 text-[#22C55E]" />
-              ) : (
-                <WifiOff className="w-3.5 h-3.5 text-white/55" />
-              )}
-            </button>
-
-            <input ref={fileRef} type="file" accept=".json" onChange={handleImportFile} className="hidden" />
-            <button
-              onClick={() => fileRef.current?.click()}
-              className="lg-circle-btn w-7 h-7 text-white/80 hover:text-white cursor-pointer"
-              title="Import Project JSON"
-            >
-              <Upload className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => exportFullProjectJson(project)}
-              className="lg-circle-btn w-7 h-7 text-white/80 hover:text-white cursor-pointer"
-              title="Export Project JSON (Ctrl+E)"
-            >
-              <Download className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
+        <input ref={fileRef} type="file" accept=".json" onChange={handleImportFile} className="hidden" />
       </header>
 
       {/* FIXED NON-CLIPPING DROPDOWN MENU PORTAL LAYER */}

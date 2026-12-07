@@ -560,7 +560,10 @@ export function App() {
             </div>
           )}
 
-          <GlobalSyncVersionBar />
+          <GlobalSyncVersionBar
+            onOpenProjects={() => setProjectsOpen(true)}
+            onOpenProjectSettings={() => setProjectSettingsOpen(true)}
+          />
 
           <HandoffBanner />
 
@@ -605,7 +608,13 @@ export function App() {
               />
             )}
 
-            <BottomDock onOpenProjects={() => setProjectsOpen(true)} />
+            <BottomDock
+              aiChatOpen={aiChatOpen}
+              onToggleAiChat={() => setAiChatOpen((v) => !v)}
+              onOpenProjects={() => setProjectsOpen(true)}
+              onOpenCommand={() => setCommandOpen(true)}
+              onNotify={notify}
+            />
 
             {toastMsg && (
               <div className="fixed top-14 right-4 z-[110] px-4 py-2.5 rounded-lg lg-glass text-xs text-zinc-100 border-l-2 border-l-[#F04B5B] shadow-2xl cx-fade-up">
