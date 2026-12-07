@@ -14,7 +14,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
-import { formatTimecode } from './TopBar';
+import { formatTimecode } from '../../utils/studioHelpers';
 import { MediaGalleryModal } from '../ui/MediaGalleryModal';
 
 export interface GlobalSyncVersionBarProps {
@@ -52,8 +52,15 @@ export function GlobalSyncVersionBar({
         setHistoryOpen(false);
       }
     };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setHistoryOpen(false);
+    };
     document.addEventListener('mousedown', onOutside);
-    return () => document.removeEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onEsc);
+    };
   }, []);
 
   const syncMeta = project.syncMeta;

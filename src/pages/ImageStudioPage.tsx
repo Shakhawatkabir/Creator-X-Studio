@@ -41,6 +41,7 @@ import { UPSCAYL_MODELS } from '../services/upscaylEngine';
 import { evaluateStageValidation } from '../services/approvalEngine';
 import { runPromptDoctorRepair, validatePromptRequest } from '../services/promptDoctor';
 import { persistImageSourceToVault } from '../utils/mediaDb';
+import { buildIndexedSceneMediaAsset } from '../utils/studioHelpers';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
@@ -219,7 +220,7 @@ export function ImageStudioPage() {
     const charRefs =
       genMode === 'ref'
         ? project.characters
-            .filter((c) => selectedCharIds.includes(c.id))
+            .filter((c) => selectedCharIds.includes(c.id) && !basePrompt.includes(c.name))
             .map((c) => {
               const lockTag = (c.lockLevel ?? 'hard') === 'hard' ? '[LOCKED IDENTITY]' : '';
               const sceneLook = selectedScene
@@ -1047,25 +1048,17 @@ export function ImageStudioPage() {
                       onClick={() => {
                         const url = selectedScene[activeSlot].upscaledUrl || selectedScene[activeSlot].imageUrl;
                         if (!url) return;
-                        addMediaAsset({
-                          name: `S${String(selectedScene.order).padStart(2, '0')} ${selectedScene.title} (${activeSlot === 'startFrame' ? 'First Frame' : 'Last Frame'})`,
-                          kind: 'image',
-                          url,
-                          mediaId: selectedScene[activeSlot].upscaledMediaId || selectedScene[activeSlot].mediaId,
-                          bin: 'Generated',
-                          projectId: project.id,
-                          sceneId: selectedScene.id,
-                          sceneOrder: selectedScene.order,
-                          shotLabel: selectedScene.shotType || 'Wide Shot',
-                          frameType: activeSlot === 'startFrame' ? 'first' : 'last',
-                          upscaleStatus: selectedScene[activeSlot].upscaledUrl ? '4x' : 'none',
-                          versionNo: Math.max(
-                            1,
-                            (selectedScene.frameVersions ?? []).filter((v) => v.slot === activeSlot).length
-                          ),
-                          promptMetadata:
-                            selectedScene[activeSlot].prompt || selectedScene.visualPrompt || selectedScene.title,
-                        });
+                        addMediaAsset(
+                          buildIndexedSceneMediaAsset(project, selectedScene, {
+                            kind: 'image',
+                            url,
+                            mediaId: selectedScene[activeSlot].upscaledMediaId || selectedScene[activeSlot].mediaId,
+                            frameType: activeSlot === 'startFrame' ? 'first' : 'last',
+                            upscaleStatus: selectedScene[activeSlot].upscaledUrl ? '4x' : 'none',
+                            promptMetadata:
+                              selectedScene[activeSlot].prompt || selectedScene.visualPrompt || selectedScene.title,
+                          })
+                        );
                         const key = `${selectedScene.id}_${activeSlot}`;
                         setSavedGalleryKey(key);
                         window.setTimeout(() => setSavedGalleryKey((prev) => (prev === key ? null : prev)), 2400);
@@ -1176,24 +1169,16 @@ export function ImageStudioPage() {
                           <button
                             onClick={() => {
                               if (!startImg) return;
-                              addMediaAsset({
-                                name: `S${String(selectedScene.order).padStart(2, '0')} ${selectedScene.title} (First Frame)`,
-                                kind: 'image',
-                                url: startImg,
-                                mediaId: selectedScene.startFrame.upscaledMediaId || selectedScene.startFrame.mediaId,
-                                bin: 'Generated',
-                                projectId: project.id,
-                                sceneId: selectedScene.id,
-                                sceneOrder: selectedScene.order,
-                                shotLabel: selectedScene.shotType || 'Wide Shot',
-                                frameType: 'first',
-                                upscaleStatus: selectedScene.startFrame.upscaledUrl ? '4x' : 'none',
-                                versionNo: Math.max(
-                                  1,
-                                  (selectedScene.frameVersions ?? []).filter((v) => v.slot === 'startFrame').length
-                                ),
-                                promptMetadata: selectedScene.startFrame.prompt || selectedScene.visualPrompt,
-                              });
+                              addMediaAsset(
+                                buildIndexedSceneMediaAsset(project, selectedScene, {
+                                  kind: 'image',
+                                  url: startImg,
+                                  mediaId: selectedScene.startFrame.upscaledMediaId || selectedScene.startFrame.mediaId,
+                                  frameType: 'first',
+                                  upscaleStatus: selectedScene.startFrame.upscaledUrl ? '4x' : 'none',
+                                  promptMetadata: selectedScene.startFrame.prompt || selectedScene.visualPrompt,
+                                })
+                              );
                               flash('First Frame A saved to Media Gallery.');
                             }}
                             disabled={!startImg}
@@ -1316,24 +1301,16 @@ export function ImageStudioPage() {
                           <button
                             onClick={() => {
                               if (!endImg) return;
-                              addMediaAsset({
-                                name: `S${String(selectedScene.order).padStart(2, '0')} ${selectedScene.title} (Last Frame)`,
-                                kind: 'image',
-                                url: endImg,
-                                mediaId: selectedScene.endFrame.upscaledMediaId || selectedScene.endFrame.mediaId,
-                                bin: 'Generated',
-                                projectId: project.id,
-                                sceneId: selectedScene.id,
-                                sceneOrder: selectedScene.order,
-                                shotLabel: selectedScene.shotType || 'Wide Shot',
-                                frameType: 'last',
-                                upscaleStatus: selectedScene.endFrame.upscaledUrl ? '4x' : 'none',
-                                versionNo: Math.max(
-                                  1,
-                                  (selectedScene.frameVersions ?? []).filter((v) => v.slot === 'endFrame').length
-                                ),
-                                promptMetadata: selectedScene.endFrame.prompt || endMotionPrompt,
-                              });
+                              addMediaAsset(
+                                buildIndexedSceneMediaAsset(project, selectedScene, {
+                                  kind: 'image',
+                                  url: endImg,
+                                  mediaId: selectedScene.endFrame.upscaledMediaId || selectedScene.endFrame.mediaId,
+                                  frameType: 'last',
+                                  upscaleStatus: selectedScene.endFrame.upscaledUrl ? '4x' : 'none',
+                                  promptMetadata: selectedScene.endFrame.prompt || endMotionPrompt,
+                                })
+                              );
                               flash('Last Frame B saved to Media Gallery.');
                             }}
                             disabled={!endImg}

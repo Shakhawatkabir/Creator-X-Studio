@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { BrandWordmark } from '../ui/AppLogo';
+import { formatTimecode, parseProjectJsonFile } from '../../utils/studioHelpers';
 import {
   exportAllPromptsTxt,
   exportCmx3600Edl,
@@ -11,7 +12,6 @@ import {
   exportIdeaAndStoryMarkdown,
   exportSubtitlesSrt,
 } from '../../utils/exporters';
-import type { StudioProject } from '../../types/studio';
 
 interface MenuEntry {
   type?: 'item' | 'divider';
@@ -20,14 +20,6 @@ interface MenuEntry {
   checked?: boolean;
   disabled?: boolean;
   action?: () => void;
-}
-
-export function formatTimecode(totalSeconds: number, fps: number): string {
-  const hrs = Math.floor(totalSeconds / 3600) + 1;
-  const mins = Math.floor((totalSeconds % 3600) / 60);
-  const secs = Math.floor(totalSeconds % 60);
-  const frames = Math.floor((totalSeconds - Math.floor(totalSeconds)) * fps);
-  return [hrs, mins, secs, frames].map((n) => String(n).padStart(2, '0')).join(':');
 }
 
 export interface TopBarProps {
@@ -121,13 +113,13 @@ export function TopBar({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const parsed = JSON.parse(await file.text()) as StudioProject;
-      if (parsed?.scenes && parsed?.title) {
+      const parsed = await parseProjectJsonFile(file);
+      if (parsed) {
         importProjectJson(parsed);
         onNotify(`Imported project "${parsed.title}".`);
+      } else {
+        onNotify('Invalid project JSON file.');
       }
-    } catch {
-      onNotify('Invalid project JSON file.');
     } finally {
       e.target.value = '';
     }

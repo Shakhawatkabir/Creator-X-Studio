@@ -44,6 +44,7 @@ import { runStudioAgent } from '../services/agentOrchestrator';
 import { evaluateStageValidation } from '../services/approvalEngine';
 import { validatePairedKeyframes } from '../services/promptInheritance';
 import { persistImageSourceToVault, saveMediaBlob } from '../utils/mediaDb';
+import { buildIndexedSceneMediaAsset } from '../utils/studioHelpers';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
@@ -517,21 +518,16 @@ export function VideoStudioPage() {
 
   const handleSaveVideoToGallery = () => {
     if (!selectedScene?.videoUrl) return;
-    addMediaAsset({
-      name: `S${String(selectedScene.order).padStart(2, '0')} ${selectedScene.title} (${selectedScene.durationSec}s Video)`,
-      kind: 'video',
-      url: selectedScene.videoUrl,
-      mediaId: selectedScene.videoMediaId,
-      bin: 'Generated',
-      projectId: project.id,
-      sceneId: selectedScene.id,
-      sceneOrder: selectedScene.order,
-      shotLabel: selectedScene.shotType || 'Wide Shot',
-      frameType: 'video',
-      upscaleStatus: selectedScene.startFrame.upscaledUrl ? '4x' : 'none',
-      versionNo: Math.max(1, (selectedScene.videoVersions ?? []).length),
-      promptMetadata: composedMotionPrompt || selectedScene.visualPrompt || selectedScene.title,
-    });
+    addMediaAsset(
+      buildIndexedSceneMediaAsset(project, selectedScene, {
+        kind: 'video',
+        url: selectedScene.videoUrl,
+        mediaId: selectedScene.videoMediaId,
+        frameType: 'video',
+        upscaleStatus: selectedScene.startFrame.upscaledUrl ? '4x' : 'none',
+        promptMetadata: composedMotionPrompt || selectedScene.visualPrompt || selectedScene.title,
+      })
+    );
     setSavedGalleryVideoId(selectedScene.id);
     window.setTimeout(() => setSavedGalleryVideoId((prev) => (prev === selectedScene.id ? null : prev)), 2500);
     flash(`Saved S${String(selectedScene.order).padStart(2, '0')} video to Media Gallery.`);

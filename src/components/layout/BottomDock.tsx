@@ -20,7 +20,8 @@ import {
   type LocalSetupJob,
 } from '../../services/localSetupClient';
 import { exportFullProjectJson } from '../../utils/exporters';
-import type { StudioPageId, StudioProject } from '../../types/studio';
+import { parseProjectJsonFile } from '../../utils/studioHelpers';
+import type { StudioPageId } from '../../types/studio';
 
 type IconProps = SVGProps<SVGSVGElement>;
 
@@ -253,13 +254,13 @@ export function BottomDock({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const parsed = JSON.parse(await file.text()) as StudioProject;
-      if (parsed?.scenes && parsed?.title) {
+      const parsed = await parseProjectJsonFile(file);
+      if (parsed) {
         importProjectJson(parsed);
         onNotify(`Imported project "${parsed.title}".`);
+      } else {
+        onNotify('Invalid project JSON file.');
       }
-    } catch {
-      onNotify('Invalid project JSON file.');
     } finally {
       e.target.value = '';
     }

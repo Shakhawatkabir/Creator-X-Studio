@@ -44,6 +44,7 @@ import {
 import { evaluateStageValidation } from '../services/approvalEngine';
 import { persistImageSourceToVault } from '../utils/mediaDb';
 import { exportStoryboardCsv } from '../utils/exporters';
+import { buildIndexedSceneMediaAsset } from '../utils/studioHelpers';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
@@ -416,21 +417,17 @@ export function StoryboardPage() {
     const url = scene.startFrame.upscaledUrl || scene.startFrame.imageUrl;
     if (!url) return;
     const mediaId = scene.startFrame.upscaledMediaId || scene.startFrame.mediaId;
-    addMediaAsset({
-      name: `S${String(scene.order).padStart(2, '0')} ${scene.title} (${scene.cameraAngle || 'Eye-Level'})`,
-      kind: 'image',
-      url,
-      mediaId,
-      bin: 'Generated',
-      projectId: project.id,
-      sceneId: scene.id,
-      sceneOrder: scene.order,
-      shotLabel: `S${String(scene.order).padStart(2, '0')} · ${scene.shotType || 'Wide'} · ${scene.cameraAngle || 'Eye-Level'}`,
-      frameType: 'first',
-      upscaleStatus: scene.startFrame.upscaledUrl ? '4x' : 'none',
-      versionNo: Math.max(1, (scene.frameVersions ?? []).filter((v) => v.slot === 'startFrame').length),
-      promptMetadata: scene.startFrame.prompt || scene.visualPrompt || scene.description,
-    });
+    addMediaAsset(
+      buildIndexedSceneMediaAsset(project, scene, {
+        kind: 'image',
+        url,
+        mediaId,
+        frameType: 'first',
+        upscaleStatus: scene.startFrame.upscaledUrl ? '4x' : 'none',
+        nameOverride: `S${String(scene.order).padStart(2, '0')} ${scene.title} (${scene.cameraAngle || 'Eye-Level'})`,
+        promptMetadata: scene.startFrame.prompt || scene.visualPrompt || scene.description,
+      })
+    );
     setSavedGallerySceneId(scene.id);
     window.setTimeout(() => setSavedGallerySceneId((prev) => (prev === scene.id ? null : prev)), 2500);
     flash(`Saved S${String(scene.order).padStart(2, '0')} final frame to Unified Media Gallery.`);

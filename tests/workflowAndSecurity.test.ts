@@ -66,6 +66,7 @@ import {
   buildInheritedShotPrompt,
   validatePairedKeyframes,
 } from '../src/services/promptInheritance';
+import { buildIndexedSceneMediaAsset, formatTimecode } from '../src/utils/studioHelpers';
 import {
   STUDIO_SKILLS,
   findAgentForSkill,
@@ -1605,8 +1606,10 @@ test('23. End-to-End Pipeline Sync, Snapshots, Prompt Inheritance, Paired Keyfra
     assert.equal(completeGate.continuityScore, 100);
 
     // 4. Snapshot create & non-destructive rollback
-    const snap = useStudioStore.getState().createPipelineSnapshot('idea', 'Before Risky Rewrite');
+    const snap = useStudioStore.getState().createPipelineSnapshot('Before Risky Rewrite', 'brainstorm');
     assert.ok(snap.id);
+    assert.equal(snap.label, 'Before Risky Rewrite');
+    assert.equal(snap.stage, 'brainstorm');
     useStudioStore.getState().updateProjectMeta({ title: 'TEMP CORRUPTED TITLE' });
     assert.equal(useStudioStore.getState().project.title, 'TEMP CORRUPTED TITLE');
     useStudioStore.getState().restorePipelineSnapshot(snap.id);
@@ -1617,21 +1620,17 @@ test('23. End-to-End Pipeline Sync, Snapshots, Prompt Inheritance, Paired Keyfra
       'Expected restorePipelineSnapshot to keep an auto-backup snapshot'
     );
 
-    // 5. Indexed Unified Media Gallery metadata preservation
-    useStudioStore.getState().addMediaAsset({
-      name: 'S01 Rooftop First Frame',
+    // 5. Indexed Unified Media Gallery helper & timecode helper
+    assert.equal(formatTimecode(65.5, 24), '01:01:05:12');
+    const indexedPayload = buildIndexedSceneMediaAsset(restoredProj, syncedScene, {
       kind: 'image',
       url: 'data:image/png;base64,AAA',
-      bin: 'Generated',
-      projectId: restoredProj.id,
-      sceneId: syncedScene.id,
-      sceneOrder: syncedScene.order,
-      shotLabel: syncedScene.shotType || 'Medium Close-Up',
       frameType: 'first',
       upscaleStatus: '4x',
-      versionNo: 2,
+      nameOverride: 'S01 Rooftop First Frame',
       promptMetadata: endInherited.mergedPrompt,
     });
+    useStudioStore.getState().addMediaAsset(indexedPayload);
     const addedAsset = useStudioStore
       .getState()
       .project.mediaLibrary.find((m) => m.name === 'S01 Rooftop First Frame');
@@ -1639,7 +1638,6 @@ test('23. End-to-End Pipeline Sync, Snapshots, Prompt Inheritance, Paired Keyfra
     assert.equal(addedAsset.sceneOrder, syncedScene.order);
     assert.equal(addedAsset.frameType, 'first');
     assert.equal(addedAsset.upscaleStatus, '4x');
-    assert.equal(addedAsset.versionNo, 2);
     assert.equal(addedAsset.shotLabel, syncedScene.shotType || 'Medium Close-Up');
   } finally {
     useStudioStore.getState().importProjectJson(beforeProject);

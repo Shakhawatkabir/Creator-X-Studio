@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
@@ -54,6 +54,15 @@ export function MediaGalleryModal({
     return Array.from(set).sort((a, b) => a - b);
   }, [project.mediaLibrary]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
@@ -62,6 +71,9 @@ export function MediaGalleryModal({
       className="fixed inset-0 z-[95] bg-black/80 backdrop-blur-xl flex items-center justify-center p-4 select-none"
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Unified Media Gallery"
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-5xl h-[82vh] max-h-[780px] lg-glass rounded-xl border border-white/[0.12] shadow-2xl flex flex-col overflow-hidden text-xs"
       >
