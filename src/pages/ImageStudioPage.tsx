@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Columns2,
@@ -16,8 +17,10 @@ import {
   RefreshCw,
   Save,
   Search,
+  ShieldCheck,
   Sparkles,
   Trash2,
+  Unlock,
   Upload,
   Video,
   Wand2,
@@ -41,6 +44,10 @@ import { persistImageSourceToVault } from '../utils/mediaDb';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
+import {
+  buildInheritedShotPrompt,
+  validatePairedKeyframes,
+} from '../services/promptInheritance';
 import type { FrameVersionItem, SceneItem, StudioProject } from '../types/studio';
 
 type SlotKey = 'startFrame' | 'endFrame';
@@ -302,7 +309,22 @@ export function ImageStudioPage() {
 
   const runGenerateForSlot = async (scene: SceneItem, slot: SlotKey, customPrompt?: string) => {
     const rawPrompt = (customPrompt ?? promptText).trim() || scene.visualPrompt || scene.title;
-    const fullPrompt = buildFinalPrompt(rawPrompt);
+    const inherited = buildInheritedShotPrompt(project, scene, slot, rawPrompt);
+    const fullPrompt = buildFinalPrompt(inherited.mergedPrompt);
+    const refsForGen = [...activeVisualRefs];
+    if (
+      slot === 'endFrame' &&
+      (scene.startFrame.mediaId || scene.startFrame.imageUrl) &&
+      !refsForGen.some((r) => r.role === 'start_frame')
+    ) {
+      refsForGen.push({
+        mediaId: scene.startFrame.upscaledMediaId || scene.startFrame.mediaId,
+        url: scene.startFrame.upscaledUrl || scene.startFrame.imageUrl,
+        role: 'start_frame',
+        weight: 0.72,
+        label: 'First Frame A',
+      });
+    }
     const controller = new AbortController();
     abortRef.current = controller;
 
@@ -322,7 +344,7 @@ export function ImageStudioPage() {
         {
           model: modelName,
           negativePrompt,
-          referenceImages: activeVisualRefs,
+          referenceImages: refsForGen,
           seed,
           aspectRatio,
           signal: controller.signal,
@@ -826,7 +848,7 @@ export function ImageStudioPage() {
                 }`}
               >
                 <Columns2 className="w-3.5 h-3.5" />
-                Compare A/B
+                Bridge A/B
               </button>
               <button
                 onClick={() => setStageMode('gallery')}
@@ -1031,6 +1053,18 @@ export function ImageStudioPage() {
                           url,
                           mediaId: selectedScene[activeSlot].upscaledMediaId || selectedScene[activeSlot].mediaId,
                           bin: 'Generated',
+                          projectId: project.id,
+                          sceneId: selectedScene.id,
+                          sceneOrder: selectedScene.order,
+                          shotLabel: selectedScene.shotType || 'Wide Shot',
+                          frameType: activeSlot === 'startFrame' ? 'first' : 'last',
+                          upscaleStatus: selectedScene[activeSlot].upscaledUrl ? '4x' : 'none',
+                          versionNo: Math.max(
+                            1,
+                            (selectedScene.frameVersions ?? []).filter((v) => v.slot === activeSlot).length
+                          ),
+                          promptMetadata:
+                            selectedScene[activeSlot].prompt || selectedScene.visualPrompt || selectedScene.title,
                         });
                         const key = `${selectedScene.id}_${activeSlot}`;
                         setSavedGalleryKey(key);
@@ -1113,39 +1147,242 @@ export function ImageStudioPage() {
                 )}
               </div>
             ) : stageMode === 'compare' ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 items-center">
-                {(['startFrame', 'endFrame'] as SlotKey[]).map((slot) => {
-                  const img = selectedScene[slot].upscaledUrl || selectedScene[slot].imageUrl;
-                  return (
-                    <div
-                      key={slot}
-                      className="rounded bg-[#1C1C1C] border border-[#292929] overflow-hidden"
-                    >
-                      <div className="px-3 py-1.5 border-b border-[#292929] flex items-center justify-between text-[11px]">
-                        <span className="font-medium">
-                          {slot === 'startFrame' ? 'Start Frame A' : 'End Frame B'}
+              (() => {
+                const startImg = selectedScene.startFrame.upscaledUrl || selectedScene.startFrame.imageUrl;
+                const endImg = selectedScene.endFrame.upscaledUrl || selectedScene.endFrame.imageUrl;
+                const kfCheck = validatePairedKeyframes(selectedScene);
+                const endMotionPrompt =
+                  selectedScene.endFrame.prompt ||
+                  `Matched ending pose & frame settlement keeping identical lighting, set, and character identity from First Frame: ${selectedScene.startFrame.prompt || selectedScene.visualPrompt || selectedScene.title}`;
+                return (
+                  <div className="grid grid-cols-1 lg:grid-cols-[1fr_220px_1fr] gap-3 flex-1 items-start">
+                    {/* LEFT: Locked First Frame A */}
+                    <div className="rounded-lg bg-[#1C1C1C] border border-[#292929] overflow-hidden flex flex-col">
+                      <div className="px-3 py-2 border-b border-[#292929] flex items-center justify-between text-[11px]">
+                        <span className="font-semibold text-[#F4F4F5] inline-flex items-center gap-1.5">
+                          <Lock className="w-3 h-3 text-emerald-400" />
+                          First Frame (A)
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => {
+                              setActiveSlot('startFrame');
+                              setStageMode('single');
+                            }}
+                            className="px-2 py-0.5 rounded bg-[#222222] border border-[#292929] text-[10px] text-[#FCA5A5] hover:text-white cursor-pointer"
+                          >
+                            Edit A
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (!startImg) return;
+                              addMediaAsset({
+                                name: `S${String(selectedScene.order).padStart(2, '0')} ${selectedScene.title} (First Frame)`,
+                                kind: 'image',
+                                url: startImg,
+                                mediaId: selectedScene.startFrame.upscaledMediaId || selectedScene.startFrame.mediaId,
+                                bin: 'Generated',
+                                projectId: project.id,
+                                sceneId: selectedScene.id,
+                                sceneOrder: selectedScene.order,
+                                shotLabel: selectedScene.shotType || 'Wide Shot',
+                                frameType: 'first',
+                                upscaleStatus: selectedScene.startFrame.upscaledUrl ? '4x' : 'none',
+                                versionNo: Math.max(
+                                  1,
+                                  (selectedScene.frameVersions ?? []).filter((v) => v.slot === 'startFrame').length
+                                ),
+                                promptMetadata: selectedScene.startFrame.prompt || selectedScene.visualPrompt,
+                              });
+                              flash('First Frame A saved to Media Gallery.');
+                            }}
+                            disabled={!startImg}
+                            className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[10px] text-emerald-200 disabled:opacity-40 cursor-pointer"
+                          >
+                            Save A
+                          </button>
+                        </div>
+                      </div>
+                      <div className="aspect-video bg-[#121212] flex items-center justify-center">
+                        {startImg ? (
+                          <img src={startImg} alt="First Frame A" className="w-full h-full object-contain" />
+                        ) : (
+                          <span className="text-[12px] text-[#A1A1AA]/50">Generate First Frame A first</span>
+                        )}
+                      </div>
+                      <div className="p-2.5 border-t border-[#292929] flex items-center justify-between gap-2 text-[10.5px]">
+                        <span className="text-[#A1A1AA] truncate">
+                          {selectedScene.startFrame.upscaledUrl ? '4x Upscaled Plate' : 'Base First Frame'}
                         </span>
                         <button
                           onClick={() => {
-                            setActiveSlot(slot);
-                            setStageMode('single');
+                            setActiveSlot('startFrame');
+                            void runGenerateForSlot(selectedScene, 'startFrame', selectedScene.startFrame.prompt || promptText);
                           }}
-                          className="text-[#FCA5A5] hover:underline"
+                          disabled={generating}
+                          className="h-6 px-2 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[#F4F4F5] inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer shrink-0"
                         >
-                          Edit
+                          <RefreshCw className="w-3 h-3" />
+                          <span>Regen A</span>
                         </button>
                       </div>
+                    </div>
+
+                    {/* CENTER: Continuity Lock Indicator */}
+                    <div className="rounded-lg bg-[#181818] border border-[#292929] p-3 space-y-2.5 self-center w-full">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-[#A1A1AA]">
+                          Continuity Bridge
+                        </span>
+                        <span
+                          className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+                            kfCheck.readyForVideo
+                              ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                              : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                          }`}
+                        >
+                          {kfCheck.continuityScore}%
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col gap-1 text-[10px]">
+                        <div className="flex items-center justify-between px-2 py-1 rounded bg-[#141414] border border-[#262626]">
+                          <span className="text-[#A1A1AA]">Start A Anchor</span>
+                          <span className={kfCheck.hasFirst ? 'text-emerald-300 font-medium' : 'text-amber-300'}>
+                            {kfCheck.hasFirst ? 'Ready' : 'Missing'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between px-2 py-1 rounded bg-[#141414] border border-[#262626]">
+                          <span className="text-[#A1A1AA]">End B Target</span>
+                          <span className={kfCheck.hasLast ? 'text-emerald-300 font-medium' : 'text-amber-300'}>
+                            {kfCheck.hasLast ? 'Ready' : 'Missing'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between px-2 py-1 rounded bg-[#141414] border border-[#262626]">
+                          <span className="text-[#A1A1AA]">Ref Conditioning</span>
+                          <span className="text-zinc-200">{kfCheck.hasFirst ? 'A -> B Locked' : 'Pending A'}</span>
+                        </div>
+                      </div>
+
+                      {kfCheck.warnings.length > 0 && (
+                        <div className="p-2 rounded bg-amber-500/10 border border-amber-500/30 text-[10px] text-amber-200 space-y-1">
+                          {kfCheck.warnings.slice(0, 2).map((w, wi) => (
+                            <div key={wi} className="flex items-start gap-1">
+                              <AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" />
+                              <span>{w}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <button
+                        onClick={() =>
+                          updateScene(selectedScene.id, {
+                            keyframesSignedOff: !selectedScene.keyframesSignedOff,
+                          })
+                        }
+                        className={`w-full h-7 px-2.5 rounded border text-[10.5px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                          selectedScene.keyframesSignedOff
+                            ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
+                            : 'border-[#292929] bg-[#222222] text-zinc-200 hover:border-white/25'
+                        }`}
+                      >
+                        {selectedScene.keyframesSignedOff ? (
+                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <Unlock className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                        )}
+                        <span>{selectedScene.keyframesSignedOff ? 'Pair Signed Off' : 'Sign Off Pair'}</span>
+                      </button>
+                    </div>
+
+                    {/* RIGHT: Matched Last Frame B */}
+                    <div className="rounded-lg bg-[#1C1C1C] border border-[#292929] overflow-hidden flex flex-col">
+                      <div className="px-3 py-2 border-b border-[#292929] flex items-center justify-between text-[11px]">
+                        <span className="font-semibold text-[#F4F4F5] inline-flex items-center gap-1.5">
+                          <Sparkles className="w-3 h-3 text-[#F04B5B]" />
+                          Matched Last Frame (B)
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => {
+                              setActiveSlot('endFrame');
+                              setStageMode('single');
+                            }}
+                            className="px-2 py-0.5 rounded bg-[#222222] border border-[#292929] text-[10px] text-[#FCA5A5] hover:text-white cursor-pointer"
+                          >
+                            Edit B
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (!endImg) return;
+                              addMediaAsset({
+                                name: `S${String(selectedScene.order).padStart(2, '0')} ${selectedScene.title} (Last Frame)`,
+                                kind: 'image',
+                                url: endImg,
+                                mediaId: selectedScene.endFrame.upscaledMediaId || selectedScene.endFrame.mediaId,
+                                bin: 'Generated',
+                                projectId: project.id,
+                                sceneId: selectedScene.id,
+                                sceneOrder: selectedScene.order,
+                                shotLabel: selectedScene.shotType || 'Wide Shot',
+                                frameType: 'last',
+                                upscaleStatus: selectedScene.endFrame.upscaledUrl ? '4x' : 'none',
+                                versionNo: Math.max(
+                                  1,
+                                  (selectedScene.frameVersions ?? []).filter((v) => v.slot === 'endFrame').length
+                                ),
+                                promptMetadata: selectedScene.endFrame.prompt || endMotionPrompt,
+                              });
+                              flash('Last Frame B saved to Media Gallery.');
+                            }}
+                            disabled={!endImg}
+                            className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[10px] text-emerald-200 disabled:opacity-40 cursor-pointer"
+                          >
+                            Save B
+                          </button>
+                        </div>
+                      </div>
                       <div className="aspect-video bg-[#121212] flex items-center justify-center">
-                        {img ? (
-                          <img src={img} alt={slot} className="w-full h-full object-contain" />
+                        {endImg ? (
+                          <img src={endImg} alt="Matched Last Frame B" className="w-full h-full object-contain" />
                         ) : (
                           <span className="text-[12px] text-[#A1A1AA]/50">Not generated yet</span>
                         )}
                       </div>
+                      <div className="p-2.5 border-t border-[#292929] space-y-2">
+                        <textarea
+                          rows={2}
+                          value={selectedScene.endFrame.prompt || ''}
+                          onChange={(e) =>
+                            updateScene(selectedScene.id, {
+                              endFrame: { ...selectedScene.endFrame, prompt: e.target.value },
+                            })
+                          }
+                          placeholder={endMotionPrompt}
+                          className="w-full px-2.5 py-1.5 rounded bg-[#141414] border border-[#292929] text-[11px] text-[#F4F4F5] resize-none focus:outline-none focus:border-[#F04B5B]"
+                        />
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] text-[#A1A1AA]">
+                            Uses Start A as visual anchor
+                          </span>
+                          <button
+                            onClick={() => {
+                              setActiveSlot('endFrame');
+                              void runGenerateForSlot(selectedScene, 'endFrame', endMotionPrompt);
+                            }}
+                            disabled={generating}
+                            className="h-6 px-2.5 rounded bg-[#F04B5B] hover:bg-[#e13c4d] text-[10.5px] font-medium text-white inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer shrink-0"
+                          >
+                            <Sparkles className="w-3 h-3" />
+                            <span>{endImg ? 'Regen Matched B' : 'Generate Matched B'}</span>
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                );
+              })()
             ) : (
               /* SINGLE DETAIL VIEW + BEFORE/AFTER COMPARE */
               <div className="flex-1 flex flex-col items-center justify-center min-h-[260px]">

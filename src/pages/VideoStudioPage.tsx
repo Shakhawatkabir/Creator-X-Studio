@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Repeat,
   Save,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
@@ -41,6 +42,7 @@ import {
 } from '../services/stageAudioEngine';
 import { runStudioAgent } from '../services/agentOrchestrator';
 import { evaluateStageValidation } from '../services/approvalEngine';
+import { validatePairedKeyframes } from '../services/promptInheritance';
 import { persistImageSourceToVault, saveMediaBlob } from '../utils/mediaDb';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
@@ -521,6 +523,14 @@ export function VideoStudioPage() {
       url: selectedScene.videoUrl,
       mediaId: selectedScene.videoMediaId,
       bin: 'Generated',
+      projectId: project.id,
+      sceneId: selectedScene.id,
+      sceneOrder: selectedScene.order,
+      shotLabel: selectedScene.shotType || 'Wide Shot',
+      frameType: 'video',
+      upscaleStatus: selectedScene.startFrame.upscaledUrl ? '4x' : 'none',
+      versionNo: Math.max(1, (selectedScene.videoVersions ?? []).length),
+      promptMetadata: composedMotionPrompt || selectedScene.visualPrompt || selectedScene.title,
     });
     setSavedGalleryVideoId(selectedScene.id);
     window.setTimeout(() => setSavedGalleryVideoId((prev) => (prev === selectedScene.id ? null : prev)), 2500);
@@ -1660,24 +1670,50 @@ export function VideoStudioPage() {
 
               {/* Ordered First Frame -> Last Frame Keyframe Bar (Spec 9.3 & Rule 9.6 #21) */}
               <section className="p-3 rounded bg-[#1C1C1C] border border-[#292929] space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                    Keyframe Continuity · S{String(selectedScene.order).padStart(2, '0')}
-                  </div>
-                  <button
-                    onClick={handleUsePreviousLastFrame}
-                    disabled={!prevCarryFrameUrl}
-                    title={
-                      prevCarryFrameUrl
-                        ? `Copy S${prevScene?.order} last frame into this shot's First Frame`
-                        : 'Previous shot has no frame to carry over'
-                    }
-                    className="h-7 px-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[11px] text-[#F4F4F5] inline-flex items-center gap-1.5 disabled:opacity-40"
-                  >
-                    <Link2 className="w-3.5 h-3.5 text-[#FCA5A5]" />
-                    <span>Use Previous Shot&apos;s Last Frame as First Frame</span>
-                  </button>
-                </div>
+                {(() => {
+                  const kfGate = validatePairedKeyframes(selectedScene);
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                          Keyframe Continuity · S{String(selectedScene.order).padStart(2, '0')}
+                        </span>
+                        <span
+                          className={`text-[10px] font-mono px-2 py-0.5 rounded border inline-flex items-center gap-1 ${
+                            kfGate.readyForVideo
+                              ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                              : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                          }`}
+                          title={kfGate.warnings.join(' | ') || 'First + Last Keyframes paired & verified'}
+                        >
+                          {kfGate.readyForVideo ? (
+                            <ShieldCheck className="w-3 h-3" />
+                          ) : (
+                            <AlertTriangle className="w-3 h-3" />
+                          )}
+                          <span>
+                            {kfGate.readyForVideo
+                              ? `Paired Gate Ready · ${kfGate.continuityScore}%`
+                              : `Gate Warning · ${kfGate.continuityScore}%`}
+                          </span>
+                        </span>
+                      </div>
+                      <button
+                        onClick={handleUsePreviousLastFrame}
+                        disabled={!prevCarryFrameUrl}
+                        title={
+                          prevCarryFrameUrl
+                            ? `Copy S${prevScene?.order} last frame into this shot's First Frame`
+                            : 'Previous shot has no frame to carry over'
+                        }
+                        className="h-7 px-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[11px] text-[#F4F4F5] inline-flex items-center gap-1.5 disabled:opacity-40"
+                      >
+                        <Link2 className="w-3.5 h-3.5 text-[#FCA5A5]" />
+                        <span>Use Previous Shot&apos;s Last Frame as First Frame</span>
+                      </button>
+                    </div>
+                  );
+                })()}
 
                 <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-3">
                   {/* First Frame */}
@@ -1867,13 +1903,22 @@ export function VideoStudioPage() {
                       <span>{selectedScene.videoUrl ? 'Regenerate' : 'Generate'}</span>
                     </button>
                     <button
-                      onClick={() => void handleExtendClip(3)}
+                      onClick={() => void handleExtendClip(4)}
                       disabled={rendering}
-                      title="Extend Video by +3s from First to Last Frame"
+                      title="Extend Video by +4s from First to Last Frame"
                       className="h-7 px-2 rounded-md bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-[10.5px] font-medium text-white inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
                     >
                       <Plus className="w-3 h-3 text-cyan-300" />
-                      <span>Extend +3s</span>
+                      <span>Extend +4s</span>
+                    </button>
+                    <button
+                      onClick={() => void handleExtendClip(5)}
+                      disabled={rendering}
+                      title="Extend Video by +5s from First to Last Frame"
+                      className="h-7 px-2 rounded-md bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-[10.5px] font-medium text-white inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3 text-cyan-300" />
+                      <span>Extend +5s</span>
                     </button>
                     <button
                       onClick={() => void handleUpscaleVideoFramesAndRender()}

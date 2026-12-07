@@ -13,6 +13,7 @@ import { AICopilotDrawer } from './components/layout/AICopilotDrawer';
 import { AIChatBar } from './components/layout/AIChatBar';
 import { ResizeHandle } from './components/ui/ResizeHandle';
 import { HandoffBanner } from './components/ui/HandoffBanner';
+import { GlobalSyncVersionBar } from './components/layout/GlobalSyncVersionBar';
 import { StudioErrorBoundary } from './components/ui/ErrorBoundary';
 import { useStudioStore } from './store/useStudioStore';
 import { checkLocalBridge } from './services/aiEngine';
@@ -558,6 +559,8 @@ export function App() {
               </div>
             </div>
           )}
+
+          <GlobalSyncVersionBar />
 
           <HandoffBanner />
 

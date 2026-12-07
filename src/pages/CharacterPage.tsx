@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   Camera,
   CheckCircle2,
@@ -1210,7 +1211,181 @@ export function CharacterPage() {
               </button>
             </div>
           ) : (
-            <div className="max-w-5xl mx-auto space-y-5">
+            <div className="max-w-6xl mx-auto space-y-5">
+              {/* Modular Character & Asset Cards + Pinned Synced Requirements Side Panel */}
+              {castTab === 'cast' && (
+                <section className="grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-4 items-start">
+                  {/* Modular Cast Cards (4 Angles: Front, Side, Back, Close-Up + Wardrobe + Visual Lock) */}
+                  <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-[12.5px] text-white">
+                          Modular Cast &amp; Visual Lock Cards ({project.characters.length})
+                        </span>
+                        {(project.syncMeta?.outdatedStages ?? []).includes('characters') && (
+                          <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-medium inline-flex items-center gap-1">
+                            <AlertTriangle className="w-3 h-3" />
+                            Outdated · Sync Available
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        onClick={() => addCharacter()}
+                        className="h-7 px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3 text-[#F04B5B]" />
+                        <span>Add Cast</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {project.characters.map((ch) => {
+                        const activeCard = selectedChar.id === ch.id;
+                        const isHardLocked = ch.lockLevel === 'hard';
+                        const angles: { label: string; url?: string }[] = [
+                          { label: 'Front', url: ch.turnaround?.front || ch.upscaledImageUrl || ch.referenceImageUrl },
+                          { label: 'Side', url: ch.turnaround?.side },
+                          { label: '3/4 View', url: ch.turnaround?.threeQuarter },
+                          { label: 'Close-Up', url: ch.turnaround?.expressions },
+                        ];
+                        return (
+                          <div
+                            key={ch.id}
+                            onClick={() => setSelectedCharacterId(ch.id)}
+                            className={`p-3 rounded-xl border transition-all cursor-pointer space-y-2.5 ${
+                              activeCard
+                                ? 'border-[#F04B5B]/75 bg-[#F04B5B]/[0.06]'
+                                : 'border-white/[0.08] bg-black/35 hover:border-white/25'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-semibold text-[12.5px] text-white truncate">{ch.name}</div>
+                                <div className="text-[10.5px] text-zinc-400 truncate">
+                                  {ch.role} · Seed #{ch.seed}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  updateCharacter(ch.id, {
+                                    lockLevel: isHardLocked ? 'soft' : 'hard',
+                                  });
+                                }}
+                                title={isHardLocked ? 'Visual Identity Hard Locked — Click to unlock' : 'Visual Identity Soft — Click to Hard Lock'}
+                                className={`h-7 px-2 rounded-md border text-[10px] font-medium inline-flex items-center gap-1 shrink-0 cursor-pointer ${
+                                  isHardLocked
+                                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                    : 'bg-white/[0.05] border-white/15 text-zinc-400 hover:text-white'
+                                }`}
+                              >
+                                {isHardLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                                <span>{isHardLocked ? 'Locked' : 'Lock'}</span>
+                              </button>
+                            </div>
+
+                            {/* 4 Character Angles Strip */}
+                            <div className="grid grid-cols-4 gap-1.5">
+                              {angles.map((ang) => (
+                                <div key={ang.label} className="space-y-0.5">
+                                  <div className="aspect-square rounded bg-[#121214] border border-white/[0.08] overflow-hidden flex items-center justify-center">
+                                    {ang.url ? (
+                                      <img src={ang.url} alt={`${ch.name} ${ang.label}`} className="w-full h-full object-cover" />
+                                    ) : (
+                                      <User className="w-3.5 h-3.5 text-zinc-600" />
+                                    )}
+                                  </div>
+                                  <div className="text-[9px] font-mono text-center text-zinc-400">{ang.label}</div>
+                                </div>
+                              ))}
+                            </div>
+
+                            {/* Wardrobe & Usage Badges */}
+                            <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-white/[0.06] text-[10px]">
+                              <span className="inline-flex items-center gap-1 text-zinc-300 truncate max-w-[200px]">
+                                <Shirt className="w-3 h-3 text-[#FCA5A5] shrink-0" />
+                                <span className="truncate">{ch.outfit || 'Standard Wardrobe'}</span>
+                              </span>
+                              <span className="font-mono text-zinc-400 shrink-0">
+                                {sceneUsageMap[ch.id] ?? 0} shots
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Pinned "Synced Requirements" Side Panel (From Idea Lab) */}
+                  <aside className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-3 xl:sticky xl:top-0">
+                    <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2">
+                      <span className="font-semibold text-[12px] text-white flex items-center gap-1.5">
+                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                        Synced Requirements
+                      </span>
+                      <button
+                        onClick={handleSyncCastFromBlueprint}
+                        className="text-[10.5px] text-[#FCA5A5] hover:underline cursor-pointer"
+                      >
+                        Sync Now
+                      </button>
+                    </div>
+
+                    <div className="space-y-2 text-[11px]">
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">
+                          Global Look &amp; Format
+                        </span>
+                        <span className="text-zinc-200">
+                          {project.genre} · {project.aspectRatio} · {project.creativeBrief?.styleRef || 'Cinematic film look'}
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">
+                          Idea Roster ({project.productionBlueprint?.characterRequirements.length ?? project.characters.length})
+                        </span>
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {(project.productionBlueprint?.characterRequirements ?? []).length > 0 ? (
+                            project.productionBlueprint!.characterRequirements.map((cr) => (
+                              <span
+                                key={cr.id}
+                                className="px-1.5 py-0.5 rounded bg-black/40 border border-white/10 text-[10px] text-zinc-300"
+                              >
+                                {cr.name} ({cr.role})
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-zinc-400 text-[10.5px]">
+                              Build a Blueprint in Idea Lab to auto-extract cast &amp; prop rosters.
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">
+                          Pinned Sets &amp; Props ({project.scenes.length} Shots)
+                        </span>
+                        <div className="space-y-1 mt-1 max-h-36 overflow-y-auto">
+                          {project.scenes.slice(0, 6).map((sc) => (
+                            <div
+                              key={sc.id}
+                              className="px-2 py-1 rounded bg-black/35 border border-white/[0.06] text-[10px] text-zinc-300 truncate"
+                            >
+                              <span className="font-mono text-zinc-500 mr-1">S{sc.order}:</span>
+                              {sc.location || sc.title}
+                              {sc.props ? ` · ${sc.props}` : ''}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </aside>
+                </section>
+              )}
+
               {castTab === 'cast' && (
                 <>
               {/* Primary Portrait + Summary Card */}

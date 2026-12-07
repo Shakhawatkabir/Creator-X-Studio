@@ -714,6 +714,7 @@ export interface SceneItem {
   staleReason?: string;
   frameVersions?: FrameVersionItem[];
   videoVersions?: VideoVersionItem[];
+  keyframesSignedOff?: boolean;
 }
 
 export interface OverlayClipItem {
@@ -873,6 +874,14 @@ export interface MediaAssetItem {
   mediaId?: string;
   bin: 'Master' | 'Uploaded' | 'Generated';
   createdAt: string;
+  projectId?: string;
+  sceneId?: string;
+  sceneOrder?: number;
+  shotLabel?: string;
+  frameType?: 'first' | 'last' | 'video' | 'cast' | 'audio';
+  upscaleStatus?: 'none' | '2x' | '4x';
+  versionNo?: number;
+  promptMetadata?: string;
 }
 
 export interface AudioClipItem {
@@ -1129,8 +1138,42 @@ export interface StudioProject {
   optionalSkips?: Partial<Record<'voiceover' | 'music' | 'sfx' | 'endFrame', OptionalAssetSkipRecord>>;
   customAgents?: CustomAgentConfig[];
   problemSolverLogs?: ProblemSolverLog[];
+  syncMeta?: ProjectSyncMeta;
+  pipelineSnapshots?: PipelineSnapshot[];
   archived?: boolean;
   updatedAt: string;
+}
+
+export interface ProjectSyncMeta {
+  ideaVersion: number;
+  castVersion: number;
+  storyboardVersion: number;
+  imageVersion: number;
+  videoVersion: number;
+  outdatedStages: StudioPageId[];
+  lastSyncedAt: string;
+  lastChangeNote?: string;
+}
+
+export interface PipelineSnapshot {
+  id: string;
+  versionLabel: string;
+  stage: StudioPageId;
+  label: string;
+  createdAt: string;
+  characterCount: number;
+  sceneCount: number;
+  mediaCount: number;
+  data: {
+    title: string;
+    logline: string;
+    genre: string;
+    aspectRatio: StudioProject['aspectRatio'];
+    ideaNotes: string;
+    storyScript: string;
+    characters: CharacterProfile[];
+    scenes: SceneItem[];
+  };
 }
 
 export interface AiControlStep {

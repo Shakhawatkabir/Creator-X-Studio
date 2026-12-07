@@ -63,6 +63,10 @@ import {
   buildIdeaAndStoryTxt,
 } from '../src/utils/exporters';
 import {
+  buildInheritedShotPrompt,
+  validatePairedKeyframes,
+} from '../src/services/promptInheritance';
+import {
   STUDIO_SKILLS,
   findAgentForSkill,
   getSkillDefinition,
@@ -1513,5 +1517,131 @@ test('22. Whole-app UI code audit: zero dead buttons, zero Electron-unsafe dialo
       clickCount >= buttonCount,
       `${pageFile} has ${buttonCount} <button> elements but only ${clickCount} onClick handlers`
     );
+  }
+});
+
+test('23. End-to-End Pipeline Sync, Snapshots, Prompt Inheritance, Paired Keyframe Validation & Indexed Gallery', () => {
+  const beforeProject = useStudioStore.getState().project;
+  try {
+    const store = useStudioStore.getState();
+    const firstScene = store.project.scenes[0];
+    assert.ok(firstScene, 'Expected at least one starter scene');
+
+    // 1. Upstream change sets outdatedStages and syncPipelineAcrossPages clears them
+    store.updateProjectMeta({
+      genre: 'Sci-Fi Noir',
+      creativeBrief: {
+        ...(store.project.creativeBrief ?? {
+          logline: 'Test logline',
+          targetAudience: 'Global',
+          durationTargetSec: 30,
+          visualStyle: 'Anamorphic neon',
+          styleRef: 'Blade Runner teal-amber',
+          toneTags: ['Moody', 'Tense', 'Cinematic'],
+          colorPalette: ['#0F172A', '#F59E0B'],
+          coreMessage: 'Hope endures.',
+        }),
+        styleRef: 'Blade Runner teal-amber',
+        toneTags: ['Moody', 'Tense', 'Cinematic'],
+      },
+    });
+    const afterUpstream = useStudioStore.getState().project;
+    assert.ok(
+      (afterUpstream.syncMeta?.outdatedStages ?? []).includes('storyboard'),
+      'Expected upstream Idea change to flag downstream storyboard stage'
+    );
+
+    store.syncPipelineAcrossPages('idea', 'Synced Idea specs downstream');
+    const afterSync = useStudioStore.getState().project;
+    assert.equal(afterSync.syncMeta?.outdatedStages?.length ?? 0, 0);
+
+    // 2. Prompt Inheritance merges Idea Style/Mood, Cast Traits/Seed, Consistent Location/Props
+    const char = afterSync.characters[0];
+    assert.ok(char, 'Expected starter character');
+    store.updateScene(firstScene.id, {
+      characterIds: [char.id],
+      location: 'Rain-Slicked Rooftop Helipad',
+      props: 'Glowing Beacon Case',
+      shotType: 'Medium Close-Up',
+      cameraAngle: 'Low Angle',
+    });
+    const syncedScene = useStudioStore.getState().project.scenes[0];
+    const endInherited = buildInheritedShotPrompt(
+      useStudioStore.getState().project,
+      syncedScene,
+      'endFrame',
+      'Hero raises the glowing beacon toward the hovering shuttle'
+    );
+    assert.match(endInherited.mergedPrompt, /Rain-Slicked Rooftop Helipad/);
+    assert.match(endInherited.mergedPrompt, /Glowing Beacon Case/);
+    assert.match(endInherited.mergedPrompt, /Sci-Fi Noir aesthetic/);
+    assert.match(endInherited.mergedPrompt, /STRICT CONTINUITY MATCH WITH FIRST FRAME/);
+    assert.ok(endInherited.mergedPrompt.includes(char.name));
+
+    // 3. Paired Keyframe Validation Gate
+    const incompleteGate = validatePairedKeyframes({
+      ...syncedScene,
+      startFrame: { ...syncedScene.startFrame, imageUrl: 'data:image/png;base64,AAA' },
+      endFrame: { ...syncedScene.endFrame, imageUrl: undefined, upscaledUrl: undefined },
+    });
+    assert.equal(incompleteGate.readyForVideo, false);
+    assert.ok(incompleteGate.warnings.some((w) => w.includes('Missing Matched Last Frame')));
+
+    const completeGate = validatePairedKeyframes({
+      ...syncedScene,
+      keyframesSignedOff: true,
+      startFrame: {
+        ...syncedScene.startFrame,
+        imageUrl: 'data:image/png;base64,AAA',
+        upscaledUrl: 'data:image/png;base64,BBB',
+      },
+      endFrame: {
+        ...syncedScene.endFrame,
+        imageUrl: 'data:image/png;base64,CCC',
+      },
+    });
+    assert.equal(completeGate.readyForVideo, true);
+    assert.equal(completeGate.isUpscaled, true);
+    assert.equal(completeGate.continuityScore, 100);
+
+    // 4. Snapshot create & non-destructive rollback
+    const snap = useStudioStore.getState().createPipelineSnapshot('idea', 'Before Risky Rewrite');
+    assert.ok(snap.id);
+    useStudioStore.getState().updateProjectMeta({ title: 'TEMP CORRUPTED TITLE' });
+    assert.equal(useStudioStore.getState().project.title, 'TEMP CORRUPTED TITLE');
+    useStudioStore.getState().restorePipelineSnapshot(snap.id);
+    const restoredProj = useStudioStore.getState().project;
+    assert.notEqual(restoredProj.title, 'TEMP CORRUPTED TITLE');
+    assert.ok(
+      (restoredProj.pipelineSnapshots ?? []).some((s) => s.label.startsWith('Auto-Backup before')),
+      'Expected restorePipelineSnapshot to keep an auto-backup snapshot'
+    );
+
+    // 5. Indexed Unified Media Gallery metadata preservation
+    useStudioStore.getState().addMediaAsset({
+      name: 'S01 Rooftop First Frame',
+      kind: 'image',
+      url: 'data:image/png;base64,AAA',
+      bin: 'Generated',
+      projectId: restoredProj.id,
+      sceneId: syncedScene.id,
+      sceneOrder: syncedScene.order,
+      shotLabel: syncedScene.shotType || 'Medium Close-Up',
+      frameType: 'first',
+      upscaleStatus: '4x',
+      versionNo: 2,
+      promptMetadata: endInherited.mergedPrompt,
+    });
+    const addedAsset = useStudioStore
+      .getState()
+      .project.mediaLibrary.find((m) => m.name === 'S01 Rooftop First Frame');
+    assert.ok(addedAsset, 'Expected newly added indexed MediaAssetItem in project.mediaLibrary');
+    assert.equal(addedAsset.sceneOrder, syncedScene.order);
+    assert.equal(addedAsset.frameType, 'first');
+    assert.equal(addedAsset.upscaleStatus, '4x');
+    assert.equal(addedAsset.versionNo, 2);
+    assert.equal(addedAsset.shotLabel, syncedScene.shotType || 'Medium Close-Up');
+  } finally {
+    useStudioStore.getState().importProjectJson(beforeProject);
   }
 });

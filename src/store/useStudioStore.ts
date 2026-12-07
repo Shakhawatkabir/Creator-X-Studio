@@ -26,9 +26,11 @@ import type {
   MediaAssetItem,
   OptionalAssetSkipRecord,
   OverlayClipItem,
+  PipelineSnapshot,
   PreProdStageId,
   ProblemSolverLog,
   ProductionBlueprint,
+  ProjectSyncMeta,
   SceneAppearancePlan,
   SceneItem,
   StageApprovalRecord,
@@ -859,6 +861,9 @@ interface StudioState {
   deleteColorStill: (id: string) => void;
 
   addScene: (partial?: Partial<SceneItem>) => void;
+  createPipelineSnapshot: (label?: string, stage?: StudioPageId) => PipelineSnapshot;
+  restorePipelineSnapshot: (snapshotId: string) => void;
+  markUpstreamChanged: (stage: StudioPageId, note?: string) => void;
   addCameraAngleShot: (
     sceneId: string,
     preset?: { shotType?: string; cameraAngle?: string; durationSec?: number; titleSuffix?: string }
@@ -1905,9 +1910,30 @@ export const useStudioStore = create<StudioState>()(
                   'Creative brief, logline, or story script was modified after downstream approval.'
                 )
               : patch.stageApprovals ?? state.project.stageApprovals;
+          const prevMeta = state.project.syncMeta ?? {
+            ideaVersion: 1,
+            castVersion: 1,
+            storyboardVersion: 1,
+            imageVersion: 1,
+            videoVersion: 1,
+            outdatedStages: [] as StudioPageId[],
+            lastSyncedAt: nowIso(),
+          };
+          const nextSyncMeta: ProjectSyncMeta =
+            changedStoryMeta && !patch.syncMeta
+              ? {
+                  ...prevMeta,
+                  ideaVersion: prevMeta.ideaVersion + 1,
+                  outdatedStages: Array.from(
+                    new Set([...prevMeta.outdatedStages, 'characters', 'storyboard', 'images', 'video'] as StudioPageId[])
+                  ),
+                  lastChangeNote: 'Idea Lab metadata/script updated — downstream sync available',
+                }
+              : patch.syncMeta ?? prevMeta;
           const updated = {
             ...state.project,
             ...patch,
+            syncMeta: nextSyncMeta,
             stageApprovals: nextApprovals,
             updatedAt: nowIso(),
           };
@@ -2342,10 +2368,54 @@ export const useStudioStore = create<StudioState>()(
             });
           }
 
+          const prevMeta = state.project.syncMeta ?? {
+            ideaVersion: 1,
+            castVersion: 1,
+            storyboardVersion: 1,
+            imageVersion: 1,
+            videoVersion: 1,
+            outdatedStages: [] as StudioPageId[],
+            lastSyncedAt: nowIso(),
+          };
+          const clearedStages = new Set<StudioPageId>(['characters', 'storyboard', 'images', 'video']);
+          const nextMeta: ProjectSyncMeta = {
+            ...prevMeta,
+            castVersion: prevMeta.castVersion + (syncedCharacters > 0 ? 1 : 0),
+            storyboardVersion: prevMeta.storyboardVersion + (syncedScenes > 0 ? 1 : 0),
+            outdatedStages: prevMeta.outdatedStages.filter((st) => !clearedStages.has(st)),
+            lastSyncedAt: nowIso(),
+            lastChangeNote: `Synced from ${sourceStage.toUpperCase()}`,
+          };
+          const autoSnap: PipelineSnapshot | null =
+            (proj.pipelineSnapshots ?? []).length === 0
+              ? {
+                  id: uid('snap'),
+                  versionLabel: `v1.${nextMeta.ideaVersion}`,
+                  stage: state.activePage,
+                  label: `Auto-Synced (${sourceStage})`,
+                  createdAt: nowIso(),
+                  characterCount: nextCharacters.length,
+                  sceneCount: nextScenes.length,
+                  mediaCount: (proj.mediaLibrary ?? []).length,
+                  data: {
+                    title: proj.title,
+                    logline: proj.logline,
+                    genre: proj.genre,
+                    aspectRatio: proj.aspectRatio,
+                    ideaNotes: proj.ideaNotes,
+                    storyScript: proj.storyScript,
+                    characters: structuredClone(nextCharacters),
+                    scenes: structuredClone(nextScenes),
+                  },
+                }
+              : null;
+
           const updated: StudioProject = {
             ...proj,
             characters: nextCharacters,
             scenes: nextScenes,
+            syncMeta: nextMeta,
+            pipelineSnapshots: autoSnap ? [autoSnap, ...(proj.pipelineSnapshots ?? [])].slice(0, 20) : proj.pipelineSnapshots,
             updatedAt: nowIso(),
           };
           return {
@@ -2978,6 +3048,144 @@ export const useStudioStore = create<StudioState>()(
           };
         }),
 
+      createPipelineSnapshot: (label, stage) => {
+        const cur = get();
+        const proj = cur.project;
+        const existing = proj.pipelineSnapshots ?? [];
+        const versionNo = (proj.syncMeta?.ideaVersion ?? 1) + existing.length;
+        const snap: PipelineSnapshot = {
+          id: uid('snap'),
+          versionLabel: `v1.${versionNo}`,
+          stage: stage ?? cur.activePage,
+          label: label?.trim() || `Checkpoint v1.${versionNo}`,
+          createdAt: nowIso(),
+          characterCount: proj.characters.length,
+          sceneCount: proj.scenes.length,
+          mediaCount: (proj.mediaLibrary ?? []).length,
+          data: {
+            title: proj.title,
+            logline: proj.logline,
+            genre: proj.genre,
+            aspectRatio: proj.aspectRatio,
+            ideaNotes: proj.ideaNotes,
+            storyScript: proj.storyScript,
+            characters: structuredClone(proj.characters),
+            scenes: structuredClone(proj.scenes),
+          },
+        };
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            pipelineSnapshots: [snap, ...(state.project.pipelineSnapshots ?? [])].slice(0, 20),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return snap;
+      },
+
+      restorePipelineSnapshot: (snapshotId) =>
+        set((state) => {
+          const proj = state.project;
+          const target = (proj.pipelineSnapshots ?? []).find((s) => s.id === snapshotId);
+          if (!target) return state;
+          const backup: PipelineSnapshot = {
+            id: uid('snap'),
+            versionLabel: `v1.${(proj.pipelineSnapshots ?? []).length + 1}`,
+            stage: state.activePage,
+            label: `Auto-Backup before ${target.versionLabel}`,
+            createdAt: nowIso(),
+            characterCount: proj.characters.length,
+            sceneCount: proj.scenes.length,
+            mediaCount: (proj.mediaLibrary ?? []).length,
+            data: {
+              title: proj.title,
+              logline: proj.logline,
+              genre: proj.genre,
+              aspectRatio: proj.aspectRatio,
+              ideaNotes: proj.ideaNotes,
+              storyScript: proj.storyScript,
+              characters: structuredClone(proj.characters),
+              scenes: structuredClone(proj.scenes),
+            },
+          };
+          const restoredChars = structuredClone(target.data.characters);
+          const restoredScenes = structuredClone(target.data.scenes);
+          const updated: StudioProject = {
+            ...proj,
+            title: target.data.title,
+            logline: target.data.logline,
+            genre: target.data.genre,
+            aspectRatio: target.data.aspectRatio,
+            ideaNotes: target.data.ideaNotes,
+            storyScript: target.data.storyScript,
+            characters: restoredChars,
+            scenes: restoredScenes,
+            syncMeta: {
+              ...(proj.syncMeta ?? {
+                ideaVersion: 1,
+                castVersion: 1,
+                storyboardVersion: 1,
+                imageVersion: 1,
+                videoVersion: 1,
+                outdatedStages: [],
+                lastSyncedAt: nowIso(),
+              }),
+              outdatedStages: [],
+              lastSyncedAt: nowIso(),
+              lastChangeNote: `Restored ${target.versionLabel} (${target.label})`,
+            },
+            pipelineSnapshots: [backup, ...(proj.pipelineSnapshots ?? [])].slice(0, 20),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+            selectedSceneId: restoredScenes[0]?.id ?? null,
+            selectedCharacterId: restoredChars[0]?.id ?? null,
+          };
+        }),
+
+      markUpstreamChanged: (stage, note) =>
+        set((state) => {
+          const chain: StudioPageId[] = ['brainstorm', 'characters', 'storyboard', 'images', 'video'];
+          const idx = chain.indexOf(stage);
+          const downstream = idx >= 0 ? chain.slice(idx + 1) : (['storyboard', 'images', 'video'] as StudioPageId[]);
+          const prev = state.project.syncMeta ?? {
+            ideaVersion: 1,
+            castVersion: 1,
+            storyboardVersion: 1,
+            imageVersion: 1,
+            videoVersion: 1,
+            outdatedStages: [],
+            lastSyncedAt: nowIso(),
+          };
+          const nextMeta: ProjectSyncMeta = {
+            ...prev,
+            ideaVersion: stage === 'brainstorm' ? prev.ideaVersion + 1 : prev.ideaVersion,
+            castVersion: stage === 'characters' ? prev.castVersion + 1 : prev.castVersion,
+            storyboardVersion: stage === 'storyboard' ? prev.storyboardVersion + 1 : prev.storyboardVersion,
+            imageVersion: stage === 'images' ? prev.imageVersion + 1 : prev.imageVersion,
+            videoVersion: stage === 'video' ? prev.videoVersion + 1 : prev.videoVersion,
+            outdatedStages: Array.from(new Set([...prev.outdatedStages, ...downstream])),
+            lastChangeNote: note || `${stage} changed — sync downstream pages`,
+          };
+          const updated: StudioProject = {
+            ...state.project,
+            syncMeta: nextMeta,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
       addCharacter: (partial) =>
         set((state) => {
           const newChar: CharacterProfile = {
@@ -3045,9 +3253,29 @@ export const useStudioStore = create<StudioState>()(
               )
             : state.project.sceneAppearances;
 
+          const prevMeta = state.project.syncMeta ?? {
+            ideaVersion: 1,
+            castVersion: 1,
+            storyboardVersion: 1,
+            imageVersion: 1,
+            videoVersion: 1,
+            outdatedStages: [] as StudioPageId[],
+            lastSyncedAt: nowIso(),
+          };
+          const nextSyncMeta: ProjectSyncMeta = touchedIdentity
+            ? {
+                ...prevMeta,
+                castVersion: prevMeta.castVersion + 1,
+                outdatedStages: Array.from(
+                  new Set([...prevMeta.outdatedStages, 'storyboard', 'images', 'video'] as StudioPageId[])
+                ),
+                lastChangeNote: `Cast "${targetChar?.name || id}" visual lock updated`,
+              }
+            : prevMeta;
           const updated = {
             ...state.project,
             stageApprovals: nextApprovals,
+            syncMeta: nextSyncMeta,
             scenes: nextScenes,
             sceneAppearances: nextAppearances,
             characters: state.project.characters.map((c) =>

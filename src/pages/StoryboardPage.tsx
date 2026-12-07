@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUp,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -13,6 +14,7 @@ import {
   Film,
   GripVertical,
   Image as ImageIcon,
+  Layers,
   LayoutGrid,
   List,
   Loader2,
@@ -46,9 +48,10 @@ import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
 import { GenerationErrorBanner } from '../components/ui/GenerationErrorBanner';
+import { buildInheritedShotPrompt } from '../services/promptInheritance';
 import type { SceneItem } from '../types/studio';
 
-type ViewMode = 'grid' | 'strip' | 'list' | 'presentation';
+type ViewMode = 'accordion' | 'grid' | 'strip' | 'list' | 'presentation';
 type FilterMode = 'all' | 'incomplete' | 'no-frames' | 'approved';
 
 const SHOT_TYPES = [
@@ -130,7 +133,8 @@ export function StoryboardPage() {
   const [leftWidth, setLeftWidth] = useState(256);
   const [rightWidth, setRightWidth] = useState(320);
 
-  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [viewMode, setViewMode] = useState<ViewMode>('accordion');
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
   const [search, setSearch] = useState('');
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -307,14 +311,15 @@ export function StoryboardPage() {
           : []),
       ];
 
+      const inherited = buildInheritedShotPrompt(project, scene, 'startFrame', prompt);
       const genRes = await generateAIImage(
-        prompt,
+        inherited.mergedPrompt,
         {
           model: 'Cinematic Photoreal v2',
           negativePrompt: 'blurry, low quality, deformed anatomy, watermark, text overlay, inconsistent face',
           referenceImages: sceneRefs,
           aspectRatio: project.aspectRatio,
-          seed,
+          seed: inherited.lockedCharacterSeeds[0] ?? seed,
         },
         engineSettings
       );
@@ -361,20 +366,20 @@ export function StoryboardPage() {
     }
   };
 
-  const handleUpscaleStartFrame = async (scene: SceneItem) => {
+  const handleUpscaleStartFrame = async (scene: SceneItem, scaleOverride?: 2 | 4) => {
     const srcUrl = scene.startFrame.imageUrl;
     if (!srcUrl || upscalingSceneId) return;
     setUpscalingSceneId(scene.id);
-    const scale = engineSettings.upscaylScale ?? 4;
+    const scale = scaleOverride ?? (engineSettings.upscaylScale === 2 ? 2 : 4);
     const taskId = addGenerationTask({
       workspace: 'storyboard',
       label: `Upscale S${String(scene.order).padStart(2, '0')} (${scale}x)`,
       status: 'processing',
-      model: engineSettings.upscaylModel || 'RealESRGAN 4x',
+      model: engineSettings.upscaylModel || `RealESRGAN ${scale}x`,
       promptSnapshot: scene.title,
     });
     try {
-      const res = await upscaleImageLocal(srcUrl, engineSettings);
+      const res = await upscaleImageLocal(srcUrl, engineSettings, { scale });
       const { mediaId, url } = await persistImageSourceToVault(
         res.upscaledUrl,
         `storyboard-s${scene.order}-${scale}x.png`
@@ -417,10 +422,18 @@ export function StoryboardPage() {
       url,
       mediaId,
       bin: 'Generated',
+      projectId: project.id,
+      sceneId: scene.id,
+      sceneOrder: scene.order,
+      shotLabel: `S${String(scene.order).padStart(2, '0')} · ${scene.shotType || 'Wide'} · ${scene.cameraAngle || 'Eye-Level'}`,
+      frameType: 'first',
+      upscaleStatus: scene.startFrame.upscaledUrl ? '4x' : 'none',
+      versionNo: Math.max(1, (scene.frameVersions ?? []).filter((v) => v.slot === 'startFrame').length),
+      promptMetadata: scene.startFrame.prompt || scene.visualPrompt || scene.description,
     });
     setSavedGallerySceneId(scene.id);
     window.setTimeout(() => setSavedGallerySceneId((prev) => (prev === scene.id ? null : prev)), 2500);
-    flash(`Saved S${String(scene.order).padStart(2, '0')} final frame to Media Gallery.`);
+    flash(`Saved S${String(scene.order).padStart(2, '0')} final frame to Unified Media Gallery.`);
   };
 
   const handleGenerateMissingFrames = async () => {
@@ -755,6 +768,7 @@ export function StoryboardPage() {
             <div className="flex items-center gap-1">
               {(
                 [
+                  { id: 'accordion', label: 'Scene Sections', icon: Layers },
                   { id: 'grid', label: 'Grid View', icon: LayoutGrid },
                   { id: 'strip', label: 'Shot Strip', icon: Rows3 },
                   { id: 'list', label: 'List View', icon: List },
@@ -880,6 +894,211 @@ export function StoryboardPage() {
                 >
                   Reset filters
                 </button>
+              </div>
+            ) : viewMode === 'accordion' ? (
+              <div className="space-y-4">
+                {Array.from(
+                  filteredScenes.reduce((acc, sc) => {
+                    const key = sc.sourceScenePlanId || sc.id;
+                    const arr = acc.get(key) ?? [];
+                    arr.push(sc);
+                    acc.set(key, arr);
+                    return acc;
+                  }, new Map<string, SceneItem[]>())
+                ).map(([groupKey, shots], grpIdx) => {
+                  const collapsed = Boolean(collapsedGroups[groupKey]);
+                  const lead = shots[0];
+                  const stageOutdated = (project.syncMeta?.outdatedStages ?? []).includes('storyboard');
+                  return (
+                    <section
+                      key={groupKey}
+                      className="rounded-xl border border-white/[0.08] bg-[#18181B] overflow-hidden"
+                    >
+                      <div
+                        onClick={() =>
+                          setCollapsedGroups((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }))
+                        }
+                        className="px-4 py-2.5 bg-white/[0.03] border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <ChevronDown
+                            className={`w-4 h-4 text-zinc-400 transition-transform ${
+                              collapsed ? '-rotate-90' : ''
+                            }`}
+                          />
+                          <span className="px-2 py-0.5 rounded bg-[#F04B5B]/20 border border-[#F04B5B]/45 font-mono text-[10.5px] text-[#FCA5A5]">
+                            Scene {grpIdx + 1}
+                          </span>
+                          <span className="font-semibold text-[13px] text-white truncate">
+                            {lead.title.replace(/\s*·\s*Angle \d+.*$/i, '')}
+                          </span>
+                          <span className="text-[10.5px] font-mono text-zinc-400">
+                            {shots.length} shot(s) · {shots.reduce((a, s) => a + s.durationSec, 0)}s · {project.aspectRatio}
+                          </span>
+                          {lead.location && (
+                            <span className="hidden sm:inline px-2 py-0.5 rounded bg-black/45 border border-white/10 text-[10px] text-zinc-300 truncate max-w-[200px]">
+                              Set: {lead.location}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            addCameraAngleShot(lead.id);
+                            flash(`Added new camera angle inside Scene ${grpIdx + 1}.`);
+                          }}
+                          className="h-7 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3 text-[#F04B5B]" />
+                          <span>Add Shot / Angle</span>
+                        </button>
+                      </div>
+
+                      {!collapsed && (
+                        <div className="p-3.5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                          {shots.map((scene) => {
+                            const active = selectedScene?.id === scene.id;
+                            const badge = getStatusBadge(scene.approvalStatus);
+                            const busy = Boolean(generatingIds[scene.id]);
+                            const imgUrl = scene.startFrame.upscaledUrl || scene.startFrame.imageUrl;
+                            return (
+                              <div
+                                key={scene.id}
+                                onClick={() => setSelectedSceneId(scene.id)}
+                                className={`rounded-lg bg-[#141416] border overflow-hidden flex flex-col cursor-pointer transition-colors ${
+                                  active ? 'border-[#F04B5B]' : 'border-[#292929] hover:border-white/25'
+                                }`}
+                              >
+                                <div className="aspect-video bg-black relative overflow-hidden border-b border-[#292929]">
+                                  {imgUrl ? (
+                                    <img
+                                      src={imgUrl}
+                                      alt={scene.title}
+                                      onDoubleClick={(e) => {
+                                        e.stopPropagation();
+                                        setSelectedSceneId(scene.id);
+                                        setLightboxOpen(true);
+                                      }}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    <div className="w-full h-full flex flex-col items-center justify-center text-zinc-500 text-[11px] gap-1">
+                                      <ImageIcon className="w-5 h-5 opacity-40" />
+                                      <span>Click Generate Frame</span>
+                                    </div>
+                                  )}
+                                  <div className="absolute top-2 left-2 flex flex-wrap gap-1">
+                                    <span className="px-1.5 py-0.5 rounded bg-black/80 border border-white/15 font-mono text-[10px] text-white">
+                                      Shot #{scene.order} · {scene.durationSec}s · {project.aspectRatio}
+                                    </span>
+                                    {(scene.stale || stageOutdated) && (
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-500/85 text-black font-semibold text-[9.5px]">
+                                        Outdated
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className={`absolute top-2 right-2 text-[9.5px] px-1.5 py-0.5 rounded border ${badge.cls}`}>
+                                    {badge.label}
+                                  </span>
+                                  {scene.startFrame.upscaledUrl && (
+                                    <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-emerald-500/85 text-black font-mono font-semibold text-[9.5px]">
+                                      HD Upscaled
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="p-3 space-y-2 flex-1 flex flex-col justify-between">
+                                  <div className="space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                                      <span className="font-semibold text-white truncate">{scene.title}</span>
+                                      <span className="font-mono text-[10px] text-[#FCA5A5] shrink-0">
+                                        {scene.cameraAngle || 'Eye-Level'}
+                                      </span>
+                                    </div>
+                                    <div className="flex flex-wrap gap-1 text-[9.5px]">
+                                      <span className="px-1.5 py-0.5 rounded bg-white/[0.05] border border-white/[0.08] text-zinc-300">
+                                        {scene.shotType || 'Wide Shot'}
+                                      </span>
+                                      <span className="px-1.5 py-0.5 rounded bg-white/[0.05] border border-white/[0.08] text-zinc-300">
+                                        {scene.characterIds.length} Cast
+                                      </span>
+                                      {scene.props && (
+                                        <span className="px-1.5 py-0.5 rounded bg-white/[0.05] border border-white/[0.08] text-zinc-300 truncate max-w-[140px]">
+                                          {scene.props}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <textarea
+                                      value={scene.visualPrompt}
+                                      onClick={(e) => e.stopPropagation()}
+                                      onChange={(e) =>
+                                        updateScene(scene.id, {
+                                          visualPrompt: e.target.value,
+                                          startFrame: { ...scene.startFrame, prompt: e.target.value },
+                                        })
+                                      }
+                                      rows={2}
+                                      placeholder="Inline First-Frame prompt..."
+                                      className="w-full p-1.5 rounded bg-[#1C1C20] border border-white/[0.08] text-[10.5px] text-zinc-200 focus:outline-none focus:border-[#F04B5B]"
+                                    />
+                                  </div>
+
+                                  <div className="pt-2 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-1">
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        void handleGenerateFrame(scene);
+                                      }}
+                                      disabled={busy}
+                                      className="h-6 px-2 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-white text-[10px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                                    >
+                                      {busy ? <Loader2 className="w-2.5 h-2.5 animate-spin" /> : <RefreshCw className="w-2.5 h-2.5" />}
+                                      <span>{imgUrl ? 'Regenerate' : 'Generate'}</span>
+                                    </button>
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void handleUpscaleStartFrame(scene, 2);
+                                        }}
+                                        disabled={!imgUrl || upscalingSceneId === scene.id}
+                                        className="h-6 px-1.5 rounded bg-white/10 hover:bg-white/20 text-[10px] text-zinc-200 disabled:opacity-35 cursor-pointer"
+                                      >
+                                        2x
+                                      </button>
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void handleUpscaleStartFrame(scene, 4);
+                                        }}
+                                        disabled={!imgUrl || upscalingSceneId === scene.id}
+                                        className="h-6 px-1.5 rounded bg-white/10 hover:bg-white/20 text-[10px] text-zinc-200 disabled:opacity-35 cursor-pointer"
+                                      >
+                                        4x
+                                      </button>
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleSaveFrameToGallery(scene);
+                                        }}
+                                        disabled={!imgUrl}
+                                        className="h-6 px-2 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-200 text-[10px] inline-flex items-center gap-1 disabled:opacity-35 cursor-pointer"
+                                      >
+                                        <Save className="w-2.5 h-2.5" />
+                                        <span>{savedGallerySceneId === scene.id ? 'Saved' : 'Gallery'}</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
               </div>
             ) : viewMode === 'grid' ? (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
