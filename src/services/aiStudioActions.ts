@@ -13,7 +13,13 @@ import {
   exportStoryboardCsv,
   exportSubtitlesSrt,
 } from '../utils/exporters';
-import type { PreProdStageId, SceneItem, StudioPageId } from '../types/studio';
+import type {
+  AiControlStep,
+  PreProdStageId,
+  SceneItem,
+  StudioPageId,
+  StudioProject,
+} from '../types/studio';
 
 export const PAGE_AI_CHIPS: Record<StudioPageId, string[]> = {
   brainstorm: ['Auto-refine current idea', 'Build full production blueprint', 'Approve Idea & open Cast'],
@@ -46,6 +52,8 @@ export const AI_CONTROL_GROUPS: AiCommandGroup[] = [
     group: 'Scene, Camera & Timeline Control',
     options: [
       { label: 'Add New Action Scene to Timeline', command: 'Add new action scene' },
+      { label: 'Add Linked Camera Angle Shot', command: 'Add camera angle shot' },
+      { label: 'Sync Requirements Across All Pages', command: 'Sync pipeline across all pages' },
       { label: 'Split Selected Scene into Two Clips', command: 'Split selected clip' },
       { label: 'Set Camera Angle -> Low Angle Hero', command: 'Set camera angle to Low Angle' },
       { label: 'Set Camera Angle -> Bird\'s Eye Overhead', command: 'Set camera angle to Bird\'s Eye' },
@@ -114,19 +122,43 @@ interface DirectiveAction {
     | 'toggle_pref'
     | 'open_settings'
     | 'add_scene'
+    | 'add_camera_angle'
     | 'add_character'
+    | 'add_audio'
+    | 'sync_pipeline'
+    | 'generate_frame'
     | 'approve_stage';
   page?: StudioPageId;
   title?: string;
+  logline?: string;
   genre?: string;
-  durationSec?: number;
+  ideaNotes?: string;
+  storyScript?: string;
+  aspectRatio?: StudioProject['aspectRatio'];
+  description?: string;
+  visualPrompt?: string;
+  shotType?: string;
   cameraAngle?: string;
   cameraMove?: string;
+  location?: string;
+  props?: string;
   lighting?: string;
+  dialogue?: string;
+  voiceoverText?: string;
+  durationSec?: number;
   transition?: SceneItem['transition'];
-  preset?: string;
+  preset?: StudioProject['colorGrade']['preset'];
+  exposure?: number;
+  contrast?: number;
+  saturation?: number;
+  temperature?: number;
   name?: string;
   role?: string;
+  appearance?: string;
+  outfit?: string;
+  audioType?: 'voiceover' | 'music' | 'sfx';
+  promptOrText?: string;
+  slot?: 'startFrame' | 'endFrame';
   prefKey?: 'grayViewerBackground' | 'showSafeAreaGuides' | 'showSubtitleRegions' | 'showPlayheadShadow';
 }
 
@@ -138,74 +170,225 @@ const PREPROD_NEXT: Record<PreProdStageId, { next: StudioPageId; label: string }
   video: { next: 'edit', label: '06 · Edit' },
 };
 
-function applyStructuredDirectives(
+const isBrowserUi = () => typeof window !== 'undefined' && typeof document !== 'undefined';
+
+async function pauseStep(ms = 160): Promise<void> {
+  if (!isBrowserUi() || ms <= 0) return;
+  await new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+}
+
+function updateLiveSteps(
+  steps: AiControlStep[],
+  activeIdx: number,
+  progressPercent: number,
+  currentStep: string,
+  extra?: { executedActions?: string[]; activeAgent?: string }
+) {
+  const mapped: AiControlStep[] = steps.map((s, idx) => ({
+    ...s,
+    status: idx < activeIdx ? 'done' : idx === activeIdx ? 'running' : 'pending',
+  }));
+  useStudioStore.getState().setAiControlStatus({
+    steps: mapped,
+    progressPercent,
+    currentStep,
+    ...(extra?.executedActions ? { executedActions: [...extra.executedActions] } : {}),
+    ...(extra?.activeAgent ? { activeAgent: extra.activeAgent } : {}),
+  });
+}
+
+async function applyStructuredDirectivesLive(
   rawText: string,
-  executedActions: string[]
-): { cleanedText: string } {
+  executedActions: string[],
+  baseSteps: AiControlStep[]
+): Promise<{ cleanedText: string; steps: AiControlStep[] }> {
   const regex = /\[\[ACTION:(\{[\s\S]*?\})\]\]/g;
   let cleaned = rawText;
+  const parsedCmds: DirectiveAction[] = [];
   let match: RegExpExecArray | null;
 
   while ((match = regex.exec(rawText)) !== null) {
     cleaned = cleaned.replace(match[0], '');
     try {
-      const cmd = JSON.parse(match[1]) as DirectiveAction;
-      const store = useStudioStore.getState();
-      const activeScene =
-        store.project.scenes.find((s) => s.id === store.selectedSceneId) ?? store.project.scenes[0];
-
-      if (cmd.type === 'navigate' && cmd.page) {
-        store.setActivePage(cmd.page);
-        executedActions.push(`Switched UI -> ${cmd.page}`);
-      } else if (cmd.type === 'open_settings') {
-        store.setSettingsOpen(true);
-        executedActions.push('Opened Studio Preferences');
-      } else if (cmd.type === 'update_scene' && activeScene) {
-        const patch: Partial<SceneItem> = {};
-        if (cmd.cameraAngle) patch.cameraAngle = cmd.cameraAngle;
-        if (cmd.cameraMove) patch.cameraMove = cmd.cameraMove;
-        if (cmd.lighting) patch.lighting = cmd.lighting;
-        if (cmd.transition) patch.transition = cmd.transition;
-        if (typeof cmd.durationSec === 'number') {
-          patch.durationSec = Math.max(1, Math.min(60, cmd.durationSec));
-        }
-        if (Object.keys(patch).length > 0) {
-          store.updateScene(activeScene.id, patch);
-          executedActions.push(`Updated Scene ${activeScene.order}: ${Object.keys(patch).join(', ')}`);
-        }
-      } else if (cmd.type === 'update_meta') {
-        const patch: { title?: string; genre?: string } = {};
-        if (cmd.title) patch.title = cmd.title;
-        if (cmd.genre) patch.genre = cmd.genre;
-        if (Object.keys(patch).length > 0) {
-          store.updateProjectMeta(patch);
-          executedActions.push(`Updated Project: ${Object.keys(patch).join(', ')}`);
-        }
-      } else if (cmd.type === 'add_scene') {
-        store.addScene({ title: cmd.title || `Scene ${store.project.scenes.length + 1}` });
-        executedActions.push('Added new Scene');
-      } else if (cmd.type === 'add_character') {
-        store.addCharacter({ name: cmd.name || `Character ${store.project.characters.length + 1}`, role: cmd.role || 'Supporting' });
-        executedActions.push(`Added Cast: ${cmd.name || 'Character'}`);
-      } else if (cmd.type === 'toggle_pref' && cmd.prefKey) {
-        const curVal = Boolean(store.uiPreferences[cmd.prefKey]);
-        store.updateUIPreferences({ [cmd.prefKey]: !curVal });
-        executedActions.push(`Toggled ${cmd.prefKey} -> ${!curVal ? 'ON' : 'OFF'}`);
-      } else if (cmd.type === 'approve_stage' && cmd.page && cmd.page in PREPROD_NEXT) {
-        const stage = cmd.page as PreProdStageId;
-        const rep = evaluateStageValidation(store.project, stage);
-        if (rep.signal !== 'RED') {
-          store.setStageApproval(stage, true, 'Approved via AI Director command');
-          store.setActivePage(PREPROD_NEXT[stage].next);
-          executedActions.push(`Approved ${stage} & opened ${PREPROD_NEXT[stage].label}`);
-        }
-      }
+      parsedCmds.push(JSON.parse(match[1]) as DirectiveAction);
     } catch {
       // Ignore malformed AI action directives safely
     }
   }
 
-  return { cleanedText: cleaned.trim() };
+  const steps: AiControlStep[] = [...baseSteps];
+  for (let i = 0; i < parsedCmds.length; i += 1) {
+    const cmd = parsedCmds[i];
+    steps.push({ id: `dir_${i}`, label: `Apply ${cmd.type.replace('_', ' ')}`, status: 'pending' });
+  }
+
+  for (let i = 0; i < parsedCmds.length; i += 1) {
+    const cmd = parsedCmds[i];
+    const stepIndex = baseSteps.length + i;
+    const pct = Math.min(96, Math.round(45 + ((i + 1) / Math.max(1, parsedCmds.length)) * 50));
+    const store = useStudioStore.getState();
+    const activeScene =
+      store.project.scenes.find((s) => s.id === store.selectedSceneId) ?? store.project.scenes[0];
+
+    let stepLabel = `Updating ${cmd.type.replace('_', ' ')}...`;
+    if (cmd.type === 'navigate' && cmd.page) {
+      stepLabel = `Switching workspace to ${cmd.page}`;
+      updateLiveSteps(steps, stepIndex, pct, stepLabel, { executedActions });
+      store.setActivePage(cmd.page);
+      executedActions.push(`Switched UI -> ${cmd.page}`);
+    } else if (cmd.type === 'open_settings') {
+      stepLabel = 'Opening Studio Preferences';
+      updateLiveSteps(steps, stepIndex, pct, stepLabel, { executedActions });
+      store.setSettingsOpen(true);
+      executedActions.push('Opened Studio Preferences');
+    } else if (cmd.type === 'update_scene' && activeScene) {
+      const patch: Partial<SceneItem> = {};
+      if (cmd.title) patch.title = cmd.title;
+      if (cmd.description) patch.description = cmd.description;
+      if (cmd.visualPrompt) {
+        patch.visualPrompt = cmd.visualPrompt;
+        patch.startFrame = { ...activeScene.startFrame, prompt: cmd.visualPrompt };
+      }
+      if (cmd.shotType) patch.shotType = cmd.shotType;
+      if (cmd.cameraAngle) patch.cameraAngle = cmd.cameraAngle;
+      if (cmd.cameraMove) patch.cameraMove = cmd.cameraMove;
+      if (cmd.location) patch.location = cmd.location;
+      if (cmd.props) patch.props = cmd.props;
+      if (cmd.lighting) patch.lighting = cmd.lighting;
+      if (cmd.dialogue !== undefined) patch.dialogue = cmd.dialogue;
+      if (cmd.voiceoverText !== undefined) patch.voiceoverText = cmd.voiceoverText;
+      if (cmd.transition) patch.transition = cmd.transition;
+      if (typeof cmd.durationSec === 'number') {
+        patch.durationSec = Math.max(1, Math.min(60, cmd.durationSec));
+      }
+      if (Object.keys(patch).length > 0) {
+        stepLabel = `Updating S${String(activeScene.order).padStart(2, '0')} (${Object.keys(patch).join(', ')})`;
+        updateLiveSteps(steps, stepIndex, pct, stepLabel, { executedActions });
+        store.updateScene(activeScene.id, patch);
+        executedActions.push(`Updated Scene ${activeScene.order}: ${Object.keys(patch).join(', ')}`);
+      }
+    } else if (cmd.type === 'update_meta') {
+      const patch: Partial<Pick<StudioProject, 'title' | 'logline' | 'genre' | 'ideaNotes' | 'storyScript' | 'aspectRatio'>> = {};
+      if (cmd.title) patch.title = cmd.title;
+      if (cmd.logline) patch.logline = cmd.logline;
+      if (cmd.genre) patch.genre = cmd.genre;
+      if (cmd.ideaNotes) patch.ideaNotes = cmd.ideaNotes;
+      if (cmd.storyScript) patch.storyScript = cmd.storyScript;
+      if (cmd.aspectRatio) patch.aspectRatio = cmd.aspectRatio;
+      if (Object.keys(patch).length > 0) {
+        stepLabel = `Updating project ${Object.keys(patch).join(', ')}`;
+        updateLiveSteps(steps, stepIndex, pct, stepLabel, { executedActions });
+        store.updateProjectMeta(patch);
+        executedActions.push(`Updated Project: ${Object.keys(patch).join(', ')}`);
+      }
+    } else if (cmd.type === 'add_scene') {
+      const title = cmd.title || `Scene ${store.project.scenes.length + 1}`;
+      stepLabel = `Creating scene "${title}"`;
+      updateLiveSteps(steps, stepIndex, pct, stepLabel, { executedActions });
+      store.addScene({
+        title,
+        description: cmd.description || '',
+        visualPrompt: cmd.visualPrompt || cmd.description || '',
+        shotType: cmd.shotType,
+        cameraAngle: cmd.cameraAngle,
+        cameraMove: cmd.cameraMove,
+        location: cmd.location,
+        props: cmd.props,
+        lighting: cmd.lighting,
+        durationSec: typeof cmd.durationSec === 'number' ? Math.max(1, Math.min(60, cmd.durationSec)) : undefined,
+      });
+      executedActions.push(`Added Scene: ${title}`);
+    } else if (cmd.type === 'add_camera_angle' && activeScene) {
+      stepLabel = `Adding camera angle to S${String(activeScene.order).padStart(2, '0')}`;
+      updateLiveSteps(steps, stepIndex, pct, stepLabel, { executedActions });
+      store.addCameraAngleShot(activeScene.id, {
+        shotType: cmd.shotType,
+        cameraAngle: cmd.cameraAngle,
+        durationSec: cmd.durationSec,
+      });
+      executedActions.push(`Added Camera Angle (${cmd.shotType || 'Auto'})`);
+    } else if (cmd.type === 'add_character') {
+      const charName = cmd.name || `Character ${store.project.characters.length + 1}`;
+      stepLabel = `Adding cast profile "${charName}"`;
+      updateLiveSteps(steps, stepIndex, pct, stepLabel, { executedActions });
+      store.addCharacter({
+        name: charName,
+        role: cmd.role || 'Supporting',
+        appearance: cmd.appearance,
+        outfit: cmd.outfit,
+      });
+      executedActions.push(`Added Cast: ${charName}`);
+    } else if (cmd.type === 'color_grade') {
+      const gradePatch: Partial<StudioProject['colorGrade']> = {};
+      if (cmd.preset) gradePatch.preset = cmd.preset;
+      if (typeof cmd.exposure === 'number') gradePatch.exposure = cmd.exposure;
+      if (typeof cmd.contrast === 'number') gradePatch.contrast = cmd.contrast;
+      if (typeof cmd.saturation === 'number') gradePatch.saturation = cmd.saturation;
+      if (typeof cmd.temperature === 'number') gradePatch.temperature = cmd.temperature;
+      stepLabel = `Applying color grade (${cmd.preset || 'custom'})`;
+      updateLiveSteps(steps, stepIndex, pct, stepLabel, { executedActions });
+      store.updateColorGrade(gradePatch);
+      executedActions.push(`Color Grade -> ${cmd.preset || 'Updated'}`);
+    } else if (cmd.type === 'add_audio') {
+      const audioName = cmd.name || `AI Audio ${store.project.audioClips.length + 1}`;
+      stepLabel = `Adding ${cmd.audioType || 'music'} track "${audioName}"`;
+      updateLiveSteps(steps, stepIndex, pct, stepLabel, { executedActions });
+      store.addAudioClip({
+        name: audioName,
+        type: cmd.audioType || 'music',
+        promptOrText: cmd.promptOrText || cmd.description || audioName,
+        startTimeSec: 0,
+        durationSec: typeof cmd.durationSec === 'number' ? cmd.durationSec : 8,
+        volume: 75,
+        muted: false,
+        solo: false,
+      });
+      executedActions.push(`Added Audio: ${audioName}`);
+    } else if (cmd.type === 'sync_pipeline') {
+      stepLabel = 'Syncing requirements across Cast, Board, Image & Video';
+      updateLiveSteps(steps, stepIndex, pct, stepLabel, { executedActions });
+      const syncRes = store.syncPipelineAcrossPages('idea');
+      executedActions.push(`Synced +${syncRes.syncedCharacters} cast & ${syncRes.syncedScenes} shots`);
+    } else if (cmd.type === 'generate_frame' && activeScene) {
+      const targetSlot = cmd.slot || 'startFrame';
+      stepLabel = `Rendering S${String(activeScene.order).padStart(2, '0')} ${targetSlot === 'endFrame' ? 'End B' : 'Start A'}`;
+      updateLiveSteps(steps, stepIndex, pct, stepLabel, { executedActions });
+      const framePrompt = cmd.visualPrompt || activeScene[targetSlot].prompt || activeScene.visualPrompt || activeScene.description;
+      const gen = await generateAIImage(framePrompt, { aspectRatio: store.project.aspectRatio }, store.engineSettings);
+      const { mediaId, url } = await persistImageSourceToVault(gen.imageUrl, `scene-${activeScene.order}-${targetSlot}.png`);
+      store.updateScene(activeScene.id, {
+        [targetSlot]: {
+          ...activeScene[targetSlot],
+          prompt: framePrompt,
+          imageUrl: url,
+          mediaId,
+          status: 'ready',
+        },
+      });
+      executedActions.push(`Rendered Scene ${activeScene.order} ${targetSlot}`);
+    } else if (cmd.type === 'toggle_pref' && cmd.prefKey) {
+      const curVal = Boolean(store.uiPreferences[cmd.prefKey]);
+      stepLabel = `Toggling ${cmd.prefKey}`;
+      updateLiveSteps(steps, stepIndex, pct, stepLabel, { executedActions });
+      store.updateUIPreferences({ [cmd.prefKey]: !curVal });
+      executedActions.push(`Toggled ${cmd.prefKey} -> ${!curVal ? 'ON' : 'OFF'}`);
+    } else if (cmd.type === 'approve_stage' && cmd.page && cmd.page in PREPROD_NEXT) {
+      const stage = cmd.page as PreProdStageId;
+      const rep = evaluateStageValidation(store.project, stage);
+      if (rep.signal !== 'RED') {
+        stepLabel = `Approving ${stage} -> ${PREPROD_NEXT[stage].label}`;
+        updateLiveSteps(steps, stepIndex, pct, stepLabel, { executedActions });
+        store.setStageApproval(stage, true, 'Approved via AI Director command');
+        store.setActivePage(PREPROD_NEXT[stage].next);
+        executedActions.push(`Approved ${stage} & opened ${PREPROD_NEXT[stage].label}`);
+      }
+    }
+
+    steps[stepIndex] = { ...steps[stepIndex], label: stepLabel, status: 'done' };
+    await pauseStep(150);
+  }
+
+  return { cleanedText: cleaned.trim(), steps };
 }
 
 /**
@@ -247,14 +430,23 @@ export async function runStudioAICommand(rawInput: string): Promise<string> {
   addChatMessage({ role: 'user', content: `[${activePage.toUpperCase()}] ${text}` });
 
   const executedActions: string[] = [];
+  const taskSteps: AiControlStep[] = [
+    { id: 's1', label: `Analyze "${activePage}" request`, status: 'running' },
+    { id: 's2', label: 'Execute AI & apply live changes', status: 'pending' },
+    { id: 's3', label: 'Sync workspace & finalize', status: 'pending' },
+  ];
   setAiControlStatus({
     busy: true,
     activeTask: text,
     activeAgent: 'AI UI Director',
-    currentStep: `Inspecting "${activePage}" workspace & executing command...`,
+    currentStep: `Analyzing "${activePage}" task...`,
     lastCommand: text,
     executedActions: [],
+    progressPercent: 18,
+    steps: taskSteps,
   });
+  await pauseStep(120);
+  updateLiveSteps(taskSteps, 1, 48, `Executing changes on "${activePage}"...`);
 
   const q = text.toLowerCase();
   let instantReply: string | null = null;
@@ -476,7 +668,17 @@ export async function runStudioAICommand(rawInput: string): Promise<string> {
     }
 
     // 5. Timeline, Camera Angle, Camera Move & Scene commands
-    else if (q.includes('camera angle') && activeScene) {
+    else if (q.includes('camera angle') && (q.includes('add') || q.includes('new') || q.includes('shot')) && activeScene) {
+      const createdId = useStudioStore.getState().addCameraAngleShot(activeScene.id);
+      if (createdId) {
+        executedActions.push(`Added Camera Angle Shot after S${activeScene.order}`);
+        instantReply = `Added new linked camera angle shot after Scene ${activeScene.order} (sharing set, props & cast).`;
+      }
+    } else if (q.includes('sync pipeline') || q.includes('sync all') || q.includes('sync requirements')) {
+      const syncRes = useStudioStore.getState().syncPipelineAcrossPages('idea');
+      executedActions.push(`Synced +${syncRes.syncedCharacters} cast & ${syncRes.syncedScenes} shots`);
+      instantReply = `Synced requirements across Cast (+${syncRes.syncedCharacters}) and Storyboard/Image/Video (${syncRes.syncedScenes} shots updated).`;
+    } else if (q.includes('camera angle') && activeScene) {
       const angle =
         q.includes('low') ? 'Low Angle'
         : q.includes('high') ? 'High Angle'
@@ -676,6 +878,9 @@ export async function runStudioAICommand(rawInput: string): Promise<string> {
     }
 
     if (instantReply) {
+      updateLiveSteps(taskSteps, 2, 86, 'Syncing live UI view...', { executedActions });
+      await pauseStep(140);
+      const completedSteps: AiControlStep[] = taskSteps.map((s) => ({ ...s, status: 'done' }));
       addChatMessage({ role: 'assistant', content: `⚡ ${instantReply}` });
       setAiControlStatus({
         busy: false,
@@ -684,6 +889,8 @@ export async function runStudioAICommand(rawInput: string): Promise<string> {
         currentStep: null,
         lastSummary: instantReply,
         executedActions,
+        progressPercent: 100,
+        steps: completedSteps,
         canUndo: useStudioStore.getState().past.length > 0,
       });
       return `⚡ ${instantReply}`;
@@ -703,9 +910,12 @@ export async function runStudioAICommand(rawInput: string): Promise<string> {
     };
     const routed = PAGE_AGENT_MAP[activePage] ?? { agentId: 'quick-assist', skill: 'idea-development' };
 
-    setAiControlStatus({
+    const agentSteps: AiControlStep[] = [
+      { id: 's1', label: `Analyze "${activePage}" request`, status: 'done' },
+      { id: 's2', label: `Consult ${routed.agentId}`, status: 'running' },
+    ];
+    updateLiveSteps(agentSteps, 1, 40, `Running ${routed.agentId} on "${activePage}"...`, {
       activeAgent: routed.agentId,
-      currentStep: `Consulting ${routed.agentId} for "${activePage}" UI task...`,
     });
 
     const agentRes = await runStudioAgent({
@@ -715,20 +925,52 @@ export async function runStudioAICommand(rawInput: string): Promise<string> {
       systemOverride: `You are the built-in AI Studio UI Controller & Creative Director (${routed.agentId}).
 Active Page: "${activePage}".
 Project: "${project.title}" (${project.genre}, ${project.aspectRatio}, ${project.scenes.length} scenes).
-Selected Scene: ${activeScene ? `Scene ${activeScene.order}: "${activeScene.title}" (${activeScene.durationSec}s, Angle: ${activeScene.cameraAngle || 'Eye-Level'})` : 'None'}.
-You CAN directly control the Studio UI by outputting zero or more compact JSON action tags at the end of your reply:
-- [[ACTION:{"type":"update_scene","cameraAngle":"Low Angle","cameraMove":"Slow Push-In","durationSec":6,"transition":"crossfade"}]]
+Selected Scene: ${activeScene ? `Scene ${activeScene.order}: "${activeScene.title}" (${activeScene.durationSec}s, Angle: ${activeScene.cameraAngle || 'Eye-Level'}, Location: ${activeScene.location || 'Unspecified'})` : 'None'}.
+IMPORTANT: Actually perform every requested task directly on the live UI by emitting one or more [[ACTION:{...}]] tags in sequence:
+- [[ACTION:{"type":"update_meta","title":"...","logline":"...","genre":"...","ideaNotes":"...","storyScript":"...","aspectRatio":"16:9"}]]
+- [[ACTION:{"type":"add_character","name":"...","role":"Protagonist","appearance":"...","outfit":"..."}]]
+- [[ACTION:{"type":"add_scene","title":"...","description":"...","visualPrompt":"...","shotType":"Wide Shot","cameraAngle":"Eye-Level","location":"...","props":"...","durationSec":5}]]
+- [[ACTION:{"type":"add_camera_angle","shotType":"Close-Up","cameraAngle":"Low Angle","durationSec":4}]]
+- [[ACTION:{"type":"update_scene","title":"...","description":"...","visualPrompt":"...","cameraAngle":"Low Angle","cameraMove":"Slow Push-In","durationSec":6,"transition":"crossfade","location":"...","props":"..."}]]
+- [[ACTION:{"type":"color_grade","preset":"Teal & Orange","exposure":4,"contrast":18,"saturation":14,"temperature":12}]]
+- [[ACTION:{"type":"add_audio","audioType":"music","name":"...","promptOrText":"...","durationSec":10}]]
+- [[ACTION:{"type":"sync_pipeline"}]]
+- [[ACTION:{"type":"generate_frame","slot":"startFrame"}]]
 - [[ACTION:{"type":"navigate","page":"storyboard"}]]
-- [[ACTION:{"type":"update_meta","title":"New Title","genre":"Sci-Fi Thriller"}]]
-- [[ACTION:{"type":"add_scene","title":"Rain Chase"}]]
-- [[ACTION:{"type":"add_character","name":"Maya","role":"Detective"}]]
 - [[ACTION:{"type":"open_settings"}]]
-Give a concise answer in the same language the user used (English or Bengali/Banglish), plus any UI action tags you actually intend to perform.`,
+Give a clear, concise response explaining the steps completed, plus the exact [[ACTION:...]] tags.`,
       settings: engineSettings,
       sceneCount: project.scenes.length,
     });
 
-    const { cleanedText } = applyStructuredDirectives(agentRes.text, executedActions);
+    agentSteps[1] = { ...agentSteps[1], status: 'done' };
+    const { cleanedText, steps: executedSteps } = await applyStructuredDirectivesLive(
+      agentRes.text,
+      executedActions,
+      agentSteps
+    );
+
+    // If user is on Idea page asking to write/expand/create an idea/story and the model returned pure prose without ACTION tags, apply live cleanly
+    if (
+      executedActions.length === 0 &&
+      activePage === 'brainstorm' &&
+      cleanedText.length > 35 &&
+      /\b(idea|story|script|write|create|likho|banao|improve|refine|plot|outline)\b/i.test(text)
+    ) {
+      if (/\b(script|screenplay|dialogue)\b/i.test(text)) {
+        updateProjectMeta({ storyScript: cleanedText });
+        executedActions.push('Updated Screenplay & Script live');
+      } else {
+        updateProjectMeta({ ideaNotes: cleanedText });
+        executedActions.push('Updated Idea Canvas live');
+      }
+      executedSteps.push({ id: 'live_apply', label: 'Applied text to Idea screen', status: 'done' });
+    }
+
+    const doneSteps: AiControlStep[] = [
+      ...executedSteps.map((s) => ({ ...s, status: 'done' as const })),
+      { id: 'sync_end', label: 'Live screen updated', status: 'done' as const },
+    ];
     const finalMsg = cleanedText || (executedActions.length > 0 ? executedActions.join(' · ') : agentRes.text);
     addChatMessage({ role: 'assistant', content: finalMsg });
     setAiControlStatus({
@@ -738,6 +980,8 @@ Give a concise answer in the same language the user used (English or Bengali/Ban
       currentStep: null,
       lastSummary: finalMsg,
       executedActions,
+      progressPercent: 100,
+      steps: doneSteps,
       canUndo: executedActions.length > 0 && useStudioStore.getState().past.length > 0,
     });
     return finalMsg;
@@ -751,6 +995,8 @@ Give a concise answer in the same language the user used (English or Bengali/Ban
       currentStep: null,
       lastSummary: msg,
       executedActions,
+      progressPercent: 0,
+      steps: taskSteps.map((s) => (s.status === 'running' ? { ...s, status: 'error' } : s)),
       canUndo: false,
     });
     return msg;

@@ -1133,6 +1133,13 @@ export interface StudioProject {
   updatedAt: string;
 }
 
+export interface AiControlStep {
+  id: string;
+  label: string;
+  status: 'pending' | 'running' | 'done' | 'error';
+  detail?: string;
+}
+
 export interface AiControlStatus {
   busy: boolean;
   activeTask: string | null;
@@ -1141,6 +1148,8 @@ export interface AiControlStatus {
   lastCommand: string | null;
   lastSummary: string | null;
   executedActions: string[];
+  progressPercent?: number;
+  steps?: AiControlStep[];
   canUndo: boolean;
   updatedAt: number;
 }

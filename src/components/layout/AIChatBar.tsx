@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronUp,
   Copy,
-  Cpu,
   Loader2,
   MessageSquareText,
   Mic,
@@ -37,12 +37,6 @@ const FEATURED_AI_MODELS = OPENROUTER_FREE_MODELS.filter((m) =>
   ].includes(m.id)
 );
 
-const PROGRESS_STAGES = [
-  'Analyzing task',
-  'Running flagship AI',
-  'Applying studio updates',
-];
-
 export function AIChatBar({
   drawerOpen,
   onToggleDrawer,
@@ -65,24 +59,10 @@ export function AIChatBar({
   const [selectedQuickCmd, setSelectedQuickCmd] = useState('');
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
-  const [progressStage, setProgressStage] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const isBusy = busy || aiControlStatus.busy;
-
-  useEffect(() => {
-    if (!isBusy) {
-      setProgressStage(0);
-      return;
-    }
-    setProgressStage(0);
-    const t1 = window.setTimeout(() => setProgressStage(1), 550);
-    const t2 = window.setTimeout(() => setProgressStage(2), 1400);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
-  }, [isBusy]);
 
   const activeModelId =
     engineSettings.openrouterTaskModels?.chat || 'nvidia/nemotron-3-ultra-550b-a55b:free';
@@ -93,6 +73,17 @@ export function AIChatBar({
   const latestAssistantMsg = [...project.chatHistory]
     .reverse()
     .find((m) => m.role === 'assistant');
+
+  const displayReply =
+    aiControlStatus.lastSummary || latestAssistantMsg?.content || '';
+
+  const steps = aiControlStatus.steps ?? [];
+  const doneStepsCount = steps.filter((s) => s.status === 'done').length;
+  const pct = isBusy
+    ? Math.max(12, Math.min(96, aiControlStatus.progressPercent ?? 30))
+    : displayReply
+      ? 100
+      : 0;
 
   const submit = async (override?: string) => {
     const text = (override ?? input).trim();
@@ -120,8 +111,10 @@ export function AIChatBar({
     if (!SpeechRec) {
       useStudioStore.getState().setAiControlStatus({
         busy: false,
-        lastSummary: 'Voice dictation requires Chrome/Edge. Use the Actions menu or type directly.',
+        lastSummary: 'Voice dictation requires Chrome/Edge. Use Quick Actions or type directly.',
         executedActions: [],
+        progressPercent: 0,
+        steps: [],
         canUndo: false,
       });
       return;
@@ -142,10 +135,6 @@ export function AIChatBar({
     rec.start();
   };
 
-  const displayReply =
-    aiControlStatus.lastSummary || latestAssistantMsg?.content || '';
-  const showResultPanel = Boolean(isBusy || aiControlStatus.lastSummary);
-
   const handleCopyReply = () => {
     if (!displayReply || !navigator.clipboard) return;
     navigator.clipboard.writeText(displayReply).catch(() => {});
@@ -153,146 +142,68 @@ export function AIChatBar({
     window.setTimeout(() => setCopied(false), 1600);
   };
 
+  const showFloatingSteps = isBusy || (detailsOpen && Boolean(displayReply));
+
   return (
-    <div className="relative shrink-0 lg-glass-soft border-t border-white/[0.08] px-3.5 py-2 space-y-2 select-none">
-      {/* Creative Live Working Progress & Task Reply Card */}
-      {showResultPanel && (
+    <div className="relative shrink-0 lg-glass-soft border-t border-white/[0.08] px-3 py-1.5 space-y-1.5 select-none">
+      {/* Compact Live Step-by-Step Progress Strip (auto-shows during run or when Details is expanded) */}
+      {showFloatingSteps && (
         <div
-          className={`rounded-xl border p-3 space-y-2.5 text-xs transition-all shadow-xl ${
+          className={`rounded-lg border px-3 py-2 space-y-1.5 text-[11px] transition-all ${
             isBusy
-              ? 'bg-gradient-to-r from-[#F04B5B]/12 via-black/65 to-black/70 border-[#F04B5B]/45'
-              : 'bg-black/60 border-white/[0.12]'
+              ? 'bg-[#171214]/95 border-[#F04B5B]/40'
+              : 'bg-[#141418]/95 border-white/[0.1]'
           }`}
         >
-          {/* Top Row: Agent + Model + Status + Actions */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              {isBusy ? (
-                <Loader2 className="w-4 h-4 animate-spin text-[#F04B5B] shrink-0" />
-              ) : (
-                <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0" />
-              )}
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/[0.08] border border-white/12 text-[11px] font-semibold text-white">
-                <Cpu className="w-3.5 h-3.5 text-[#F04B5B]" />
-                {aiControlStatus.activeAgent || 'Studio AI Director'}
-              </span>
-              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.08] text-[10.5px] font-mono text-zinc-300">
-                {activeModelName}
-              </span>
-              {aiControlStatus.lastCommand && (
-                <span className="text-[11px] text-zinc-400 truncate max-w-[320px]">
-                  Task: <span className="text-zinc-200">&ldquo;{aiControlStatus.lastCommand}&rdquo;</span>
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              {steps.map((step, idx) => (
+                <span
+                  key={step.id}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] ${
+                    step.status === 'done'
+                      ? 'bg-[#22C55E]/12 border-[#22C55E]/35 text-emerald-200'
+                      : step.status === 'running'
+                        ? 'bg-[#F04B5B]/15 border-[#F04B5B]/45 text-white font-medium'
+                        : step.status === 'error'
+                          ? 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+                          : 'bg-white/[0.03] border-white/[0.07] text-zinc-400'
+                  }`}
+                >
+                  {step.status === 'done' ? (
+                    <Check className="w-2.5 h-2.5 text-[#22C55E]" />
+                  ) : step.status === 'running' ? (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#F04B5B] animate-pulse" />
+                  ) : (
+                    <span className="font-mono text-zinc-500">{idx + 1}.</span>
+                  )}
+                  <span className="truncate max-w-[160px]">{step.label}</span>
                 </span>
-              )}
+              ))}
             </div>
-
             {!isBusy && (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleCopyReply}
-                  className="h-7 px-2 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
-                  title="Copy AI reply"
-                >
-                  {copied ? <Check className="w-3.5 h-3.5 text-[#22C55E]" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copied ? 'Copied' : 'Copy'}</span>
-                </button>
-                {aiControlStatus.canUndo && past.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      undo();
-                      clearAiControlStatus();
-                    }}
-                    className="h-7 px-2.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
-                    title="Undo last AI change (Ctrl+Z)"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Undo</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onToggleDrawer}
-                  className="h-7 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <MessageSquareText className="w-3.5 h-3.5" />
-                  <span>Full Chat</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={clearAiControlStatus}
-                  aria-label="Dismiss AI reply"
-                  className="w-7 h-7 rounded-md bg-white/[0.05] hover:bg-white/[0.12] flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setDetailsOpen(false)}
+                className="text-[10px] text-zinc-400 hover:text-white cursor-pointer"
+              >
+                Hide Steps
+              </button>
             )}
           </div>
 
-          {/* Live Working Progress Bar & Stepper when Busy */}
-          {isBusy ? (
-            <div className="space-y-2">
-              <div className="h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-[#F04B5B] via-amber-400 to-[#22C55E] transition-all duration-500"
-                  style={{ width: `${Math.min(92, (progressStage + 1) * 30)}%` }}
-                />
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <div className="flex items-center gap-3">
-                  {PROGRESS_STAGES.map((label, idx) => (
-                    <span
-                      key={label}
-                      className={`inline-flex items-center gap-1.5 ${
-                        idx <= progressStage ? 'text-white font-medium' : 'text-zinc-500'
-                      }`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          idx < progressStage
-                            ? 'bg-[#22C55E]'
-                            : idx === progressStage
-                              ? 'bg-[#F04B5B] animate-pulse'
-                              : 'bg-zinc-600'
-                        }`}
-                      />
-                      {label}
-                    </span>
-                  ))}
-                </div>
-                <span className="text-zinc-300 truncate max-w-[360px]">
-                  {aiControlStatus.currentStep || aiControlStatus.activeTask}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <p className="text-zinc-100 text-[12px] leading-relaxed whitespace-pre-wrap break-words max-h-28 overflow-y-auto pr-1">
-                {displayReply}
-              </p>
-              {aiControlStatus.executedActions.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/[0.06]">
-                  {aiControlStatus.executedActions.map((act, idx) => (
-                    <span
-                      key={`${act}_${idx}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#22C55E]/14 border border-[#22C55E]/35 text-[10.5px] font-medium text-emerald-200"
-                    >
-                      ✓ {act}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
+          {!isBusy && displayReply && (
+            <p className="text-zinc-200 text-[11.5px] leading-snug whitespace-pre-wrap break-words max-h-20 overflow-y-auto">
+              {displayReply}
+            </p>
           )}
         </div>
       )}
 
-      {/* Sleek Single-Row Studio AI Command Bar */}
-      <div className="flex items-center gap-2 min-w-0">
+      {/* Split Command Row: Controls + Compact Input (Section 1) | Dedicated Progress & Result Zone (Section 2) */}
+      <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 min-w-0">
         {/* Compact Flagship Model Selector */}
-        <div className="hidden md:flex items-center gap-1.5 px-2.5 h-9 rounded-lg bg-white/[0.05] border border-white/[0.1] shrink-0">
+        <div className="hidden xl:flex items-center gap-1.5 px-2 h-9 rounded-lg bg-white/[0.05] border border-white/[0.1] shrink-0">
           <Sparkles className="w-3.5 h-3.5 text-[#F04B5B] shrink-0" />
           <select
             aria-label="AI Model"
@@ -306,7 +217,7 @@ export function AIChatBar({
                 },
               })
             }
-            className="bg-transparent text-[11.5px] font-medium text-zinc-100 focus:outline-none cursor-pointer max-w-[165px]"
+            className="bg-transparent text-[11px] font-medium text-zinc-100 focus:outline-none cursor-pointer max-w-[138px]"
           >
             {FEATURED_AI_MODELS.map((m) => (
               <option key={m.id} value={m.id} className="bg-[#141417] text-zinc-100">
@@ -316,7 +227,7 @@ export function AIChatBar({
           </select>
         </div>
 
-        {/* Compact Click-First Actions Dropdown */}
+        {/* Compact Quick Actions Dropdown */}
         <select
           aria-label="Quick AI Action"
           value={selectedQuickCmd}
@@ -326,7 +237,7 @@ export function AIChatBar({
             setSelectedQuickCmd('');
             if (cmd) void submit(cmd);
           }}
-          className="h-9 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.1] text-[11.5px] font-medium text-zinc-200 cursor-pointer shrink-0 max-w-[155px]"
+          className="h-9 px-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.1] text-[11px] font-medium text-zinc-200 cursor-pointer shrink-0 max-w-[132px]"
         >
           <option value="" className="bg-[#141417] text-zinc-200">
             Quick Actions
@@ -342,28 +253,28 @@ export function AIChatBar({
           ))}
         </select>
 
-        {/* Clean Main Prompt Input */}
+        {/* SECTION 1: Compact Prompt Input + Run Button */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
           }}
-          className="flex-1 min-w-0 flex items-center gap-1.5"
+          className="w-full sm:w-[290px] lg:w-[320px] xl:w-[360px] shrink-0 flex items-center gap-1.5"
         >
           <div className="relative flex-1 min-w-0">
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
               disabled={isBusy}
-              placeholder={`Ask ${activeModelName} to create, edit, or control ${activePage}...`}
-              className="w-full h-9 studio-input rounded-lg pl-3.5 pr-9 text-xs text-white placeholder:text-zinc-500"
+              placeholder={`Ask ${activeModelName.split(' ')[0]} on ${activePage}...`}
+              className="w-full h-9 studio-input rounded-lg pl-3 pr-8 text-[11.5px] text-white placeholder:text-zinc-500"
             />
             <button
               type="button"
               onClick={handleVoiceDictate}
               disabled={isBusy}
               title="Voice Command"
-              className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+              className={`absolute right-1 top-1/2 -translate-y-1/2 w-7 h-7 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 listening
                   ? 'bg-[#F04B5B] text-white animate-pulse'
                   : 'text-zinc-400 hover:text-white hover:bg-white/[0.08]'
@@ -376,12 +287,114 @@ export function AIChatBar({
           <button
             type="submit"
             disabled={isBusy || !input.trim()}
-            className="h-9 px-4 rounded-lg bg-[#F04B5B] hover:bg-[#e13c4d] disabled:opacity-45 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 shadow-lg shadow-[#F04B5B]/20 transition-colors"
+            className="h-9 px-3 rounded-lg bg-[#F04B5B] hover:bg-[#e13c4d] disabled:opacity-45 text-white text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 shadow-lg shadow-[#F04B5B]/20 transition-colors"
           >
-            {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+            {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
             <span>{isBusy ? 'Working' : 'Run'}</span>
           </button>
         </form>
+
+        {/* SECTION 2: Dedicated Live Progress Bar & Simple Result Zone */}
+        <div
+          className={`flex-1 min-w-[240px] h-9 px-2.5 rounded-lg border flex items-center justify-between gap-2 overflow-hidden transition-colors ${
+            isBusy
+              ? 'bg-[#F04B5B]/10 border-[#F04B5B]/40'
+              : displayReply
+                ? 'bg-black/45 border-white/[0.12]'
+                : 'bg-white/[0.03] border-white/[0.07]'
+          }`}
+        >
+          {isBusy ? (
+            <div className="flex-1 min-w-0 flex items-center gap-2.5">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F04B5B] shrink-0" />
+              <span className="text-[10.5px] font-mono text-amber-200 shrink-0">
+                {steps.length > 0 ? `Step ${Math.min(steps.length, doneStepsCount + 1)}/${steps.length}` : 'Working'}
+              </span>
+              <span className="text-[11px] text-white truncate flex-1 min-w-0">
+                {aiControlStatus.currentStep || aiControlStatus.activeTask || 'Executing task...'}
+              </span>
+              <div className="w-24 sm:w-32 h-1.5 rounded-full bg-white/10 overflow-hidden shrink-0">
+                <div
+                  className="h-full bg-gradient-to-r from-[#F04B5B] via-amber-400 to-[#22C55E] transition-all duration-300"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+              <span className="text-[10px] font-mono text-zinc-300 shrink-0">{pct}%</span>
+            </div>
+          ) : displayReply ? (
+            <>
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
+                <span
+                  className="text-[11px] text-zinc-100 truncate cursor-pointer hover:text-white"
+                  onClick={() => setDetailsOpen((v) => !v)}
+                  title={displayReply}
+                >
+                  {displayReply}
+                </span>
+                {aiControlStatus.executedActions.length > 0 && (
+                  <span className="hidden md:inline-flex px-1.5 py-0.5 rounded bg-[#22C55E]/15 border border-[#22C55E]/35 text-[9.5px] font-mono text-emerald-200 shrink-0">
+                    ✓ {aiControlStatus.executedActions.length} live update{aiControlStatus.executedActions.length > 1 ? 's' : ''}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setDetailsOpen((v) => !v)}
+                  className="h-6 px-1.5 rounded bg-white/[0.06] hover:bg-white/[0.12] text-[10px] text-zinc-200 inline-flex items-center gap-0.5 cursor-pointer"
+                  title="Show step-by-step details"
+                >
+                  <span>Steps</span>
+                  <ChevronDown className={`w-3 h-3 transition-transform ${detailsOpen ? 'rotate-180' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyReply}
+                  className="h-6 w-6 rounded bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 inline-flex items-center justify-center cursor-pointer"
+                  title="Copy result"
+                >
+                  {copied ? <Check className="w-3 h-3 text-[#22C55E]" /> : <Copy className="w-3 h-3" />}
+                </button>
+                {aiControlStatus.canUndo && past.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      undo();
+                      clearAiControlStatus();
+                    }}
+                    className="h-6 px-1.5 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 text-[10px] inline-flex items-center gap-0.5 cursor-pointer"
+                    title="Undo AI change (Ctrl+Z)"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Undo</span>
+                  </button>
+                )}
+                {aiControlStatus.lastSummary && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailsOpen(false);
+                      clearAiControlStatus();
+                    }}
+                    aria-label="Clear AI result"
+                    className="h-6 w-6 rounded bg-white/[0.05] hover:bg-white/[0.12] text-zinc-400 hover:text-white inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center justify-between w-full text-[11px] text-zinc-400">
+              <span className="truncate">AI Ready · Live progress &amp; real-time screen results appear here</span>
+              <span className="hidden sm:inline font-mono text-[10px] text-zinc-500 shrink-0">
+                {activeModelName}
+              </span>
+            </div>
+          )}
+        </div>
 
         {/* Toggle Full Copilot Chat Drawer */}
         <button
