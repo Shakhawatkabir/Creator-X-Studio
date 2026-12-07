@@ -322,7 +322,7 @@ export function BottomDock({
         <nav
           role="tablist"
           aria-label="Studio Workflow Dock"
-          className="flex items-stretch justify-center overflow-x-auto h-full mx-auto gap-0.5"
+          className="flex items-stretch justify-center overflow-x-auto h-full min-w-0 gap-0.5"
         >
           {DOCK_PAGES.map((page, idx) => {
             const Icon = page.icon;
@@ -424,7 +424,7 @@ export function BottomDock({
             title="Toggle AI Director Panel (Ctrl+J)"
           >
             <Sparkles className="w-3.5 h-3.5 text-[#FCA5A5]" />
-            <span className="hidden md:inline font-semibold">AI Panel</span>
+            <span className="hidden xl:inline font-semibold">AI Panel</span>
           </button>
 
           <button
@@ -433,7 +433,7 @@ export function BottomDock({
             title="Open Agent Control Center — AI Production Workforce OS"
           >
             <Bot className="w-3.5 h-3.5 text-[#F04B5B]" />
-            <span className="hidden md:inline">Agents</span>
+            <span className="hidden xl:inline">Agents</span>
             {(activeWfCount > 0 || pendingWfApprovals > 0) && (
               <span className="px-1 py-0.5 rounded bg-[#F04B5B] text-white font-mono text-[9px] leading-none">
                 {pendingWfApprovals > 0 ? `${pendingWfApprovals}!` : activeWfCount}

@@ -1831,7 +1831,7 @@ export function VideoStudioPage() {
                 </div>
 
                 {/* Player Transport Bar */}
-                <div className="h-10 px-3 border-t border-[#292929] flex items-center justify-between gap-2">
+                <div className="min-h-[42px] py-1.5 px-3 border-t border-[#292929] flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={togglePlay}
@@ -1862,7 +1862,7 @@ export function VideoStudioPage() {
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <div className="inline-flex items-center rounded-md bg-[#222222] border border-[#292929] px-1">
                       <button
                         onClick={() => setPreviewZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}

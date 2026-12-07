@@ -953,7 +953,7 @@ export function StoryboardPage() {
                       </div>
 
                       {!collapsed && (
-                        <div className="p-3.5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                        <div className="p-3.5 grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3.5">
                           {shots.map((scene) => {
                             const active = selectedScene?.id === scene.id;
                             const badge = getStatusBadge(scene.approvalStatus);

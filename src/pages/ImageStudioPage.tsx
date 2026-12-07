@@ -1148,7 +1148,7 @@ export function ImageStudioPage() {
                   selectedScene.endFrame.prompt ||
                   `Matched ending pose & frame settlement keeping identical lighting, set, and character identity from First Frame: ${selectedScene.startFrame.prompt || selectedScene.visualPrompt || selectedScene.title}`;
                 return (
-                  <div className="grid grid-cols-1 lg:grid-cols-[1fr_220px_1fr] gap-3 flex-1 items-start">
+                  <div className="grid grid-cols-1 xl:grid-cols-[1fr_210px_1fr] gap-3 flex-1 items-start">
                     {/* LEFT: Locked First Frame A */}
                     <div className="rounded-lg bg-[#1C1C1C] border border-[#292929] overflow-hidden flex flex-col">
                       <div className="px-3 py-2 border-b border-[#292929] flex items-center justify-between text-[11px]">

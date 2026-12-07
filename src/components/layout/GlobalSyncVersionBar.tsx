@@ -98,7 +98,7 @@ export function GlobalSyncVersionBar({
   return (
     <>
       {/* Unified Studio Control, Timecode & Pipeline Sync Bar */}
-      <div className="h-9 shrink-0 border-b border-white/[0.08] lg-glass-soft px-3 flex items-center justify-between gap-2 text-xs select-none z-20">
+      <div className="h-9 shrink-0 border-b border-white/[0.08] lg-glass-soft px-3 flex items-center justify-between gap-2 text-xs select-none z-30">
         {/* LEFT: Undo/Redo, Projects, Project Setup & Editable Title */}
         <div className="flex items-center gap-1.5 min-w-0">
           <button
@@ -122,7 +122,7 @@ export function GlobalSyncVersionBar({
 
           <button
             onClick={onOpenProjects}
-            className="h-6 px-2 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[10.5px] font-medium text-zinc-200 hover:text-white inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+            className="h-6 px-2 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[10.5px] font-medium text-zinc-200 hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0"
             title="Projects / Home Manager"
           >
             <FolderKanban className="w-3 h-3 text-[#F04B5B]" />
@@ -131,7 +131,7 @@ export function GlobalSyncVersionBar({
 
           <button
             onClick={onOpenProjectSettings}
-            className="hidden xl:inline-flex items-center gap-1 h-6 px-2 rounded-md bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[10.5px] text-zinc-300 hover:text-white cursor-pointer shrink-0"
+            className="hidden xl:inline-flex items-center gap-1 h-6 px-2 rounded-md bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[10.5px] text-zinc-300 hover:text-white whitespace-nowrap cursor-pointer shrink-0"
             title="Video Project Settings (Format, Frame Rate, Color & Audio)"
           >
             <SlidersHorizontal className="w-3 h-3 text-zinc-400" />
@@ -141,13 +141,13 @@ export function GlobalSyncVersionBar({
           <input
             value={project.title}
             onChange={(e) => updateProjectMeta({ title: e.target.value })}
-            className="bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.08] text-[11.5px] font-semibold text-white/95 focus:outline-none px-2 h-6 rounded-md border border-white/[0.08] focus:border-[#F04B5B]/60 w-32 sm:w-40 lg:w-44 truncate transition-all"
+            className="bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.08] text-[11.5px] font-semibold text-white/95 focus:outline-none px-2 h-6 rounded-md border border-white/[0.08] focus:border-[#F04B5B]/60 w-28 sm:w-36 xl:w-44 truncate transition-all"
             title="Click to rename active project"
           />
         </div>
 
         {/* CENTER: Live Synced Timecode + Format Badge + Engine Mode */}
-        <div className="hidden lg:flex items-center gap-2 min-w-0 shrink-0">
+        <div className="hidden xl:flex items-center gap-2 min-w-0 shrink-0">
           <div className="flex items-center gap-2 bg-white/[0.05] border border-white/12 rounded-md px-2.5 py-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] shrink-0">
             <span className="resolve-timecode text-[10.5px] font-semibold text-white">
               {formatTimecode(playheadSec, project.fps)}
@@ -177,7 +177,7 @@ export function GlobalSyncVersionBar({
           )}
 
           <span
-            className={`hidden md:inline-flex items-center gap-1 px-2 h-6 rounded-md border text-[10px] font-medium shrink-0 ${
+            className={`hidden lg:inline-flex items-center gap-1 px-2 h-6 rounded-md border text-[10px] font-medium whitespace-nowrap shrink-0 ${
               currentOutdated || anyOutdated
                 ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
                 : 'bg-emerald-500/12 border-emerald-500/35 text-emerald-200'
@@ -205,7 +205,7 @@ export function GlobalSyncVersionBar({
           {anyOutdated && (
             <button
               onClick={handleGlobalSync}
-              className="h-6 px-2 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-white text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+              className="h-6 px-2 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-white text-[10px] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shrink-0"
               title="Propagate Idea & Cast changes downstream non-destructively"
             >
               <RefreshCw className="w-2.5 h-2.5" />
@@ -215,7 +215,7 @@ export function GlobalSyncVersionBar({
 
           <button
             onClick={handleCreateSnapshot}
-            className="h-6 px-2 rounded bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-[10px] text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
+            className="h-6 px-2 rounded bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-[10px] text-zinc-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
             title="Save an immutable snapshot version of all modules"
           >
             <BookmarkPlus className="w-3 h-3 text-[#F04B5B]" />
@@ -225,7 +225,7 @@ export function GlobalSyncVersionBar({
           <div ref={dropdownRef} className="relative">
             <button
               onClick={() => setHistoryOpen((v) => !v)}
-              className="h-6 px-2 rounded bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-[10px] font-mono text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
+              className="h-6 px-2 rounded bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-[10px] font-mono text-zinc-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
               title="Open Pipeline Version History & Rollback"
             >
               <History className="w-3 h-3 text-cyan-300" />
@@ -287,11 +287,12 @@ export function GlobalSyncVersionBar({
 
           <button
             onClick={() => setGalleryOpen(true)}
-            className="h-6 px-2.5 rounded bg-white/[0.06] hover:bg-white/[0.14] border border-white/12 text-[10.5px] text-white font-medium inline-flex items-center gap-1 cursor-pointer"
+            className="h-6 px-2.5 rounded bg-white/[0.06] hover:bg-white/[0.14] border border-white/12 text-[10.5px] text-white font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shrink-0"
             title="Open Unified Media Gallery with Project/Scene/Shot filters"
           >
             <Layers className="w-3 h-3 text-[#F04B5B]" />
-            <span>Media Gallery ({(project.mediaLibrary ?? []).length})</span>
+            <span className="2xl:hidden">Gallery ({(project.mediaLibrary ?? []).length})</span>
+            <span className="hidden 2xl:inline">Media Gallery ({(project.mediaLibrary ?? []).length})</span>
           </button>
         </div>
       </div>

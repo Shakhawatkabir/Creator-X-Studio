@@ -1214,7 +1214,7 @@ export function CharacterPage() {
             <div className="max-w-6xl mx-auto space-y-5">
               {/* Modular Character & Asset Cards + Pinned Synced Requirements Side Panel */}
               {castTab === 'cast' && (
-                <section className="grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-4 items-start">
+                <section className="grid grid-cols-1 2xl:grid-cols-[1fr_270px] gap-4 items-start">
                   {/* Modular Cast Cards (4 Angles: Front, Side, Back, Close-Up + Wardrobe + Visual Lock) */}
                   <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1238,9 +1238,9 @@ export function CharacterPage() {
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                       {project.characters.map((ch) => {
-                        const activeCard = selectedChar.id === ch.id;
+                        const activeCard = selectedChar?.id === ch.id;
                         const isHardLocked = ch.lockLevel === 'hard';
                         const angles: { label: string; url?: string }[] = [
                           { label: 'Front', url: ch.turnaround?.front || ch.upscaledImageUrl || ch.referenceImageUrl },
