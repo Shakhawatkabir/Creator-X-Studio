@@ -426,6 +426,8 @@ export interface GenerateAIImageOptions {
   aspectRatio?: StudioProject['aspectRatio'];
   width?: number;
   height?: number;
+  steps?: number;
+  cfgScale?: number;
   signal?: AbortSignal;
 }
 
@@ -683,6 +685,8 @@ export async function generateAIImage(
           width,
           height,
           seed,
+          steps: options.steps,
+          cfgScale: options.cfgScale,
           referenceImages: validRefs,
         }),
       });
@@ -826,6 +830,8 @@ export async function generateAIImage(
               width,
               height,
               seed,
+              ...(typeof options.steps === 'number' ? { num_inference_steps: options.steps } : {}),
+              ...(typeof options.cfgScale === 'number' ? { guidance_scale: options.cfgScale } : {}),
             },
           }),
         });
@@ -1255,4 +1261,96 @@ export async function upscaleImageLocal(
   }
 
   throw new Error('Local Upscayl-NCNN engine unavailable.');
+}
+
+export interface KeyframePairVLMResult {
+  status: 'checked' | 'unavailable' | 'error';
+  model?: string;
+  summary: string;
+}
+
+/**
+ * Real VLM visual continuity inspection comparing First Frame (A) vs Last Frame (B).
+ * Never fabricates visual scores when Vision credentials/URLs are unavailable.
+ */
+export async function inspectKeyframePairWithVLM(
+  startSource: string | undefined,
+  endSource: string | undefined,
+  shotLabel: string,
+  settings: EngineSettings
+): Promise<KeyframePairVLMResult> {
+  if (!startSource || !endSource) {
+    return {
+      status: 'unavailable',
+      summary: 'Both First Frame (A) and Last Frame (B) are required before running visual continuity inspection.',
+    };
+  }
+  const { key: orKey } = resolveOpenRouterKey(settings);
+  if (!orKey) {
+    return {
+      status: 'unavailable',
+      summary:
+        'OpenRouter Vision credentials are not configured in active Engine Settings; deterministic readiness checks remain shown above.',
+    };
+  }
+
+  const [startUrl, endUrl] = await Promise.all([
+    resolveMediaSourceToDataUrl({ url: startSource }),
+    resolveMediaSourceToDataUrl({ url: endSource }),
+  ]);
+
+  if (!startUrl || !endUrl) {
+    return {
+      status: 'unavailable',
+      summary: 'Unable to resolve local blob frames into Vision-compatible payloads for inspection.',
+    };
+  }
+
+  try {
+    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${orKey}`,
+        'X-Title': 'Creator X Studio VLM Continuity Check',
+      },
+      body: JSON.stringify({
+        model: 'nvidia/nemotron-3.5-super-vl:free',
+        messages: [
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'text',
+                text: `Compare these two sequential keyframes for shot "${shotLabel}" (Frame A start -> Frame B end). Briefly verify in 3 crisp bullet points: (1) character face/wardrobe consistency, (2) background/lighting continuity, and (3) any visual discontinuity risking video interpolation morphing.`,
+              },
+              { type: 'image_url', image_url: { url: startUrl } },
+              { type: 'image_url', image_url: { url: endUrl } },
+            ],
+          },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      return {
+        status: 'error',
+        summary: `Vision provider returned HTTP ${res.status}. Try again later or verify API quota.`,
+      };
+    }
+    const json = await res.json();
+    const content = json?.choices?.[0]?.message?.content?.trim();
+    if (!content) {
+      return { status: 'error', summary: 'Vision provider returned an empty analysis.' };
+    }
+    return {
+      status: 'checked',
+      model: 'nvidia/nemotron-3.5-super-vl:free',
+      summary: content,
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      summary: err instanceof Error ? err.message : 'Vision request failed.',
+    };
+  }
 }

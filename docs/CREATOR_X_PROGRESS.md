@@ -139,3 +139,20 @@
   - `npm.cmd test`: **31 / 31 passed** (`36.22s`)
   - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.09s`)
 - **Next:** Phase 07 — Studio 04 Image Studio Completion (replace heuristic `continuityScore`, real VLM/checklist readiness, batch variations & provider-supported parameters, First+Last interpolation card).
+
+---
+
+## Phase 07 — Studio 04 · Image Studio Completion
+- **Date:** 2026-12-09
+- **Status:** Implemented & Verified (`DevToolsActivePort` browser environment blocker remains unchanged)
+- **Implemented:**
+  - Replaced the heuristic `continuityScore` (`45+35+10+10`) formula in `src/services/promptInheritance.ts` (`validatePairedKeyframes`) with a deterministic 5-check readiness checklist (`readinessStatus: 'incomplete' | 'paired' | 'upscaled_signed_off'`, `checklist[]`) and updated both `ImageStudioPage.tsx` and `VideoStudioPage.tsx` with zero invented percentage scores.
+  - Added real multi-frame VLM inspection `inspectKeyframePairWithVLM` in `src/services/aiEngine.ts` (uses configured OpenRouter Vision credentials when available, or returns an explicit `unavailable` status without fabricating analysis).
+  - Wired provider-supported generation parameters (`steps`, `cfgScale`, and sequential `1x / 2x / 4x` variation generation stored non-destructively in `appendSceneFrameVersion`) across `ImageStudioPage.tsx`, `src/services/aiEngine.ts` (ComfyUI + Hugging Face), and `server/index.mjs` (`/api/image/generate`).
+  - Upgraded the Compare view in `ImageStudioPage.tsx` into a synchronized `First + Last Flow` interpolation bridge with VLM inspection and direct `Send Paired A+B to Video` handoff.
+  - Updated Test 23 and added Test 32 in `tests/workflowAndSecurity.test.ts`.
+- **Verification Results:**
+  - `npx.cmd tsc -b --force`: **0 errors**
+  - `npm.cmd test`: **32 / 32 passed** (`36.30s`)
+  - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.25s`)
+- **Next:** Phase 08 — Studio 05 Video Studio Completion (provider-filtered models/params, frame-step/speed/scrub/fullscreen player controls, real final-frame `<canvas>` capture for Extend Clip, Video Agent).

@@ -1608,7 +1608,8 @@ test('23. End-to-End Pipeline Sync, Snapshots, Prompt Inheritance, Paired Keyfra
     });
     assert.equal(completeGate.readyForVideo, true);
     assert.equal(completeGate.isUpscaled, true);
-    assert.equal(completeGate.continuityScore, 100);
+    assert.equal(completeGate.readinessStatus, 'upscaled_signed_off');
+    assert.equal(completeGate.checklist.filter((c) => c.passed).length, 5);
 
     // 4. Snapshot create & non-destructive rollback
     const snap = useStudioStore.getState().createPipelineSnapshot('Before Risky Rewrite', 'brainstorm');
@@ -2204,4 +2205,30 @@ test('31. Phase 06: Board Scene CRUD, shot prompt revision preservation, incompl
   } finally {
     useStudioStore.getState().importProjectJson(beforeProject);
   }
+});
+
+test('32. Phase 07: Zero invented continuityScore, honest VLM continuity fallback, batch variations & First+Last flow', async () => {
+  const { inspectKeyframePairWithVLM } = await import('../src/services/aiEngine');
+  const piSrc = await fs.readFile(path.join(process.cwd(), 'src/services/promptInheritance.ts'), 'utf8');
+  assert.equal(/continuityScore/.test(piSrc), false, 'Heuristic continuityScore must not exist');
+
+  // Without OpenRouter Vision key, inspectKeyframePairWithVLM never fabricates results
+  const unavailable = await inspectKeyframePairWithVLM(
+    'https://example.com/a.png',
+    'https://example.com/b.png',
+    'SH-01 Test',
+    {
+      ...useStudioStore.getState().engineSettings,
+      mode: 'web-free',
+      openrouterApiKey: '',
+    }
+  );
+  assert.equal(unavailable.status, 'unavailable');
+  assert.match(unavailable.summary, /OpenRouter Vision credentials/i);
+
+  const imgPageSrc = await fs.readFile(path.join(process.cwd(), 'src/pages/ImageStudioPage.tsx'), 'utf8');
+  assert.ok(imgPageSrc.includes('First + Last Flow'));
+  assert.ok(imgPageSrc.includes('Inspect Continuity (VLM)'));
+  assert.ok(imgPageSrc.includes('Send Paired A+B to Video'));
+  assert.ok(imgPageSrc.includes('CFG Guidance'));
 });

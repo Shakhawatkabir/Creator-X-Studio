@@ -33,9 +33,11 @@ import { ShotSyncBadge } from '../components/ui/ShotSyncBadge';
 import {
   formatGenerationError,
   generateAIImage,
+  inspectKeyframePairWithVLM,
   upscaleImageLocal,
   type FormattedGenerationError,
   type ImageReferenceInput,
+  type KeyframePairVLMResult,
 } from '../services/aiEngine';
 import { GenerationErrorBanner } from '../components/ui/GenerationErrorBanner';
 import { UPSCAYL_MODELS } from '../services/upscaylEngine';
@@ -84,9 +86,16 @@ export function ImageStudioPage() {
   } = useStudioStore();
 
   const [leftOpen, setLeftOpen] = useState(false);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
+  );
   const [leftWidth, setLeftWidth] = useState(252);
   const [rightWidth, setRightWidth] = useState(336);
+  const [variationCount, setVariationCount] = useState<1 | 2 | 4>(1);
+  const [steps, setSteps] = useState<number>(22);
+  const [cfgScale, setCfgScale] = useState<number>(7);
+  const [vlmChecking, setVlmChecking] = useState(false);
+  const [vlmResult, setVlmResult] = useState<KeyframePairVLMResult | null>(null);
 
   const [activeSlot, setActiveSlot] = useState<SlotKey>('startFrame');
   const [stageMode, setStageMode] = useState<StageMode>('single');
@@ -342,47 +351,57 @@ export function ImageStudioPage() {
       [slot]: { ...scene[slot], prompt: rawPrompt, status: 'generating' },
     });
     try {
-      const genRes = await generateAIImage(
-        fullPrompt,
-        {
-          model: modelName,
-          negativePrompt,
-          referenceImages: refsForGen,
-          seed,
-          aspectRatio,
-          signal: controller.signal,
-        },
-        engineSettings
-      );
-      const { mediaId, url } = await persistImageSourceToVault(
-        genRes.imageUrl,
-        `scene-${scene.order}-${slot}-${genRes.seedUsed}.png`
-      );
-      setShowUpscaleCompare(false);
-      updateScene(scene.id, {
-        [slot]: {
-          prompt: rawPrompt,
-          imageUrl: url,
+      const count = customPrompt ? 1 : variationCount;
+      let latestResult: { imageUrl: string; mediaId?: string; url: string; modelUsed: string; seedUsed: number } | null = null;
+      for (let i = 0; i < count; i++) {
+        const iterSeed = seed + i;
+        const genRes = await generateAIImage(
+          fullPrompt,
+          {
+            model: modelName,
+            negativePrompt,
+            referenceImages: refsForGen,
+            seed: iterSeed,
+            aspectRatio,
+            steps,
+            cfgScale,
+            signal: controller.signal,
+          },
+          engineSettings
+        );
+        const { mediaId, url } = await persistImageSourceToVault(
+          genRes.imageUrl,
+          `scene-${scene.order}-${slot}-${genRes.seedUsed}.png`
+        );
+        appendSceneFrameVersion(scene.id, {
+          slot,
+          url,
           mediaId,
-          upscaledUrl: undefined,
-          upscaledMediaId: undefined,
-          status: 'ready',
-        },
-      });
-      appendSceneFrameVersion(scene.id, {
-        slot,
-        url,
-        mediaId,
-        prompt: rawPrompt,
-        model: genRes.modelUsed,
-        seed: genRes.seedUsed,
-        source: 'generated',
-      });
-      updateGenerationTask(taskId, { status: 'completed', model: genRes.modelUsed });
-      setGenerationError(null);
-      flash(
-        `Generated ${slot === 'startFrame' ? 'Start Frame A' : 'End Frame B'} via ${genRes.modelUsed}.`
-      );
+          prompt: rawPrompt,
+          model: genRes.modelUsed,
+          seed: genRes.seedUsed,
+          source: 'generated',
+        });
+        latestResult = { imageUrl: genRes.imageUrl, mediaId, url, modelUsed: genRes.modelUsed, seedUsed: genRes.seedUsed };
+      }
+      if (latestResult) {
+        setShowUpscaleCompare(false);
+        updateScene(scene.id, {
+          [slot]: {
+            prompt: rawPrompt,
+            imageUrl: latestResult.url,
+            mediaId: latestResult.mediaId,
+            upscaledUrl: undefined,
+            upscaledMediaId: undefined,
+            status: 'ready',
+          },
+        });
+        updateGenerationTask(taskId, { status: 'completed', model: latestResult.modelUsed });
+        setGenerationError(null);
+        flash(
+          `Generated ${count > 1 ? `${count} variations for ` : ''}${slot === 'startFrame' ? 'Start Frame A' : 'End Frame B'} via ${latestResult.modelUsed}.`
+        );
+      }
     } catch (err) {
       const isCancelled = (err as Error)?.name === 'AbortError';
       const formatted = isCancelled ? null : formatGenerationError(err);
@@ -1216,40 +1235,50 @@ export function ImageStudioPage() {
                       </div>
                     </div>
 
-                    {/* CENTER: Continuity Lock Indicator */}
+                    {/* CENTER: First -> Last Interpolation Flow Card & Continuity Verification */}
                     <div className="rounded-lg bg-[#181818] border border-[#292929] p-3 space-y-2.5 self-center w-full">
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="text-[10px] font-mono uppercase tracking-wider text-[#A1A1AA]">
-                          Continuity Bridge
+                          First + Last Flow
                         </span>
                         <span
                           className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
-                            kfCheck.readyForVideo
+                            kfCheck.readinessStatus === 'upscaled_signed_off'
                               ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                              : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                              : kfCheck.readinessStatus === 'paired'
+                                ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200'
+                                : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
                           }`}
                         >
-                          {kfCheck.continuityScore}%
+                          {kfCheck.readinessStatus === 'upscaled_signed_off'
+                            ? 'Signed Off'
+                            : kfCheck.readinessStatus === 'paired'
+                              ? 'Pair Ready'
+                              : 'Incomplete'}
                         </span>
                       </div>
 
+                      <div className="p-2 rounded bg-[#141414] border border-[#262626] text-[10px] text-zinc-300 space-y-0.5">
+                        <div className="font-mono text-[#FCA5A5]">
+                          A &rarr; B Interpolation Bridge
+                        </div>
+                        <div className="text-zinc-400">
+                          {selectedScene.durationSec}s · {selectedScene.cameraMove}
+                        </div>
+                      </div>
+
                       <div className="flex flex-col gap-1 text-[10px]">
-                        <div className="flex items-center justify-between px-2 py-1 rounded bg-[#141414] border border-[#262626]">
-                          <span className="text-[#A1A1AA]">Start A Anchor</span>
-                          <span className={kfCheck.hasFirst ? 'text-emerald-300 font-medium' : 'text-amber-300'}>
-                            {kfCheck.hasFirst ? 'Ready' : 'Missing'}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between px-2 py-1 rounded bg-[#141414] border border-[#262626]">
-                          <span className="text-[#A1A1AA]">End B Target</span>
-                          <span className={kfCheck.hasLast ? 'text-emerald-300 font-medium' : 'text-amber-300'}>
-                            {kfCheck.hasLast ? 'Ready' : 'Missing'}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between px-2 py-1 rounded bg-[#141414] border border-[#262626]">
-                          <span className="text-[#A1A1AA]">Ref Conditioning</span>
-                          <span className="text-zinc-200">{kfCheck.hasFirst ? 'A -> B Locked' : 'Pending A'}</span>
-                        </div>
+                        {kfCheck.checklist.slice(0, 4).map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between px-2 py-1 rounded bg-[#141414] border border-[#262626]"
+                          >
+                            <span className="text-[#A1A1AA] truncate">{item.label}</span>
+                            <span className={item.passed ? 'text-emerald-300 font-medium shrink-0' : 'text-amber-300 shrink-0'}>
+                              {item.passed ? 'Yes' : 'No'}
+                            </span>
+                          </div>
+                        ))}
                       </div>
 
                       {kfCheck.warnings.length > 0 && (
@@ -1264,6 +1293,39 @@ export function ImageStudioPage() {
                       )}
 
                       <button
+                        type="button"
+                        onClick={async () => {
+                          if (vlmChecking) return;
+                          setVlmChecking(true);
+                          const res = await inspectKeyframePairWithVLM(
+                            startImg,
+                            endImg,
+                            selectedScene.title,
+                            engineSettings
+                          );
+                          setVlmResult(res);
+                          setVlmChecking(false);
+                        }}
+                        disabled={vlmChecking || !startImg || !endImg}
+                        className="w-full h-7 px-2 rounded bg-[#222222] hover:bg-[#292929] border border-white/10 text-[10.5px] text-cyan-200 disabled:opacity-40 cursor-pointer"
+                      >
+                        {vlmChecking ? 'Inspecting via VLM...' : 'Inspect Continuity (VLM)'}
+                      </button>
+
+                      {vlmResult && (
+                        <div
+                          className={`p-2 rounded border text-[10px] whitespace-pre-wrap leading-relaxed max-h-28 overflow-y-auto ${
+                            vlmResult.status === 'checked'
+                              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-100'
+                              : 'bg-white/[0.04] border-white/10 text-zinc-300'
+                          }`}
+                        >
+                          {vlmResult.summary}
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
                         onClick={() =>
                           updateScene(selectedScene.id, {
                             keyframesSignedOff: !selectedScene.keyframesSignedOff,
@@ -1281,6 +1343,22 @@ export function ImageStudioPage() {
                           <Unlock className="w-3.5 h-3.5 text-[#A1A1AA]" />
                         )}
                         <span>{selectedScene.keyframesSignedOff ? 'Pair Signed Off' : 'Sign Off Pair'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!kfCheck.readyForVideo}
+                        onClick={() => {
+                          setStageApproval('images', true, 'Paired A+B keyframes validated & signed off');
+                          handoffToPage(
+                            'video',
+                            `Paired keyframes A+B ready for ${selectedScene.title} interpolation`
+                          );
+                        }}
+                        className="w-full h-7 px-2.5 rounded bg-[#F04B5B] hover:bg-[#DC2626] disabled:opacity-40 text-[10.5px] font-semibold text-white inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Video className="w-3 h-3" />
+                        <span>Send Paired A+B to Video</span>
                       </button>
                     </div>
 
@@ -1811,24 +1889,81 @@ export function ImageStudioPage() {
                   </div>
                 )}
 
-                {/* Seed */}
-                <div className="space-y-1">
+                {/* Seed & Provider Parameters */}
+                <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="text-[11px] text-[#A1A1AA]">Seed</label>
+                    <label className="text-[11px] text-[#A1A1AA]">Seed &amp; Batch Variations</label>
                     <button
+                      type="button"
                       onClick={() => setSeed(Math.floor(Math.random() * 900000) + 100000)}
-                      className="text-[10px] text-[#FCA5A5] hover:underline inline-flex items-center gap-1"
+                      className="text-[10px] text-[#FCA5A5] hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
                       <RefreshCw className="w-2.5 h-2.5" />
                       Randomize
                     </button>
                   </div>
-                  <input
-                    type="number"
-                    value={seed}
-                    onChange={(e) => setSeed(Number(e.target.value) || 100000)}
-                    className="w-full h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] font-mono text-[#F4F4F5]"
-                  />
+                  <div className="grid grid-cols-[1fr_auto] gap-1.5">
+                    <input
+                      type="number"
+                      value={seed}
+                      onChange={(e) => setSeed(Number(e.target.value) || 100000)}
+                      className="w-full h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] font-mono text-[#F4F4F5]"
+                    />
+                    <div className="flex items-center gap-1">
+                      {([1, 2, 4] as const).map((cnt) => (
+                        <button
+                          type="button"
+                          key={cnt}
+                          onClick={() => setVariationCount(cnt)}
+                          className={`h-8 px-2 rounded text-[11px] font-mono border cursor-pointer ${
+                            variationCount === cnt
+                              ? 'border-[#F04B5B] bg-[#F04B5B]/20 text-white'
+                              : 'border-[#292929] bg-[#222222] text-zinc-400'
+                          }`}
+                        >
+                          {cnt}x
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {(engineSettings.mode !== 'web-free' || Boolean(engineSettings.huggingfaceToken.trim())) ? (
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] text-[#A1A1AA]">
+                          <span>Steps</span>
+                          <span className="font-mono text-white">{steps}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={10}
+                          max={50}
+                          step={2}
+                          value={steps}
+                          onChange={(e) => setSteps(Number(e.target.value))}
+                          className="w-full accent-[#F04B5B]"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] text-[#A1A1AA]">
+                          <span>CFG Guidance</span>
+                          <span className="font-mono text-white">{cfgScale.toFixed(1)}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={1}
+                          max={15}
+                          step={0.5}
+                          value={cfgScale}
+                          onChange={(e) => setCfgScale(Number(e.target.value))}
+                          className="w-full accent-[#F04B5B]"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[10px] text-zinc-500">
+                      Steps &amp; CFG Guidance unlock with Local ComfyUI or Hugging Face provider keys.
+                    </p>
+                  )}
                 </div>
 
                 {/* Generate CTAs */}

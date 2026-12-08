@@ -1691,8 +1691,8 @@ export function VideoStudioPage() {
                           )}
                           <span>
                             {kfGate.readyForVideo
-                              ? `Paired Gate Ready · ${kfGate.continuityScore}%`
-                              : `Gate Warning · ${kfGate.continuityScore}%`}
+                              ? `Paired Gate Ready · ${kfGate.checklist.filter((c) => c.passed).length}/${kfGate.checklist.length} checks`
+                              : `Gate Warning · ${kfGate.checklist.filter((c) => c.passed).length}/${kfGate.checklist.length} checks`}
                           </span>
                         </span>
                       </div>

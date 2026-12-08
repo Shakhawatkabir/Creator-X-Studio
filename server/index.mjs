@@ -689,6 +689,8 @@ async function runComfyTxt2Img({
   width,
   height,
   seed,
+  steps,
+  cfgScale,
   referenceImages,
   checkpoint,
 }) {
@@ -761,8 +763,8 @@ async function runComfyTxt2Img({
       class_type: 'KSampler',
       inputs: {
         seed: numericSeed,
-        steps: 22,
-        cfg: 7.0,
+        steps: Math.max(4, Math.min(80, Math.round(Number(steps) || 22))),
+        cfg: Math.max(1, Math.min(20, Number(cfgScale) || 7.0)),
         sampler_name: 'euler',
         scheduler: 'normal',
         denoise,
@@ -1465,6 +1467,8 @@ const server = http.createServer(async (req, res) => {
         width: body.width,
         height: body.height,
         seed: body.seed,
+        steps: body.steps,
+        cfgScale: body.cfgScale,
         referenceImages: body.referenceImages,
         checkpoint: body.checkpoint,
       });

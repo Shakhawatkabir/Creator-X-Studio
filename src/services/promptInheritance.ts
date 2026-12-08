@@ -6,12 +6,19 @@ export interface InheritedShotPromptResult {
   lockedCharacterSeeds: number[];
 }
 
+export interface PairedKeyframeCheckItem {
+  id: string;
+  label: string;
+  passed: boolean;
+}
+
 export interface PairedKeyframeValidation {
   readyForVideo: boolean;
   hasFirst: boolean;
   hasLast: boolean;
   isUpscaled: boolean;
-  continuityScore: number;
+  readinessStatus: 'incomplete' | 'paired' | 'upscaled_signed_off';
+  checklist: PairedKeyframeCheckItem[];
   warnings: string[];
 }
 
@@ -106,26 +113,37 @@ export function validatePairedKeyframes(scene: SceneItem): PairedKeyframeValidat
   const hasFirst = Boolean(scene.startFrame.upscaledUrl || scene.startFrame.imageUrl);
   const hasLast = Boolean(scene.endFrame.upscaledUrl || scene.endFrame.imageUrl);
   const isUpscaled = Boolean(scene.startFrame.upscaledUrl || scene.endFrame.upscaledUrl);
+  const hasLocation = Boolean(scene.location?.trim());
+  const isSignedOff = Boolean(scene.keyframesSignedOff);
 
   const warnings: string[] = [];
   if (!hasFirst) warnings.push('Missing First Frame (A) — generate in Storyboard or Image Studio.');
   if (!hasLast) warnings.push('Missing Matched Last Frame (B) — generate in Image Studio Bridge for locked start-to-end motion.');
   if (!isUpscaled && hasFirst) warnings.push('Frames not yet 2x/4x upscaled — optional 4K prep recommended.');
-  if (!scene.location) warnings.push('Consistent Background location not specified.');
+  if (!hasLocation) warnings.push('Consistent Background location not specified.');
 
-  let score = 0;
-  if (hasFirst) score += 45;
-  if (hasLast) score += 35;
-  if (isUpscaled) score += 10;
-  if (scene.keyframesSignedOff) score += 10;
-  else if (hasFirst && hasLast && scene.location) score += 5;
+  const checklist: PairedKeyframeCheckItem[] = [
+    { id: 'first', label: 'Start Keyframe (A) generated', passed: hasFirst },
+    { id: 'last', label: 'End Keyframe (B) matched', passed: hasLast },
+    { id: 'location', label: 'Consistent background location specified', passed: hasLocation },
+    { id: 'upscaled', label: '2x/4x upscaled plate prepared', passed: isUpscaled },
+    { id: 'signed_off', label: 'Pair reviewed & signed off', passed: isSignedOff },
+  ];
+
+  const readyForVideo = hasFirst && hasLast;
+  const readinessStatus: PairedKeyframeValidation['readinessStatus'] = !readyForVideo
+    ? 'incomplete'
+    : isUpscaled && isSignedOff
+      ? 'upscaled_signed_off'
+      : 'paired';
 
   return {
-    readyForVideo: hasFirst && hasLast,
+    readyForVideo,
     hasFirst,
     hasLast,
     isUpscaled,
-    continuityScore: Math.min(100, score),
+    readinessStatus,
+    checklist,
     warnings,
   };
 }
