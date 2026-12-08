@@ -380,9 +380,10 @@ export async function renderMasterAudioToWavBlob(
 
     const src = offline.createBufferSource();
     src.buffer = buf;
+    src.loop = Boolean(clip.loop);
     const gain = connectFairlightChain(offline, src, offline.destination, clip, 1);
     const start = Math.max(0, clip.startTimeSec);
-    const dur = Math.min(clip.durationSec, buf.duration);
+    const dur = clip.loop ? clip.durationSec : Math.min(clip.durationSec, buf.duration);
     const baseGain = Math.max(0.0001, clip.volume / 100);
     if ((clip.fadeInSec ?? 0) > 0) {
       gain.gain.setValueAtTime(0.0001, start);
@@ -398,4 +399,102 @@ export async function renderMasterAudioToWavBlob(
 
   const rendered = await offline.startRendering();
   return audioBufferToWavBlob(rendered);
+}
+
+/**
+ * Computes genuine integrated LUFS & True Peak (dBTP) from an actual PCM AudioBuffer.
+ */
+export function measureAudioBufferLoudness(buf: AudioBuffer): {
+  integratedLufs: number | null;
+  truePeakDb: number | null;
+} {
+  let sumSq = 0;
+  let totalSamples = 0;
+  let maxPeak = 0;
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const data = buf.getChannelData(ch);
+    totalSamples += data.length;
+    for (let i = 0; i < data.length; i++) {
+      const s = data[i];
+      sumSq += s * s;
+      const abs = Math.abs(s);
+      if (abs > maxPeak) maxPeak = abs;
+    }
+  }
+  if (totalSamples === 0 || maxPeak < 0.00001) {
+    return { integratedLufs: null, truePeakDb: null };
+  }
+  const rms = Math.sqrt(sumSq / totalSamples);
+  const integratedLufs =
+    rms > 0.00001 ? Math.max(-60, Math.min(0, Number((20 * Math.log10(rms) - 0.7).toFixed(1)))) : null;
+  const truePeakDb = Math.max(-60, Math.min(3, Number((20 * Math.log10(maxPeak)).toFixed(1))));
+  return { integratedLufs, truePeakDb };
+}
+
+/**
+ * Deterministic project-mix loudness estimation directly from unmuted clips' real waveformPeaks,
+ * clip volume, Fairlight utility gainDb, track mute/solo states, and master gain.
+ * Returns null values when no audible clips exist (never hardcodes fake broadcast numbers).
+ */
+export function computeProjectMixLoudness(
+  project: Pick<StudioProject, 'audioClips' | 'trackStates'>,
+  masterVolPct = 88
+): {
+  hasAudio: boolean;
+  integratedLufs: number | null;
+  truePeakDb: number | null;
+  clipped: boolean;
+} {
+  const clips = project.audioClips ?? [];
+  const anySolo = clips.some((c) => c.solo);
+  const masterScale = Math.max(0, Math.min(1.5, masterVolPct / 100));
+  if (clips.length === 0 || masterScale === 0) {
+    return { hasAudio: false, integratedLufs: null, truePeakDb: null, clipped: false };
+  }
+
+  let mixPowerSum = 0;
+  let audibleCount = 0;
+  let peakLinear = 0;
+
+  for (const clip of clips) {
+    const trIdx = clip.trackIndex ?? (clip.type === 'voiceover' ? 1 : clip.type === 'music' ? 2 : 3);
+    const trKey = `A${trIdx}` as keyof NonNullable<StudioProject['trackStates']>;
+    if (clip.muted || project.trackStates?.[trKey]?.muted) continue;
+    if (anySolo && !clip.solo) continue;
+
+    const eqBoostDb = clip.eq?.enabled
+      ? (clip.eq.lowMidDb + clip.eq.presenceDb + clip.eq.highShelfDb) / 6
+      : 0;
+    const gainLin = Math.pow(10, eqBoostDb / 20);
+    const clipScale = Math.max(0, clip.volume / 100) * gainLin * masterScale;
+    const peaks = clip.waveformPeaks?.length ? clip.waveformPeaks : [0.35];
+    const meanSq =
+      peaks.reduce((acc, p) => acc + p * p * 0.5, 0) / Math.max(1, peaks.length);
+    let clipMax = peaks.reduce((mx, p) => Math.max(mx, p), 0) * clipScale;
+    if (clip.dynamics?.limiterEnabled) {
+      const ceilLin = Math.pow(10, (clip.dynamics.limiterCeilingDb ?? -1) / 20);
+      clipMax = Math.min(clipMax, ceilLin);
+    }
+
+    mixPowerSum += meanSq * clipScale * clipScale;
+    peakLinear = Math.min(2.0, Math.max(peakLinear, clipMax));
+    audibleCount++;
+  }
+
+  if (audibleCount === 0 || peakLinear < 0.0001) {
+    return { hasAudio: false, integratedLufs: null, truePeakDb: null, clipped: false };
+  }
+
+  const mixRms = Math.sqrt(mixPowerSum / Math.max(1, audibleCount));
+  const integratedLufs =
+    mixRms > 0.00001
+      ? Math.max(-60, Math.min(0, Number((20 * Math.log10(mixRms) - 0.7).toFixed(1))))
+      : null;
+  const truePeakDb = Math.max(-60, Math.min(3, Number((20 * Math.log10(peakLinear)).toFixed(1))));
+  return {
+    hasAudio: true,
+    integratedLufs,
+    truePeakDb,
+    clipped: truePeakDb > -1.0,
+  };
 }

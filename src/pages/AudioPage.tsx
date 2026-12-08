@@ -1,14 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Download,
   Film,
+  History,
   Loader2,
   Mic,
+  Minus,
   Music2,
   Play,
   Plus,
+  Repeat,
   RotateCcw,
+  Scissors,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -20,6 +24,8 @@ import {
   Waves,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
+import { StudioModal } from '../design';
+import { generateAIText } from '../services/aiEngine';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { FairlightChannelProcessor } from '../components/audio/FairlightChannelProcessor';
 import { buildColorGradeFilter, getEffectiveColorGrade } from '../utils/colorFilter';
@@ -27,6 +33,7 @@ import { saveMediaBlob } from '../utils/mediaDb';
 import { bridgeFetch } from '../utils/bridgeClient';
 import {
   buildAutoDuckKeyframes,
+  computeProjectMixLoudness,
   connectFairlightChain,
   extractWaveformPeaksFromBlob,
   generateFallbackPeaks,
@@ -141,6 +148,8 @@ export function AudioPage() {
     addAudioClip,
     updateAudioClip,
     deleteAudioClip,
+    addAudioTrack,
+    removeAudioTrack,
     addMediaAsset,
   } = useStudioStore();
 
@@ -162,15 +171,29 @@ export function AudioPage() {
   useEffect(() => {
     setLoudnessTarget(uiPreferences.defaultLoudnessLufs <= -20 ? '-23' : '-14');
   }, [uiPreferences.defaultLoudnessLufs]);
-  const [liveShortTermLufs, setLiveShortTermLufs] = useState(-48);
-  const [liveIntegratedLufs, setLiveIntegratedLufs] = useState(-14.6);
-  const [liveTruePeak, setLiveTruePeak] = useState(-1.4);
+
+  const [masterVol, setMasterVol] = useState(88);
+  const computedMixLoudness = useMemo(
+    () => computeProjectMixLoudness(project, masterVol),
+    [project.audioClips, project.trackStates, masterVol]
+  );
+  const [liveShortTermLufs, setLiveShortTermLufs] = useState<number | null>(null);
+  const [liveIntegratedLufs, setLiveIntegratedLufs] = useState<number | null>(
+    computedMixLoudness.integratedLufs
+  );
+  const [liveTruePeak, setLiveTruePeak] = useState<number | null>(
+    computedMixLoudness.truePeakDb
+  );
+  const [aiCuesOpen, setAiCuesOpen] = useState(false);
+  const [aiCuesBusy, setAiCuesBusy] = useState(false);
+  const [aiSuggestedCues, setAiSuggestedCues] = useState<
+    Array<{ name: string; category: NonNullable<AudioClipItem['category']>; trackIndex: number; durationSec: number; desc: string }>
+  >([]);
   const [voText, setVoText] = useState(project.scenes[0]?.voiceoverText ?? '');
   const [voRate, setVoRate] = useState(0.96);
   const [musicPrompt, setMusicPrompt] = useState(
     `Cinematic ${project.genre} soundtrack, atmospheric synth, emotional build`
   );
-  const [masterVol, setMasterVol] = useState(88);
   const [recording, setRecording] = useState(false);
   const [recordSec, setRecordSec] = useState(0);
   const [liveVu, setLiveVu] = useState(0);
@@ -193,6 +216,13 @@ export function AudioPage() {
     setMusicPrompt(`Cinematic ${project.genre} soundtrack, atmospheric synth, emotional build`);
     setSelectedClipId(project.audioClips[0]?.id ?? null);
   }, [project.id, project.genre]);
+
+  useEffect(() => {
+    if (!playingClipId) {
+      setLiveIntegratedLufs(computedMixLoudness.integratedLufs);
+      setLiveTruePeak(computedMixLoudness.truePeakDb);
+    }
+  }, [computedMixLoudness, playingClipId]);
 
   const activeAudioClip =
     project.audioClips.find((c) => c.id === selectedClipId) ?? project.audioClips[0];
@@ -342,7 +372,7 @@ export function AudioPage() {
     audioPlayerRef.current = null;
     setPlayingClipId(null);
     setLiveVu(0);
-    setLiveShortTermLufs(-48);
+    setLiveShortTermLufs(null);
   };
 
   useEffect(() => {
@@ -739,6 +769,46 @@ export function AudioPage() {
           </button>
 
           <button
+            type="button"
+            onClick={async () => {
+              setAiCuesOpen(true);
+              if (aiSuggestedCues.length > 0 || aiCuesBusy) return;
+              setAiCuesBusy(true);
+              const shotSummary = project.scenes
+                .slice(0, 6)
+                .map((s) => `S${s.order} (${s.location || 'Set'}, ${s.durationSec}s): ${s.sfxCues || s.description}`)
+                .join(' | ');
+              const baseline = [
+                { name: 'Lead Dialogue / ADR Bed', category: 'dialogue' as const, trackIndex: 1, durationSec: 4, desc: project.scenes[0]?.dialogue || 'Clean booth-quality dialogue pass' },
+                { name: 'Atmospheric Room / Ambience', category: 'ambience' as const, trackIndex: 6, durationSec: 8, desc: `${project.scenes[0]?.location || 'Interior'} spatial ambience bed` },
+                { name: 'Physical Foley Movement Layer', category: 'foley' as const, trackIndex: 5, durationSec: 3, desc: project.scenes[0]?.sfxCues || 'Footsteps, cloth rustle, prop contact' },
+                { name: 'Underscore Dynamic Tension Cue', category: 'music' as const, trackIndex: 2, durationSec: 10, desc: project.scenes[0]?.musicMood || `${project.genre} thematic underscore` },
+              ];
+              try {
+                const reply = await generateAIText(
+                  `For these film scenes (${shotSummary}), suggest 4 sound design layers covering Dialogue/ADR, Ambience, Foley, and Music cue ideas concisely.`,
+                  'You are a Supervising Sound Editor.',
+                  engineSettings,
+                  'chat'
+                );
+                setAiSuggestedCues([
+                  ...baseline.slice(0, 3),
+                  { ...baseline[3], desc: reply.slice(0, 140) },
+                ]);
+              } catch {
+                setAiSuggestedCues(baseline);
+              } finally {
+                setAiCuesBusy(false);
+              }
+            }}
+            className="btn-studio btn-ai btn-pill px-3 py-0.5 text-[10px]"
+            title="AI Audio Agent Sound Design & Foley Cue Suggestions"
+          >
+            <Sparkles className="w-3 h-3" /> AI Sound Cues
+          </button>
+
+          <button
+            type="button"
             onClick={handleAutoDuckMusic}
             className="btn-studio btn-ai btn-pill px-3 py-0.5 text-[10px]"
             title="Automatically lower Music volume whenever Voiceover plays"
@@ -1031,23 +1101,36 @@ export function AudioPage() {
                     <div className="flex items-center justify-between text-zinc-400">
                       <span>BS.1770-4</span>
                       <button
+                        type="button"
                         onClick={() => {
-                          setLiveIntegratedLufs(Number(loudnessTarget) - 0.4);
-                          setLiveTruePeak(-1.4);
+                          const recalc = computeProjectMixLoudness(project, masterVol);
+                          setLiveShortTermLufs(null);
+                          setLiveIntegratedLufs(recalc.integratedLufs);
+                          setLiveTruePeak(recalc.truePeakDb);
                         }}
                         className="text-zinc-500 hover:text-white cursor-pointer"
-                        title="Reset Loudness"
+                        title="Recalculate Mix Loudness from Project Audio Buffers"
                       >
                         <RotateCcw className="w-2.5 h-2.5" />
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[8px]">
                       <span className="text-zinc-500">Short</span>
-                      <span className="text-right text-zinc-200">{playingClipId ? `${liveShortTermLufs.toFixed(1)}` : '-∞'}</span>
+                      <span className="text-right text-zinc-200">
+                        {playingClipId && liveShortTermLufs !== null ? `${liveShortTermLufs.toFixed(1)}` : '-∞'}
+                      </span>
                       <span className="text-zinc-500">Integ</span>
-                      <span className="text-right text-emerald-400 font-bold">{liveIntegratedLufs.toFixed(1)}</span>
+                      <span className="text-right text-emerald-400 font-bold">
+                        {liveIntegratedLufs !== null ? liveIntegratedLufs.toFixed(1) : '-∞'}
+                      </span>
                       <span className="text-zinc-500">TP</span>
-                      <span className={`text-right ${liveTruePeak > -1 ? 'text-rose-400' : 'text-cyan-300'}`}>{liveTruePeak.toFixed(1)}</span>
+                      <span
+                        className={`text-right ${
+                          liveTruePeak !== null && liveTruePeak > -1 ? 'text-rose-400' : 'text-cyan-300'
+                        }`}
+                      >
+                        {liveTruePeak !== null ? liveTruePeak.toFixed(1) : '-∞'}
+                      </span>
                     </div>
                     <div className="flex gap-1 text-[8px]">
                       <button onClick={() => setLoudnessTarget('-14')} className={`flex-1 rounded py-0.5 cursor-pointer ${loudnessTarget === '-14' ? 'bg-cyan-500/25 text-cyan-200' : 'bg-[#121212] text-zinc-500'}`}>-14 Web</button>
@@ -1134,33 +1217,217 @@ export function AudioPage() {
 
           {/* LOWER SIDE-BY-SIDE SPLIT: Fairlight Audio Timeline (Left) + Docked Fairlight Mixer (Right) */}
           <div className="flex-1 flex min-h-0 overflow-hidden">
-            {/* LEFT: Full-Height Multi-Track Fairlight Audio Timeline (Draggable Clip Gain Line + Fade Handles) */}
+            {/* LEFT: Full-Height Multi-Track Fairlight Audio Timeline (Dynamic A1-A7+, Split, Loop, Crossfade, Category & Versions) */}
             <div className="flex-1 min-w-[240px] bg-[#121212] border-r border-[#292929] flex flex-col overflow-hidden">
-              <div className="h-6 bg-[#1C1C1C] border-b border-[#292929] px-2 flex items-center justify-between text-[9px] font-mono text-zinc-500 shrink-0">
-                <span>Tracks (A1–A3 + Bus 1)</span>
-                <span>01:00:00:00 — Drag White Gain Line</span>
+              <div className="h-7 bg-[#1C1C1C] border-b border-[#292929] px-2 flex items-center justify-between text-[9px] font-mono text-zinc-400 shrink-0 gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span>Tracks (A1–A{Math.max(3, project.audioTrackCount ?? 3)})</span>
+                  <button
+                    type="button"
+                    onClick={() => addAudioTrack()}
+                    className="px-1.5 py-0.5 rounded bg-white/[0.06] hover:bg-white/[0.14] text-zinc-200 inline-flex items-center gap-0.5 cursor-pointer"
+                    title="Add Audio Track (A4, A5, A6, A7...)"
+                  >
+                    <Plus className="w-2.5 h-2.5 text-[#F04B5B]" />
+                    <span>Track</span>
+                  </button>
+                  {(project.audioTrackCount ?? 3) > 3 && (
+                    <button
+                      type="button"
+                      onClick={() => removeAudioTrack()}
+                      className="px-1 py-0.5 rounded bg-white/[0.05] hover:bg-rose-500/20 text-zinc-300 cursor-pointer"
+                      title="Remove Last Extra Track"
+                    >
+                      <Minus className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                </div>
+                <span>Drag White Gain Line</span>
               </div>
+
+              {activeAudioClip && (
+                <div className="px-2 py-1 bg-[#16161B] border-b border-[#292929] flex flex-wrap items-center justify-between gap-2 text-[9.5px] shrink-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-semibold text-white truncate max-w-[120px]">
+                      {activeAudioClip.name}
+                    </span>
+                    <select
+                      aria-label="Audio Clip Category"
+                      value={activeAudioClip.category ?? activeAudioClip.type}
+                      onChange={(e) => {
+                        const cat = e.target.value as NonNullable<AudioClipItem['category']>;
+                        const baseType: AudioClipItem['type'] =
+                          cat === 'music' ? 'music' : cat === 'dialogue' || cat === 'adr' || cat === 'voiceover' ? 'voiceover' : 'sfx';
+                        updateAudioClip(activeAudioClip.id, { category: cat, type: baseType });
+                      }}
+                      className="h-5 px-1 rounded bg-[#09090B] border border-white/10 text-zinc-200 text-[9px] cursor-pointer"
+                    >
+                      <option value="dialogue">Dialogue</option>
+                      <option value="adr">ADR</option>
+                      <option value="voiceover">Voiceover</option>
+                      <option value="music">Music</option>
+                      <option value="foley">Foley</option>
+                      <option value="ambience">Ambience</option>
+                      <option value="sfx">SFX</option>
+                    </select>
+                    <select
+                      aria-label="Assign Track Lane"
+                      value={
+                        activeAudioClip.trackIndex ??
+                        (activeAudioClip.type === 'voiceover' ? 1 : activeAudioClip.type === 'music' ? 2 : 3)
+                      }
+                      onChange={(e) =>
+                        updateAudioClip(activeAudioClip.id, { trackIndex: Number(e.target.value) })
+                      }
+                      className="h-5 px-1 rounded bg-[#09090B] border border-white/10 text-cyan-200 font-mono text-[9px] cursor-pointer"
+                    >
+                      {Array.from({ length: Math.max(3, project.audioTrackCount ?? 3) }, (_, i) => i + 1).map((n) => (
+                        <option key={n} value={n}>
+                          A{n}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={activeAudioClip.durationSec < 1}
+                      onClick={() => {
+                        const half = Number((activeAudioClip.durationSec / 2).toFixed(2));
+                        if (half < 0.4) return;
+                        const trackIdx =
+                          activeAudioClip.trackIndex ??
+                          (activeAudioClip.type === 'voiceover' ? 1 : activeAudioClip.type === 'music' ? 2 : 3);
+                        updateAudioClip(activeAudioClip.id, {
+                          durationSec: half,
+                          fadeOutSec: Math.max(activeAudioClip.fadeOutSec ?? 0, activeAudioClip.crossfadeSec ?? 0.1),
+                        });
+                        addAudioClip({
+                          name: `${activeAudioClip.name} (Part B)`,
+                          type: activeAudioClip.type,
+                          category: activeAudioClip.category,
+                          trackIndex: trackIdx,
+                          sceneId: activeAudioClip.sceneId,
+                          promptOrText: activeAudioClip.promptOrText,
+                          audioUrl: activeAudioClip.audioUrl,
+                          audioMediaId: activeAudioClip.audioMediaId,
+                          startTimeSec: Number((activeAudioClip.startTimeSec + half).toFixed(2)),
+                          durationSec: half,
+                          volume: activeAudioClip.volume,
+                          muted: activeAudioClip.muted,
+                          solo: activeAudioClip.solo,
+                          fadeInSec: activeAudioClip.crossfadeSec ?? 0.1,
+                          fadeOutSec: activeAudioClip.fadeOutSec ?? 0,
+                          waveformPeaks: activeAudioClip.waveformPeaks,
+                        });
+                        flash(`Split "${activeAudioClip.name}" into two ${half}s clips.`);
+                      }}
+                      className="h-5 px-1.5 rounded bg-white/[0.06] hover:bg-white/[0.14] text-zinc-200 inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                      title="Split Selected Audio Clip in Half"
+                    >
+                      <Scissors className="w-2.5 h-2.5" />
+                      <span>Split</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateAudioClip(activeAudioClip.id, { loop: !activeAudioClip.loop })}
+                      className={`h-5 px-1.5 rounded inline-flex items-center gap-1 cursor-pointer border ${
+                        activeAudioClip.loop
+                          ? 'bg-[#F04B5B]/20 border-[#F04B5B]/50 text-white'
+                          : 'bg-white/[0.04] border-white/10 text-zinc-400'
+                      }`}
+                      title="Toggle Loop Playback for Clip"
+                    >
+                      <Repeat className="w-2.5 h-2.5" />
+                      <span>Loop</span>
+                    </button>
+                    <label className="flex items-center gap-1 text-zinc-400 font-mono">
+                      <span>Fade</span>
+                      <input
+                        aria-label="Clip Crossfade Seconds"
+                        type="number"
+                        step={0.1}
+                        min={0}
+                        max={3}
+                        value={activeAudioClip.crossfadeSec ?? activeAudioClip.fadeInSec ?? 0}
+                        onChange={(e) => {
+                          const v = Math.max(0, Math.min(3, Number(e.target.value) || 0));
+                          updateAudioClip(activeAudioClip.id, {
+                            crossfadeSec: v,
+                            fadeInSec: v,
+                            fadeOutSec: v,
+                          });
+                        }}
+                        className="w-10 h-5 px-1 rounded bg-[#09090B] border border-white/10 text-white text-right"
+                      />
+                    </label>
+                    {(activeAudioClip.versions ?? []).length > 0 && (
+                      <select
+                        aria-label="Audio Take Versions"
+                        value=""
+                        onChange={(e) => {
+                          const ver = (activeAudioClip.versions ?? []).find((v) => v.id === e.target.value);
+                          if (ver) {
+                            updateAudioClip(activeAudioClip.id, {
+                              audioUrl: ver.url,
+                              audioMediaId: ver.mediaId,
+                              durationSec: ver.durationSec,
+                            });
+                            flash(`Restored "${activeAudioClip.name}" version (${ver.model}).`);
+                          }
+                        }}
+                        className="h-5 px-1 rounded bg-[#09090B] border border-cyan-500/35 text-cyan-200 text-[9px] cursor-pointer"
+                      >
+                        <option value="">
+                          Versions ({(activeAudioClip.versions ?? []).length})
+                        </option>
+                        {(activeAudioClip.versions ?? []).map((v, vi) => (
+                          <option key={v.id} value={v.id}>
+                            v{(activeAudioClip.versions?.length ?? 0) - vi} · {v.model} ({v.durationSec}s)
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <div className="flex-1 overflow-y-auto p-2 space-y-2">
-                {(['voiceover', 'music', 'sfx'] as const).map((laneType, lIdx) => {
-                  const laneClips = project.audioClips.filter((c) => c.type === laneType);
-                  const laneCode = `A${lIdx + 1}`;
-                  const laneLabel = laneType === 'voiceover' ? 'Audio 1 (VO)' : laneType === 'music' ? 'Audio 2 (Music)' : 'Audio 3 (SFX)';
+                {Array.from({ length: Math.max(3, project.audioTrackCount ?? 3) }, (_, lIdx) => {
+                  const trackNum = lIdx + 1;
+                  const laneCode = `A${trackNum}`;
+                  const defaultLabelMap: Record<number, string> = {
+                    1: 'Dialogue / VO',
+                    2: 'Music Score',
+                    3: 'SFX Effects',
+                    4: 'ADR / Doubles',
+                    5: 'Foley Layer',
+                    6: 'Ambience Bed',
+                    7: 'Sub / Stems',
+                  };
+                  const laneLabel = defaultLabelMap[trackNum] || `Aux Audio ${trackNum}`;
+                  const laneClips = project.audioClips.filter(
+                    (c) =>
+                      (c.trackIndex ?? (c.type === 'voiceover' ? 1 : c.type === 'music' ? 2 : 3)) ===
+                      trackNum
+                  );
                   const laneColor =
-                    laneType === 'voiceover'
+                    trackNum === 1 || trackNum === 4
                       ? 'bg-[#1A2B24] border-emerald-500/45 text-emerald-100'
-                      : laneType === 'music'
+                      : trackNum === 2 || trackNum === 6
                         ? 'bg-[#362915] border-amber-500/45 text-amber-100'
                         : 'bg-[#292929] border-teal-500/45 text-teal-100';
                   return (
-                    <div key={laneType} className="flex items-stretch gap-2 min-h-[54px]">
+                    <div key={laneCode} className="flex items-stretch gap-2 min-h-[54px]">
                       <div className="w-28 shrink-0 bg-[#1C1C1C] border border-[#292929] rounded p-1.5 text-[9px] font-mono flex flex-col justify-between">
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-zinc-100">{laneCode}</span>
-                          <span className="text-[8px] text-zinc-500 truncate ml-1">{laneLabel.split(' ')[2]}</span>
+                          <span className="text-[8px] text-zinc-400 truncate ml-1">{laneLabel}</span>
                         </div>
                         <div className="flex items-center justify-between text-[8px] text-zinc-400">
                           <span>0.0 dB</span>
-                          <span className="text-zinc-500">2.0</span>
+                          <span className="text-zinc-500">{laneClips.length} clip(s)</span>
                         </div>
                       </div>
                       <div className="flex-1 bg-[#171717] rounded border border-[#292929] flex items-center gap-1.5 px-1.5 py-1 overflow-x-auto">
@@ -1460,21 +1727,28 @@ export function AudioPage() {
                   <div className="bg-[#121212] border border-[#292929] rounded p-1.5">
                     <div className="text-[8px] text-zinc-500">INTEGRATED</div>
                     <div className={`text-sm font-bold ${
-                      Math.abs(liveIntegratedLufs - Number(loudnessTarget)) <= 2.5 ? 'text-emerald-400' : 'text-amber-300'
+                      liveIntegratedLufs !== null && Math.abs(liveIntegratedLufs - Number(loudnessTarget)) <= 2.5
+                        ? 'text-emerald-400'
+                        : 'text-amber-300'
                     }`}>
-                      {liveIntegratedLufs.toFixed(1)} <span className="text-[8px] font-normal text-zinc-500">LUFS</span>
+                      {liveIntegratedLufs !== null ? liveIntegratedLufs.toFixed(1) : '-∞'}{' '}
+                      <span className="text-[8px] font-normal text-zinc-500">LUFS</span>
                     </div>
                   </div>
                   <div className="bg-[#121212] border border-[#292929] rounded p-1.5">
                     <div className="text-[8px] text-zinc-500">SHORT-TERM</div>
                     <div className="text-xs font-semibold text-zinc-200">
-                      {playingClipId ? liveShortTermLufs.toFixed(1) : '-∞'} <span className="text-[8px] font-normal text-zinc-500">LUFS</span>
+                      {playingClipId && liveShortTermLufs !== null ? liveShortTermLufs.toFixed(1) : '-∞'}{' '}
+                      <span className="text-[8px] font-normal text-zinc-500">LUFS</span>
                     </div>
                   </div>
                   <div className="bg-[#121212] border border-[#292929] rounded p-1.5">
                     <div className="text-[8px] text-zinc-500">TRUE PEAK</div>
-                    <div className={`text-xs font-semibold ${liveTruePeak > -1.0 ? 'text-rose-400' : 'text-emerald-400'}`}>
-                      {liveTruePeak.toFixed(1)} <span className="text-[8px] font-normal text-zinc-500">dBTP</span>
+                    <div className={`text-xs font-semibold ${
+                      liveTruePeak !== null && liveTruePeak > -1.0 ? 'text-rose-400' : 'text-emerald-400'
+                    }`}>
+                      {liveTruePeak !== null ? liveTruePeak.toFixed(1) : '-∞'}{' '}
+                      <span className="text-[8px] font-normal text-zinc-500">dBTP</span>
                     </div>
                   </div>
                 </div>
@@ -1555,6 +1829,78 @@ export function AudioPage() {
           </>
         )}
       </div>
+
+      {/* AI Sound Design Cues Modal */}
+      {aiCuesOpen && (
+        <StudioModal
+          open={true}
+          onClose={() => setAiCuesOpen(false)}
+          title="AI Audio Agent · Layered Sound Design & Foley Cues"
+          maxWidthClass="max-w-xl"
+          footer={
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAiCuesOpen(false)}
+                className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-[12px] font-medium text-white cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          }
+        >
+          <div className="space-y-2.5 text-[11.5px]">
+            {aiCuesBusy ? (
+              <div className="p-4 text-center text-zinc-400 flex items-center justify-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-[#F04B5B]" />
+                <span>Analyzing scene locations &amp; dramatic beats for sound design cues...</span>
+              </div>
+            ) : (
+              aiSuggestedCues.map((cue, idx) => (
+                <div
+                  key={idx}
+                  className="p-2.5 rounded-lg bg-[#09090B] border border-white/[0.08] flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="px-1.5 py-0.5 rounded bg-white/[0.07] font-mono text-[9.5px] uppercase text-cyan-300">
+                        {cue.category} · A{cue.trackIndex}
+                      </span>
+                      <span className="font-medium text-white truncate">{cue.name}</span>
+                    </div>
+                    <p className="text-[10.5px] text-zinc-400 mt-1">{cue.desc}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const baseType: AudioClipItem['type'] =
+                        cue.category === 'music' ? 'music' : cue.category === 'dialogue' || cue.category === 'voiceover' ? 'voiceover' : 'sfx';
+                      addAudioClip({
+                        name: cue.name,
+                        type: baseType,
+                        category: cue.category,
+                        trackIndex: cue.trackIndex,
+                        promptOrText: cue.desc,
+                        startTimeSec: Math.round(playheadSec),
+                        durationSec: cue.durationSec,
+                        volume: cue.category === 'music' ? 58 : 85,
+                        muted: false,
+                        solo: false,
+                        fadeInSec: 0.25,
+                        fadeOutSec: 0.25,
+                      });
+                      flash(`Added ${cue.category} cue onto A${cue.trackIndex}.`);
+                    }}
+                    className="h-7 px-2.5 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-200 text-[10.5px] shrink-0 cursor-pointer"
+                  >
+                    + Add to A{cue.trackIndex}
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </StudioModal>
+      )}
     </div>
   );
 }

@@ -1009,12 +1009,15 @@ export interface AudioClipItem {
   id: string;
   name: string;
   type: 'voiceover' | 'music' | 'sfx';
+  category?: 'dialogue' | 'adr' | 'foley' | 'ambience' | 'music' | 'voiceover' | 'sfx';
   trackIndex?: number; // 1 = A1, 2 = A2, 3 = A3, 4 = A4, ...
   sceneId?: string;
   promptOrText: string;
   audioUrl?: string;
   audioMediaId?: string;
   versions?: AudioVersionItem[];
+  loop?: boolean;
+  crossfadeSec?: number;
   voiceProfile?: string;
   languageAccent?: string;
   speakingRate?: number;

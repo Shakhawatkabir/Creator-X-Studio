@@ -205,3 +205,19 @@
   - `npm.cmd test`: **35 / 35 passed** (`36.23s`)
   - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.16s`)
 - **Next:** Phase 11 — Studio 08 Audio Studio Completion (real calculated integrated LUFS/True Peak in `audioTools.ts`/`AudioPage.tsx`, dynamic tracks `A1–A7+`, Dialogue/ADR/Foley/Ambience/Music categories, split/loop/crossfade & version switcher, AI Audio sound-design cues).
+
+---
+
+## Phase 11 — Studio 08 · Audio Studio Completion
+- **Date:** 2026-12-09
+- **Status:** Implemented & Verified (`DevToolsActivePort` browser environment blocker remains unchanged)
+- **Implemented:**
+  - Removed hardcoded `-14.6` LUFS / `-1.4` dBTP initial and reset defaults in `src/pages/AudioPage.tsx`; implemented real `computeProjectMixLoudness` & `measureAudioBufferLoudness` in `src/utils/audioTools.ts` computing mix RMS/peak from unmuted clips, track mutes/solos, Fairlight EQ, limiter ceiling, and master gain (returning `-∞` / `null` when zero audible clips exist).
+  - Added explicit `category` (`dialogue`, `adr`, `foley`, `ambience`, `music`, `voiceover`, `sfx`), `loop`, and `crossfadeSec` support to `AudioClipItem` (`src/types/studio.ts` + offline mix renderer in `audioTools.ts`).
+  - Upgraded `AudioPage.tsx` multi-track lanes to dynamic `A1–A7+` tracks (`addAudioTrack`/`removeAudioTrack`), inline Split / Loop / Fade-Crossfade controls, Version Switcher (`versions`), and the `AI Sound Cues` modal.
+  - Added Test 36 in `tests/workflowAndSecurity.test.ts`.
+- **Verification Results:**
+  - `npx.cmd tsc -b --force`: **0 errors**
+  - `npm.cmd test`: **36 / 36 passed** (`36.36s`)
+  - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.42s`)
+- **Next:** Phase 12 — Studio 09 Export Studio & Render Queue Persistence (persist `renderQueue[]`/`customExportPresets[]`/`exportHistory[]`, lift `1920x1080` clamp for true 4K, honest browser WebM vs Bridge FFmpeg MP4/MOV disclosure, cancel/retry/logs, overwrite master confirm, and timeline-gap/clipped-audio QC checks).

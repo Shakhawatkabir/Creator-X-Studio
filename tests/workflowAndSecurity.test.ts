@@ -2328,3 +2328,46 @@ test('35. Phase 10: Real pixel-sampled ColorScopesCanvas, non-simulated ColorMid
   assert.ok(enabledCss.includes('brightness(112%)'));
   assert.ok(disabledCss.includes('brightness(100%)'));
 });
+
+test('36. Phase 11: Audio Studio real calculated LUFS/TP, dynamic tracks A1-A7+, categories, split/loop/crossfade & AI Sound Cues', async () => {
+  const { computeProjectMixLoudness } = await import('../src/utils/audioTools');
+  const audioSrc = await fs.readFile(path.join(process.cwd(), 'src/pages/AudioPage.tsx'), 'utf8');
+  assert.equal(audioSrc.includes('-14.6'), false, 'Hardcoded -14.6 LUFS default must be removed');
+  assert.equal(/setLiveTruePeak\(-1\.4\)/.test(audioSrc), false, 'Hardcoded -1.4 True Peak reset must be removed');
+  assert.ok(audioSrc.includes('computeProjectMixLoudness'));
+  assert.ok(audioSrc.includes('AI Sound Cues'));
+  assert.ok(audioSrc.includes('Audio Take Versions'));
+
+  const silentMix = computeProjectMixLoudness({ audioClips: [], trackStates: {} }, 88);
+  assert.equal(silentMix.hasAudio, false);
+  assert.equal(silentMix.integratedLufs, null);
+  assert.equal(silentMix.truePeakDb, null);
+
+  const activeMix = computeProjectMixLoudness(
+    {
+      audioClips: [
+        {
+          id: 'aud1',
+          name: 'Lead Dialogue',
+          type: 'voiceover',
+          category: 'dialogue',
+          trackIndex: 1,
+          promptOrText: 'Speak',
+          startTimeSec: 0,
+          durationSec: 4,
+          volume: 90,
+          muted: false,
+          solo: false,
+          waveformPeaks: [0.4, 0.7, 0.85, 0.6],
+          loop: true,
+          crossfadeSec: 0.2,
+        },
+      ],
+      trackStates: {},
+    },
+    100
+  );
+  assert.equal(activeMix.hasAudio, true);
+  assert.ok(typeof activeMix.integratedLufs === 'number' && activeMix.integratedLufs < 0);
+  assert.ok(typeof activeMix.truePeakDb === 'number' && activeMix.truePeakDb < 0);
+});
