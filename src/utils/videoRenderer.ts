@@ -293,7 +293,12 @@ export async function renderAnimaticPreviewFallback(
 
   const recorder = new MediaRecorder(combinedStream, {
     mimeType,
-    videoBitsPerSecond: width >= 1920 ? 6_000_000 : 3_000_000,
+    videoBitsPerSecond:
+      width >= 3840 || height >= 3840
+        ? 18_000_000
+        : width >= 1920 || height >= 1920
+          ? 8_000_000
+          : 4_000_000,
     ...(audioDest ? { audioBitsPerSecond: 192_000 } : {}),
   });
 

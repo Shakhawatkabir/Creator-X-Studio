@@ -2371,3 +2371,80 @@ test('36. Phase 11: Audio Studio real calculated LUFS/TP, dynamic tracks A1-A7+,
   assert.ok(typeof activeMix.integratedLufs === 'number' && activeMix.integratedLufs < 0);
   assert.ok(typeof activeMix.truePeakDb === 'number' && activeMix.truePeakDb < 0);
 });
+
+test('37. Phase 12: Export Studio 4K clamp lifted, persisted queue/presets/history, QC & overwrite guard', async () => {
+  const deliverSrc = await fs.readFile(path.join(process.cwd(), 'src/pages/DeliverPage.tsx'), 'utf8');
+  const rendererSrc = await fs.readFile(path.join(process.cwd(), 'src/utils/videoRenderer.ts'), 'utf8');
+
+  assert.equal(deliverSrc.includes('Math.min(1920'), false, 'DeliverPage must not clamp width at 1920');
+  assert.equal(deliverSrc.includes('Math.min(1080'), false, 'DeliverPage must not clamp height at 1080');
+  assert.ok(deliverSrc.includes('Math.min(3840'));
+  assert.ok(deliverSrc.includes('setRenderQueue'));
+  assert.ok(deliverSrc.includes('addExportAsset'));
+  assert.ok(deliverSrc.includes('addCustomExportPreset'));
+  assert.ok(deliverSrc.includes('computeProjectMixLoudness'));
+  assert.ok(deliverSrc.includes('Master Export Already Exists'));
+  assert.ok(deliverSrc.includes('07_Final_Exports/'));
+  assert.ok(rendererSrc.includes('18_000_000'));
+  assert.ok(rendererSrc.includes('8_000_000'));
+
+  const beforeProject = useStudioStore.getState().project;
+  try {
+    const store = useStudioStore.getState();
+    store.setRenderQueue([
+      {
+        id: 'job_test_37',
+        fileName: 'phase12-master.webm',
+        preset: 'YouTube 4K',
+        format: 'WebM (Browser)',
+        codec: 'H.265',
+        resolution: '3840x2160',
+        fps: 24,
+        mode: 'single',
+        exportVideo: true,
+        exportAudio: true,
+        status: 'queued',
+        progress: 0,
+        logs: ['Queued 4K test render'],
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    assert.equal(useStudioStore.getState().project.renderQueue?.length, 1);
+
+    const presetId = store.addCustomExportPreset({
+      name: 'Festival 2.39 Scope',
+      format: 'MP4',
+      codec: 'H.265',
+      resolution: '2560x1072',
+      aspectRatio: '2.39:1',
+      fps: 24,
+      exportVideo: true,
+      exportAudio: true,
+      audioCodec: 'AAC',
+      audioBitrate: '320',
+    });
+    assert.ok(useStudioStore.getState().project.customExportPresets?.some((p) => p.id === presetId));
+    useStudioStore.getState().deleteCustomExportPreset(presetId);
+    assert.equal(useStudioStore.getState().project.customExportPresets?.some((p) => p.id === presetId), false);
+
+    const exportId = store.addExportAsset({
+      fileName: 'phase12-master.webm',
+      preset: 'YouTube 4K',
+      format: 'WEBM',
+      codec: 'H.265',
+      resolution: '3840x2160',
+      fps: 24,
+      folderBucket: 'Drafts',
+      sizeBytes: 4096,
+      durationSec: 12,
+      status: 'completed',
+    });
+    useStudioStore.getState().updateExportAsset(exportId, { folderBucket: 'Final' });
+    assert.equal(
+      useStudioStore.getState().project.exportHistory?.find((e) => e.id === exportId)?.folderBucket,
+      'Final'
+    );
+  } finally {
+    useStudioStore.getState().importProjectJson(beforeProject);
+  }
+});

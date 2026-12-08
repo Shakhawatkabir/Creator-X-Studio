@@ -221,3 +221,19 @@
   - `npm.cmd test`: **36 / 36 passed** (`36.36s`)
   - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.42s`)
 - **Next:** Phase 12 — Studio 09 Export Studio & Render Queue Persistence (persist `renderQueue[]`/`customExportPresets[]`/`exportHistory[]`, lift `1920x1080` clamp for true 4K, honest browser WebM vs Bridge FFmpeg MP4/MOV disclosure, cancel/retry/logs, overwrite master confirm, and timeline-gap/clipped-audio QC checks).
+
+---
+
+## Phase 12 — Studio 09 · Export Studio & Render Queue Persistence
+- **Date:** 2026-12-09
+- **Status:** Implemented & Verified (`DevToolsActivePort` browser environment blocker remains unchanged)
+- **Implemented:**
+  - Removed the `Math.min(1920, ...)` / `Math.min(1080, ...)` clamp in `src/pages/DeliverPage.tsx` (expanded to `3840x3840` bounds) and scaled `videoBitsPerSecond` inside `src/utils/videoRenderer.ts` (`18_000_000` for `>=3840`, `8_000_000` for `>=1920`, `4_000_000` for lower preview presets) so 4K UHD, 9:16 Vertical, 1:1 Square (`1080x1080`), and 2.39:1 Cinema Scope (`2560x1072`) render natively.
+  - Replaced ephemeral local `queue` state in `DeliverPage.tsx` with store-persisted `project.renderQueue` (`setRenderQueue`), adding Cancel (`cancelRequestedIdsRef`), Retry, per-job Log viewer, Custom Export Preset Save/Delete (`addCustomExportPreset`/`deleteCustomExportPreset`), Overwrite Master confirmation `StudioModal`, and Vault + Export History persistence (`saveMediaBlob` -> `addMediaAsset` in `07_Final_Exports/{Drafts,Approved,Final}` + `addExportAsset`/`updateExportAsset`).
+  - Disclosed Browser WebM native container behavior explicitly when Local Bridge FFmpeg is offline instead of silently claiming MP4/QuickTime delivery, and expanded Pre-Flight QC checks to verify timeline timing, calculated audio true-peak clipping (`computeProjectMixLoudness`), and unlinked vault media (`project.mediaLibrary`).
+  - Added Test 37 in `tests/workflowAndSecurity.test.ts`.
+- **Verification Results:**
+  - `npx.cmd tsc -b --force`: **0 errors**
+  - `npm.cmd test`: **37 / 37 passed** (`36.39s`)
+  - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.71s`)
+- **Next:** Phase 13 — Multi-Agent Unification & Server AI Proxy Endpoints (unify `agentOrchestrator.ts` and `useWorkforceStore.ts` with `AICopilotDrawer` Pause/Cancel/On-Off & active context, plus optional server proxy endpoints `/api/ai/image.mjs`, `/api/ai/video.mjs`, `/api/ai/audio.mjs`).
