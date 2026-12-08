@@ -264,6 +264,7 @@ export function ImageStudioPage() {
         [ch.turnaround?.fullBodyMediaId, ch.turnaround?.fullBody, 'Full-Body'],
         [ch.turnaround?.frontMediaId, ch.turnaround?.front, 'Front'],
         [ch.turnaround?.threeQuarterMediaId, ch.turnaround?.threeQuarter, '3/4'],
+        [ch.turnaround?.backMediaId, ch.turnaround?.back, 'Back'],
         [ch.turnaround?.sideMediaId, ch.turnaround?.side, 'Side'],
         [ch.turnaround?.expressionsMediaId, ch.turnaround?.expressions, 'Expressions'],
       ];

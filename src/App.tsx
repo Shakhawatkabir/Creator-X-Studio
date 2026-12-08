@@ -255,6 +255,9 @@ export function App() {
         if (c.turnaround?.threeQuarterMediaId && !c.turnaround.threeQuarter) {
           neededIds.add(c.turnaround.threeQuarterMediaId);
         }
+        if (c.turnaround?.backMediaId && !c.turnaround.back) {
+          neededIds.add(c.turnaround.backMediaId);
+        }
         if (c.turnaround?.expressionsMediaId && !c.turnaround.expressions) {
           neededIds.add(c.turnaround.expressionsMediaId);
         }

@@ -321,6 +321,7 @@ export async function assembleCxStudioEntries(
     await attachBinary(c.turnaround?.frontMediaId, `03_CHARACTERS/turnaround_sheets/${slug}_front`, 'png');
     await attachBinary(c.turnaround?.sideMediaId, `03_CHARACTERS/turnaround_sheets/${slug}_side`, 'png');
     await attachBinary(c.turnaround?.threeQuarterMediaId, `03_CHARACTERS/turnaround_sheets/${slug}_3quarter`, 'png');
+    await attachBinary(c.turnaround?.backMediaId, `03_CHARACTERS/turnaround_sheets/${slug}_back`, 'png');
     await attachBinary(c.turnaround?.expressionsMediaId, `03_CHARACTERS/turnaround_sheets/${slug}_expressions`, 'png');
     for (const rv of c.referenceVersions ?? []) {
       await attachBinary(rv.mediaId, `03_CHARACTERS/versions/${slug}_${rv.slot}_${rv.id}`, 'png');
@@ -633,6 +634,8 @@ export async function unpackCxStudioArchive(
               side: remapUrl(c.turnaround.sideMediaId, c.turnaround.side),
               threeQuarterMediaId: remapId(c.turnaround.threeQuarterMediaId),
               threeQuarter: remapUrl(c.turnaround.threeQuarterMediaId, c.turnaround.threeQuarter),
+              backMediaId: remapId(c.turnaround.backMediaId),
+              back: remapUrl(c.turnaround.backMediaId, c.turnaround.back),
               expressionsMediaId: remapId(c.turnaround.expressionsMediaId),
               expressions: remapUrl(c.turnaround.expressionsMediaId, c.turnaround.expressions),
             }

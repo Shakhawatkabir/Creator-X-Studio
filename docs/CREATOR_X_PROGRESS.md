@@ -104,3 +104,20 @@
   - `npm.cmd test`: **29 / 29 passed** (`36.26s`)
   - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.03s`)
 - **Next:** Phase 05 — Studio 02 Cast Studio Completion (`Back View`, 7 independent trait lock toggles, Look Version diff comparison).
+
+---
+
+## Phase 05 — Studio 02 · Cast Studio Completion
+- **Date:** 2026-12-09
+- **Status:** Implemented & Verified (`DevToolsActivePort` browser environment blocker remains unchanged)
+- **Implemented:**
+  - Added dedicated `Back View` (`back`, `backMediaId`) turnaround slot across `src/types/studio.ts`, `src/store/useStudioStore.ts`, `src/App.tsx`, `src/utils/projectBundle.ts`, `src/pages/ImageStudioPage.tsx`, `src/pages/StoryboardPage.tsx`, and `src/pages/CharacterPage.tsx` (6-view turnaround sheet + batch generation + ZIP/IndexedDB persistence).
+  - Added `CharacterTraitLocks` (`faceLock`, `hairLock`, `wardrobeLock`, `paletteLock`, `proportionLock`, `accessoriesLock`, `featureLock`) with 7 independent interactive trait toggles synced with `lockLevel` presets inside `CharacterPage.tsx`.
+  - Added **Look Version Side-by-Side Diff Compare** modal (`StudioModal`) comparing any archived `lookHistory` snapshot (`vN`) against the active character look (`vM`) with one-click Restore.
+  - Added **Scene Wardrobe & Identity Continuity Alerts** scanning assigned scene locations, `outfitVariants`, and `getShotSyncStatus` outdated casts with direct Flag Re-Sync controls.
+  - Added Test 30 in `tests/workflowAndSecurity.test.ts`.
+- **Verification Results:**
+  - `npx.cmd tsc -b --force`: **0 errors**
+  - `npm.cmd test`: **30 / 30 passed** (`36.50s`)
+  - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.14s`)
+- **Next:** Phase 06 — Studio 03 Board Studio Completion (Scene-level CRUD bar, shot prompt revision history, incomplete-shot push override guard, AI continuity review).

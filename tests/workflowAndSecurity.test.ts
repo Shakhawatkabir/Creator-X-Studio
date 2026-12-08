@@ -2112,3 +2112,52 @@ test('29. Phase 04: Idea Studio Original vs Refined accept/reject & runtime mism
     useStudioStore.getState().importProjectJson(beforeProject);
   }
 });
+
+test('30. Phase 05: Cast Studio Back View turnaround, 7 independent trait locks & look version diff compare', async () => {
+  const beforeProject = useStudioStore.getState().project;
+  try {
+    const store = useStudioStore.getState();
+    store.addCharacter({ name: 'Cast Anchor Hero', outfit: 'Obsidian trenchcoat' });
+    const added = useStudioStore.getState().project.characters.slice(-1)[0];
+    assert.ok(added);
+
+    useStudioStore.getState().updateCharacter(added.id, {
+      turnaround: {
+        front: 'https://example.com/front.png',
+        back: 'data:image/png;base64,AAA',
+        backMediaId: 'media_back_01',
+      },
+      traitLocks: {
+        faceLock: true,
+        hairLock: true,
+        wardrobeLock: false,
+        paletteLock: true,
+        proportionLock: true,
+        accessoriesLock: false,
+        featureLock: true,
+      },
+    });
+
+    const updated = useStudioStore.getState().project.characters.find((c) => c.id === added.id)!;
+    assert.equal(updated.turnaround?.backMediaId, 'media_back_01');
+    assert.equal(updated.traitLocks?.wardrobeLock, false);
+    assert.equal(updated.traitLocks?.faceLock, true);
+
+    useStudioStore.getState().duplicateCharacter(added.id);
+    const cloned = useStudioStore.getState().project.characters.slice(-1)[0];
+    assert.equal(cloned.turnaround?.backMediaId, 'media_back_01');
+    assert.equal(cloned.traitLocks?.wardrobeLock, false);
+
+    const sanitized = sanitizeProjectForStorage(useStudioStore.getState().project);
+    const sanitizedChar = sanitized.characters.find((c) => c.id === added.id)!;
+    assert.equal(sanitizedChar.turnaround?.back, undefined);
+    assert.equal(sanitizedChar.turnaround?.backMediaId, 'media_back_01');
+
+    const castSrc = await fs.readFile(path.join(process.cwd(), 'src/pages/CharacterPage.tsx'), 'utf8');
+    assert.ok(castSrc.includes("label: 'Back View'"));
+    assert.ok(castSrc.includes('Compare Look v'));
+    assert.ok(castSrc.includes('TRAIT_LOCK_ITEMS'));
+  } finally {
+    useStudioStore.getState().importProjectJson(beforeProject);
+  }
+});

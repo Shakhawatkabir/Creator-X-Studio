@@ -43,21 +43,47 @@ import { persistImageSourceToVault } from '../utils/mediaDb';
 import { exportCharacterBibleJson } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
-import { characterGraphId } from '../services/projectGraph';
+import { StudioModal } from '../design';
+import { characterGraphId, getShotSyncStatus, sceneGraphId, shotGraphId } from '../services/projectGraph';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
 import { SceneAppearancesGallery } from '../components/cast/SceneAppearancesGallery';
-import type { CharacterProfile } from '../types/studio';
+import type { CharacterProfile, CharacterTraitLocks } from '../types/studio';
 
 type CharFilter = 'all' | 'incomplete' | 'approved';
 type CharSort = 'recent' | 'name' | 'used';
-type TurnaroundSlot = 'fullBody' | 'front' | 'side' | 'threeQuarter' | 'expressions';
+type TurnaroundSlot = 'fullBody' | 'front' | 'side' | 'threeQuarter' | 'back' | 'expressions';
 type CastWorkspaceTab = 'cast' | 'appearances' | 'outfits' | 'environments';
+
+const TRAIT_LOCK_ITEMS: { key: keyof CharacterTraitLocks; label: string; hint: string }[] = [
+  { key: 'faceLock', label: 'Face', hint: 'Facial bone structure, eyes, nose, age marks' },
+  { key: 'hairLock', label: 'Hair', hint: 'Hairstyle silhouette, length, color & part' },
+  { key: 'wardrobeLock', label: 'Wardrobe', hint: 'Primary outfit cut & garment continuity' },
+  { key: 'paletteLock', label: 'Color Palette', hint: 'Signature garment & skin/lighting tones' },
+  { key: 'proportionLock', label: 'Proportions', hint: 'Build, height & shoulder silhouette' },
+  { key: 'accessoriesLock', label: 'Accessories', hint: 'Glasses, jewelry, satchel, badges' },
+  { key: 'featureLock', label: 'Features', hint: 'Scars, tattoos, freckles & distinct marks' },
+];
+
+function resolveTraitLocks(char: CharacterProfile): CharacterTraitLocks {
+  const isHard = (char.lockLevel ?? 'hard') === 'hard';
+  const isUnlocked = char.lockLevel === 'unlocked';
+  return {
+    faceLock: char.traitLocks?.faceLock ?? !isUnlocked,
+    hairLock: char.traitLocks?.hairLock ?? !isUnlocked,
+    wardrobeLock: char.traitLocks?.wardrobeLock ?? isHard,
+    paletteLock: char.traitLocks?.paletteLock ?? !isUnlocked,
+    proportionLock: char.traitLocks?.proportionLock ?? isHard,
+    accessoriesLock: char.traitLocks?.accessoriesLock ?? false,
+    featureLock: char.traitLocks?.featureLock ?? !isUnlocked,
+  };
+}
 
 const TURNAROUND_SLOTS: { key: TurnaroundSlot; label: string; promptHint: string }[] = [
   { key: 'fullBody', label: 'Full-Body Ref', promptHint: 'full-body standing character design sheet, head-to-toe proportions and silhouette, neutral studio backdrop' },
   { key: 'front', label: 'Front View', promptHint: 'front-facing portrait, neutral studio lighting, clear symmetrical facial features' },
   { key: 'side', label: 'Side Profile', promptHint: 'clean side profile view, consistent hairstyle and outfit silhouette, studio backdrop' },
   { key: 'threeQuarter', label: '3/4 View', promptHint: 'three-quarter angle cinematic character sheet shot, balanced key light' },
+  { key: 'back', label: 'Back View', promptHint: 'rear back-facing turnaround view showing back hairstyle, coat collar, seams and full back silhouette, neutral studio backdrop' },
   { key: 'expressions', label: 'Expressions', promptHint: 'facial close-up expression sheet showing calm, determined, and surprised emotions' },
 ];
 
@@ -76,6 +102,7 @@ export function CharacterPage() {
     updateScene,
     updateProjectMeta,
     addBlueprintChangeRequest,
+    resyncShotCharacters,
     addGenerationTask,
     updateGenerationTask,
     setStageApproval,
@@ -83,7 +110,10 @@ export function CharacterPage() {
   } = useStudioStore();
 
   const [leftOpen, setLeftOpen] = useState(false);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
+  );
+  const [compareLookVersion, setCompareLookVersion] = useState<number | null>(null);
   const [leftWidth, setLeftWidth] = useState(256);
   const [rightWidth, setRightWidth] = useState(332);
 
@@ -746,6 +776,7 @@ export function CharacterPage() {
                   selectedChar.turnaround?.frontMediaId,
                   selectedChar.turnaround?.threeQuarterMediaId,
                   selectedChar.turnaround?.sideMediaId,
+                  selectedChar.turnaround?.backMediaId,
                   selectedChar.turnaround?.expressionsMediaId,
                 ].filter((id): id is string => Boolean(id));
                 handoffToPage(
@@ -1246,8 +1277,8 @@ export function CharacterPage() {
                         const angles: { label: string; url?: string }[] = [
                           { label: 'Front', url: ch.turnaround?.front || ch.upscaledImageUrl || ch.referenceImageUrl },
                           { label: 'Side', url: ch.turnaround?.side },
-                          { label: '3/4 View', url: ch.turnaround?.threeQuarter },
-                          { label: 'Close-Up', url: ch.turnaround?.expressions },
+                          { label: 'Back', url: ch.turnaround?.back },
+                          { label: '3/4', url: ch.turnaround?.threeQuarter },
                         ];
                         return (
                           <div
@@ -1509,9 +1540,9 @@ export function CharacterPage() {
                     </p>
                   </div>
 
-                  {/* Look Version History (v1 -> v2 snapshots) */}
+                  {/* Look Version History (v1 -> v2 snapshots + Side-by-Side Diff Compare) */}
                   {(selectedChar.lookHistory ?? []).length > 0 && (
-                    <div className="p-2.5 rounded-lg bg-[#121215] border border-white/[0.08] space-y-1.5">
+                    <div className="p-2.5 rounded-lg bg-[#121215] border border-white/[0.08] space-y-2">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="font-medium text-zinc-200 inline-flex items-center gap-1.5">
                           <History className="w-3.5 h-3.5 text-[#F04B5B]" />
@@ -1523,31 +1554,112 @@ export function CharacterPage() {
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {(selectedChar.lookHistory ?? []).map((snap) => (
-                          <button
+                          <div
                             key={snap.version}
-                            onClick={() => {
-                              updateCharacter(selectedChar.id, {
-                                appearance: snap.appearance,
-                                outfit: snap.outfit,
-                                visualPrompt: snap.visualPrompt,
-                                facialTraits: snap.facialTraits,
-                                hairstyle: snap.hairstyle,
-                                referenceImageUrl: snap.referenceImageUrl,
-                                referenceMediaId: snap.referenceMediaId,
-                              });
-                              flash(`Restored ${characterGraphId(project, selectedChar.id)} look from v${snap.version} (current look archived).`);
-                            }}
-                            title={`Restore v${snap.version}: ${snap.outfit || snap.appearance}`}
-                            className="px-2 py-1 rounded bg-[#09090B] hover:bg-white/[0.08] border border-white/[0.1] text-[10.5px] text-zinc-300 inline-flex items-center gap-1 cursor-pointer"
+                            className="inline-flex items-center rounded bg-[#09090B] border border-white/[0.1] overflow-hidden"
                           >
-                            <RotateCcw className="w-3 h-3 text-[#F04B5B]" />
-                            <span>v{snap.version}</span>
-                            {snap.outfit && <span className="text-zinc-500 truncate max-w-[120px]">· {snap.outfit}</span>}
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => setCompareLookVersion(snap.version)}
+                              title={`Compare v${snap.version} side-by-side with current look v${selectedChar.version ?? 1}`}
+                              className="px-2 py-1 text-[10.5px] text-cyan-300 hover:bg-white/[0.08] cursor-pointer"
+                            >
+                              Diff v{snap.version}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateCharacter(selectedChar.id, {
+                                  appearance: snap.appearance,
+                                  outfit: snap.outfit,
+                                  visualPrompt: snap.visualPrompt,
+                                  facialTraits: snap.facialTraits,
+                                  hairstyle: snap.hairstyle,
+                                  referenceImageUrl: snap.referenceImageUrl,
+                                  referenceMediaId: snap.referenceMediaId,
+                                });
+                                flash(`Restored ${characterGraphId(project, selectedChar.id)} look from v${snap.version} (current look archived).`);
+                              }}
+                              title={`Restore v${snap.version}: ${snap.outfit || snap.appearance}`}
+                              className="px-2 py-1 border-l border-white/[0.08] hover:bg-white/[0.08] text-[10.5px] text-zinc-300 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3 text-[#F04B5B]" />
+                              <span>Restore</span>
+                            </button>
+                          </div>
                         ))}
                       </div>
                     </div>
                   )}
+
+                  {/* Scene Wardrobe & Identity Continuity Alerts */}
+                  {(() => {
+                    const castScenes = project.scenes.filter((sc) =>
+                      sc.characterIds.includes(selectedChar.id)
+                    );
+                    if (castScenes.length === 0) return null;
+                    const locks = resolveTraitLocks(selectedChar);
+                    const outdatedShots = castScenes.filter((sc) =>
+                      getShotSyncStatus(project, sc).outdated.some(
+                        (o) => o.characterId === selectedChar.id
+                      )
+                    );
+                    const assignedSceneIds = new Set(
+                      (selectedChar.outfitVariants ?? []).flatMap((ov) => ov.sceneIds ?? [])
+                    );
+                    const unassignedLocations = castScenes.filter(
+                      (sc) => sc.location && !assignedSceneIds.has(sc.id)
+                    );
+                    if (outdatedShots.length === 0 && unassignedLocations.length === 0) return null;
+                    return (
+                      <div className="p-2.5 rounded-lg bg-amber-500/[0.08] border border-amber-400/35 space-y-1.5 text-[11px]">
+                        <div className="flex items-center justify-between gap-2 text-amber-200 font-medium">
+                          <span className="inline-flex items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                            <span>Scene Wardrobe &amp; Continuity Alerts ({castScenes.length} shots)</span>
+                          </span>
+                          <span className="text-[9.5px] font-mono text-amber-300/80">
+                            {locks.wardrobeLock ? 'Wardrobe Locked' : 'Scene Outfits Permitted'}
+                          </span>
+                        </div>
+                        {outdatedShots.map((sc) => (
+                          <div
+                            key={sc.id}
+                            className="flex items-center justify-between gap-2 text-[10.5px] text-zinc-300 bg-black/30 px-2 py-1 rounded"
+                          >
+                            <span className="truncate">
+                              {sceneGraphId(project, sc)} · {shotGraphId(sc)} rendered with outdated Cast look
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                resyncShotCharacters(sc.id);
+                                flash(`Flagged ${shotGraphId(sc)} for regeneration with v${selectedChar.version ?? 1}.`);
+                              }}
+                              className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-100 text-[10px] shrink-0 cursor-pointer"
+                            >
+                              Flag Re-Sync
+                            </button>
+                          </div>
+                        ))}
+                        {unassignedLocations.length > 0 && (
+                          <div className="flex items-center justify-between gap-2 text-[10.5px] text-zinc-400">
+                            <span>
+                              {unassignedLocations.length} scene location(s) using default wardrobe (
+                              {locks.wardrobeLock ? 'locked to primary outfit' : 'consider assigning variant'}).
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setCastTab('outfits')}
+                              className="text-amber-300 hover:underline shrink-0 cursor-pointer"
+                            >
+                              Manage Outfits
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Continuity Banner */}
                   <div className="p-3 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#A1A1AA] flex items-start gap-2">
@@ -1561,24 +1673,25 @@ export function CharacterPage() {
                 </div>
               </section>
 
-              {/* Full-Body + 4-Angle Turnaround Reference Gallery */}
+              {/* Full-Body + 5-Angle Turnaround Reference Gallery */}
               <section className="p-4 rounded-2xl bg-[#171717]/90 border border-white/[0.08] space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
                     <h3 className="text-[13px] font-semibold text-[#F4F4F5]">
-                      Full-Body &amp; 4-Angle Reference Sheet
+                      Full-Body &amp; 5-Angle Turnaround Sheet
                     </h3>
                     <p className="text-[11px] text-[#A1A1AA]">
-                      Consistent full-body, front, side, 3/4 &amp; expressions used by BOARD, IMAGE &amp; VIDEO (non-destructive history kept below).
+                      Consistent full-body, front, side, 3/4, back &amp; expressions used by BOARD, IMAGE &amp; VIDEO (non-destructive history kept below).
                     </p>
                   </div>
                   <button
+                    type="button"
                     onClick={handleGenerateAllAngles}
                     disabled={busySlot !== null}
                     className="h-8 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />
-                    <span>Generate All 5 Views</span>
+                    <span>Generate All 6 Views</span>
                   </button>
                 </div>
 
@@ -2072,15 +2185,34 @@ export function CharacterPage() {
                   />
                 </div>
 
-                {/* Consistency Lock Model (Unlocked | Soft Lock | Hard Lock — Guide Section 6.5) */}
-                <div className="pt-2 border-t border-[#292929] space-y-2">
-                  <label className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                    Consistency Lock Model
-                  </label>
+                {/* Consistency Lock Model + 7 Independent Trait Anchors */}
+                <div className="pt-2 border-t border-[#292929] space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                      Consistency Lock Model
+                    </label>
+                    <span className="text-[10px] font-mono text-emerald-300">
+                      {Object.values(resolveTraitLocks(selectedChar)).filter(Boolean).length}/7 Traits
+                    </span>
+                  </div>
                   <div className="grid grid-cols-3 gap-1">
                     <button
-                      onClick={() => updateCharacter(selectedChar.id, { lockLevel: 'unlocked' })}
-                      className={`h-8 rounded text-[10px] border inline-flex items-center justify-center gap-1 ${
+                      type="button"
+                      onClick={() =>
+                        updateCharacter(selectedChar.id, {
+                          lockLevel: 'unlocked',
+                          traitLocks: {
+                            faceLock: false,
+                            hairLock: false,
+                            wardrobeLock: false,
+                            paletteLock: false,
+                            proportionLock: false,
+                            accessoriesLock: false,
+                            featureLock: false,
+                          },
+                        })
+                      }
+                      className={`h-8 rounded text-[10px] border inline-flex items-center justify-center gap-1 cursor-pointer ${
                         selectedChar.lockLevel === 'unlocked'
                           ? 'border-[#FCA5A5] bg-[#FCA5A5]/15 text-[#FCA5A5]'
                           : 'border-[#292929] bg-[#222222] text-[#A1A1AA]'
@@ -2090,8 +2222,22 @@ export function CharacterPage() {
                       Unlocked
                     </button>
                     <button
-                      onClick={() => updateCharacter(selectedChar.id, { lockLevel: 'soft' })}
-                      className={`h-8 rounded text-[10px] border inline-flex items-center justify-center gap-1 ${
+                      type="button"
+                      onClick={() =>
+                        updateCharacter(selectedChar.id, {
+                          lockLevel: 'soft',
+                          traitLocks: {
+                            faceLock: true,
+                            hairLock: true,
+                            wardrobeLock: false,
+                            paletteLock: true,
+                            proportionLock: false,
+                            accessoriesLock: false,
+                            featureLock: true,
+                          },
+                        })
+                      }
+                      className={`h-8 rounded text-[10px] border inline-flex items-center justify-center gap-1 cursor-pointer ${
                         selectedChar.lockLevel === 'soft'
                           ? 'border-[#E7A33E] bg-[#E7A33E]/15 text-[#E7A33E]'
                           : 'border-[#292929] bg-[#222222] text-[#A1A1AA]'
@@ -2101,8 +2247,22 @@ export function CharacterPage() {
                       Soft Lock
                     </button>
                     <button
-                      onClick={() => updateCharacter(selectedChar.id, { lockLevel: 'hard' })}
-                      className={`h-8 rounded text-[10px] border inline-flex items-center justify-center gap-1 ${
+                      type="button"
+                      onClick={() =>
+                        updateCharacter(selectedChar.id, {
+                          lockLevel: 'hard',
+                          traitLocks: {
+                            faceLock: true,
+                            hairLock: true,
+                            wardrobeLock: true,
+                            paletteLock: true,
+                            proportionLock: true,
+                            accessoriesLock: true,
+                            featureLock: true,
+                          },
+                        })
+                      }
+                      className={`h-8 rounded text-[10px] border inline-flex items-center justify-center gap-1 cursor-pointer ${
                         (selectedChar.lockLevel ?? 'hard') === 'hard'
                           ? 'border-[#34D399] bg-[#34D399]/15 text-[#34D399]'
                           : 'border-[#292929] bg-[#222222] text-[#A1A1AA]'
@@ -2111,6 +2271,34 @@ export function CharacterPage() {
                       <Lock className="w-3 h-3" />
                       Hard Lock
                     </button>
+                  </div>
+
+                  {/* 7 Independent Trait Locks */}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {TRAIT_LOCK_ITEMS.map((item) => {
+                      const locks = resolveTraitLocks(selectedChar);
+                      const active = locks[item.key];
+                      return (
+                        <button
+                          type="button"
+                          key={item.key}
+                          title={item.hint}
+                          onClick={() =>
+                            updateCharacter(selectedChar.id, {
+                              traitLocks: { ...locks, [item.key]: !active },
+                            })
+                          }
+                          className={`h-7 px-2 rounded text-[10px] border flex items-center justify-between gap-1 cursor-pointer transition-colors ${
+                            active
+                              ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-200'
+                              : 'border-[#292929] bg-[#16161B] text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          <span className="truncate">{item.label}</span>
+                          {active ? <Lock className="w-2.5 h-2.5 shrink-0" /> : <Unlock className="w-2.5 h-2.5 shrink-0 opacity-60" />}
+                        </button>
+                      );
+                    })}
                   </div>
                   <p className="text-[10px] text-[#A1A1AA]">
                     {selectedChar.lockLevel === 'unlocked'
@@ -2323,6 +2511,123 @@ export function CharacterPage() {
           }}
         />
       )}
+
+      {/* Look Version Side-by-Side Diff Compare Modal */}
+      {selectedChar && compareLookVersion !== null && (() => {
+        const snap = (selectedChar.lookHistory ?? []).find((h) => h.version === compareLookVersion);
+        if (!snap) return null;
+        const rows: { label: string; prev?: string; curr?: string }[] = [
+          { label: 'Appearance', prev: snap.appearance, curr: selectedChar.appearance },
+          { label: 'Primary Outfit', prev: snap.outfit, curr: selectedChar.outfit },
+          { label: 'Facial Traits', prev: snap.facialTraits, curr: selectedChar.facialTraits },
+          { label: 'Hairstyle', prev: snap.hairstyle, curr: selectedChar.hairstyle },
+          { label: 'Visual Prompt', prev: snap.visualPrompt, curr: selectedChar.visualPrompt },
+        ];
+        return (
+          <StudioModal
+            open={true}
+            onClose={() => setCompareLookVersion(null)}
+            title={`${characterGraphId(project, selectedChar.id)} · Compare Look v${snap.version} vs Active v${selectedChar.version ?? 1}`}
+            maxWidthClass="max-w-3xl"
+            footer={
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCompareLookVersion(null)}
+                  className="h-8 px-3 rounded bg-white/[0.06] hover:bg-white/[0.12] text-[12px] text-zinc-200 cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateCharacter(selectedChar.id, {
+                      appearance: snap.appearance,
+                      outfit: snap.outfit,
+                      visualPrompt: snap.visualPrompt,
+                      facialTraits: snap.facialTraits,
+                      hairstyle: snap.hairstyle,
+                      referenceImageUrl: snap.referenceImageUrl,
+                      referenceMediaId: snap.referenceMediaId,
+                    });
+                    setCompareLookVersion(null);
+                    flash(`Restored ${characterGraphId(project, selectedChar.id)} look from v${snap.version}.`);
+                  }}
+                  className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-[12px] font-medium text-white inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Restore v{snap.version}</span>
+                </button>
+              </div>
+            }
+          >
+            <div className="space-y-4 text-[12px]">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-2.5 rounded-lg bg-[#09090B] border border-white/[0.08] space-y-2">
+                  <div className="text-[11px] font-mono text-cyan-300">
+                    Archived Snapshot v{snap.version} · {new Date(snap.createdAt).toLocaleString()}
+                  </div>
+                  {snap.referenceImageUrl ? (
+                    <img
+                      src={snap.referenceImageUrl}
+                      alt={`v${snap.version}`}
+                      className="w-full h-36 object-cover rounded border border-white/10"
+                    />
+                  ) : (
+                    <div className="h-24 rounded bg-black/50 flex items-center justify-center text-zinc-500 text-[11px]">
+                      No portrait stored
+                    </div>
+                  )}
+                </div>
+                <div className="p-2.5 rounded-lg bg-[#09090B] border border-[#F04B5B]/35 space-y-2">
+                  <div className="text-[11px] font-mono text-emerald-300">
+                    Active Current Look v{selectedChar.version ?? 1}
+                  </div>
+                  {selectedChar.referenceImageUrl ? (
+                    <img
+                      src={selectedChar.referenceImageUrl}
+                      alt="current"
+                      className="w-full h-36 object-cover rounded border border-white/10"
+                    />
+                  ) : (
+                    <div className="h-24 rounded bg-black/50 flex items-center justify-center text-zinc-500 text-[11px]">
+                      No portrait stored
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="space-y-2">
+                {rows.map((r) => {
+                  const changed = (r.prev ?? '').trim() !== (r.curr ?? '').trim();
+                  return (
+                    <div
+                      key={r.label}
+                      className={`p-2 rounded border ${
+                        changed
+                          ? 'bg-amber-500/[0.07] border-amber-400/35'
+                          : 'bg-[#09090B] border-white/[0.06]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[10.5px] font-mono uppercase text-zinc-400">
+                          {r.label}
+                        </span>
+                        {changed && (
+                          <span className="text-[9.5px] font-mono text-amber-300">Changed</span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                        <div className="text-zinc-400">{r.prev || '—'}</div>
+                        <div className="text-zinc-100">{r.curr || '—'}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </StudioModal>
+        );
+      })()}
     </div>
   );
 }

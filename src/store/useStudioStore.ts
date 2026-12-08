@@ -506,6 +506,7 @@ export function sanitizeProjectForStorage(proj: StudioProject): StudioProject {
             front: stripVolatileOrBase64Url(c.turnaround.front),
             side: stripVolatileOrBase64Url(c.turnaround.side),
             threeQuarter: stripVolatileOrBase64Url(c.turnaround.threeQuarter),
+            back: stripVolatileOrBase64Url(c.turnaround.back),
             expressions: stripVolatileOrBase64Url(c.turnaround.expressions),
           }
         : undefined,
@@ -1817,6 +1818,7 @@ export const useStudioStore = create<StudioState>()(
             name: `${orig.name} (Copy)`,
             approvalStatus: 'draft',
             turnaround: orig.turnaround ? { ...orig.turnaround } : undefined,
+            traitLocks: orig.traitLocks ? { ...orig.traitLocks } : undefined,
             outfitVariants: orig.outfitVariants?.map((o) => ({ ...o })),
             updatedAt: nowIso(),
           };
@@ -4515,6 +4517,9 @@ export const useStudioStore = create<StudioState>()(
                         : {}),
                       ...(c.turnaround.threeQuarterMediaId && urlMap[c.turnaround.threeQuarterMediaId]
                         ? { threeQuarter: urlMap[c.turnaround.threeQuarterMediaId] }
+                        : {}),
+                      ...(c.turnaround.backMediaId && urlMap[c.turnaround.backMediaId]
+                        ? { back: urlMap[c.turnaround.backMediaId] }
                         : {}),
                       ...(c.turnaround.expressionsMediaId && urlMap[c.turnaround.expressionsMediaId]
                         ? { expressions: urlMap[c.turnaround.expressionsMediaId] }

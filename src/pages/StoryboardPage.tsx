@@ -280,12 +280,14 @@ export function StoryboardPage() {
             c.upscaledMediaId ||
             c.referenceMediaId ||
             c.turnaround?.frontMediaId ||
-            c.turnaround?.threeQuarterMediaId;
+            c.turnaround?.threeQuarterMediaId ||
+            c.turnaround?.backMediaId;
           const url =
             c.upscaledImageUrl ||
             c.referenceImageUrl ||
             c.turnaround?.front ||
-            c.turnaround?.threeQuarter;
+            c.turnaround?.threeQuarter ||
+            c.turnaround?.back;
           if (!mediaId && !url) return [];
           return [
             {

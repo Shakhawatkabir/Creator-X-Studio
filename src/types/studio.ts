@@ -165,13 +165,25 @@ export interface CharacterTurnaround {
   sideMediaId?: string;
   threeQuarter?: string;
   threeQuarterMediaId?: string;
+  back?: string;
+  backMediaId?: string;
   expressions?: string;
   expressionsMediaId?: string;
 }
 
+export interface CharacterTraitLocks {
+  faceLock: boolean;
+  hairLock: boolean;
+  wardrobeLock: boolean;
+  paletteLock: boolean;
+  proportionLock: boolean;
+  accessoriesLock: boolean;
+  featureLock: boolean;
+}
+
 export interface CharacterReferenceVersionItem {
   id: string;
-  slot: 'primary' | 'fullBody' | 'front' | 'side' | 'threeQuarter' | 'expressions';
+  slot: 'primary' | 'fullBody' | 'front' | 'side' | 'threeQuarter' | 'back' | 'expressions';
   url?: string;
   mediaId?: string;
   prompt: string;
@@ -211,6 +223,7 @@ export interface CharacterProfile {
   turnaround?: CharacterTurnaround;
   referenceVersions?: CharacterReferenceVersionItem[];
   lockLevel?: 'unlocked' | 'soft' | 'hard';
+  traitLocks?: CharacterTraitLocks;
   continuityRules?: string;
   facialTraits?: string;
   hairstyle?: string;
