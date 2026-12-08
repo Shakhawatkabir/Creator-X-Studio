@@ -254,3 +254,17 @@
   - `npm.cmd test`: **38 / 38 passed** (`36.44s`)
   - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.39s`)
 - **Next:** Phase 14 — Cross-Studio End-to-End Integration & Acceptance Tests (`.cxstudio` ZIP roundtrip fidelity across all Phase 03–12 fields, reload persistence & `sanitizeProjectForStorage` + `hydrateProjectMediaUrls`, Cast version lock vs re-sync, provider failure retry recovery, and full Acceptance Tests 01–07 verification).
+
+---
+
+## Phase 14 — Cross-Studio End-to-End Integration & Acceptance Tests
+- **Date:** 2026-12-09
+- **Status:** Implemented & Verified (`DevToolsActivePort` browser environment blocker remains unchanged)
+- **Implemented:**
+  - Updated `src/utils/projectBundle.ts` (`stripSecretsAndVolatileUrls`, `assembleCxStudioEntries`, `unpackCxStudioArchive`, and `parseAndValidateProjectBundle`) so exported master binaries (`exportHistory[].mediaId`) bundle into `07_DELIVERY/exports/` inside `.cxstudio` ZIP archives, remap cleanly on import, and preserve all Phase 03–12 fields (`vaultFolders`, `renderQueue`, `customExportPresets`, `exportHistory`, `traitLocks`, `promptRevisions`, `ColorNodeItem` per-node grades, and Audio track/loop/crossfade settings) across both `.cxstudio` and `.cxproj.json` roundtrips.
+  - Added Test 39 (`End-to-End 9-Studio Acceptance Suite AT-01..AT-07`) in `tests/workflowAndSecurity.test.ts` validating full 9-stage production continuity: Idea -> Blueprint -> Cast look version bump -> Pin vs Re-sync -> Edit Roll/Undo -> Color per-node filter -> Audio calculated LUFS/TP -> Export queue/presets/history -> `sanitizeProjectForStorage` + `hydrateProjectMediaUrls` reload cycle -> native `.cxstudio` binary ZIP & `.cxproj.json` roundtrip -> Agent sandbox & disabled-agent guards.
+- **Verification Results:**
+  - `npx.cmd tsc -b --force`: **0 errors**
+  - `npm.cmd test`: **39 / 39 passed** (`36.41s`)
+  - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.19s`)
+- **Next:** Phase 15 — Final Production QA & Release Report (inspect `vercel.json`, `electron/main.cjs`, `.env.example`, `npm run build` output, run live browser check via Vite daemon + Chrome browser subagent, and finalize `docs/FINAL_IMPLEMENTATION_REPORT.md`).

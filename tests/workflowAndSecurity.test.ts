@@ -2541,3 +2541,294 @@ test('38. Phase 13: Unified Multi-Agent Routing, Workforce Toggle/Cancel & Serve
     assert.equal(badModelRes.statusCode, 403, `${proxyPath} must reject unallowlisted models`);
   }
 });
+
+test('39. Phase 14: End-to-End 9-Studio Acceptance Suite (AT-01..AT-07), Reload Hydration & .cxstudio Roundtrip', async () => {
+  const { generateFullFlowPipeline } = await import('../src/services/flowPipeline');
+  const { buildInheritedShotPrompt } = await import('../src/services/promptInheritance');
+  const { getShotSyncStatus } = await import('../src/services/projectGraph');
+  const { buildColorGradeFilter } = await import('../src/utils/colorFilter');
+  const { computeProjectMixLoudness } = await import('../src/utils/audioTools');
+  const { sanitizeProjectForStorage } = await import('../src/store/useStudioStore');
+  const { evaluateSkillProposalInSandbox } = await import('../src/services/workforceRegistry');
+  const { runStudioAgent } = await import('../src/services/agentOrchestrator');
+  const {
+    buildCxStudioPackageBytes,
+    parseAndValidateProjectBundle,
+    unpackCxStudioArchive,
+  } = await import('../src/utils/projectBundle');
+
+  const offlineSettings = {
+    mode: 'local' as const,
+    localBridgeUrl: '',
+    ollamaUrl: 'http://127.0.0.1:1',
+    ollamaModel: 'qwen2.5:7b',
+    comfyUiUrl: '',
+    localAudioUrl: '',
+    upscaylBinaryPath: '',
+    upscaylModel: '',
+    geminiApiKey: '',
+    groqApiKey: '',
+    huggingfaceToken: '',
+  };
+
+  const beforeProject = useStudioStore.getState().project;
+  try {
+    // AT-01: Idea -> Blueprint -> Cast -> Board -> Image Prompt Inheritance
+    const pipeline = await generateFullFlowPipeline(
+      {
+        idea: 'An archivist discovers a glowing film reel in a flooded orbital vault.',
+        originalIdea: 'Archivist finds glowing reel in flooded vault',
+        refinedMode: 'refined',
+        sceneCount: 3,
+        characterCount: 1,
+        targetDurationSec: 18,
+        stylePreset: 'Sci-Fi Noir',
+        aspectRatio: '16:9',
+        fps: 24,
+        tone: 'Mysterious',
+      },
+      offlineSettings
+    );
+
+    const store = useStudioStore.getState();
+    store.applyGeneratedPipeline({
+      title: 'Orbital Reel E2E',
+      logline: pipeline.logline,
+      genre: 'Sci-Fi Noir',
+      aspectRatio: '16:9',
+      ideaNotes: 'Archivist discovers a glowing film reel.',
+      storyScript: pipeline.storyScript,
+      characters: pipeline.characters,
+      scenes: pipeline.scenes,
+      audioClips: pipeline.audioClips,
+      productionBlueprint: pipeline.productionBlueprint,
+      sceneAppearances: pipeline.sceneAppearances,
+    });
+
+    const p1 = useStudioStore.getState().project;
+    assert.ok(p1.characters.length >= 1 && p1.scenes.length >= 2);
+    const char0 = p1.characters[0];
+    const shot0 = p1.scenes[0];
+    store.updateCharacter(char0.id, {
+      outfit: 'Silver diving coat with brass visor',
+      turnaround: { ...(char0.turnaround ?? {}), back: 'blob:back-turn', backMediaId: 'med_back_e2e' },
+    });
+    store.updateScene(shot0.id, {
+      characterIds: [char0.id],
+      characterVersionsUsed: { [char0.id]: 1 },
+      startFrame: {
+        ...shot0.startFrame,
+        status: 'ready',
+        imageUrl: 'blob:start-e2e',
+        mediaId: 'med_start_e2e',
+      },
+      videoUrl: 'blob:video-e2e',
+      videoMediaId: 'med_video_e2e',
+      videoStatus: 'ready',
+    });
+
+    const inherited = buildInheritedShotPrompt(
+      useStudioStore.getState().project,
+      useStudioStore.getState().project.scenes[0],
+      'startFrame'
+    );
+    assert.ok(inherited.mergedPrompt.includes('Silver diving coat'));
+
+    // AT-02: Cast Identity Bump -> Outdated Detection -> Pin Version vs Re-sync
+    store.updateCharacter(char0.id, { facialTraits: 'Scarred eyebrow, emerald eyes', version: 2 });
+    const outdatedState = getShotSyncStatus(
+      useStudioStore.getState().project,
+      useStudioStore.getState().project.scenes[0]
+    );
+    assert.equal(outdatedState.isOutdated, true, 'Shot rendered with v1 must flag outdated after Cast bumps to v2');
+    store.pinShotCharacterVersion(shot0.id, char0.id, 1);
+    assert.equal(
+      getShotSyncStatus(useStudioStore.getState().project, useStudioStore.getState().project.scenes[0]).isOutdated,
+      false,
+      'Pinning Cast v1 resolves outdated warning non-destructively'
+    );
+    store.pinShotCharacterVersion(shot0.id, char0.id, null);
+    store.resyncShotCharacters(shot0.id);
+    assert.equal(useStudioStore.getState().project.scenes[0].stale, true, 'Resync marks shot for regeneration with v2');
+    store.updateScene(shot0.id, {
+      characterVersionsUsed: { [char0.id]: useStudioStore.getState().project.characters[0].version ?? 2 },
+      stale: false,
+    });
+    assert.equal(
+      getShotSyncStatus(useStudioStore.getState().project, useStudioStore.getState().project.scenes[0]).isOutdated,
+      false,
+      'Regenerated shot stamped with latest Cast version clears outdated flag'
+    );
+
+    // AT-03: Edit Timeline Trim Persistence & Undo/Redo
+    const durBefore = useStudioStore.getState().project.scenes[0].durationSec;
+    const secondShot = useStudioStore.getState().project.scenes[1];
+    store.rollEditBetweenScenes(shot0.id, secondShot.id, 1);
+    const rolledShot = useStudioStore.getState().project.scenes[0];
+    assert.equal(rolledShot.durationSec, durBefore + 1);
+    assert.ok(typeof rolledShot.trimEndSec === 'number');
+    store.undo();
+    assert.equal(useStudioStore.getState().project.scenes[0].durationSec, durBefore);
+
+    // AT-04: Color Node Grade -> Audio Real Mix Loudness -> Export Persisted Queue, Preset & History
+    const baseGrade = {
+      ...useStudioStore.getState().project.colorGrade,
+      exposure: 0,
+      contrast: 0,
+      saturation: 0,
+      temperature: 0,
+      tint: 0,
+      nodeGraph: [
+        { id: 'n_e2e', num: '01', label: 'Noir Lift', kind: 'serial' as const, enabled: true, exposure: 8, contrast: 12 },
+      ],
+    };
+    const activeFilter = buildColorGradeFilter(baseGrade);
+    const bypassedFilter = buildColorGradeFilter({
+      ...baseGrade,
+      nodeGraph: [{ ...baseGrade.nodeGraph[0], enabled: false }],
+    });
+    assert.notEqual(activeFilter, bypassedFilter);
+    assert.ok(activeFilter.includes('brightness('));
+    store.addAudioClip({
+      name: 'Vault Ambience E2E',
+      type: 'sfx',
+      category: 'ambience',
+      trackIndex: 3,
+      promptOrText: 'Deep metallic resonance',
+      audioUrl: 'blob:audio-e2e',
+      audioMediaId: 'med_audio_e2e',
+      waveformPeaks: [0.3, 0.5, 0.4],
+      startTimeSec: 0,
+      durationSec: 6,
+      volume: 85,
+      muted: false,
+      solo: false,
+      loop: true,
+      crossfadeSec: 0.5,
+    });
+    const mixCheck = computeProjectMixLoudness(useStudioStore.getState().project, 90);
+    assert.equal(mixCheck.hasAudio, true);
+    assert.ok(typeof mixCheck.integratedLufs === 'number' && typeof mixCheck.truePeakDb === 'number');
+
+    const folderId = store.createVaultFolder('Trailer Cuts', '07_Final_Exports');
+    assert.ok(useStudioStore.getState().project.vaultFolders?.some((f) => f.id === folderId));
+    const presetId = store.addCustomExportPreset({
+      name: 'E2E 4K Master',
+      format: 'MP4',
+      codec: 'H.265',
+      resolution: '3840x2160',
+      aspectRatio: '16:9',
+      fps: 24,
+      exportVideo: true,
+      exportAudio: true,
+      audioCodec: 'AAC',
+      audioBitrate: '320',
+    });
+    const expId = store.addExportAsset({
+      fileName: 'orbital-reel-master.webm',
+      preset: 'E2E 4K Master',
+      format: 'WEBM',
+      codec: 'H.265',
+      resolution: '3840x2160',
+      fps: 24,
+      folderBucket: 'Approved',
+      sizeBytes: 12345,
+      durationSec: 18,
+      status: 'completed',
+      mediaId: 'med_export_e2e',
+      url: 'blob:export-e2e',
+    });
+    assert.ok(expId && presetId);
+
+    // AT-05: Reload Storage Sanitization & IndexedDB URL Re-Hydration
+    const preSave = useStudioStore.getState().project;
+    const sanitized = sanitizeProjectForStorage(preSave);
+    assert.equal(sanitized.scenes[0].startFrame.imageUrl, undefined, 'Volatile blob: URL must strip cleanly before localStorage');
+    assert.equal(sanitized.scenes[0].startFrame.mediaId, 'med_start_e2e', 'IndexedDB mediaId must survive localStorage strip');
+    assert.equal(sanitized.exportHistory?.[0]?.url, undefined);
+    assert.equal(sanitized.exportHistory?.[0]?.mediaId, 'med_export_e2e');
+    assert.equal(sanitized.vaultFolders?.length, preSave.vaultFolders?.length);
+    assert.equal(sanitized.customExportPresets?.[0]?.name, 'E2E 4K Master');
+
+    store.importProjectJson(sanitized);
+    store.hydrateProjectMediaUrls({
+      med_back_e2e: 'blob:rehydrated-back',
+      med_start_e2e: 'blob:rehydrated-start',
+      med_video_e2e: 'blob:rehydrated-video',
+      med_audio_e2e: 'blob:rehydrated-audio',
+      med_export_e2e: 'blob:rehydrated-export',
+    });
+    const rehydrated = useStudioStore.getState().project;
+    assert.equal(rehydrated.characters[0].turnaround?.back, 'blob:rehydrated-back');
+    assert.equal(rehydrated.scenes[0].startFrame.imageUrl, 'blob:rehydrated-start');
+    assert.equal(rehydrated.scenes[0].videoUrl, 'blob:rehydrated-video');
+    assert.equal(rehydrated.audioClips.find((a) => a.audioMediaId === 'med_audio_e2e')?.audioUrl, 'blob:rehydrated-audio');
+    assert.equal(rehydrated.exportHistory?.find((e) => e.mediaId === 'med_export_e2e')?.url, 'blob:rehydrated-export');
+
+    // AT-06: Native .cxstudio ZIP Binary Roundtrip + Legacy .cxproj.json Migration Fidelity
+    const pngStub = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    const webmStub = new Uint8Array([26, 69, 223, 163, 1, 2, 3, 4]);
+    const wavStub = new Uint8Array([82, 73, 70, 70, 36, 0, 0, 0]);
+    const vaultMap = new Map<string, { bytes: Uint8Array; mimeType: string }>([
+      ['med_back_e2e', { bytes: pngStub, mimeType: 'image/png' }],
+      ['med_start_e2e', { bytes: pngStub, mimeType: 'image/png' }],
+      ['med_video_e2e', { bytes: webmStub, mimeType: 'video/webm' }],
+      ['med_audio_e2e', { bytes: wavStub, mimeType: 'audio/wav' }],
+      ['med_export_e2e', { bytes: webmStub, mimeType: 'video/webm' }],
+    ]);
+    const zipBytes = await buildCxStudioPackageBytes(rehydrated, async (id) => vaultMap.get(id) ?? null);
+    const savedMap = new Map<string, string>();
+    const unpacked = await unpackCxStudioArchive(
+      zipBytes,
+      async (prefId, bytes, mime, filename) => {
+        const nextId = `restored_${prefId}`;
+        savedMap.set(nextId, `${filename}:${mime}:${bytes.byteLength}`);
+        return { mediaId: nextId, url: `blob:${nextId}` };
+      },
+      [rehydrated.id]
+    );
+    assert.equal(unpacked.ok, true);
+    if (unpacked.ok) {
+      assert.ok(unpacked.restoredMediaCount >= 5, 'All 5 E2E binary assets (incl. back view & export master) must roundtrip');
+      assert.equal(unpacked.project.characters[0].turnaround?.backMediaId, 'restored_med_back_e2e');
+      assert.equal(unpacked.project.scenes[0].startFrame.mediaId, 'restored_med_start_e2e');
+      assert.equal(unpacked.project.exportHistory?.[0]?.mediaId, 'restored_med_export_e2e');
+      assert.equal(unpacked.project.customExportPresets?.[0]?.name, 'E2E 4K Master');
+      assert.ok(unpacked.project.vaultFolders?.some((f) => f.id === folderId));
+    }
+
+    const jsonMigrated = parseAndValidateProjectBundle(JSON.stringify(rehydrated));
+    assert.equal(jsonMigrated.ok, true);
+    if (jsonMigrated.ok) {
+      assert.equal(jsonMigrated.project.exportHistory?.[0]?.mediaId, 'med_export_e2e');
+      assert.equal(jsonMigrated.project.customExportPresets?.[0]?.name, 'E2E 4K Master');
+      assert.ok(jsonMigrated.project.vaultFolders?.some((f) => f.id === folderId));
+    }
+
+    // AT-07: Security Sandbox & Disabled Agent Guard
+    const unsafeEval = evaluateSkillProposalInSandbox({
+      name: 'Unsafe Escalator',
+      description: 'Tries shell access',
+      instructions: 'Run rm -rf and inspect secret:read key',
+      permissions: ['shell:exec', 'secret:read'],
+      inputSchema: '{}',
+      outputSchema: '{}',
+    });
+    assert.equal(unsafeEval.passed, false);
+
+    useStudioStore.getState().toggleAgentEnabled('story-architect', false);
+    await assert.rejects(
+      () =>
+        runStudioAgent({
+          agentId: 'story-architect',
+          skill: 'idea-development',
+          prompt: 'Should fail cleanly',
+          settings: offlineSettings,
+        }),
+      /disabled/i
+    );
+  } finally {
+    useStudioStore.getState().toggleAgentEnabled('story-architect', true);
+    useStudioStore.getState().importProjectJson(beforeProject);
+  }
+});

@@ -144,6 +144,10 @@ function stripSecretsAndVolatileUrls(proj: StudioProject): StudioProject {
       ...m,
       url: cleanUrl(m.url) || '',
     })),
+    exportHistory: (proj.exportHistory ?? []).map((ex) => ({
+      ...ex,
+      url: ex.url ? cleanUrl(ex.url) || undefined : undefined,
+    })),
   };
 }
 
@@ -422,7 +426,14 @@ export async function assembleCxStudioEntries(
     }
   );
 
-  // 07_DELIVERY
+  // 07_DELIVERY (+ binary exported masters)
+  for (const ex of project.exportHistory ?? []) {
+    await attachBinary(
+      ex.mediaId,
+      `07_DELIVERY/exports/${safeSlug(ex.fileName || ex.id)}_${ex.id}`,
+      ex.format?.toLowerCase() || 'webm'
+    );
+  }
   entries.push({
     path: `${root}/07_DELIVERY/exports/export_meta.json`,
     data: JSON.stringify(
@@ -431,6 +442,9 @@ export async function assembleCxStudioEntries(
         aspectRatio: project.aspectRatio,
         fps: project.fps,
         timelineResolution: project.timelineResolution ?? '1920x1080',
+        renderQueue: cleanProject.renderQueue ?? [],
+        customExportPresets: cleanProject.customExportPresets ?? [],
+        exportHistory: cleanProject.exportHistory ?? [],
         exportedAt: new Date().toISOString(),
       },
       null,
@@ -702,6 +716,11 @@ export async function unpackCxStudioArchive(
         mediaId: remapId(m.mediaId),
         url: remapUrl(m.mediaId, m.url) || m.url,
       })),
+      exportHistory: (proj.exportHistory ?? []).map((ex) => ({
+        ...ex,
+        mediaId: remapId(ex.mediaId),
+        url: ex.mediaId ? remapUrl(ex.mediaId, ex.url) || ex.url : ex.url,
+      })),
       updatedAt: new Date().toISOString(),
     };
 
@@ -859,7 +878,31 @@ export function parseAndValidateProjectBundle(
       subtitles: Array.isArray(candidate.subtitles) ? candidate.subtitles : [],
       markers: Array.isArray(candidate.markers) ? candidate.markers : [],
       colorStills: Array.isArray(candidate.colorStills) ? candidate.colorStills : [],
+      customLuts: Array.isArray(candidate.customLuts) ? candidate.customLuts : [],
+      trackStates: candidate.trackStates ?? {},
+      videoTrackCount: candidate.videoTrackCount,
+      audioTrackCount: candidate.audioTrackCount,
+      subtitleStyle: candidate.subtitleStyle,
+      markInSec: candidate.markInSec ?? null,
+      markOutSec: candidate.markOutSec ?? null,
       mediaLibrary: Array.isArray(candidate.mediaLibrary) ? candidate.mediaLibrary : [],
+      vaultFolders: Array.isArray(candidate.vaultFolders) ? candidate.vaultFolders : [],
+      renderQueue: Array.isArray(candidate.renderQueue) ? candidate.renderQueue : [],
+      exportHistory: Array.isArray(candidate.exportHistory) ? candidate.exportHistory : [],
+      customExportPresets: Array.isArray(candidate.customExportPresets) ? candidate.customExportPresets : [],
+      syncMeta: candidate.syncMeta,
+      pipelineSnapshots: Array.isArray(candidate.pipelineSnapshots) ? candidate.pipelineSnapshots : [],
+      ideaLab: candidate.ideaLab,
+      ideaAssetFolders: Array.isArray(candidate.ideaAssetFolders) ? candidate.ideaAssetFolders : [],
+      ideaAssetDocuments: Array.isArray(candidate.ideaAssetDocuments) ? candidate.ideaAssetDocuments : [],
+      ideaBoard: Array.isArray(candidate.ideaBoard) ? candidate.ideaBoard : [],
+      productionMode: candidate.productionMode,
+      scriptDraftStatus: candidate.scriptDraftStatus,
+      scriptLocked: candidate.scriptLocked,
+      scriptRevisionLabel: candidate.scriptRevisionLabel,
+      scriptRevisionColor: candidate.scriptRevisionColor,
+      breakdownCategories: Array.isArray(candidate.breakdownCategories) ? candidate.breakdownCategories : undefined,
+      productionElements: Array.isArray(candidate.productionElements) ? candidate.productionElements : undefined,
       archived: Boolean(candidate.archived),
       updatedAt: new Date().toISOString(),
     };
