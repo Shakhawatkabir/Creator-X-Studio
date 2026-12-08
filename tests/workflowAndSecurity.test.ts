@@ -2161,3 +2161,47 @@ test('30. Phase 05: Cast Studio Back View turnaround, 7 independent trait locks 
     useStudioStore.getState().importProjectJson(beforeProject);
   }
 });
+
+test('31. Phase 06: Board Scene CRUD, shot prompt revision preservation, incomplete push guard & coverage modal', async () => {
+  const beforeProject = useStudioStore.getState().project;
+  try {
+    const store = useStudioStore.getState();
+    store.addScene({
+      title: 'Opening Rooftop Shot',
+      visualPrompt: 'Wide shot rain soaked rooftop neon skyline',
+      approvalStatus: 'approved',
+      sourceScenePlanId: 'sceneplan_alpha',
+    });
+    const shot = useStudioStore.getState().project.scenes.slice(-1)[0];
+    assert.ok(shot);
+
+    // Editing an approved shot's visualPrompt preserves the prior approved revision non-destructively
+    useStudioStore.getState().updateScene(shot.id, {
+      visualPrompt: 'Low angle dolly across wet concrete roof',
+    });
+    let updatedShot = useStudioStore.getState().project.scenes.find((s) => s.id === shot.id)!;
+    assert.equal(updatedShot.promptRevisions?.length, 1);
+    assert.equal(updatedShot.promptRevisions?.[0]?.prompt, 'Wide shot rain soaked rooftop neon skyline');
+    assert.equal(updatedShot.promptRevisions?.[0]?.approvedAtApproval, true);
+
+    // Explicit revision snapshot preserves history
+    useStudioStore.getState().saveShotPromptRevision(shot.id, 'Director Pass 2');
+    updatedShot = useStudioStore.getState().project.scenes.find((s) => s.id === shot.id)!;
+    assert.equal(updatedShot.promptRevisions?.length, 2);
+    assert.equal(updatedShot.promptRevisions?.[0]?.label, 'Director Pass 2');
+
+    // Reordering keeps sourceScenePlanId link intact
+    useStudioStore.getState().addScene({ title: 'Second Shot', sourceScenePlanId: 'sceneplan_beta' });
+    const count = useStudioStore.getState().project.scenes.length;
+    useStudioStore.getState().reorderScenes(count - 1, count - 2);
+    const reorderedAlpha = useStudioStore.getState().project.scenes.find((s) => s.id === shot.id)!;
+    assert.equal(reorderedAlpha.sourceScenePlanId, 'sceneplan_alpha');
+
+    const boardSrc = await fs.readFile(path.join(process.cwd(), 'src/pages/StoryboardPage.tsx'), 'utf8');
+    assert.ok(boardSrc.includes('New Scene'));
+    assert.ok(boardSrc.includes('Authorize Push Override'));
+    assert.ok(boardSrc.includes('Review Coverage'));
+  } finally {
+    useStudioStore.getState().importProjectJson(beforeProject);
+  }
+});

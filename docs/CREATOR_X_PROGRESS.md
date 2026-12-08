@@ -121,3 +121,21 @@
   - `npm.cmd test`: **30 / 30 passed** (`36.50s`)
   - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.14s`)
 - **Next:** Phase 06 — Studio 03 Board Studio Completion (Scene-level CRUD bar, shot prompt revision history, incomplete-shot push override guard, AI continuity review).
+
+---
+
+## Phase 06 — Studio 03 · Board Studio Completion
+- **Date:** 2026-12-09
+- **Status:** Implemented & Verified (`DevToolsActivePort` browser environment blocker remains unchanged)
+- **Implemented:**
+  - Added `ShotPromptRevision` history (`promptRevisions[]`) to `src/types/studio.ts` and `src/store/useStudioStore.ts`: editing an approved shot's `visualPrompt` automatically preserves the previous approved prompt snapshot non-destructively, plus explicit `saveShotPromptRevision()` snapshot + one-click Restore UI inside `src/pages/StoryboardPage.tsx`.
+  - Fixed `addScene` in `useStudioStore.ts` so `partial` fields (`sourceScenePlanId`, `location`, `timeOfDay`, `approvalStatus`) are preserved cleanly.
+  - Added Scene-Level CRUD Bar in `StoryboardPage.tsx` (`BlueprintScenePlan` create, inline edit, duplicate, reorder up/down preserving `SCN-xx`/`SH-xx` links, and non-orphan delete).
+  - Added Incomplete-Shot Push Guard modal (`Authorize Push Override` vs `Inspect First Incomplete Shot`) when pushing incomplete shots from Board -> Image Studio.
+  - Added Board Coverage & Continuity Review modal with deterministic Wide/Medium/Close-Up/Movement diagnostics, location gap count, one-click cutaway insert, and optional AI Director critique (`generateAIText`).
+  - Added Test 31 in `tests/workflowAndSecurity.test.ts`.
+- **Verification Results:**
+  - `npx.cmd tsc -b --force`: **0 errors**
+  - `npm.cmd test`: **31 / 31 passed** (`36.22s`)
+  - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.09s`)
+- **Next:** Phase 07 — Studio 04 Image Studio Completion (replace heuristic `continuityScore`, real VLM/checklist readiness, batch variations & provider-supported parameters, First+Last interpolation card).

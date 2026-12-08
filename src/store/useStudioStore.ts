@@ -51,6 +51,7 @@ import type {
   SceneAppearancePlan,
   SceneItem,
   ScriptDraftStatus,
+  ShotPromptRevision,
   StageApprovalRecord,
   StoryVersionItem,
   StudioAgentId,
@@ -945,6 +946,7 @@ interface StudioState {
   deleteProductionElement: (id: string) => void;
   insertSceneAtIndex: (index: number, partial?: Partial<SceneItem>) => void;
   updateScene: (id: string, patch: Partial<SceneItem>) => void;
+  saveShotPromptRevision: (sceneId: string, label?: string) => void;
   splitSceneAtOffset: (id: string, splitOffsetSec: number) => void;
   splitAllTracksAtPlayhead: (sec: number) => void;
   rollEditBetweenScenes: (leftId: string, rightId: string, deltaSec: number) => void;
@@ -2526,6 +2528,7 @@ export const useStudioStore = create<StudioState>()(
           const defaultDur = Math.max(1, state.uiPreferences?.defaultSceneDurationSec ?? 5);
           const defaultTr = state.uiPreferences?.defaultTransition ?? 'crossfade';
           const newScene: SceneItem = {
+            ...partial,
             id: uid('scene'),
             order: nextOrder,
             title: partial?.title ?? `Scene ${nextOrder}`,
@@ -2541,10 +2544,10 @@ export const useStudioStore = create<StudioState>()(
             musicMood: partial?.musicMood ?? '',
             startFrame: partial?.startFrame ?? { prompt: '', status: 'idle' },
             endFrame: partial?.endFrame ?? { prompt: '', status: 'idle' },
-            videoStatus: 'idle',
+            videoStatus: partial?.videoStatus ?? 'idle',
             transition: partial?.transition ?? defaultTr,
-            trimStartSec: 0,
-            trimEndSec: partial?.durationSec ?? defaultDur,
+            trimStartSec: partial?.trimStartSec ?? 0,
+            trimEndSec: partial?.trimEndSec ?? partial?.durationSec ?? defaultDur,
             colorTag: partial?.colorTag ?? 'default',
           };
           const updated = {
@@ -2917,12 +2920,35 @@ export const useStudioStore = create<StudioState>()(
             stageApprovals: nextApprovals,
             scenes: state.project.scenes.map((s) => {
               if (s.id !== id) return s;
+              let nextRevisions = s.promptRevisions ?? [];
+              if (
+                patch.visualPrompt !== undefined &&
+                patch.visualPrompt.trim() !== s.visualPrompt.trim() &&
+                s.approvalStatus === 'approved' &&
+                s.visualPrompt.trim() &&
+                !patch.promptRevisions &&
+                nextRevisions[0]?.prompt !== s.visualPrompt
+              ) {
+                const snap: ShotPromptRevision = {
+                  id: uid('prev'),
+                  prompt: s.visualPrompt,
+                  label: 'Prior Approved Prompt',
+                  approvedAtApproval: true,
+                  createdAt: nowIso(),
+                };
+                nextRevisions = [snap, ...nextRevisions].slice(0, 20);
+              }
               // Live cross-page sync: stamp the Cast versions a fresh render was made with.
               const newRender =
                 (patch.startFrame?.imageUrl && patch.startFrame.imageUrl !== s.startFrame.imageUrl) ||
                 (patch.endFrame?.imageUrl && patch.endFrame.imageUrl !== s.endFrame.imageUrl) ||
                 (patch.videoUrl && patch.videoUrl !== s.videoUrl);
-              const merged = { ...s, ...injectedStalePatch, ...patch };
+              const merged = {
+                ...s,
+                ...injectedStalePatch,
+                ...patch,
+                ...(nextRevisions !== (s.promptRevisions ?? []) ? { promptRevisions: nextRevisions } : {}),
+              };
               return newRender && !patch.characterVersionsUsed
                 ? {
                     ...merged,
@@ -2933,6 +2959,36 @@ export const useStudioStore = create<StudioState>()(
                   }
                 : merged;
             }),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      saveShotPromptRevision: (sceneId, label) =>
+        set((state) => {
+          const target = state.project.scenes.find((s) => s.id === sceneId);
+          if (!target || !target.visualPrompt.trim()) return state;
+          const existing = target.promptRevisions ?? [];
+          if (existing[0]?.prompt === target.visualPrompt && !label) return state;
+          const snap: ShotPromptRevision = {
+            id: uid('prev'),
+            prompt: target.visualPrompt,
+            label: label || `Revision v${existing.length + 1}`,
+            approvedAtApproval: target.approvalStatus === 'approved',
+            createdAt: nowIso(),
+          };
+          const updated = {
+            ...state.project,
+            scenes: state.project.scenes.map((s) =>
+              s.id === sceneId
+                ? { ...s, promptRevisions: [snap, ...existing].slice(0, 20) }
+                : s
+            ),
             updatedAt: nowIso(),
           };
           return {

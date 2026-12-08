@@ -11,8 +11,10 @@ import {
   Clock,
   Copy,
   Download,
+  Edit3,
   Film,
   GripVertical,
+  History,
   Image as ImageIcon,
   Layers,
   LayoutGrid,
@@ -24,9 +26,11 @@ import {
   Plus,
   Presentation,
   RefreshCw,
+  RotateCcw,
   Rows3,
   Save,
   Search,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
@@ -35,23 +39,27 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { ShotSyncBadge } from '../components/ui/ShotSyncBadge';
+import { StudioModal } from '../design';
 import {
   formatGenerationError,
   generateAIImage,
+  generateAIText,
   upscaleImageLocal,
   type FormattedGenerationError,
   type ImageReferenceInput,
 } from '../services/aiEngine';
+import { synthesizeBlueprintFromLegacyProject } from '../services/flowPipeline';
 import { evaluateStageValidation } from '../services/approvalEngine';
 import { persistImageSourceToVault } from '../utils/mediaDb';
 import { exportStoryboardCsv } from '../utils/exporters';
 import { buildIndexedSceneMediaAsset } from '../utils/studioHelpers';
+import { sceneGraphId, shotGraphId } from '../services/projectGraph';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
 import { GenerationErrorBanner } from '../components/ui/GenerationErrorBanner';
 import { buildInheritedShotPrompt } from '../services/promptInheritance';
-import type { SceneItem } from '../types/studio';
+import type { BlueprintScenePlan, SceneItem } from '../types/studio';
 
 type ViewMode = 'accordion' | 'grid' | 'strip' | 'list' | 'presentation';
 type FilterMode = 'all' | 'incomplete' | 'no-frames' | 'approved';
@@ -118,6 +126,9 @@ export function StoryboardPage() {
     addCameraAngleShot,
     syncPipelineAcrossPages,
     updateScene,
+    saveShotPromptRevision,
+    updateProjectMeta,
+    updateProductionBlueprint,
     duplicateScene,
     deleteScene,
     reorderScenes,
@@ -131,9 +142,18 @@ export function StoryboardPage() {
   } = useStudioStore();
 
   const [leftOpen, setLeftOpen] = useState(false);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
+  );
   const [leftWidth, setLeftWidth] = useState(256);
   const [rightWidth, setRightWidth] = useState(320);
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+  const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
+  const [confirmDeletePlanId, setConfirmDeletePlanId] = useState<string | null>(null);
+  const [pushOverrideOpen, setPushOverrideOpen] = useState(false);
+  const [coverageOpen, setCoverageOpen] = useState(false);
+  const [coverageNote, setCoverageNote] = useState<string | null>(null);
+  const [coverageBusy, setCoverageBusy] = useState(false);
 
   const [viewMode, setViewMode] = useState<ViewMode>('accordion');
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
@@ -577,7 +597,22 @@ export function StoryboardPage() {
             <span>{batchGenerating ? 'Building Board...' : 'Auto-Generate Board'}</span>
           </button>
           <button
+            type="button"
             onClick={() => {
+              if (project.scenes.length === 0) {
+                flash('Add at least one shot before pushing to Image Studio.');
+                return;
+              }
+              const incomplete = project.scenes.filter(
+                (s) =>
+                  !s.visualPrompt.trim() ||
+                  !s.startFrame.imageUrl ||
+                  (project.characters.length > 0 && s.characterIds.length === 0)
+              );
+              if (incomplete.length > 0) {
+                setPushOverrideOpen(true);
+                return;
+              }
               const report = evaluateStageValidation(project, 'storyboard');
               if (report.signal === 'RED') {
                 flash(`Blocked: ${report.blockers[0]?.title}`);
@@ -807,6 +842,7 @@ export function StoryboardPage() {
                 <span>Sync Idea &amp; Cast</span>
               </button>
               <button
+                type="button"
                 onClick={() => {
                   if (!selectedScene) return;
                   const newId = addCameraAngleShot(selectedScene.id);
@@ -819,11 +855,313 @@ export function StoryboardPage() {
                 <Plus className="w-3 h-3 text-[#F04B5B]" />
                 <span>Add Camera Angle</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setCoverageOpen(true)}
+                className="h-7 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-zinc-200 font-sans inline-flex items-center gap-1 cursor-pointer"
+                title="Inspect camera scale variety, pacing, and AI Director coverage critique"
+              >
+                <ShieldCheck className="w-3 h-3 text-cyan-300" />
+                <span>Review Coverage</span>
+              </button>
               <span className="hidden md:inline">
                 Showing {filteredScenes.length}/{project.scenes.length} shots
               </span>
             </div>
           </div>
+
+          {/* Scene-Level CRUD Bar (BlueprintScenePlans SCN-01..N synced to Shots SH-01..N) */}
+          {(() => {
+            const plans = project.productionBlueprint?.scenePlans ?? [];
+            const ensureBp = () =>
+              project.productionBlueprint ?? synthesizeBlueprintFromLegacyProject(project);
+            const activePlan =
+              plans.find((p) => p.id === selectedPlanId) ??
+              plans.find((p) => p.id === selectedScene?.sourceScenePlanId) ??
+              plans[0] ??
+              null;
+
+            const handleAddScenePlan = () => {
+              const bp = ensureBp();
+              const nextOrder = bp.scenePlans.length + 1;
+              const newPlanId = `sceneplan_${Date.now().toString(36)}`;
+              const newPlan: BlueprintScenePlan = {
+                id: newPlanId,
+                order: nextOrder,
+                title: `Scene ${nextOrder}`,
+                narrativePurpose: 'Story progression beat',
+                description: 'Describe key dramatic action in this scene.',
+                location: selectedScene?.location || 'Exterior Location',
+                timeOfDay: selectedScene?.timeOfDay || 'Day',
+                durationSec: 4,
+                requiredCharacterIds: project.characters[0] ? [project.characters[0].id] : [],
+                environment: selectedScene?.environmentDetails || 'Natural atmospheric set',
+                props: [],
+                lighting: selectedScene?.lighting || 'Natural Motivated Key',
+                narrativeBeat: 'Setup',
+                continuityRequirements: 'Preserve character wardrobe & lighting tone.',
+                transition: 'cut',
+                shotIds: [],
+              };
+              updateProjectMeta({
+                productionBlueprint: { ...bp, scenePlans: [...bp.scenePlans, newPlan] },
+              });
+              addScene({
+                title: `${newPlan.title} · Establishing Shot`,
+                sourceScenePlanId: newPlanId,
+                location: newPlan.location,
+                timeOfDay: newPlan.timeOfDay,
+                characterIds: newPlan.requiredCharacterIds,
+              });
+              setSelectedPlanId(newPlanId);
+              flash(`Created ${newPlan.title} + starter shot.`);
+            };
+
+            const handleDuplicateScenePlan = (plan: BlueprintScenePlan) => {
+              const bp = ensureBp();
+              const dupId = `sceneplan_${Date.now().toString(36)}`;
+              const dupPlan: BlueprintScenePlan = {
+                ...plan,
+                id: dupId,
+                order: bp.scenePlans.length + 1,
+                title: `${plan.title} (Copy)`,
+                shotIds: [],
+              };
+              updateProjectMeta({
+                productionBlueprint: { ...bp, scenePlans: [...bp.scenePlans, dupPlan] },
+              });
+              const groupShots = project.scenes.filter((s) => s.sourceScenePlanId === plan.id);
+              if (groupShots.length > 0) {
+                groupShots.forEach((sc) =>
+                  addScene({
+                    title: `${sc.title} (Copy)`,
+                    description: sc.description,
+                    visualPrompt: sc.visualPrompt,
+                    cameraMove: sc.cameraMove,
+                    lighting: sc.lighting,
+                    durationSec: sc.durationSec,
+                    characterIds: [...sc.characterIds],
+                    location: sc.location,
+                    timeOfDay: sc.timeOfDay,
+                    sourceScenePlanId: dupId,
+                  })
+                );
+              } else {
+                addScene({
+                  title: `${dupPlan.title} · Shot 1`,
+                  sourceScenePlanId: dupId,
+                  location: dupPlan.location,
+                  timeOfDay: dupPlan.timeOfDay,
+                });
+              }
+              setSelectedPlanId(dupId);
+              flash(`Duplicated ${plan.title}.`);
+            };
+
+            const handleMoveScenePlan = (planId: string, dir: -1 | 1) => {
+              const bp = ensureBp();
+              const idx = bp.scenePlans.findIndex((p) => p.id === planId);
+              const nextIdx = idx + dir;
+              if (idx < 0 || nextIdx < 0 || nextIdx >= bp.scenePlans.length) return;
+              const reorderedPlans = [...bp.scenePlans];
+              const [moved] = reorderedPlans.splice(idx, 1);
+              reorderedPlans.splice(nextIdx, 0, moved);
+              const normalizedPlans = reorderedPlans.map((p, i) => ({ ...p, order: i + 1 }));
+              const planOrderMap = new Map(normalizedPlans.map((p) => [p.id, p.order]));
+              const nextScenes = [...project.scenes]
+                .sort((a, b) => {
+                  const oa = a.sourceScenePlanId ? planOrderMap.get(a.sourceScenePlanId) ?? 999 : 999;
+                  const ob = b.sourceScenePlanId ? planOrderMap.get(b.sourceScenePlanId) ?? 999 : 999;
+                  return oa !== ob ? oa - ob : a.order - b.order;
+                })
+                .map((s, i) => ({ ...s, order: i + 1 }));
+              updateProjectMeta({
+                productionBlueprint: { ...bp, scenePlans: normalizedPlans },
+                scenes: nextScenes,
+              });
+              flash(`Moved scene to SCN-${String(nextIdx + 1).padStart(2, '0')} preserving all shot links.`);
+            };
+
+            const handleDeleteScenePlan = (planId: string) => {
+              const bp = ensureBp();
+              const remainingPlans = bp.scenePlans
+                .filter((p) => p.id !== planId)
+                .map((p, i) => ({ ...p, order: i + 1 }));
+              const remainingScenes = project.scenes
+                .filter((s) => s.sourceScenePlanId !== planId)
+                .map((s, i) => ({ ...s, order: i + 1 }));
+              updateProjectMeta({
+                productionBlueprint: { ...bp, scenePlans: remainingPlans },
+                scenes: remainingScenes,
+              });
+              setConfirmDeletePlanId(null);
+              setSelectedPlanId(remainingPlans[0]?.id ?? null);
+              flash('Deleted scene group and its shots (undoable via Ctrl+Z).');
+            };
+
+            return (
+              <div className="shrink-0 px-4 py-1.5 border-b border-white/[0.06] bg-[#16161B]/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-1.5 overflow-x-auto min-w-0 flex-1 py-0.5">
+                  <span className="text-[10px] font-mono uppercase text-zinc-500 shrink-0">
+                    Scenes ({plans.length}):
+                  </span>
+                  {plans.map((pl, idx) => {
+                    const shotCount = project.scenes.filter((s) => s.sourceScenePlanId === pl.id).length;
+                    const isSel = activePlan?.id === pl.id;
+                    return (
+                      <button
+                        type="button"
+                        key={pl.id}
+                        onClick={() => {
+                          setSelectedPlanId(pl.id);
+                          const firstShot = project.scenes.find((s) => s.sourceScenePlanId === pl.id);
+                          if (firstShot) setSelectedSceneId(firstShot.id);
+                        }}
+                        className={`px-2 py-0.5 rounded-md border text-[10.5px] whitespace-nowrap inline-flex items-center gap-1 cursor-pointer ${
+                          isSel
+                            ? 'bg-[#F04B5B]/15 border-[#F04B5B]/45 text-white'
+                            : 'bg-white/[0.03] border-white/[0.08] text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        <span className="font-mono text-[#FCA5A5]">
+                          SCN-{String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <span className="truncate max-w-[110px]">{pl.title}</span>
+                        <span className="text-[9.5px] font-mono text-zinc-500">({shotCount})</span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={handleAddScenePlan}
+                    className="px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-[10.5px] text-zinc-200 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3 text-[#F04B5B]" />
+                    <span>New Scene</span>
+                  </button>
+                </div>
+
+                {activePlan && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingPlanId((prev) => (prev === activePlan.id ? null : activePlan.id))
+                      }
+                      title="Edit Active Scene Metadata"
+                      className="h-6 px-2 rounded bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-zinc-300 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Edit3 className="w-3 h-3" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDuplicateScenePlan(activePlan)}
+                      title="Duplicate Active Scene & Shots"
+                      className="h-6 px-2 rounded bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-zinc-300 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Copy className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleMoveScenePlan(activePlan.id, -1)}
+                      disabled={plans[0]?.id === activePlan.id}
+                      title="Move Scene Earlier"
+                      className="h-6 w-6 rounded bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-zinc-300 disabled:opacity-35 inline-flex items-center justify-center cursor-pointer"
+                    >
+                      <ArrowUp className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleMoveScenePlan(activePlan.id, 1)}
+                      disabled={plans[plans.length - 1]?.id === activePlan.id}
+                      title="Move Scene Later"
+                      className="h-6 w-6 rounded bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-zinc-300 disabled:opacity-35 inline-flex items-center justify-center cursor-pointer"
+                    >
+                      <ArrowDown className="w-3 h-3" />
+                    </button>
+                    {confirmDeletePlanId === activePlan.id ? (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteScenePlan(activePlan.id)}
+                        className="h-6 px-2 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-medium cursor-pointer"
+                      >
+                        Confirm Delete
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeletePlanId(activePlan.id)}
+                        title="Delete Active Scene"
+                        className="h-6 w-6 rounded bg-white/[0.05] hover:bg-rose-500/20 border border-white/10 text-zinc-300 hover:text-rose-300 inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {activePlan && editingPlanId === activePlan.id && (
+                  <div className="w-full pt-1.5 border-t border-white/[0.06] grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      value={activePlan.title}
+                      onChange={(e) => {
+                        const title = e.target.value;
+                        updateProductionBlueprint(
+                          {
+                            scenePlans: plans.map((p) =>
+                              p.id === activePlan.id ? { ...p, title } : p
+                            ),
+                          },
+                          `Edit Scene ${activePlan.order}`
+                        );
+                      }}
+                      placeholder="Scene Title"
+                      className="h-7 px-2 rounded bg-[#09090B] border border-white/10 text-white text-[11px]"
+                    />
+                    <input
+                      value={activePlan.location}
+                      onChange={(e) => {
+                        const location = e.target.value;
+                        updateProductionBlueprint(
+                          {
+                            scenePlans: plans.map((p) =>
+                              p.id === activePlan.id ? { ...p, location } : p
+                            ),
+                          },
+                          `Scene ${activePlan.order} Location`
+                        );
+                        project.scenes
+                          .filter((s) => s.sourceScenePlanId === activePlan.id)
+                          .forEach((sc) => updateScene(sc.id, { location }));
+                      }}
+                      placeholder="Shared Scene Location"
+                      className="h-7 px-2 rounded bg-[#09090B] border border-white/10 text-white text-[11px]"
+                    />
+                    <input
+                      value={activePlan.timeOfDay}
+                      onChange={(e) => {
+                        const timeOfDay = e.target.value;
+                        updateProductionBlueprint(
+                          {
+                            scenePlans: plans.map((p) =>
+                              p.id === activePlan.id ? { ...p, timeOfDay } : p
+                            ),
+                          },
+                          `Scene ${activePlan.order} Time`
+                        );
+                        project.scenes
+                          .filter((s) => s.sourceScenePlanId === activePlan.id)
+                          .forEach((sc) => updateScene(sc.id, { timeOfDay }));
+                      }}
+                      placeholder="Time of Day (Day / Night)"
+                      className="h-7 px-2 rounded bg-[#09090B] border border-white/10 text-white text-[11px]"
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Stale Upstream Dependency Alert Strip */}
           {staleScenes.length > 0 && (
@@ -1581,6 +1919,54 @@ export function StoryboardPage() {
                       placeholder="Edit camera angle, subject, lighting & composition prompt..."
                       className="w-full p-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#F4F4F5] focus:outline-none focus:border-[#F04B5B]"
                     />
+                    <div className="pt-1 flex items-center justify-between gap-2 text-[10px]">
+                      <span className="font-mono text-zinc-400 inline-flex items-center gap-1">
+                        <History className="w-3 h-3 text-cyan-300" />
+                        Revisions ({(selectedScene.promptRevisions ?? []).length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          saveShotPromptRevision(selectedScene.id);
+                          flash(`Saved prompt revision for ${shotGraphId(selectedScene)}.`);
+                        }}
+                        disabled={!selectedScene.visualPrompt.trim()}
+                        className="px-2 py-0.5 rounded bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-zinc-200 disabled:opacity-40 cursor-pointer"
+                      >
+                        + Snapshot Prompt
+                      </button>
+                    </div>
+                    {(selectedScene.promptRevisions ?? []).length > 0 && (
+                      <div className="max-h-24 overflow-y-auto space-y-1 pt-0.5">
+                        {(selectedScene.promptRevisions ?? []).map((rev) => (
+                          <div
+                            key={rev.id}
+                            className="p-1.5 rounded bg-[#141418] border border-white/[0.07] flex items-center justify-between gap-2 text-[10px]"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-zinc-300 truncate">{rev.prompt}</div>
+                              <div className="text-[9px] font-mono text-zinc-500">
+                                {rev.label || 'Revision'} {rev.approvedAtApproval ? '· Approved' : ''} · {new Date(rev.createdAt).toLocaleTimeString()}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateScene(selectedScene.id, {
+                                  visualPrompt: rev.prompt,
+                                  startFrame: { ...selectedScene.startFrame, prompt: rev.prompt },
+                                });
+                                flash(`Restored prior prompt revision onto ${shotGraphId(selectedScene)}.`);
+                              }}
+                              className="px-1.5 py-0.5 rounded bg-white/[0.06] hover:bg-white/[0.14] text-cyan-300 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                            >
+                              <RotateCcw className="w-2.5 h-2.5" />
+                              <span>Restore</span>
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
@@ -2091,6 +2477,191 @@ export function StoryboardPage() {
           }}
         />
       )}
+
+      {/* Incomplete-Shot Push Guard Modal */}
+      {pushOverrideOpen && (() => {
+        const incompleteShots = project.scenes.filter(
+          (s) =>
+            !s.visualPrompt.trim() ||
+            !s.startFrame.imageUrl ||
+            (project.characters.length > 0 && s.characterIds.length === 0)
+        );
+        return (
+          <StudioModal
+            open={true}
+            onClose={() => setPushOverrideOpen(false)}
+            title="Incomplete Shots Detected Before Image Studio Push"
+            maxWidthClass="max-w-xl"
+            footer={
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (incompleteShots[0]) setSelectedSceneId(incompleteShots[0].id);
+                    setPushOverrideOpen(false);
+                  }}
+                  className="h-8 px-3 rounded bg-white/[0.06] hover:bg-white/[0.12] text-[12px] text-zinc-200 cursor-pointer"
+                >
+                  Inspect First Incomplete Shot
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStageApproval(
+                      'storyboard',
+                      true,
+                      `Authorized override push with ${incompleteShots.length} incomplete shot(s)`
+                    );
+                    setPushOverrideOpen(false);
+                    handoffToPage(
+                      'images',
+                      `Storyboard pushed to Image Studio (authorized override for ${incompleteShots.length} incomplete shot(s))`
+                    );
+                  }}
+                  className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-[12px] font-medium text-white cursor-pointer"
+                >
+                  Authorize Push Override
+                </button>
+              </div>
+            }
+          >
+            <div className="space-y-3 text-[12px]">
+              <p className="text-zinc-300">
+                {incompleteShots.length} shot(s) still lack a storyboard frame, visual prompt, or Cast link. Fix them first or explicitly authorize a push override into Image Studio.
+              </p>
+              <div className="max-h-56 overflow-y-auto space-y-1.5">
+                {incompleteShots.map((sc) => {
+                  const gaps: string[] = [];
+                  if (!sc.visualPrompt.trim()) gaps.push('Missing Visual Prompt');
+                  if (!sc.startFrame.imageUrl) gaps.push('Missing Storyboard Frame');
+                  if (project.characters.length > 0 && sc.characterIds.length === 0) gaps.push('No Cast Assigned');
+                  return (
+                    <div
+                      key={sc.id}
+                      className="p-2 rounded bg-[#09090B] border border-amber-400/30 flex items-center justify-between gap-2 text-[11px]"
+                    >
+                      <span className="font-medium text-white truncate">
+                        {sceneGraphId(project, sc)} · {shotGraphId(sc)} — {sc.title}
+                      </span>
+                      <span className="text-amber-300 shrink-0">{gaps.join(' · ')}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </StudioModal>
+        );
+      })()}
+
+      {/* Board Coverage & Continuity Review Modal */}
+      {coverageOpen && (() => {
+        const shots = project.scenes;
+        const wideCount = shots.filter((s) => /wide|establish|extreme/i.test(`${s.shotType ?? ''} ${s.title}`)).length;
+        const mediumCount = shots.filter((s) => /medium|two|cowboy|over/i.test(`${s.shotType ?? ''} ${s.title}`)).length;
+        const closeCount = shots.filter((s) => /close|macro|insert|ecu/i.test(`${s.shotType ?? ''} ${s.title}`)).length;
+        const dynamicMoveCount = shots.filter((s) => s.cameraMove && !/static|locked/i.test(s.cameraMove)).length;
+        const missingLocation = shots.filter((s) => !s.location?.trim());
+        const totalSec = shots.reduce((sum, s) => sum + (s.durationSec || 0), 0);
+
+        const handleRunAiCoverage = async () => {
+          if (coverageBusy) return;
+          setCoverageBusy(true);
+          try {
+            const summary = shots
+              .map((s) => `${shotGraphId(s)} (${s.shotType || 'Medium'}, ${s.cameraMove}, ${s.durationSec}s): ${s.title} @ ${s.location || 'Unspecified'}`)
+              .join('\n');
+            const reply = await generateAIText(
+              `Audit this film storyboard shot list for coverage variety (Wide/Medium/Close-Up balance), 180-degree continuity, pacing (${totalSec}s total), and missing transition cutaways. Return 3 concise actionable notes:\n\n${summary}`,
+              'You are a senior Director of Photography and Continuity Supervisor.',
+              engineSettings,
+              'chat'
+            );
+            setCoverageNote(reply);
+          } catch (err) {
+            setCoverageNote(
+              err instanceof Error ? err.message : 'Unable to reach AI text provider. Local deterministic diagnostics remain shown above.'
+            );
+          } finally {
+            setCoverageBusy(false);
+          }
+        };
+
+        return (
+          <StudioModal
+            open={true}
+            onClose={() => setCoverageOpen(false)}
+            title="Board Coverage & Continuity Review"
+            maxWidthClass="max-w-2xl"
+            footer={
+              <div className="flex items-center justify-between w-full gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleRunAiCoverage()}
+                  disabled={coverageBusy || shots.length === 0}
+                  className="h-8 px-3 rounded bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[12px] text-cyan-200 inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                >
+                  {coverageBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />}
+                  <span>Run AI Director Critique</span>
+                </button>
+                <div className="flex items-center gap-2">
+                  {selectedScene && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        addCameraAngleShot(selectedScene.id);
+                        flash(`Added Close-Up / Cutaway shot after ${shotGraphId(selectedScene)}.`);
+                      }}
+                      className="h-8 px-3 rounded bg-[#F04B5B]/20 hover:bg-[#F04B5B]/35 border border-[#F04B5B]/45 text-[12px] text-[#FCA5A5] cursor-pointer"
+                    >
+                      + Insert Coverage Cutaway
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setCoverageOpen(false)}
+                    className="h-8 px-3 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-[12px] font-medium text-white cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            }
+          >
+            <div className="space-y-3 text-[12px]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="p-2.5 rounded-lg bg-[#09090B] border border-white/[0.08]">
+                  <div className="text-[10px] font-mono uppercase text-zinc-500">Wide / Est.</div>
+                  <div className="text-[16px] font-semibold text-white">{wideCount}</div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-[#09090B] border border-white/[0.08]">
+                  <div className="text-[10px] font-mono uppercase text-zinc-500">Medium / Two</div>
+                  <div className="text-[16px] font-semibold text-white">{mediumCount}</div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-[#09090B] border border-white/[0.08]">
+                  <div className="text-[10px] font-mono uppercase text-zinc-500">Close / Insert</div>
+                  <div className="text-[16px] font-semibold text-white">{closeCount}</div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-[#09090B] border border-white/[0.08]">
+                  <div className="text-[10px] font-mono uppercase text-zinc-500">Dynamic Moves</div>
+                  <div className="text-[16px] font-semibold text-white">{dynamicMoveCount}/{shots.length}</div>
+                </div>
+              </div>
+              <div className="p-2.5 rounded-lg bg-[#09090B] border border-white/[0.08] space-y-1 text-[11px] text-zinc-300">
+                <div><strong>Total Board Runtime:</strong> {totalSec}s across {shots.length} shot(s)</div>
+                <div><strong>Unanchored Locations:</strong> {missingLocation.length} shot(s) missing consistent set location</div>
+                {closeCount === 0 && shots.length >= 3 && (
+                  <div className="text-amber-300">Notice: No Close-Up / Insert coverage detected — consider adding reaction or detail inserts.</div>
+                )}
+              </div>
+              {coverageNote && (
+                <div className="p-3 rounded-lg bg-[#141418] border border-cyan-500/30 text-[11.5px] text-zinc-200 whitespace-pre-wrap leading-relaxed max-h-48 overflow-y-auto">
+                  {coverageNote}
+                </div>
+              )}
+            </div>
+          </StudioModal>
+        );
+      })()}
     </div>
   );
 }

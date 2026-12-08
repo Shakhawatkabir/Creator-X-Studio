@@ -748,6 +748,16 @@ export interface SceneItem {
   characterVersionsUsed?: Record<string, number>;
   /** characterId -> version intentionally locked for this shot (ignores newer looks). */
   pinnedCharacterVersions?: Record<string, number>;
+  /** Non-destructive prompt revision snapshots for Board shot prompts. */
+  promptRevisions?: ShotPromptRevision[];
+}
+
+export interface ShotPromptRevision {
+  id: string;
+  prompt: string;
+  label?: string;
+  approvedAtApproval?: boolean;
+  createdAt: string;
 }
 
 export interface OverlayClipItem {
