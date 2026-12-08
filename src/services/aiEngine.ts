@@ -861,6 +861,48 @@ export async function generateAIImage(
     }
   }
 
+  // 2.5 Optional Vercel Serverless Proxy (/api/ai/image -> reads server HUGGINGFACE_TOKEN / OPENROUTER_API_KEY)
+  if (
+    typeof window !== 'undefined' &&
+    settings.mode !== 'local' &&
+    !settings.huggingfaceToken.trim()
+  ) {
+    try {
+      const proxyRes = await fetch('/api/ai/image', {
+        method: 'POST',
+        signal: options.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: conditionedPrompt,
+          negativePrompt,
+          model: hfModel,
+          width,
+          height,
+          seed,
+          steps: options.steps,
+          cfgScale: options.cfgScale,
+        }),
+      });
+      if (proxyRes.ok) {
+        const proxyJson = await proxyRes.json();
+        if (
+          typeof proxyJson?.imageUrl === 'string' &&
+          (proxyJson.imageUrl.startsWith('data:image/') || proxyJson.imageUrl.startsWith('https://'))
+        ) {
+          return {
+            imageUrl: proxyJson.imageUrl,
+            modelUsed: String(proxyJson.modelUsed || 'Server Image Proxy'),
+            seedUsed: seed,
+            width,
+            height,
+          };
+        }
+      }
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') throw err;
+    }
+  }
+
   // 3. Pollinations Flux API with 45s Free Tier Cooldown Protection + Real Blob Validation
   // Prevents saving Pollinations' "Free limit reached: 1 free image every 45 seconds" banner image as an asset.
   const elapsedMs = Date.now() - lastPollinationsRequestAt;
@@ -1112,6 +1154,50 @@ export async function generateAIVideo(
             return {
               blob,
               modelUsed: `HF (${hfVideoModel.split('/')[1]})`,
+              seedUsed: opts.seed,
+              isAnimaticFallback: false,
+            };
+          }
+        }
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') throw err;
+      }
+    }
+    // 2.5 Optional Vercel Serverless Video Proxy (/api/ai/video -> reads server HUGGINGFACE_TOKEN)
+    if (
+      typeof window !== 'undefined' &&
+      settings.mode !== 'local' &&
+      !settings.huggingfaceToken.trim()
+    ) {
+      try {
+        const mLower = opts.model.toLowerCase();
+        const hfVideoModel = mLower.includes('ltx')
+          ? 'Lightricks/LTX-Video'
+          : startFrameDataUrl && opts.genMode !== 't2v'
+            ? 'Wan-AI/Wan2.1-I2V-14B-480P'
+            : 'Wan-AI/Wan2.1-T2V-1.3B';
+        const numFrames = Math.max(17, Math.min(81, Math.round(opts.durationSec * opts.fps)));
+        const proxyRes = await fetch('/api/ai/video', {
+          method: 'POST',
+          signal: opts.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: opts.prompt,
+            negativePrompt: opts.negativePrompt,
+            model: hfVideoModel,
+            startFrameDataUrl: opts.genMode !== 't2v' ? startFrameDataUrl : undefined,
+            numFrames,
+            fps: opts.fps,
+            seed: opts.seed,
+          }),
+        });
+        if (proxyRes.ok) {
+          const blob = await proxyRes.blob();
+          if (blob.size > 0) {
+            opts.onProgress?.(100, 'Complete');
+            return {
+              blob,
+              modelUsed: proxyRes.headers.get('X-Model-Used') || 'Server Video Proxy',
               seedUsed: opts.seed,
               isAnimaticFallback: false,
             };

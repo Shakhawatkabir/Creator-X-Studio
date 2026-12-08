@@ -1,6 +1,7 @@
 import { useStudioStore } from '../store/useStudioStore';
+import { useWorkforceStore } from '../store/useWorkforceStore';
 import { generateAIImage } from './aiEngine';
-import { runStudioAgent } from './agentOrchestrator';
+import { getSpecialistForPage, runStudioAgent } from './agentOrchestrator';
 import { generateFullFlowPipeline, refineRawIdeaText } from './flowPipeline';
 import { evaluateStageValidation } from './approvalEngine';
 import { persistImageSourceToVault } from '../utils/mediaDb';
@@ -391,20 +392,38 @@ async function applyStructuredDirectivesLive(
   return { cleanedText: cleaned.trim(), steps };
 }
 
+let activeCommandCancelled = false;
+
+export function cancelActiveStudioCommand(): void {
+  activeCommandCancelled = true;
+  const st = useStudioStore.getState();
+  if (st.aiControlStatus.busy) {
+    st.setAiControlStatus({
+      ...st.aiControlStatus,
+      busy: false,
+      currentStep: 'Cancelled by user',
+      lastSummary: 'Command cancelled before applying remaining actions.',
+      progressPercent: 0,
+    });
+  }
+}
+
 /**
  * Unified AI Director command processor usable from BOTH the Always-On AI Chat Bar
  * and the expandable AI Chat History Drawer across all 9 pages.
- * Tracks every executed UI action into `aiControlStatus` for clear live user visibility.
+ * Tracks every executed UI action into `aiControlStatus` and logs unified Workforce comms.
  */
 export async function runStudioAICommand(rawInput: string): Promise<string> {
   const text = rawInput.trim();
   if (!text) return '';
+  activeCommandCancelled = false;
 
   const state = useStudioStore.getState();
   const {
     activePage,
     project,
     selectedSceneId,
+    selectedCharacterId,
     engineSettings,
     addChatMessage,
     addScene,
@@ -426,8 +445,49 @@ export async function runStudioAICommand(rawInput: string): Promise<string> {
 
   const activeScene =
     project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0];
+  const activeCharacter =
+    project.characters.find((c) => c.id === selectedCharacterId) ?? project.characters[0];
+  const specialistRoute = getSpecialistForPage(activePage);
+  const contextLabel = [
+    activeScene ? `SCN-${String(activeScene.order).padStart(2, '0')} (${activeScene.shotType || activeScene.title})` : null,
+    activeCharacter ? `Cast: ${activeCharacter.name}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   addChatMessage({ role: 'user', content: `[${activePage.toUpperCase()}] ${text}` });
+
+  if (engineSettings.disabledAgents?.includes(specialistRoute.agentId)) {
+    const blockedMsg = `${specialistRoute.title} (${specialistRoute.agentId}) is currently turned Off. Toggle it On in the AI drawer header or Settings -> AI Workforce to run commands.`;
+    addChatMessage({ role: 'assistant', content: blockedMsg });
+    setAiControlStatus({
+      busy: false,
+      activeTask: null,
+      activeAgent: specialistRoute.title,
+      currentStep: null,
+      lastSummary: blockedMsg,
+      executedActions: [],
+      progressPercent: 0,
+      steps: [{ id: 'disabled', label: 'Specialist agent paused/disabled', status: 'error' }],
+      canUndo: false,
+    });
+    try {
+      useWorkforceStore.getState().recordSpecialistCommand({
+        page: activePage,
+        agentId: specialistRoute.agentId,
+        agentName: specialistRoute.title,
+        skill: specialistRoute.skill,
+        department: specialistRoute.department,
+        prompt: text,
+        summary: blockedMsg,
+        status: 'cancelled',
+        contextNote: contextLabel || undefined,
+      });
+    } catch {
+      // non-fatal if workforce store uninitialized
+    }
+    return blockedMsg;
+  }
 
   const executedActions: string[] = [];
   const taskSteps: AiControlStep[] = [
@@ -438,7 +498,7 @@ export async function runStudioAICommand(rawInput: string): Promise<string> {
   setAiControlStatus({
     busy: true,
     activeTask: text,
-    activeAgent: 'AI UI Director',
+    activeAgent: specialistRoute.title,
     currentStep: `Analyzing "${activePage}" task...`,
     lastCommand: text,
     executedActions: [],
@@ -446,7 +506,10 @@ export async function runStudioAICommand(rawInput: string): Promise<string> {
     steps: taskSteps,
   });
   await pauseStep(120);
-  updateLiveSteps(taskSteps, 1, 48, `Executing changes on "${activePage}"...`);
+  if (activeCommandCancelled) {
+    return 'Command cancelled.';
+  }
+  updateLiveSteps(taskSteps, 1, 48, `Executing changes via ${specialistRoute.title}...`);
 
   const q = text.toLowerCase();
   let instantReply: string | null = null;
@@ -885,7 +948,7 @@ export async function runStudioAICommand(rawInput: string): Promise<string> {
       setAiControlStatus({
         busy: false,
         activeTask: null,
-        activeAgent: 'AI UI Director',
+        activeAgent: specialistRoute.title,
         currentStep: null,
         lastSummary: instantReply,
         executedActions,
@@ -893,29 +956,33 @@ export async function runStudioAICommand(rawInput: string): Promise<string> {
         steps: completedSteps,
         canUndo: useStudioStore.getState().past.length > 0,
       });
+      try {
+        useWorkforceStore.getState().recordSpecialistCommand({
+          page: activePage,
+          agentId: specialistRoute.agentId,
+          agentName: specialistRoute.title,
+          skill: specialistRoute.skill,
+          department: specialistRoute.department,
+          prompt: text,
+          summary: instantReply,
+          status: 'completed',
+          contextNote: contextLabel || undefined,
+        });
+      } catch {
+        // non-fatal
+      }
       return `⚡ ${instantReply}`;
     }
 
     // Fallback to specialized active-page AI Agent with live UI-Action Directive support!
-    const PAGE_AGENT_MAP: Record<StudioPageId, { agentId: Parameters<typeof runStudioAgent>[0]['agentId']; skill: string }> = {
-      brainstorm: { agentId: 'story-architect', skill: 'idea-development' },
-      characters: { agentId: 'character-designer', skill: 'character-bible' },
-      storyboard: { agentId: 'director-shot', skill: 'storyboard-planning' },
-      images: { agentId: 'visual-prompt', skill: 'image-prompt-engineering' },
-      video: { agentId: 'motion-audio', skill: 'motion-prompt-engineering' },
-      edit: { agentId: 'director-shot', skill: 'shot-composition' },
-      color: { agentId: 'visual-prompt', skill: 'visual-style-consistency' },
-      audio: { agentId: 'sfx-designer', skill: 'sound-design' },
-      deliver: { agentId: 'project-organizer', skill: 'project-organization' },
-    };
-    const routed = PAGE_AGENT_MAP[activePage] ?? { agentId: 'quick-assist', skill: 'idea-development' };
+    const routed = specialistRoute;
 
     const agentSteps: AiControlStep[] = [
       { id: 's1', label: `Analyze "${activePage}" request`, status: 'done' },
       { id: 's2', label: `Consult ${routed.agentId}`, status: 'running' },
     ];
     updateLiveSteps(agentSteps, 1, 40, `Running ${routed.agentId} on "${activePage}"...`, {
-      activeAgent: routed.agentId,
+      activeAgent: routed.title,
     });
 
     const agentRes = await runStudioAgent({
@@ -926,6 +993,7 @@ export async function runStudioAICommand(rawInput: string): Promise<string> {
 Active Page: "${activePage}".
 Project: "${project.title}" (${project.genre}, ${project.aspectRatio}, ${project.scenes.length} scenes).
 Selected Scene: ${activeScene ? `Scene ${activeScene.order}: "${activeScene.title}" (${activeScene.durationSec}s, Angle: ${activeScene.cameraAngle || 'Eye-Level'}, Location: ${activeScene.location || 'Unspecified'})` : 'None'}.
+Selected Character: ${activeCharacter ? `"${activeCharacter.name}" (${activeCharacter.role}, look v${activeCharacter.version ?? 1})` : 'None'}.
 IMPORTANT: Actually perform every requested task directly on the live UI by emitting one or more [[ACTION:{...}]] tags in sequence:
 - [[ACTION:{"type":"update_meta","title":"...","logline":"...","genre":"...","ideaNotes":"...","storyScript":"...","aspectRatio":"16:9"}]]
 - [[ACTION:{"type":"add_character","name":"...","role":"Protagonist","appearance":"...","outfit":"..."}]]
@@ -943,6 +1011,9 @@ Give a clear, concise response explaining the steps completed, plus the exact [[
       sceneCount: project.scenes.length,
     });
 
+    if (activeCommandCancelled) {
+      return 'Command cancelled before applying updates.';
+    }
     agentSteps[1] = { ...agentSteps[1], status: 'done' };
     const { cleanedText, steps: executedSteps } = await applyStructuredDirectivesLive(
       agentRes.text,
@@ -984,6 +1055,21 @@ Give a clear, concise response explaining the steps completed, plus the exact [[
       steps: doneSteps,
       canUndo: executedActions.length > 0 && useStudioStore.getState().past.length > 0,
     });
+    try {
+      useWorkforceStore.getState().recordSpecialistCommand({
+        page: activePage,
+        agentId: routed.agentId,
+        agentName: specialistRoute.title,
+        skill: routed.skill,
+        department: specialistRoute.department,
+        prompt: text,
+        summary: finalMsg,
+        status: 'completed',
+        contextNote: contextLabel || undefined,
+      });
+    } catch {
+      // non-fatal
+    }
     return finalMsg;
   } catch (err) {
     const msg = `AI Engine notice: ${err instanceof Error ? err.message : 'Unable to reach AI engine.'}`;
@@ -991,7 +1077,7 @@ Give a clear, concise response explaining the steps completed, plus the exact [[
     setAiControlStatus({
       busy: false,
       activeTask: null,
-      activeAgent: 'AI UI Director',
+      activeAgent: specialistRoute.title,
       currentStep: null,
       lastSummary: msg,
       executedActions,
@@ -999,6 +1085,21 @@ Give a clear, concise response explaining the steps completed, plus the exact [[
       steps: taskSteps.map((s) => (s.status === 'running' ? { ...s, status: 'error' } : s)),
       canUndo: false,
     });
+    try {
+      useWorkforceStore.getState().recordSpecialistCommand({
+        page: activePage,
+        agentId: specialistRoute.agentId,
+        agentName: specialistRoute.title,
+        skill: specialistRoute.skill,
+        department: specialistRoute.department,
+        prompt: text,
+        summary: msg,
+        status: 'failed',
+        contextNote: contextLabel || undefined,
+      });
+    } catch {
+      // non-fatal
+    }
     return msg;
   }
 }

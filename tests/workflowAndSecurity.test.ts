@@ -2448,3 +2448,96 @@ test('37. Phase 12: Export Studio 4K clamp lifted, persisted queue/presets/histo
     useStudioStore.getState().importProjectJson(beforeProject);
   }
 });
+
+test('38. Phase 13: Unified Multi-Agent Routing, Workforce Toggle/Cancel & Serverless AI Proxies', async () => {
+  const { PAGE_SPECIALIST_ROUTES, getSpecialistForPage } = await import('../src/services/agentOrchestrator');
+  const { runStudioAICommand } = await import('../src/services/aiStudioActions');
+  const { useWorkforceStore } = await import('../src/store/useWorkforceStore');
+
+  const allPages = [
+    'brainstorm',
+    'characters',
+    'storyboard',
+    'images',
+    'video',
+    'edit',
+    'color',
+    'audio',
+    'deliver',
+  ] as const;
+  for (const p of allPages) {
+    const route = getSpecialistForPage(p);
+    assert.ok(route.agentId && route.skill && route.department, `Route missing fields for ${p}`);
+    assert.equal(PAGE_SPECIALIST_ROUTES[p].agentId, route.agentId);
+  }
+
+  // Verify Copilot Drawer unifies specialist On/Off & Workforce controls
+  const drawerSrc = await fs.readFile(path.join(process.cwd(), 'src/components/layout/AICopilotDrawer.tsx'), 'utf8');
+  assert.ok(drawerSrc.includes('toggleAgentEnabled'));
+  assert.ok(drawerSrc.includes('cancelActiveStudioCommand'));
+  assert.ok(drawerSrc.includes('startProductionRun'));
+  assert.ok(drawerSrc.includes('pauseRun'));
+  assert.ok(drawerSrc.includes('cancelRun'));
+
+  // Verify toggling a specialist agent Off blocks interactive command and records unified Workforce audit trail
+  const beforeProject = useStudioStore.getState().project;
+  const beforePage = useStudioStore.getState().activePage;
+  try {
+    useStudioStore.getState().setActivePage('brainstorm');
+    useStudioStore.getState().toggleAgentEnabled('story-architect', false);
+    const blockedReply = await runStudioAICommand('Outline scene beat');
+    assert.match(blockedReply, /turned Off/i);
+    const logged = useWorkforceStore
+      .getState()
+      .messages.some((m) => m.fromAgent === 'Studio UI Copilot' && /turned Off/i.test(m.summary));
+    assert.equal(logged, true);
+  } finally {
+    useStudioStore.getState().toggleAgentEnabled('story-architect', true);
+    useStudioStore.getState().setActivePage(beforePage);
+    useStudioStore.getState().importProjectJson(beforeProject);
+  }
+
+  // Verify all 3 new Vercel serverless AI proxies enforce POST, bounds & model allowlists cleanly
+  const makeRes = () => ({
+    statusCode: 200,
+    headers: {} as Record<string, string>,
+    body: null as unknown,
+    status(c: number) {
+      this.statusCode = c;
+      return this;
+    },
+    setHeader(k: string, v: string) {
+      this.headers[k] = v;
+    },
+    json(b: unknown) {
+      this.body = b;
+      return this;
+    },
+    send(b: unknown) {
+      this.body = b;
+      return this;
+    },
+  });
+
+  const proxyEntries: [string, () => Promise<{ default: (req: unknown, res: unknown) => Promise<unknown> }>][] = [
+    ['api/ai/image.mjs', () => import('../api/ai/image.mjs')],
+    ['api/ai/video.mjs', () => import('../api/ai/video.mjs')],
+    ['api/ai/audio.mjs', () => import('../api/ai/audio.mjs')],
+  ];
+  for (const [proxyPath, loadMod] of proxyEntries) {
+    const src = await fs.readFile(path.join(process.cwd(), proxyPath), 'utf8');
+    assert.equal(/hf_[A-Za-z0-9]{10,}|sk-or-v1-[a-f0-9]{16,}/i.test(src), false, `No secret leaks in ${proxyPath}`);
+    assert.ok(src.includes('process.env.'), `${proxyPath} must use server env vars`);
+    const mod = await loadMod();
+    const getRes = makeRes();
+    await mod.default({ method: 'GET' }, getRes);
+    assert.equal(getRes.statusCode, 405, `${proxyPath} must reject GET`);
+
+    const badModelRes = makeRes();
+    await mod.default(
+      { method: 'POST', body: { prompt: 'hello', text: 'hello', model: 'untrusted/evil-model' } },
+      badModelRes
+    );
+    assert.equal(badModelRes.statusCode, 403, `${proxyPath} must reject unallowlisted models`);
+  }
+});

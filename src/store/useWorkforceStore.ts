@@ -257,6 +257,17 @@ interface WorkforceStore extends PersistedWorkforceState {
   pauseRun: (runId: string) => void;
   resumeRun: (runId: string) => Promise<void>;
   cancelRun: (runId: string) => void;
+  recordSpecialistCommand: (input: {
+    page: string;
+    agentId: string;
+    agentName: string;
+    skill: string;
+    department: WorkforceDepartment;
+    prompt: string;
+    summary: string;
+    status: 'completed' | 'failed' | 'cancelled';
+    contextNote?: string;
+  }) => string;
 
   // Approvals
   approveGate: (approvalId: string, note?: string) => Promise<void>;
@@ -802,6 +813,38 @@ export const useWorkforceStore = create<WorkforceStore>((set, get) => {
           detail: 'Remaining tasks cancelled; all completed artifacts remain intact.',
         });
       }
+    },
+
+    recordSpecialistCommand: (input) => {
+      const studio = useStudioStore.getState();
+      const projectId = studio.project.id;
+      const traceId = uid('trace');
+      const taskId = uid('copilot');
+
+      pushMessage({
+        projectId,
+        runId: taskId,
+        taskId,
+        fromAgent: 'Studio UI Copilot',
+        toAgent: input.agentName,
+        type: input.status === 'failed' ? 'escalation' : 'status',
+        summary: `[${input.page.toUpperCase()}] ${input.summary.slice(0, 220)}`,
+        artifactRefs: input.contextNote ? [input.contextNote] : [],
+        requiredAction: input.status === 'cancelled' ? 'User paused/stopped task' : 'Logged',
+        constraints: [],
+        traceId,
+      });
+
+      pushEvent({
+        projectId,
+        actor: input.agentName,
+        eventType: input.status === 'failed' ? 'error' : 'task_update',
+        title: `${input.agentName} (${input.skill}) — ${input.status}`,
+        detail: `${input.prompt.slice(0, 120)}${input.contextNote ? ` · Context: ${input.contextNote}` : ''}`,
+      });
+
+      bumpSkillUsage([input.skill]);
+      return taskId;
     },
 
     approveGate: async (approvalId, note) => {

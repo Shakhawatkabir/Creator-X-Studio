@@ -16,6 +16,7 @@ import type {
   EngineSettings,
   ProblemSolverLog,
   StudioAgentId,
+  StudioPageId,
 } from '../types/studio';
 
 export interface StudioAgentDefinition {
@@ -549,6 +550,84 @@ export const STUDIO_AGENTS: StudioAgentDefinition[] = [
     tierModels: FAST_CRAFT_TIERS,
   },
 ];
+
+export interface PageSpecialistRoute {
+  page: StudioPageId;
+  agentId: StudioAgentId;
+  skill: string;
+  department: 'story' | 'characters' | 'image' | 'video' | 'audio' | 'post_qc';
+  title: string;
+}
+
+export const PAGE_SPECIALIST_ROUTES: Record<StudioPageId, PageSpecialistRoute> = {
+  brainstorm: {
+    page: 'brainstorm',
+    agentId: 'story-architect',
+    skill: 'idea-development',
+    department: 'story',
+    title: 'AI Idea Agent',
+  },
+  characters: {
+    page: 'characters',
+    agentId: 'character-designer',
+    skill: 'character-bible',
+    department: 'characters',
+    title: 'AI Cast Agent',
+  },
+  storyboard: {
+    page: 'storyboard',
+    agentId: 'director-shot',
+    skill: 'storyboard-planning',
+    department: 'story',
+    title: 'AI Board Agent',
+  },
+  images: {
+    page: 'images',
+    agentId: 'visual-prompt',
+    skill: 'image-prompt-engineering',
+    department: 'image',
+    title: 'AI Image Agent',
+  },
+  video: {
+    page: 'video',
+    agentId: 'motion-audio',
+    skill: 'motion-prompt-engineering',
+    department: 'video',
+    title: 'AI Motion Agent',
+  },
+  edit: {
+    page: 'edit',
+    agentId: 'director-shot',
+    skill: 'shot-composition',
+    department: 'post_qc',
+    title: 'AI Edit Agent',
+  },
+  color: {
+    page: 'color',
+    agentId: 'visual-prompt',
+    skill: 'visual-style-consistency',
+    department: 'post_qc',
+    title: 'AI Color Agent',
+  },
+  audio: {
+    page: 'audio',
+    agentId: 'sfx-designer',
+    skill: 'sound-design',
+    department: 'audio',
+    title: 'AI Audio Agent',
+  },
+  deliver: {
+    page: 'deliver',
+    agentId: 'project-organizer',
+    skill: 'project-organization',
+    department: 'post_qc',
+    title: 'AI Delivery Agent',
+  },
+};
+
+export function getSpecialistForPage(pageId: StudioPageId): PageSpecialistRoute {
+  return PAGE_SPECIALIST_ROUTES[pageId] ?? PAGE_SPECIALIST_ROUTES.edit;
+}
 
 export function getAgentDefinition(
   agentId: StudioAgentId,

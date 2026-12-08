@@ -237,3 +237,20 @@
   - `npm.cmd test`: **37 / 37 passed** (`36.39s`)
   - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.71s`)
 - **Next:** Phase 13 — Multi-Agent Unification & Server AI Proxy Endpoints (unify `agentOrchestrator.ts` and `useWorkforceStore.ts` with `AICopilotDrawer` Pause/Cancel/On-Off & active context, plus optional server proxy endpoints `/api/ai/image.mjs`, `/api/ai/video.mjs`, `/api/ai/audio.mjs`).
+
+---
+
+## Phase 13 — Multi-Agent Unification & Server AI Proxy Endpoints
+- **Date:** 2026-12-09
+- **Status:** Implemented & Verified (`DevToolsActivePort` browser environment blocker remains unchanged)
+- **Implemented:**
+  - Added canonical `PAGE_SPECIALIST_ROUTES` & `getSpecialistForPage` in `src/services/agentOrchestrator.ts` mapping all 9 studios (`01 Idea` .. `09 Export`) uniformly across `STUDIO_AGENTS`, `STUDIO_SKILLS`, and `WorkforceDepartment` tiers.
+  - Added `recordSpecialistCommand` to `src/store/useWorkforceStore.ts` and wired `src/services/aiStudioActions.ts` (`runStudioAICommand` + `cancelActiveStudioCommand`) so interactive copilot commands enforce agent On/Off status (`disabledAgents`), inject active `SCN-xx` / Cast context, support Stop/Cancel, and log unified `WorkforceMessage` + `WorkforceTimelineEvent` records.
+  - Added Specialist **On/Off** toggle, active Target context strip, live Stop button, **Dispatch Team**, **Pause/Resume**, and **Cancel** run controls inside `src/components/layout/AICopilotDrawer.tsx`.
+  - Created hardened serverless endpoints `api/ai/image.mjs`, `api/ai/video.mjs`, and `api/ai/audio.mjs` (allowlisted models, strict `POST` & payload validation, server `process.env` credentials only, honest `501` unconfigured response), and wired optional proxy fallback cleanly inside `src/services/aiEngine.ts` and `src/pages/AudioPage.tsx`.
+  - Added Test 38 in `tests/workflowAndSecurity.test.ts`.
+- **Verification Results:**
+  - `npx.cmd tsc -b --force`: **0 errors**
+  - `npm.cmd test`: **38 / 38 passed** (`36.44s`)
+  - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.39s`)
+- **Next:** Phase 14 — Cross-Studio End-to-End Integration & Acceptance Tests (`.cxstudio` ZIP roundtrip fidelity across all Phase 03–12 fields, reload persistence & `sanitizeProjectForStorage` + `hydrateProjectMediaUrls`, Cast version lock vs re-sync, provider failure retry recovery, and full Acceptance Tests 01–07 verification).

@@ -9,19 +9,26 @@ import {
   ListTodo,
   Loader2,
   MessageSquare,
+  Pause,
+  Play,
+  Power,
   RotateCcw,
   Send,
   Sparkles,
+  Square,
   Trash2,
   User,
+  Users,
   Wand2,
   X,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { useWorkforceStore } from '../../store/useWorkforceStore';
+import { getSpecialistForPage } from '../../services/agentOrchestrator';
 import {
   AI_CONTROL_GROUPS,
   PAGE_AI_CHIPS,
+  cancelActiveStudioCommand,
   runStudioAICommand,
 } from '../../services/aiStudioActions';
 
@@ -39,6 +46,10 @@ export function AICopilotDrawer({
   const {
     activePage,
     project,
+    selectedSceneId,
+    selectedCharacterId,
+    engineSettings,
+    toggleAgentEnabled,
     aiControlStatus,
     generationTasks,
     clearCompletedTasks,
@@ -47,10 +58,15 @@ export function AICopilotDrawer({
     past,
   } = useStudioStore();
   const {
+    runs: wfRuns,
     tasks: wfTasks,
     messages: wfMessages,
     approvals: wfApprovals,
     events: wfEvents,
+    startProductionRun,
+    pauseRun,
+    resumeRun,
+    cancelRun,
     approveGate,
     rejectGate,
   } = useWorkforceStore();
@@ -62,18 +78,16 @@ export function AICopilotDrawer({
 
   if (!open) return null;
 
-  const AGENT_LABEL: Record<string, string> = {
-    brainstorm: 'AI Idea Agent',
-    characters: 'AI Cast Agent',
-    storyboard: 'AI Board Agent',
-    images: 'AI Image Agent',
-    video: 'AI Motion Agent',
-    edit: 'AI Edit Agent',
-    color: 'AI Color Agent',
-    audio: 'AI Audio Agent',
-    deliver: 'AI Delivery Agent',
-  };
-  const agentTitle = AGENT_LABEL[activePage] ?? 'AI Studio Agent';
+  const specialist = getSpecialistForPage(activePage);
+  const agentEnabled = !(engineSettings.disabledAgents ?? []).includes(specialist.agentId);
+  const agentTitle = specialist.title;
+  const activeScene = project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0];
+  const activeChar = project.characters.find((c) => c.id === selectedCharacterId) ?? project.characters[0];
+  const activeRun = wfRuns.find(
+    (r) =>
+      r.projectId === project.id &&
+      (r.status === 'running' || r.status === 'paused' || r.status === 'awaiting_approval')
+  );
   const activeJobs = generationTasks.filter(
     (t) => t.status === 'processing' || t.status === 'queued'
   );
@@ -119,24 +133,48 @@ export function AICopilotDrawer({
             <div className="text-[10px] text-zinc-400 truncate flex items-center gap-1.5">
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  isBusy || activeJobs.length > 0 ? 'bg-[#F04B5B] animate-pulse' : 'bg-emerald-400'
+                  !agentEnabled
+                    ? 'bg-zinc-600'
+                    : isBusy || activeJobs.length > 0
+                      ? 'bg-[#F04B5B] animate-pulse'
+                      : activeRun?.status === 'paused'
+                        ? 'bg-amber-400'
+                        : 'bg-emerald-400'
                 }`}
               />
               <span>
-                {isBusy
-                  ? 'Running...'
-                  : pendingApprovals.length > 0
-                    ? `${pendingApprovals.length} awaiting approval`
-                    : activeJobs.length > 0
-                      ? `${activeJobs.length} background job${activeJobs.length > 1 ? 's' : ''}`
-                      : 'Ready'}
+                {!agentEnabled
+                  ? 'Agent Off'
+                  : isBusy
+                    ? 'Running...'
+                    : activeRun?.status === 'paused'
+                      ? 'Workforce Paused'
+                      : pendingApprovals.length > 0
+                        ? `${pendingApprovals.length} awaiting approval`
+                        : activeJobs.length > 0
+                          ? `${activeJobs.length} background job${activeJobs.length > 1 ? 's' : ''}`
+                          : 'Ready'}
               </span>
             </div>
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => toggleAgentEnabled(specialist.agentId, !agentEnabled)}
+            className={`h-7 px-1.5 rounded-md border text-[10px] font-medium inline-flex items-center gap-1 cursor-pointer ${
+              agentEnabled
+                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/25'
+                : 'bg-white/[0.04] border-white/10 text-zinc-400 hover:text-white'
+            }`}
+            title={agentEnabled ? `Turn ${agentTitle} Off` : `Turn ${agentTitle} On`}
+          >
+            <Power className="w-3 h-3" />
+            <span>{agentEnabled ? 'On' : 'Off'}</span>
+          </button>
           {past.length > 0 && (
             <button
+              type="button"
               onClick={undo}
               className="w-7 h-7 rounded-md bg-white/[0.04] hover:bg-white/[0.09] flex items-center justify-center text-amber-300 hover:text-white cursor-pointer"
               title="Undo Last Studio Change"
@@ -145,6 +183,7 @@ export function AICopilotDrawer({
             </button>
           )}
           <button
+            type="button"
             onClick={clearChat}
             className="w-7 h-7 rounded-md bg-white/[0.04] hover:bg-white/[0.09] flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
             title="Clear Chat History"
@@ -152,6 +191,7 @@ export function AICopilotDrawer({
             <Trash2 className="w-3.5 h-3.5" />
           </button>
           <button
+            type="button"
             onClick={onClose}
             className="w-7 h-7 rounded-md bg-white/[0.04] hover:bg-white/[0.09] flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
             title="Collapse AI Panel"
@@ -164,6 +204,7 @@ export function AICopilotDrawer({
       {/* Mode Switcher: Chat | Tasks & Approvals | Agent Comms */}
       <div className="px-2 py-1.5 border-b border-white/[0.06] grid grid-cols-3 gap-1 shrink-0 text-[10px]">
         <button
+          type="button"
           onClick={() => setTab('agent')}
           className={`h-7 rounded-md font-medium inline-flex items-center justify-center gap-1 cursor-pointer ${
             tab === 'agent'
@@ -175,6 +216,7 @@ export function AICopilotDrawer({
           <span>Agent</span>
         </button>
         <button
+          type="button"
           onClick={() => setTab('tasks')}
           className={`h-7 rounded-md font-medium inline-flex items-center justify-center gap-1 cursor-pointer ${
             tab === 'tasks'
@@ -186,6 +228,7 @@ export function AICopilotDrawer({
           <span>Tasks ({totalTaskCount})</span>
         </button>
         <button
+          type="button"
           onClick={() => setTab('activity')}
           className={`h-7 rounded-md font-medium inline-flex items-center justify-center gap-1 cursor-pointer ${
             tab === 'activity'
@@ -196,6 +239,20 @@ export function AICopilotDrawer({
           <Activity className="w-3 h-3" />
           <span>Activity ({totalActivityCount})</span>
         </button>
+      </div>
+
+      {/* Active Studio Selection Context Strip */}
+      <div className="px-3 py-1 border-b border-white/[0.05] bg-white/[0.02] flex items-center justify-between gap-2 text-[10px] text-zinc-400 shrink-0">
+        <span className="truncate">
+          Target:{' '}
+          <strong className="text-zinc-200">
+            {activeScene
+              ? `SCN-${String(activeScene.order).padStart(2, '0')} · ${activeScene.shotType || activeScene.title}`
+              : 'Project Scope'}
+          </strong>
+          {activeChar ? ` · Cast: ${activeChar.name}` : ''}
+        </span>
+        <span className="font-mono text-[9px] text-zinc-500 uppercase shrink-0">{specialist.department}</span>
       </div>
 
       {/* Live Execution Visibility Box */}
@@ -210,10 +267,21 @@ export function AICopilotDrawer({
               )}
               <span>{aiControlStatus.busy ? 'Executing Task' : 'Last Actions'}</span>
             </span>
-            <span className="inline-flex items-center gap-1 text-[10px] text-[#FCA5A5]">
-              <Cpu className="w-3 h-3" />
-              {aiControlStatus.activeAgent || agentTitle}
-            </span>
+            <div className="flex items-center gap-1.5">
+              {aiControlStatus.busy && (
+                <button
+                  type="button"
+                  onClick={cancelActiveStudioCommand}
+                  className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-200 text-[9.5px] hover:bg-rose-500/35 cursor-pointer"
+                >
+                  Stop
+                </button>
+              )}
+              <span className="inline-flex items-center gap-1 text-[10px] text-[#FCA5A5]">
+                <Cpu className="w-3 h-3" />
+                {aiControlStatus.activeAgent || agentTitle}
+              </span>
+            </div>
           </div>
           {aiControlStatus.currentStep && (
             <div className="text-zinc-300 truncate">{aiControlStatus.currentStep}</div>
@@ -235,6 +303,63 @@ export function AICopilotDrawer({
 
       {tab === 'tasks' ? (
         <div className="flex-1 overflow-y-auto p-3 space-y-2.5 text-[11px]">
+          <div className="p-2.5 rounded-lg bg-[#19191F] border border-white/[0.08] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-100">
+                <Users className="w-3.5 h-3.5 text-[#F04B5B]" />
+                <span>42-Skill Workforce Orchestrator</span>
+              </span>
+              {activeRun ? (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      activeRun.status === 'paused'
+                        ? void resumeRun(activeRun.runId)
+                        : pauseRun(activeRun.runId)
+                    }
+                    className="px-2 py-0.5 rounded bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-zinc-200 text-[10px] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {activeRun.status === 'paused' ? (
+                      <>
+                        <Play className="w-3 h-3 text-emerald-300" /> Resume
+                      </>
+                    ) : (
+                      <>
+                        <Pause className="w-3 h-3 text-amber-300" /> Pause
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => cancelRun(activeRun.runId)}
+                    className="px-2 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/35 text-rose-200 text-[10px] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Square className="w-2.5 h-2.5" /> Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void startProductionRun(
+                      project.ideaNotes || project.logline || project.title || 'Film Production Brief'
+                    )
+                  }
+                  className="px-2 py-0.5 rounded bg-[#F04B5B]/20 hover:bg-[#F04B5B]/35 border border-[#F04B5B]/45 text-white text-[10px] cursor-pointer"
+                >
+                  Dispatch Team
+                </button>
+              )}
+            </div>
+            {activeRun && (
+              <div className="text-[10px] text-zinc-400">
+                Run <span className="font-mono text-zinc-200">{activeRun.status.toUpperCase()}</span> ·{' '}
+                {activeRun.departmentsActive.join(' → ')}
+              </div>
+            )}
+          </div>
+
           {pendingApprovals.length > 0 && (
             <div className="space-y-1.5">
               <div className="text-[10px] font-mono uppercase tracking-wider text-amber-300">
@@ -249,12 +374,14 @@ export function AICopilotDrawer({
                   <div className="text-[10.5px] text-zinc-300">{ap.description}</div>
                   <div className="flex items-center gap-1.5 pt-1">
                     <button
+                      type="button"
                       onClick={() => void approveGate(ap.id)}
                       className="flex-1 h-6 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10.5px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <Check className="w-3 h-3" /> Approve
                     </button>
                     <button
+                      type="button"
                       onClick={() => rejectGate(ap.id)}
                       className="flex-1 h-6 rounded bg-white/[0.06] hover:bg-rose-500/20 border border-white/10 text-zinc-200 text-[10.5px] cursor-pointer"
                     >
@@ -272,6 +399,7 @@ export function AICopilotDrawer({
             </span>
             {generationTasks.some((t) => t.status === 'completed' || t.status === 'failed') && (
               <button
+                type="button"
                 onClick={clearCompletedTasks}
                 className="text-[10px] text-zinc-400 hover:text-white cursor-pointer"
               >
@@ -455,6 +583,7 @@ export function AICopilotDrawer({
         <div className="flex flex-wrap gap-1.5">
           {chips.map((chip) => (
             <button
+              type="button"
               key={chip}
               onClick={() => void handleSend(chip)}
               disabled={isBusy}
@@ -475,6 +604,7 @@ export function AICopilotDrawer({
             className="flex-1 h-9 studio-input rounded-lg px-3 text-xs text-zinc-100"
           />
           <button
+            type="button"
             onClick={() => void handleSend()}
             disabled={isBusy || !input.trim()}
             className="lg-circle-btn w-9 h-9 !bg-gradient-to-b from-[#F04B5B] to-[#DC2626] !border-white/25 text-white disabled:opacity-35 cursor-pointer shrink-0"

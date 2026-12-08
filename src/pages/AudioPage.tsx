@@ -498,17 +498,37 @@ export function AudioPage() {
     if (!voText.trim() || ttsLoading) return;
     setTtsLoading(true);
     try {
-      const res = await bridgeFetch(engineSettings.localBridgeUrl, '/api/audio/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: voText,
-          rate: voRate,
-          localAudioUrl: engineSettings.localAudioUrl,
-        }),
-      });
-      if (!res.ok) throw new Error('Local TTS Bridge offline');
-      const blob = await res.blob();
+      let blob: Blob | null = null;
+      let providerLabel = 'Local TTS';
+      try {
+        const res = await bridgeFetch(engineSettings.localBridgeUrl, '/api/audio/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: voText,
+            rate: voRate,
+            localAudioUrl: engineSettings.localAudioUrl,
+          }),
+        });
+        if (res.ok) {
+          blob = await res.blob();
+        }
+      } catch {
+        // try server proxy next
+      }
+      if (!blob) {
+        const proxyRes = await fetch('/api/ai/audio', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: voText,
+            type: 'tts',
+          }),
+        });
+        if (!proxyRes.ok) throw new Error('Local TTS Bridge & server audio proxy offline');
+        blob = await proxyRes.blob();
+        providerLabel = proxyRes.headers.get('X-Model-Used') || 'Server AI TTS';
+      }
       const name = `AI VO — ${voText.slice(0, 18)}`;
       const { mediaId, objectUrl } = await saveMediaBlob(blob, `${name}.wav`);
       const { peaks, durationSec } = await extractWaveformPeaksFromBlob(blob);
@@ -530,7 +550,7 @@ export function AudioPage() {
         solo: false,
       });
       applyAutoDuckIfEnabled({ startTimeSec: voStart, durationSec });
-      flash(`Generated downloadable WAV voiceover (${durationSec}s) via Local TTS!`);
+      flash(`Generated downloadable WAV voiceover (${durationSec}s) via ${providerLabel}!`);
     } catch {
       // Fallback: still add browser VO clip and suggest starting bridge or mic recording
       const voStart = Math.round(playheadSec * 10) / 10;
