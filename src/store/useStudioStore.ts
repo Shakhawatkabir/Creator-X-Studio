@@ -6,6 +6,10 @@ import {
   CURRENT_PIPELINE_SCHEMA_VERSION,
   migrateProjectToV42Pipeline,
 } from '../services/approvalEngine';
+import {
+  DEFAULT_IDEA_FOLDERS,
+  createDefaultIdeaLabState,
+} from '../services/ideaLabEngine';
 import type {
   AgentPowerTier,
   AgentRunLog,
@@ -23,6 +27,10 @@ import type {
   EngineSettings,
   FrameVersionItem,
   GenerationTaskItem,
+  IdeaAssetDocument,
+  IdeaAssetFolder,
+  IdeaLabWorkspaceState,
+  IdeaPromptVersion,
   MediaAssetItem,
   OptionalAssetSkipRecord,
   OverlayClipItem,
@@ -871,6 +879,22 @@ interface StudioState {
   syncPipelineAcrossPages: (
     sourceStage: 'idea' | 'cast' | 'storyboard' | 'image' | 'video'
   ) => { syncedCharacters: number; syncedScenes: number };
+  updateIdeaLab: (patch: Partial<IdeaLabWorkspaceState>, markDownstream?: boolean) => void;
+  saveIdeaPromptVersion: (note?: string) => IdeaPromptVersion;
+  restoreIdeaPromptVersion: (versionId: string) => void;
+  ensureDefaultIdeaFolders: () => IdeaAssetFolder[];
+  createIdeaFolder: (name: string) => IdeaAssetFolder;
+  renameIdeaFolder: (folderId: string, name: string) => void;
+  deleteIdeaFolder: (folderId: string) => void;
+  saveIdeaDocument: (
+    doc: Omit<IdeaAssetDocument, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => IdeaAssetDocument;
+  renameIdeaDocument: (docId: string, title: string) => void;
+  duplicateIdeaDocument: (docId: string) => IdeaAssetDocument | null;
+  moveIdeaDocument: (docId: string, targetFolderId: string) => void;
+  archiveIdeaDocument: (docId: string) => void;
+  deleteIdeaDocument: (docId: string) => void;
+  syncIdeaLabToPipeline: () => void;
   insertSceneAtIndex: (index: number, partial?: Partial<SceneItem>) => void;
   updateScene: (id: string, patch: Partial<SceneItem>) => void;
   splitSceneAtOffset: (id: string, splitOffsetSec: number) => void;
@@ -3181,6 +3205,410 @@ export const useStudioStore = create<StudioState>()(
             updatedAt: nowIso(),
           };
           return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      updateIdeaLab: (patch, markDownstream = false) =>
+        set((state) => {
+          const base = state.project.ideaLab ?? createDefaultIdeaLabState(state.project);
+          const nextLab: IdeaLabWorkspaceState = {
+            ...base,
+            ...patch,
+            updatedAt: nowIso(),
+          };
+          const prevSync = state.project.syncMeta ?? {
+            ideaVersion: 1,
+            castVersion: 1,
+            storyboardVersion: 1,
+            imageVersion: 1,
+            videoVersion: 1,
+            outdatedStages: [],
+            lastSyncedAt: nowIso(),
+          };
+          const nextSyncMeta: ProjectSyncMeta = markDownstream
+            ? {
+                ...prevSync,
+                ideaVersion: prevSync.ideaVersion + 1,
+                outdatedStages: Array.from(
+                  new Set<StudioPageId>([
+                    ...prevSync.outdatedStages,
+                    'characters',
+                    'storyboard',
+                    'images',
+                    'video',
+                    'audio',
+                  ])
+                ),
+                lastChangeNote: 'Idea Lab updated — downstream requirements flagged for review',
+              }
+            : prevSync;
+
+          const updated: StudioProject = {
+            ...state.project,
+            ideaLab: nextLab,
+            originalIdea: nextLab.originalIdea || state.project.originalIdea,
+            syncMeta: nextSyncMeta,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      saveIdeaPromptVersion: (note) => {
+        const base = get().project.ideaLab ?? createDefaultIdeaLabState(get().project);
+        const existingVersions = base.promptVersions ?? [];
+        const version: IdeaPromptVersion = {
+          id: uid('pver'),
+          versionLabel: `v${existingVersions.length + 1}.0`,
+          category: base.selectedOutputType,
+          title: base.refinedIdea.projectTitle || get().project.title,
+          fullPrompt: base.masterPrompt,
+          sections: structuredClone(base.masterPromptSections),
+          createdAt: nowIso(),
+          note,
+        };
+        set((state) => {
+          const cur = state.project.ideaLab ?? base;
+          const updated: StudioProject = {
+            ...state.project,
+            ideaLab: {
+              ...cur,
+              promptVersions: [version, ...(cur.promptVersions ?? [])].slice(0, 30),
+              updatedAt: nowIso(),
+            },
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return version;
+      },
+
+      restoreIdeaPromptVersion: (versionId) =>
+        set((state) => {
+          const cur = state.project.ideaLab ?? createDefaultIdeaLabState(state.project);
+          const target = (cur.promptVersions ?? []).find((v) => v.id === versionId);
+          if (!target) return state;
+          const backup: IdeaPromptVersion = {
+            id: uid('pver'),
+            versionLabel: `v${(cur.promptVersions ?? []).length + 1}.0`,
+            category: cur.selectedOutputType,
+            title: cur.refinedIdea.projectTitle || state.project.title,
+            fullPrompt: cur.masterPrompt,
+            sections: structuredClone(cur.masterPromptSections),
+            createdAt: nowIso(),
+            note: `Auto-backup before restoring ${target.versionLabel}`,
+          };
+          const updated: StudioProject = {
+            ...state.project,
+            ideaLab: {
+              ...cur,
+              selectedOutputType: target.category,
+              masterPrompt: target.fullPrompt,
+              masterPromptSections: structuredClone(target.sections),
+              promptVersions: [backup, ...(cur.promptVersions ?? [])].slice(0, 30),
+              updatedAt: nowIso(),
+            },
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      ensureDefaultIdeaFolders: () => {
+        const existing = get().project.ideaAssetFolders ?? [];
+        const existingKeys = new Set(existing.map((f) => f.systemKey).filter(Boolean));
+        const missing = DEFAULT_IDEA_FOLDERS.filter((d) => !existingKeys.has(d.systemKey)).map((d) => ({
+          id: `fld_${d.systemKey}`,
+          name: d.name,
+          parentId: d.parentId ?? null,
+          systemKey: d.systemKey,
+          createdAt: nowIso(),
+        }));
+        if (missing.length === 0) return existing;
+        const merged = [...existing, ...missing];
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            ideaAssetFolders: merged,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return merged;
+      },
+
+      createIdeaFolder: (name) => {
+        const created: IdeaAssetFolder = {
+          id: uid('fld'),
+          name: name.trim() || 'New Folder',
+          parentId: null,
+          createdAt: nowIso(),
+        };
+        set((state) => {
+          const folders = state.project.ideaAssetFolders ?? [];
+          const updated: StudioProject = {
+            ...state.project,
+            ideaAssetFolders: [...folders, created],
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return created;
+      },
+
+      renameIdeaFolder: (folderId, name) =>
+        set((state) => {
+          const clean = name.trim();
+          if (!clean) return state;
+          const updated: StudioProject = {
+            ...state.project,
+            ideaAssetFolders: (state.project.ideaAssetFolders ?? []).map((f) =>
+              f.id === folderId ? { ...f, name: clean } : f
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      deleteIdeaFolder: (folderId) =>
+        set((state) => {
+          const remaining = (state.project.ideaAssetFolders ?? []).filter((f) => f.id !== folderId);
+          const fallbackFolderId = remaining[0]?.id || 'fld_ideas';
+          const updated: StudioProject = {
+            ...state.project,
+            ideaAssetFolders: remaining,
+            ideaAssetDocuments: (state.project.ideaAssetDocuments ?? []).map((d) =>
+              d.folderId === folderId ? { ...d, folderId: fallbackFolderId, updatedAt: nowIso() } : d
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      saveIdeaDocument: (doc) => {
+        const now = nowIso();
+        const existingDocs = get().project.ideaAssetDocuments ?? [];
+        const existing = doc.id ? existingDocs.find((d) => d.id === doc.id) : undefined;
+        const saved: IdeaAssetDocument = existing
+          ? {
+              ...existing,
+              ...doc,
+              id: existing.id,
+              updatedAt: now,
+            }
+          : {
+              ...doc,
+              id: doc.id || uid('idoc'),
+              createdAt: now,
+              updatedAt: now,
+            };
+
+        set((state) => {
+          const curDocs = state.project.ideaAssetDocuments ?? [];
+          const exists = curDocs.some((d) => d.id === saved.id);
+          const nextDocs = exists
+            ? curDocs.map((d) => (d.id === saved.id ? saved : d))
+            : [saved, ...curDocs];
+          const updated: StudioProject = {
+            ...state.project,
+            ideaAssetDocuments: nextDocs,
+            updatedAt: now,
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return saved;
+      },
+
+      renameIdeaDocument: (docId, title) =>
+        set((state) => {
+          const clean = title.trim();
+          if (!clean) return state;
+          const updated: StudioProject = {
+            ...state.project,
+            ideaAssetDocuments: (state.project.ideaAssetDocuments ?? []).map((d) =>
+              d.id === docId ? { ...d, title: clean, updatedAt: nowIso() } : d
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      duplicateIdeaDocument: (docId) => {
+        const target = (get().project.ideaAssetDocuments ?? []).find((d) => d.id === docId);
+        if (!target) return null;
+        const now = nowIso();
+        const copy: IdeaAssetDocument = {
+          ...structuredClone(target),
+          id: uid('idoc'),
+          title: `${target.title} (Copy)`,
+          createdAt: now,
+          updatedAt: now,
+        };
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            ideaAssetDocuments: [copy, ...(state.project.ideaAssetDocuments ?? [])],
+            updatedAt: now,
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return copy;
+      },
+
+      moveIdeaDocument: (docId, targetFolderId) =>
+        set((state) => {
+          const targetFolder = (state.project.ideaAssetFolders ?? []).find(
+            (f) => f.id === targetFolderId
+          );
+          const isArchiveFolder = targetFolder?.systemKey === 'archived';
+          const updated: StudioProject = {
+            ...state.project,
+            ideaAssetDocuments: (state.project.ideaAssetDocuments ?? []).map((d) =>
+              d.id === docId
+                ? { ...d, folderId: targetFolderId, archived: isArchiveFolder, updatedAt: nowIso() }
+                : d
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      archiveIdeaDocument: (docId) =>
+        set((state) => {
+          const archiveFolder = (state.project.ideaAssetFolders ?? []).find(
+            (f) => f.systemKey === 'archived'
+          );
+          const updated: StudioProject = {
+            ...state.project,
+            ideaAssetDocuments: (state.project.ideaAssetDocuments ?? []).map((d) =>
+              d.id === docId
+                ? {
+                    ...d,
+                    archived: true,
+                    folderId: archiveFolder?.id || d.folderId,
+                    updatedAt: nowIso(),
+                  }
+                : d
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      deleteIdeaDocument: (docId) =>
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            ideaAssetDocuments: (state.project.ideaAssetDocuments ?? []).filter((d) => d.id !== docId),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      syncIdeaLabToPipeline: () =>
+        set((state) => {
+          const proj = state.project;
+          const lab = proj.ideaLab ?? createDefaultIdeaLabState(proj);
+          const refined = lab.refinedIdea;
+          const reqVal = (k: string) =>
+            lab.productionRequirements.find((r) => r.key === k)?.value?.trim() || '';
+          const genre = reqVal('genre') || refined.style || proj.genre;
+          const nextTitle = refined.projectTitle.trim() || proj.title;
+          const nextLogline = refined.creativeConcept.trim() || proj.logline;
+          const prevSync = proj.syncMeta ?? {
+            ideaVersion: 1,
+            castVersion: 1,
+            storyboardVersion: 1,
+            imageVersion: 1,
+            videoVersion: 1,
+            outdatedStages: [],
+            lastSyncedAt: nowIso(),
+          };
+          const affected: StudioPageId[] =
+            lab.selectedOutputType === 'audio'
+              ? ['audio', 'edit']
+              : lab.selectedOutputType === 'image'
+                ? ['characters', 'storyboard', 'images']
+                : ['characters', 'storyboard', 'images', 'video', 'audio'];
+
+          const updated: StudioProject = {
+            ...proj,
+            title: nextTitle,
+            logline: nextLogline,
+            genre,
+            originalIdea: lab.originalIdea || proj.originalIdea,
+            ideaNotes: refined.storyOrSubject || lab.originalIdea || proj.ideaNotes,
+            creativeBrief: {
+              ...(proj.creativeBrief ?? {
+                goal: refined.mainObjective,
+                audience: refined.targetAudience,
+                platform: 'YouTube (16:9)',
+                language: 'English',
+                toneTags: [],
+                targetDurationSec: 60,
+                styleRef: refined.creativeDirection,
+                creativity: 'balanced',
+              }),
+              goal: refined.mainObjective || proj.creativeBrief?.goal || '',
+              audience: refined.targetAudience || proj.creativeBrief?.audience || 'General audience',
+              styleRef: reqVal('visualStyle') || refined.creativeDirection || proj.creativeBrief?.styleRef || '',
+              toneTags: refined.moodAndAtmosphere
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean)
+                .slice(0, 4),
+            },
+            syncMeta: {
+              ...prevSync,
+              ideaVersion: prevSync.ideaVersion + 1,
+              outdatedStages: Array.from(new Set([...prevSync.outdatedStages, ...affected])),
+              lastSyncedAt: nowIso(),
+              lastChangeNote: `Idea Lab (${lab.selectedOutputType.toUpperCase()}) synced requirements — review downstream`,
+            },
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, proj),
+            future: [],
             project: updated,
             projects: syncProjectList(state.projects, updated),
           };

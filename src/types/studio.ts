@@ -1140,7 +1140,113 @@ export interface StudioProject {
   problemSolverLogs?: ProblemSolverLog[];
   syncMeta?: ProjectSyncMeta;
   pipelineSnapshots?: PipelineSnapshot[];
+  ideaLab?: IdeaLabWorkspaceState;
+  ideaAssetFolders?: IdeaAssetFolder[];
+  ideaAssetDocuments?: IdeaAssetDocument[];
   archived?: boolean;
+  updatedAt: string;
+}
+
+export type IdeaOutputCategory = 'video' | 'image' | 'audio';
+
+export interface IdeaRequirementField {
+  id: string;
+  key: string;
+  label: string;
+  value: string;
+  category: IdeaOutputCategory;
+  aiSuggested?: boolean;
+}
+
+export interface RefinedIdeaDraft {
+  projectTitle: string;
+  creativeConcept: string;
+  mainObjective: string;
+  storyOrSubject: string;
+  targetAudience: string;
+  creativeDirection: string;
+  moodAndAtmosphere: string;
+  style: string;
+  importantRequirements: string;
+}
+
+export interface MasterPromptSections {
+  mainObjective: string;
+  creativeContext: string;
+  subjectDescription: string;
+  detailedRequirements: string;
+  technicalSpecs: string;
+  creativeDirection: string;
+  styleInstructions: string;
+  qualityRequirements: string;
+  negativeRestrictions: string;
+  outputExpectations: string;
+}
+
+export interface IdeaPromptVersion {
+  id: string;
+  versionLabel: string;
+  category: IdeaOutputCategory;
+  title: string;
+  fullPrompt: string;
+  sections: MasterPromptSections;
+  createdAt: string;
+  note?: string;
+}
+
+export interface IdeaAnalysisSummary {
+  languageDetected: string;
+  creativeObjective: string;
+  intendedCategory: IdeaOutputCategory;
+  explicitRequirements: string[];
+  missingInformation: string[];
+  ambiguities: string[];
+  clarityImprovements: string[];
+  analyzedAt: string;
+}
+
+export interface IdeaAssetFolder {
+  id: string;
+  name: string;
+  parentId?: string | null;
+  systemKey?:
+    | 'ideas'
+    | 'briefs'
+    | 'master_prompts'
+    | 'video_prompts'
+    | 'image_prompts'
+    | 'audio_prompts'
+    | 'references'
+    | 'uploads'
+    | 'archived';
+  createdAt: string;
+}
+
+export interface IdeaAssetDocument {
+  id: string;
+  folderId: string;
+  title: string;
+  docType: 'idea' | 'brief' | 'master_prompt' | 'category_prompt' | 'reference' | 'upload';
+  category?: IdeaOutputCategory;
+  content: string;
+  payload?: string;
+  archived?: boolean;
+  mediaId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface IdeaLabWorkspaceState {
+  selectedOutputType: IdeaOutputCategory;
+  originalIdea: string;
+  analysis?: IdeaAnalysisSummary;
+  refinedIdea: RefinedIdeaDraft;
+  productionRequirements: IdeaRequirementField[];
+  masterPrompt: string;
+  masterPromptSections: MasterPromptSections;
+  promptVersions: IdeaPromptVersion[];
+  activeDocumentId?: string | null;
+  activeAgentId?: string;
   updatedAt: string;
 }
 

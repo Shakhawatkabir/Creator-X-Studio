@@ -68,6 +68,11 @@ import {
 } from '../src/services/promptInheritance';
 import { buildIndexedSceneMediaAsset, formatTimecode } from '../src/utils/studioHelpers';
 import {
+  analyzeAndBuildIdeaLabPackage,
+  composeMasterPromptFromSections,
+  getDynamicRequirementFields,
+} from '../src/services/ideaLabEngine';
+import {
   STUDIO_SKILLS,
   findAgentForSkill,
   getSkillDefinition,
@@ -1639,6 +1644,112 @@ test('23. End-to-End Pipeline Sync, Snapshots, Prompt Inheritance, Paired Keyfra
     assert.equal(addedAsset.frameType, 'first');
     assert.equal(addedAsset.upscaleStatus, '4x');
     assert.equal(addedAsset.shotLabel, syncedScene.shotType || 'Medium Close-Up');
+  } finally {
+    useStudioStore.getState().importProjectJson(beforeProject);
+  }
+});
+
+test('24. Idea Lab Redesign: Text-Only Video/Image/Audio Analysis, Versions, Folder Assets & Pipeline Sync', async () => {
+  const beforeProject = useStudioStore.getState().project;
+  const beforeEngine = useStudioStore.getState().engineSettings;
+  try {
+    const store = useStudioStore.getState();
+    const origSceneTitle = store.project.scenes[0]?.title;
+
+    // 1. Dynamic category schemas for Video, Image, and Audio
+    const videoFields = getDynamicRequirementFields('video', 'A lonely astronaut discovers a signal on Mars');
+    const imageFields = getDynamicRequirementFields('image', 'Neon cybernetic portrait');
+    const audioFields = getDynamicRequirementFields('audio', 'Deep space ambient narration and synth bed');
+    assert.ok(videoFields.some((f) => f.key === 'frameRate'));
+    assert.ok(imageFields.some((f) => f.key === 'cameraLensDirection'));
+    assert.ok(audioFields.some((f) => f.key === 'tempo' && Boolean(f.value)));
+
+    // 2. Text-only AI package analysis preserving originalIdea verbatim
+    const rawIdea = 'I want to make a cinematic short video about a lonely astronaut who discovers an unknown signal on Mars.';
+    const videoLab = await analyzeAndBuildIdeaLabPackage({
+      rawIdea,
+      category: 'video',
+      mode: 'generate',
+      project: store.project,
+      engineSettings: { ...beforeEngine, openrouterApiKey: '', mode: 'hybrid' },
+    });
+    assert.equal(videoLab.originalIdea, rawIdea);
+    assert.equal(videoLab.selectedOutputType, 'video');
+    assert.ok(videoLab.analysis && videoLab.analysis.explicitRequirements.length > 0);
+    assert.match(videoLab.masterPrompt, /\[VIDEO MASTER PROMPT\]/);
+
+    // 3. Mode 'update' preserves manual title edits while switching category specs
+    const editedTitle = 'Red Horizon Signal — Manual Cut';
+    const manualLab = {
+      ...videoLab,
+      refinedIdea: { ...videoLab.refinedIdea, projectTitle: editedTitle },
+      masterPrompt: composeMasterPromptFromSections(videoLab.masterPromptSections, 'video', editedTitle),
+    };
+    const audioUpdated = await analyzeAndBuildIdeaLabPackage({
+      rawIdea,
+      category: 'audio',
+      existingState: manualLab,
+      mode: 'update',
+      project: store.project,
+      engineSettings: { ...beforeEngine, openrouterApiKey: '', mode: 'hybrid' },
+    });
+    assert.equal(audioUpdated.refinedIdea.projectTitle, editedTitle);
+    assert.ok(audioUpdated.productionRequirements.some((r) => r.key === 'instruments'));
+
+    // 4. Store update + Prompt Version Save & Non-Destructive Restore
+    useStudioStore.getState().updateIdeaLab(videoLab, false);
+    const ver1 = useStudioStore.getState().saveIdeaPromptVersion('Initial Video Prompt');
+    useStudioStore.getState().updateIdeaLab({ masterPrompt: 'TEMP OVERWRITTEN PROMPT' }, false);
+    assert.equal(useStudioStore.getState().project.ideaLab?.masterPrompt, 'TEMP OVERWRITTEN PROMPT');
+    useStudioStore.getState().restoreIdeaPromptVersion(ver1.id);
+    const afterRestore = useStudioStore.getState().project.ideaLab;
+    assert.equal(afterRestore?.masterPrompt, videoLab.masterPrompt);
+    assert.ok(
+      (afterRestore?.promptVersions ?? []).some((v) => v.note?.includes('Auto-backup before restoring')),
+      'Expected restoreIdeaPromptVersion to preserve current prompt as auto-backup'
+    );
+
+    // 5. Folder & Document Explorer CRUD (9 default folders + custom folder + move + duplicate + archive)
+    const folders = useStudioStore.getState().ensureDefaultIdeaFolders();
+    assert.equal(folders.length >= 9, true);
+    const customFolder = useStudioStore.getState().createIdeaFolder('Festival Submissions');
+    useStudioStore.getState().renameIdeaFolder(customFolder.id, 'Sundance 2027');
+    assert.ok(
+      (useStudioStore.getState().project.ideaAssetFolders ?? []).some((f) => f.name === 'Sundance 2027')
+    );
+
+    const doc = useStudioStore.getState().saveIdeaDocument({
+      folderId: folders[0].id,
+      title: 'Mars Signal Master Brief',
+      docType: 'master_prompt',
+      category: 'video',
+      content: videoLab.masterPrompt,
+      payload: JSON.stringify(videoLab),
+    });
+    const dupDoc = useStudioStore.getState().duplicateIdeaDocument(doc.id);
+    assert.ok(dupDoc);
+    useStudioStore.getState().moveIdeaDocument(doc.id, customFolder.id);
+    useStudioStore.getState().renameIdeaDocument(doc.id, 'Mars Signal v2');
+    useStudioStore.getState().archiveIdeaDocument(dupDoc.id);
+
+    const docsAfter = useStudioStore.getState().project.ideaAssetDocuments ?? [];
+    const moved = docsAfter.find((d) => d.id === doc.id);
+    const archived = docsAfter.find((d) => d.id === dupDoc.id);
+    assert.equal(moved?.folderId, customFolder.id);
+    assert.equal(moved?.title, 'Mars Signal v2');
+    assert.equal(archived?.archived, true);
+
+    useStudioStore.getState().deleteIdeaFolder(customFolder.id);
+    const afterFolderDelete = (useStudioStore.getState().project.ideaAssetDocuments ?? []).find(
+      (d) => d.id === doc.id
+    );
+    assert.ok(afterFolderDelete && afterFolderDelete.folderId !== customFolder.id);
+
+    // 6. Sync Idea Lab to Pipeline updates upstream metadata & flags outdatedStages without overwriting scenes
+    useStudioStore.getState().syncIdeaLabToPipeline();
+    const syncedProj = useStudioStore.getState().project;
+    assert.ok((syncedProj.syncMeta?.outdatedStages ?? []).includes('storyboard'));
+    assert.equal(syncedProj.scenes[0]?.title, origSceneTitle);
   } finally {
     useStudioStore.getState().importProjectJson(beforeProject);
   }
