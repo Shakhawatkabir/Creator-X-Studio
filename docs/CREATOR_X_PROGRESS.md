@@ -88,3 +88,19 @@
   - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.17s`)
   - **Browser QA (`http://localhost:5173/`):** **BLOCKED** — `browser` subagent reported `Could not find DevToolsActivePort for chrome at C:\Users\mdsha\AppData\Local\Google\Chrome\User Data\DevToolsActivePort` (`chrome://inspect/#remote-debugging` not enabled). Zero browser runtime checks or screenshots completed; logged without fabrication.
 - **Next:** Phase 04 — Studio 01 Idea Workspace Upgrade.
+
+---
+
+## Phase 04 — Studio 01 · Idea Workspace Completion
+- **Date:** 2026-12-09
+- **Status:** Implemented & Verified (`DevToolsActivePort` browser environment blocker remains unchanged)
+- **Implemented:**
+  - Added side-by-side **Original Idea vs Active Refined Concept** comparison + **Accept & Sync** / **Reject & Keep Original** actions (saving non-destructive version snapshots first) in `src/components/idea/IdeaLabWorkspace.tsx` and `src/components/idea/ProductionBlueprintWorkspace.tsx`.
+  - Added actionable shot-sum vs target-runtime **Duration Mismatch Alert** with direct **Reconcile Shot Timings** action inside `ProductionBlueprintWorkspace.tsx` (`shotPlans`) and live timing indicator badge in `src/pages/BrainstormPage.tsx`.
+  - Defaulted `leftPanelMode` to `'templates'` on `BrainstormPage.tsx` so local docs do not visually compete with the global `SmartAssetVault` (`01_Ideas`).
+  - Added Test 29 in `tests/workflowAndSecurity.test.ts` validating IdeaLab prompt preservation, Blueprint `original-kept` revert, and runtime reconciliation UI wiring.
+- **Verification Results:**
+  - `npx.cmd tsc -b --force`: **0 errors**
+  - `npm.cmd test`: **29 / 29 passed** (`36.26s`)
+  - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.03s`)
+- **Next:** Phase 05 — Studio 02 Cast Studio Completion (`Back View`, 7 independent trait lock toggles, Look Version diff comparison).

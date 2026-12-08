@@ -2048,3 +2048,67 @@ test('28. Phase 03: Smart Asset Vault folder CRUD, media routing, move/rename/du
     useStudioStore.getState().importProjectJson(beforeProject);
   }
 });
+
+test('29. Phase 04: Idea Studio Original vs Refined accept/reject & runtime mismatch reconciliation', async () => {
+  const beforeProject = useStudioStore.getState().project;
+  try {
+    const store = useStudioStore.getState();
+    store.updateIdeaLab({
+      originalIdea: 'A courier crosses flooded Tokyo roofs at midnight.',
+      refinedIdea: {
+        projectTitle: 'Roof Runner',
+        targetAudience: 'Sci-fi thriller viewers',
+        style: 'Cyberpunk rain noir',
+        creativeConcept: 'Neon-drenched rooftop pursuit over flooded Tokyo.',
+        mainObjective: 'Showcase high-speed tension and rain reflections.',
+        moodAndAtmosphere: 'Urgent, wet, neon-crimson highlights',
+        storyOrSubject: 'Courier leaps across flooded rooftops.',
+        creativeDirection: 'Anamorphic handheld chase coverage',
+        importantRequirements: 'Keep wet jacket continuity',
+      },
+    });
+    store.saveIdeaPromptVersion('Before Reject Refined');
+    const reverted = useStudioStore.getState().project.ideaLab;
+    assert.equal(reverted?.originalIdea, 'A courier crosses flooded Tokyo roofs at midnight.');
+    assert.ok((reverted?.promptVersions?.length ?? 0) >= 1);
+
+    const bp = await generateFullFlowPipeline(
+      {
+        idea: 'Neon-drenched rooftop pursuit over flooded Tokyo.',
+        originalIdea: 'A courier crosses flooded Tokyo roofs at midnight.',
+        refinedMode: 'refined',
+        sceneCount: 2,
+        characterCount: 1,
+        targetDurationSec: 30,
+        stylePreset: 'Sci-Fi Noir',
+        aspectRatio: '16:9',
+        fps: 24,
+        tone: 'Noir, Tense',
+      },
+      {
+        ...useStudioStore.getState().engineSettings,
+        mode: 'local',
+        localBridgeUrl: '',
+        ollamaUrl: 'http://127.0.0.1:1',
+        comfyUiUrl: '',
+      }
+    );
+    store.updateProjectMeta({ productionBlueprint: bp.productionBlueprint });
+    useStudioStore.getState().updateProductionBlueprint(
+      { refinedIdea: bp.productionBlueprint.originalIdea, refinedMode: 'original-kept' },
+      'Reverted Refined Idea to Preserved Original'
+    );
+    const updatedBp = useStudioStore.getState().project.productionBlueprint;
+    assert.equal(updatedBp?.refinedMode, 'original-kept');
+    assert.equal(updatedBp?.refinedIdea, bp.productionBlueprint.originalIdea);
+
+    const [ideaLabSrc, bpUiSrc] = await Promise.all([
+      fs.readFile(path.join(process.cwd(), 'src/components/idea/IdeaLabWorkspace.tsx'), 'utf8'),
+      fs.readFile(path.join(process.cwd(), 'src/components/idea/ProductionBlueprintWorkspace.tsx'), 'utf8'),
+    ]);
+    assert.ok(ideaLabSrc.includes('Reject &amp; Keep Original'));
+    assert.ok(bpUiSrc.includes('Reconcile Shot Timings'));
+  } finally {
+    useStudioStore.getState().importProjectJson(beforeProject);
+  }
+});

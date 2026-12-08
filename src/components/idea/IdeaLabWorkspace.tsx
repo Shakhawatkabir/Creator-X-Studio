@@ -648,7 +648,64 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
             </div>
 
             {refinedOpen && (
-              <div className="px-4 pb-4 pt-2 border-t border-white/[0.06] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-[11px]">
+              <div className="px-4 pb-4 pt-2 border-t border-white/[0.06] space-y-3 text-[11px]">
+                {/* Side-by-Side Original vs Refined Compare + Accept / Reject */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 p-2.5 rounded-lg bg-[#09090B] border border-white/[0.08]">
+                  <div className="space-y-1">
+                    <div className="text-[10px] font-mono uppercase text-zinc-400">
+                      Original Idea (Preserved Read-Only)
+                    </div>
+                    <p className="text-zinc-300 text-[11px] leading-relaxed whitespace-pre-wrap max-h-24 overflow-y-auto">
+                      {lab.originalIdea?.trim() || 'No original idea entered yet.'}
+                    </p>
+                  </div>
+                  <div className="space-y-1 border-t lg:border-t-0 lg:border-l border-white/[0.08] pt-2 lg:pt-0 lg:pl-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="text-[10px] font-mono uppercase text-emerald-300">
+                        Active Refined Concept
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            saveIdeaPromptVersion('Accepted Refined Concept');
+                            syncIdeaLabToPipeline();
+                            onNotify('Accepted refined concept & synced to project pipeline.');
+                          }}
+                          className="h-6 px-2 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-200 text-[10px] font-medium cursor-pointer"
+                        >
+                          Accept &amp; Sync
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!lab.originalIdea.trim()) {
+                              onNotify('Original idea is empty.');
+                              return;
+                            }
+                            saveIdeaPromptVersion('Before Reject Refined');
+                            updateIdeaLab({
+                              refinedIdea: {
+                                ...lab.refinedIdea,
+                                creativeConcept: lab.originalIdea.trim(),
+                                storyOrSubject: lab.originalIdea.trim(),
+                              },
+                            });
+                            onNotify('Reverted refined concept to preserved original idea (snapshot saved).');
+                          }}
+                          className="h-6 px-2 rounded bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/35 text-rose-200 text-[10px] font-medium cursor-pointer"
+                        >
+                          Reject &amp; Keep Original
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-zinc-100 text-[11px] leading-relaxed whitespace-pre-wrap max-h-24 overflow-y-auto">
+                      {lab.refinedIdea.creativeConcept?.trim() || lab.refinedIdea.storyOrSubject?.trim() || 'Click Generate Brief & Prompt to synthesize.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               {(
                 [
                   { key: 'projectTitle', label: 'Project Title', rows: 1 },
@@ -672,7 +729,8 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                   />
                 </div>
               ))}
-            </div>
+                </div>
+              </div>
             )}
           </section>
 

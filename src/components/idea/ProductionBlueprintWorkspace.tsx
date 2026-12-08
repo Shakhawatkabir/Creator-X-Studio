@@ -66,6 +66,7 @@ export function ProductionBlueprintWorkspace({
     saveBlueprintVersion,
     restoreBlueprintVersion,
     resolveBlueprintChangeRequest,
+    syncPipelineAcrossPages,
   } = useStudioStore();
 
   const [sectionKey, setSectionKey] = useState<BlueprintSectionKey>('overview');
@@ -407,32 +408,64 @@ export function ProductionBlueprintWorkspace({
 
         {sectionKey === 'refinedIdea' && (
           <div className="space-y-3 text-[12px]">
-            <div className="p-3 rounded-xl bg-white/[0.02] border border-white/10 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] uppercase tracking-wider text-[#A1A1AA]">
-                  Permanent Original Idea ({bp.languageDetected})
-                </span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-[#A1A1AA]">
-                  Preserved Read-Only
-                </span>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <div className="p-3 rounded-xl bg-white/[0.02] border border-white/10 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] uppercase tracking-wider text-[#A1A1AA]">
+                    Permanent Original Idea ({bp.languageDetected})
+                  </span>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-[#A1A1AA]">
+                    Preserved Read-Only
+                  </span>
+                </div>
+                <p className="text-[#F4F4F5]/85 leading-relaxed select-text whitespace-pre-wrap">
+                  {bp.originalIdea}
+                </p>
               </div>
-              <p className="text-[#F4F4F5]/85 leading-relaxed select-text">{bp.originalIdea}</p>
-            </div>
-            <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-[#A1A1AA]">
-                Active Refined Idea ({bp.refinedMode})
-              </label>
-              <textarea
-                value={bp.refinedIdea}
-                onChange={(e) =>
-                  updateProductionBlueprint(
-                    { refinedIdea: e.target.value, refinedMode: 'manual' },
-                    'Refined Idea'
-                  )
-                }
-                rows={4}
-                className="w-full p-3 rounded-lg bg-[#222222] border border-white/10 text-[#F4F4F5] leading-relaxed"
-              />
+              <div className="p-3 rounded-xl bg-[#1C1C1C] border border-white/10 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <label className="text-[10px] uppercase tracking-wider text-emerald-300">
+                    Active Refined Idea ({bp.refinedMode})
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateProjectMeta({ logline: bp.refinedIdea });
+                        syncPipelineAcrossPages('idea');
+                        onNotify('Accepted refined blueprint concept & synced downstream.');
+                      }}
+                      className="h-6 px-2 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-200 text-[10px] font-medium cursor-pointer"
+                    >
+                      Accept &amp; Sync
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateProductionBlueprint(
+                          { refinedIdea: bp.originalIdea, refinedMode: 'original-kept' },
+                          'Reverted Refined Idea to Preserved Original'
+                        );
+                        onNotify('Kept preserved original idea (previous draft saved in Blueprint Versions).');
+                      }}
+                      className="h-6 px-2 rounded bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/35 text-rose-200 text-[10px] font-medium cursor-pointer"
+                    >
+                      Reject &amp; Keep Original
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  value={bp.refinedIdea}
+                  onChange={(e) =>
+                    updateProductionBlueprint(
+                      { refinedIdea: e.target.value, refinedMode: 'manual' },
+                      'Refined Idea'
+                    )
+                  }
+                  rows={5}
+                  className="w-full p-2.5 rounded-lg bg-[#09090B] border border-white/10 text-[#F4F4F5] leading-relaxed"
+                />
+              </div>
             </div>
             {(bp.corrections.detectedCorrections.length > 0 || bp.assumptions.length > 0) && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -630,6 +663,26 @@ export function ProductionBlueprintWorkspace({
                 Runtime Sum: {shotDurationTotal}s / Target {bp.creativeDirection.targetDurationSec}s
               </span>
             </div>
+            {runtimeDrift > 5 && (
+              <div className="p-2.5 rounded-lg bg-amber-500/12 border border-amber-400/40 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-200">
+                <span className="flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span>
+                    Duration mismatch ({shotDurationTotal > bp.creativeDirection.targetDurationSec ? '+' : ''}
+                    {shotDurationTotal - bp.creativeDirection.targetDurationSec}s vs target {bp.creativeDirection.targetDurationSec}s).
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleAutoFixSection()}
+                  disabled={autoFixing}
+                  className="h-6 px-2.5 rounded bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/40 text-amber-100 text-[10.5px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Clock className="w-3 h-3" />
+                  <span>Reconcile Shot Timings</span>
+                </button>
+              </div>
+            )}
 
             <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
               {bp.shotPlans.map((sh, idx) => {

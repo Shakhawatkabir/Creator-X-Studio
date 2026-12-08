@@ -323,7 +323,7 @@ export function BrainstormPage() {
   const [rightOpen, setRightOpen] = useState(false);
   const [leftWidth, setLeftWidth] = useState(280);
   const [rightWidth, setRightWidth] = useState(296);
-  const [leftPanelMode, setLeftPanelMode] = useState<'assets' | 'templates'>('assets');
+  const [leftPanelMode, setLeftPanelMode] = useState<'assets' | 'templates'>('templates');
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState<MainTab>('idea');
@@ -799,8 +799,9 @@ export function BrainstormPage() {
       <header className="min-h-[50px] py-1.5 shrink-0 border-b border-white/[0.06] bg-[#121212]/40 backdrop-blur-2xl px-4 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <button
+            type="button"
             onClick={() => setLeftOpen((v) => !v)}
-            title="Toggle Left Workspace Sidebar (AI Agents, Assets & Templates)"
+            title="Toggle Templates & Idea Docs Drawer"
             className={`p-2 rounded-lg border transition-colors cursor-pointer ${
               leftOpen
                 ? 'border-white/15 bg-white/[0.08] text-[#F4F4F5]'
@@ -831,6 +832,25 @@ export function BrainstormPage() {
             <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
             {stageValidation.signal} · {stageValidation.score}%
           </span>
+          {(() => {
+            const shotSum = project.scenes.reduce((sum, s) => sum + (s.durationSec || 0), 0);
+            const target =
+              project.productionBlueprint?.creativeDirection.targetDurationSec ??
+              brief.targetDurationSec;
+            if (project.scenes.length === 0 || Math.abs(shotSum - target) <= 5) return null;
+            return (
+              <button
+                type="button"
+                onClick={() => setActiveTab('blueprint')}
+                title="Shot duration sum diverges from Target Duration — click to inspect Blueprint timing"
+                className="hidden xl:inline-flex items-center gap-1.5 text-[10.5px] font-mono px-2.5 py-1 rounded-md border border-amber-400/40 bg-amber-500/12 text-amber-200 hover:bg-amber-500/20 cursor-pointer shrink-0"
+              >
+                <span>
+                  Timing: {shotSum}s / {target}s
+                </span>
+              </button>
+            );
+          })()}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
