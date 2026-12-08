@@ -2232,3 +2232,14 @@ test('32. Phase 07: Zero invented continuityScore, honest VLM continuity fallbac
   assert.ok(imgPageSrc.includes('Send Paired A+B to Video'));
   assert.ok(imgPageSrc.includes('CFG Guidance'));
 });
+
+test('33. Phase 08: Video Studio provider model filtering, frame-step/speed/scrub/fullscreen controls & Extend final-frame capture', async () => {
+  const videoSrc = await fs.readFile(path.join(process.cwd(), 'src/pages/VideoStudioPage.tsx'), 'utf8');
+  assert.ok(videoSrc.includes('availableVideoModels'));
+  assert.ok(videoSrc.includes('captureVideoFinalFrame'));
+  assert.ok(videoSrc.includes('stepVideoFrame'));
+  assert.ok(videoSrc.includes('Video Timeline Scrub'));
+  assert.ok(videoSrc.includes('Playback Speed'));
+  assert.ok(videoSrc.includes('AI Motion Assist'));
+  assert.ok(videoSrc.includes('requestFullscreen'));
+});

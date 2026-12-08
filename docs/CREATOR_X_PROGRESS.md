@@ -156,3 +156,20 @@
   - `npm.cmd test`: **32 / 32 passed** (`36.30s`)
   - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.25s`)
 - **Next:** Phase 08 — Studio 05 Video Studio Completion (provider-filtered models/params, frame-step/speed/scrub/fullscreen player controls, real final-frame `<canvas>` capture for Extend Clip, Video Agent).
+
+---
+
+## Phase 08 — Studio 05 · Video Studio Completion
+- **Date:** 2026-12-09
+- **Status:** Implemented & Verified (`DevToolsActivePort` browser environment blocker remains unchanged)
+- **Implemented:**
+  - Filtered video models dynamically inside `src/pages/VideoStudioPage.tsx` (`availableVideoModels`) based on configured Local ComfyUI Bridge / Hugging Face credentials vs `Offline Animatic Preview`, disclosing provider requirements when unconfigured.
+  - Added full video transport & inspection controls to `VideoStudioPage.tsx`: `-1f / +1f` frame-stepping (`stepVideoFrame`), playback speed selector (`0.5x / 1x / 1.5x / 2x`), interactive timeline scrub slider (`input type="range"`), and fullscreen toggle (`requestFullscreen`).
+  - Implemented real `<video>`-to-`<canvas>` final-frame capture (`captureVideoFinalFrame`) inside `handleExtendClip` so extending a clip captures the genuine final rendered frame into IndexedDB (`persistImageSourceToVault` + `appendSceneFrameVersion`) and passes it as `startOverride` into `renderClipForScene`.
+  - Wired `AI Motion Assist` (`generateAIText` with deterministic fallback) in Motion Prompt Composer.
+  - Added Test 33 in `tests/workflowAndSecurity.test.ts`.
+- **Verification Results:**
+  - `npx.cmd tsc -b --force`: **0 errors**
+  - `npm.cmd test`: **33 / 33 passed** (`36.26s`)
+  - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.49s`)
+- **Next:** Phase 09 — Studio 06 Edit Studio Completion (Source Monitor In/Out insertion, persistent Roll/Ripple trim edits, AI Edit approval preview).

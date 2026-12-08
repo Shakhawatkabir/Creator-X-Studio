@@ -3,12 +3,15 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Film,
   History,
   Image as ImageIcon,
   Link2,
   Loader2,
+  Maximize,
   Maximize2,
   PanelLeft,
   PanelRight,
@@ -32,6 +35,7 @@ import { ShotSyncBadge } from '../components/ui/ShotSyncBadge';
 import {
   formatGenerationError,
   generateAIVideo,
+  generateAIText,
   upscaleImageLocal,
   type FormattedGenerationError,
 } from '../services/aiEngine';
@@ -63,6 +67,63 @@ const VIDEO_MODELS = [
   'Offline Animatic Preview',
 ];
 
+async function captureVideoFinalFrame(videoUrl: string): Promise<Blob | null> {
+  if (typeof document === 'undefined' || !videoUrl) return null;
+  return await new Promise<Blob | null>((resolve) => {
+    const v = document.createElement('video');
+    v.crossOrigin = 'anonymous';
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+
+    let settled = false;
+    const finish = (blob: Blob | null) => {
+      if (settled) return;
+      settled = true;
+      v.removeAttribute('src');
+      v.load();
+      resolve(blob);
+    };
+
+    const timer = window.setTimeout(() => finish(null), 5000);
+    v.onerror = () => {
+      window.clearTimeout(timer);
+      finish(null);
+    };
+    v.onloadedmetadata = () => {
+      const targetSec = Number.isFinite(v.duration) && v.duration > 0.08 ? v.duration - 0.04 : 0;
+      v.currentTime = targetSec;
+    };
+    v.onseeked = () => {
+      try {
+        const w = v.videoWidth || 1280;
+        const h = v.videoHeight || 720;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          window.clearTimeout(timer);
+          finish(null);
+          return;
+        }
+        ctx.drawImage(v, 0, 0, w, h);
+        canvas.toBlob(
+          (blob) => {
+            window.clearTimeout(timer);
+            finish(blob);
+          },
+          'image/png'
+        );
+      } catch {
+        window.clearTimeout(timer);
+        finish(null);
+      }
+    };
+    v.src = videoUrl;
+  });
+}
+
 const CAMERA_MOVES = [
   'Static / Locked',
   'Slow Dolly In',
@@ -88,6 +149,7 @@ export function VideoStudioPage() {
     updateAudioClip,
     appendAudioClipVersion,
     addMediaAsset,
+    appendSceneFrameVersion,
     appendSceneVideoVersion,
     addGenerationTask,
     updateGenerationTask,
@@ -98,7 +160,14 @@ export function VideoStudioPage() {
   } = useStudioStore();
 
   const [leftOpen, setLeftOpen] = useState(false);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
+  );
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [videoTimeSec, setVideoTimeSec] = useState(0);
+  const [videoDurationSec, setVideoDurationSec] = useState(0);
+  const [aiMotionBusy, setAiMotionBusy] = useState(false);
+  const playerContainerRef = useRef<HTMLDivElement | null>(null);
   const [leftWidth, setLeftWidth] = useState(260);
   const [rightWidth, setRightWidth] = useState(336);
 
@@ -352,12 +421,66 @@ export function VideoStudioPage() {
     flash(`Uploaded "${file.name}" as new clip version.`);
   };
 
-  const renderClipForScene = async (sc: SceneItem) => {
+  // Filter video models strictly by active configured providers
+  const availableVideoModels = useMemo(() => {
+    const hasLocalBridge =
+      engineSettings.mode !== 'web-free' &&
+      Boolean(engineSettings.comfyUiUrl.trim() || engineSettings.localBridgeUrl.trim());
+    const hasHf = Boolean(engineSettings.huggingfaceToken.trim());
+    const list: string[] = [];
+    if (hasLocalBridge || hasHf) {
+      list.push(
+        'Wan 2.1 / 2.2 I2V (ComfyUI / HF)',
+        'LTX-Video (ComfyUI / HF)',
+        'Wan 2.1 First+Last Keyframe'
+      );
+    }
+    list.push('Offline Animatic Preview');
+    return list;
+  }, [engineSettings.mode, engineSettings.comfyUiUrl, engineSettings.localBridgeUrl, engineSettings.huggingfaceToken]);
+
+  useEffect(() => {
+    if (!availableVideoModels.includes(videoModel)) {
+      setVideoModel(availableVideoModels[0]);
+    }
+  }, [availableVideoModels, videoModel]);
+
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate, selectedScene?.videoUrl]);
+
+  const stepVideoFrame = (deltaFrames: number) => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.pause();
+    setIsPlaying(false);
+    const frameStep = 1 / Math.max(12, outputFps || 24);
+    const nextTime = Math.max(0, Math.min(v.duration || 30, v.currentTime + deltaFrames * frameStep));
+    v.currentTime = nextTime;
+    setVideoTimeSec(nextTime);
+  };
+
+  const toggleFullscreenPlayer = () => {
+    const container = playerContainerRef.current ?? videoRef.current;
+    if (!container) return;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.();
+    } else {
+      void container.requestFullscreen?.().catch(() => {});
+    }
+  };
+
+  const renderClipForScene = async (
+    sc: SceneItem,
+    startOverride?: { mediaId?: string; url?: string }
+  ) => {
     const controller = new AbortController();
     abortVideoRef.current = controller;
 
-    const startMediaId = sc.startFrame.upscaledMediaId || sc.startFrame.mediaId;
-    const startUrl = sc.startFrame.upscaledUrl || sc.startFrame.imageUrl;
+    const startMediaId = startOverride?.mediaId ?? (sc.startFrame.upscaledMediaId || sc.startFrame.mediaId);
+    const startUrl = startOverride?.url ?? (sc.startFrame.upscaledUrl || sc.startFrame.imageUrl);
     const endMediaId = sc.endFrame.upscaledMediaId || sc.endFrame.mediaId;
     const endUrl = sc.endFrame.upscaledUrl || sc.endFrame.imageUrl;
 
@@ -464,18 +587,43 @@ export function VideoStudioPage() {
   const handleExtendClip = async (extraSec: number) => {
     if (!selectedScene || rendering) return;
     const nextDuration = Math.min(30, Math.max(2, Math.round(selectedScene.durationSec + extraSec)));
+    setRendering(true);
+    setProgress(5);
+    setRenderStageLabel(`Capturing final frame & extending +${extraSec}s (${nextDuration}s)...`);
+
+    let continuationStart: { mediaId?: string; url?: string } | undefined;
+    if (selectedScene.videoUrl) {
+      const capturedBlob = await captureVideoFinalFrame(selectedScene.videoUrl);
+      if (capturedBlob) {
+        const savedFrame = await persistImageSourceToVault(
+          capturedBlob,
+          `scene-${selectedScene.order}-extend-anchor-${Date.now().toString(36)}.png`
+        );
+        continuationStart = { mediaId: savedFrame.mediaId, url: savedFrame.url };
+        appendSceneFrameVersion(selectedScene.id, {
+          slot: 'startFrame',
+          url: savedFrame.url,
+          mediaId: savedFrame.mediaId,
+          prompt: `Extracted Final Frame anchor from S${String(selectedScene.order).padStart(2, '0')} video`,
+          model: 'Canvas Final Frame Capture',
+          seed,
+          source: 'uploaded',
+        });
+      }
+    }
+
     const extendedScene: SceneItem = {
       ...selectedScene,
       durationSec: nextDuration,
       trimEndSec: nextDuration,
     };
     updateScene(selectedScene.id, { durationSec: nextDuration, trimEndSec: nextDuration });
-    setRendering(true);
-    setProgress(5);
-    setRenderStageLabel(`Extending +${extraSec}s (${nextDuration}s)...`);
-    await renderClipForScene(extendedScene);
+    await renderClipForScene(extendedScene, continuationStart);
     setRendering(false);
     setProgress(0);
+    if (continuationStart) {
+      flash(`Extended S${String(selectedScene.order).padStart(2, '0')} from captured final video frame (+${extraSec}s).`);
+    }
   };
 
   const handleUpscaleVideoFramesAndRender = async () => {
@@ -1770,7 +1918,10 @@ export function VideoStudioPage() {
               </section>
 
               {/* Video Preview Player */}
-              <section className="rounded bg-[#1C1C1C] border border-[#292929] overflow-hidden">
+              <section
+                ref={playerContainerRef}
+                className="rounded bg-[#1C1C1C] border border-[#292929] overflow-hidden"
+              >
                 <div className="aspect-video bg-[#121212] relative flex items-center justify-center overflow-hidden">
                   {selectedScene.videoUrl ? (
                     <video
@@ -1779,6 +1930,11 @@ export function VideoStudioPage() {
                       loop={loopEnabled}
                       playsInline
                       onDoubleClick={() => setLightboxOpen(true)}
+                      onLoadedMetadata={(e) => {
+                        setVideoDurationSec(e.currentTarget.duration || 0);
+                        e.currentTarget.playbackRate = playbackRate;
+                      }}
+                      onTimeUpdate={(e) => setVideoTimeSec(e.currentTarget.currentTime || 0)}
                       onPlay={() => setIsPlaying(true)}
                       onPause={() => setIsPlaying(false)}
                       style={{ transform: `scale(${previewZoom})` }}
@@ -1834,19 +1990,53 @@ export function VideoStudioPage() {
 
                 {/* Player Transport Bar */}
                 <div className="min-h-[42px] py-1.5 px-3 border-t border-[#292929] flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
+                      type="button"
                       onClick={togglePlay}
                       disabled={!selectedScene.videoUrl}
-                      className="h-7 px-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[11px] text-[#F4F4F5] inline-flex items-center gap-1 disabled:opacity-40"
+                      className="h-7 px-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[11px] text-[#F4F4F5] inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
                     >
                       {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                       <span>{isPlaying ? 'Pause' : 'Play'}</span>
                     </button>
                     <button
+                      type="button"
+                      onClick={() => stepVideoFrame(-1)}
+                      disabled={!selectedScene.videoUrl}
+                      title="Step Backward 1 Frame"
+                      className="h-7 px-2 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[10.5px] font-mono text-zinc-200 inline-flex items-center gap-0.5 disabled:opacity-40 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3 h-3" />
+                      <span>1f</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stepVideoFrame(1)}
+                      disabled={!selectedScene.videoUrl}
+                      title="Step Forward 1 Frame"
+                      className="h-7 px-2 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[10.5px] font-mono text-zinc-200 inline-flex items-center gap-0.5 disabled:opacity-40 cursor-pointer"
+                    >
+                      <span>1f</span>
+                      <ChevronRight className="w-3 h-3" />
+                    </button>
+                    <select
+                      aria-label="Playback Speed"
+                      value={playbackRate}
+                      onChange={(e) => setPlaybackRate(Number(e.target.value))}
+                      disabled={!selectedScene.videoUrl}
+                      className="h-7 px-1.5 rounded bg-[#222222] border border-[#292929] text-[10.5px] font-mono text-zinc-200 disabled:opacity-40 cursor-pointer"
+                    >
+                      <option value={0.5}>0.5x</option>
+                      <option value={1}>1x</option>
+                      <option value={1.5}>1.5x</option>
+                      <option value={2}>2x</option>
+                    </select>
+                    <button
+                      type="button"
                       onClick={() => setLoopEnabled((v) => !v)}
                       title="Toggle Loop"
-                      className={`h-7 px-2 rounded border text-[11px] inline-flex items-center gap-1 ${
+                      className={`h-7 px-2 rounded border text-[11px] inline-flex items-center gap-1 cursor-pointer ${
                         loopEnabled
                           ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F4F4F5]'
                           : 'border-[#292929] bg-[#222222] text-[#A1A1AA]'
@@ -1856,13 +2046,45 @@ export function VideoStudioPage() {
                       Loop
                     </button>
                     <button
+                      type="button"
                       onClick={() => setFitMode((m) => (m === 'contain' ? 'cover' : 'contain'))}
-                      className="h-7 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] inline-flex items-center gap-1"
+                      className="h-7 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Maximize2 className="w-3 h-3" />
                       {fitMode === 'contain' ? 'Fit' : 'Fill'}
                     </button>
+                    <button
+                      type="button"
+                      onClick={toggleFullscreenPlayer}
+                      disabled={!selectedScene.videoUrl}
+                      title="Toggle Fullscreen Video Player"
+                      className="h-7 px-2 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                    >
+                      <Maximize className="w-3 h-3" />
+                    </button>
                   </div>
+
+                  {selectedScene.videoUrl && (
+                    <div className="w-full order-last flex items-center gap-2 pt-1 border-t border-white/[0.06]">
+                      <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                        {videoTimeSec.toFixed(2)}s / {(videoDurationSec || selectedScene.durationSec).toFixed(2)}s
+                      </span>
+                      <input
+                        aria-label="Video Timeline Scrub"
+                        type="range"
+                        min={0}
+                        max={Math.max(0.1, videoDurationSec || selectedScene.durationSec)}
+                        step={0.02}
+                        value={Math.min(videoTimeSec, Math.max(0.1, videoDurationSec || selectedScene.durationSec))}
+                        onChange={(e) => {
+                          const t = Number(e.target.value);
+                          setVideoTimeSec(t);
+                          if (videoRef.current) videoRef.current.currentTime = t;
+                        }}
+                        className="flex-1 accent-[#F04B5B] cursor-pointer"
+                      />
+                    </div>
+                  )}
 
                   <div className="flex flex-wrap items-center gap-1.5">
                     <div className="inline-flex items-center rounded-md bg-[#222222] border border-[#292929] px-1">
@@ -2068,26 +2290,67 @@ export function VideoStudioPage() {
                   </div>
                 </div>
 
-                {/* Video Model */}
+                {/* Video Model (Filtered by Active Provider Capability) */}
                 <div className="space-y-1">
-                  <label className="text-[11px] text-[#A1A1AA]">Engine / Model</label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] text-[#A1A1AA]">Engine / Model</label>
+                    <span className="text-[9.5px] font-mono text-zinc-400">
+                      {availableVideoModels.length > 1 ? 'AI + Animatic Ready' : 'Offline Animatic Only'}
+                    </span>
+                  </div>
                   <select
                     value={videoModel}
                     onChange={(e) => setVideoModel(e.target.value)}
                     className="w-full h-8 px-2 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5]"
                   >
-                    {VIDEO_MODELS.map((m) => (
+                    {availableVideoModels.map((m) => (
                       <option key={m} value={m}>
                         {m}
                       </option>
                     ))}
                   </select>
+                  {availableVideoModels.length === 1 && (
+                    <p className="text-[10px] text-amber-300/85">
+                      Configure Local ComfyUI Bridge or Hugging Face token in Settings to unlock Wan / LTX neural video engines.
+                    </p>
+                  )}
                 </div>
 
                 {/* Structured Motion Prompt Composer (Spec 9.4) */}
                 <div className="pt-2 border-t border-[#292929] space-y-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                    Motion Prompt Composer
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                      Motion Prompt Composer
+                    </span>
+                    <button
+                      type="button"
+                      disabled={aiMotionBusy}
+                      onClick={async () => {
+                        if (!selectedScene || aiMotionBusy) return;
+                        setAiMotionBusy(true);
+                        try {
+                          const suggestion = await generateAIText(
+                            `Shot "${selectedScene.title}" (${selectedScene.cameraMove}, ${selectedScene.durationSec}s): ${selectedScene.visualPrompt || selectedScene.description}. Suggest concise physical motion direction (1-2 sentences) with natural secondary ambient motion.`,
+                            'You are an AI Video Motion Director.',
+                            engineSettings,
+                            'chat'
+                          );
+                          setSubjectAction(suggestion.trim());
+                          flash('AI Video Agent drafted shot motion direction.');
+                        } catch {
+                          setSubjectAction(
+                            `${selectedScene.cameraMove} reveals subtle breathing, jacket movement, and balanced eye focus toward key light.`
+                          );
+                          flash('Applied local deterministic motion template (AI text offline).');
+                        } finally {
+                          setAiMotionBusy(false);
+                        }
+                      }}
+                      className="h-6 px-2 rounded bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[10px] text-cyan-200 inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                    >
+                      <Sparkles className="w-2.5 h-2.5 text-[#F04B5B]" />
+                      <span>{aiMotionBusy ? 'Drafting...' : 'AI Motion Assist'}</span>
+                    </button>
                   </div>
                   <div className="space-y-1">
                     <label className="text-[11px] text-[#A1A1AA]">Subject Action</label>
