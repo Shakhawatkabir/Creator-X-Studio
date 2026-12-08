@@ -189,3 +189,19 @@
   - `npm.cmd test`: **34 / 34 passed** (`36.55s`)
   - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.11s`)
 - **Next:** Phase 10 — Studio 07 Color Studio Completion (real pixel-sampled `ColorScopesCanvas`, removing fake `setTimeout(+120)` tracker in `ColorMidDeck.tsx`, per-node color grade parameters, numeric wheel inputs, AI Color shot matching).
+
+---
+
+## Phase 10 — Studio 07 · Color Studio Completion
+- **Date:** 2026-12-09
+- **Status:** Implemented & Verified (`DevToolsActivePort` browser environment blocker remains unchanged)
+- **Implemented:**
+  - Replaced synthetic `Math.sin` / Gaussian curves in `src/components/color/ColorScopesCanvas.tsx` with genuine `<canvas>` `getImageData()` pixel analysis of the active graded frame (`buildColorGradeFilter`) or calibrated SMPTE test strip across Parade, Waveform (0–1023), Histogram, and Vectorscope (`Cb/Cr`), plus exported `sampleImagePixelStats`.
+  - Removed the simulated `setTimeout(+120)` tracker in `src/components/color/ColorMidDeck.tsx`, replacing it with genuine multi-frame luminance centroid tracking across rendered `<video>` frames and honest static-frame disclosure when no trackable video exists.
+  - Added per-node color grading parameters (`exposure`, `contrast`, `saturation`, `temperature`, `tint`) to `ColorNodeItem` (`src/types/studio.ts`) and `buildColorGradeFilter` (`src/utils/colorFilter.ts`), wired with inline Rename, Reorder, Toggle Enable, Copy/Paste Node Grade, editable numeric R/G/B/Y wheel inputs, pixel-sampled `Match Shot`, and `AI Match` inside `src/pages/ColorPage.tsx`.
+  - Added Test 35 in `tests/workflowAndSecurity.test.ts`.
+- **Verification Results:**
+  - `npx.cmd tsc -b --force`: **0 errors**
+  - `npm.cmd test`: **35 / 35 passed** (`36.23s`)
+  - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.16s`)
+- **Next:** Phase 11 — Studio 08 Audio Studio Completion (real calculated integrated LUFS/True Peak in `audioTools.ts`/`AudioPage.tsx`, dynamic tracks `A1–A7+`, Dialogue/ADR/Foley/Ambience/Music categories, split/loop/crossfade & version switcher, AI Audio sound-design cues).

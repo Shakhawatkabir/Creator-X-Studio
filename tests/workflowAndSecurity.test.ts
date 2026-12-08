@@ -2292,3 +2292,39 @@ test('34. Phase 09: Edit Studio Source Monitor subclip insertion, persistent Rol
     useStudioStore.getState().importProjectJson(beforeProject);
   }
 });
+
+test('35. Phase 10: Real pixel-sampled ColorScopesCanvas, non-simulated ColorMidDeck tracker & per-node ColorGrade pipeline', async () => {
+  const { buildColorGradeFilter } = await import('../src/utils/colorFilter');
+  const [scopesSrc, midDeckSrc, colorPageSrc] = await Promise.all([
+    fs.readFile(path.join(process.cwd(), 'src/components/color/ColorScopesCanvas.tsx'), 'utf8'),
+    fs.readFile(path.join(process.cwd(), 'src/components/color/ColorMidDeck.tsx'), 'utf8'),
+    fs.readFile(path.join(process.cwd(), 'src/pages/ColorPage.tsx'), 'utf8'),
+  ]);
+
+  assert.ok(scopesSrc.includes('getImageData('));
+  assert.equal(/Math\.sin\(normX|Math\.sin\(nx \*|Math\.exp\(-0\.5 \* d \* d\)/.test(scopesSrc), false, 'Synthetic wave/Gaussian scope plots must be removed');
+  assert.equal(/trackedFrames.*\+ 120/.test(midDeckSrc), false, 'Simulated +120 tracker timeout must be removed');
+  assert.ok(midDeckSrc.includes('sampleImagePixelStats') === false && colorPageSrc.includes('sampleImagePixelStats'));
+  assert.ok(colorPageSrc.includes('Rename Color Node'));
+  assert.ok(colorPageSrc.includes('Match Shot'));
+
+  const baseGrade = {
+    ...useStudioStore.getState().project.colorGrade,
+    exposure: 0,
+    contrast: 0,
+    saturation: 0,
+    temperature: 0,
+    tint: 0,
+    nodeGraph: [
+      { id: 'n1', num: '04', label: 'Warm Key', kind: 'serial' as const, enabled: true, exposure: 12, contrast: 10 },
+    ],
+  };
+  const enabledCss = buildColorGradeFilter(baseGrade);
+  const disabledCss = buildColorGradeFilter({
+    ...baseGrade,
+    nodeGraph: [{ ...baseGrade.nodeGraph[0], enabled: false }],
+  });
+  assert.notEqual(enabledCss, disabledCss);
+  assert.ok(enabledCss.includes('brightness(112%)'));
+  assert.ok(disabledCss.includes('brightness(100%)'));
+});

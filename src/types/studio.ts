@@ -822,6 +822,11 @@ export interface ColorNodeItem {
   label: string;
   kind: 'serial' | 'parallel' | 'layer' | 'outside';
   enabled: boolean;
+  exposure?: number;
+  contrast?: number;
+  saturation?: number;
+  temperature?: number;
+  tint?: number;
 }
 
 export interface PowerWindowSettings {

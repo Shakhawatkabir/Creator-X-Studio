@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns2,
+  Copy,
   Download,
   Eye,
   EyeOff,
@@ -24,6 +25,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
+import { generateAIText } from '../services/aiEngine';
 import type { ColorGradeSettings, ColorNodeItem } from '../types/studio';
 import { exportColorCubeLut, exportColorPresetJson } from '../utils/exporters';
 import { parseCubeLutToGradePatch } from '../utils/lutCube';
@@ -35,7 +37,11 @@ import {
 } from '../utils/colorFilter';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { CanvasViewport } from '../components/ui/CanvasViewport';
-import { ColorScopesCanvas, type ScopeMode } from '../components/color/ColorScopesCanvas';
+import {
+  ColorScopesCanvas,
+  sampleImagePixelStats,
+  type ScopeMode,
+} from '../components/color/ColorScopesCanvas';
 import { ColorMidDeck, type ColorMidTab } from '../components/color/ColorMidDeck';
 
 const PRESETS: Record<ColorGradeSettings['preset'], Partial<ColorGradeSettings>> = {
@@ -118,10 +124,63 @@ function ResolveColorWheel({
       </div>
 
       <div className="grid grid-cols-4 gap-0.5 w-full text-[8px] font-mono text-center">
-        <div className="bg-[#171717] border-b border-rose-500/80 py-0.5 text-zinc-200">{(value.r / 100).toFixed(2)}</div>
-        <div className="bg-[#171717] border-b border-emerald-500/80 py-0.5 text-zinc-200">{(value.g / 100).toFixed(2)}</div>
-        <div className="bg-[#171717] border-b border-sky-500/80 py-0.5 text-zinc-200">{(value.b / 100).toFixed(2)}</div>
-        <div className="bg-[#171717] border-b border-zinc-400/70 py-0.5 text-zinc-200">{(masterY / 100).toFixed(2)}</div>
+        <input
+          type="number"
+          step={0.01}
+          min={-0.6}
+          max={0.6}
+          aria-label={`${label} Red`}
+          value={Number((value.r / 100).toFixed(2))}
+          onChange={(e) =>
+            onChange({
+              ...value,
+              r: Math.max(-60, Math.min(60, Math.round((Number(e.target.value) || 0) * 100))),
+            })
+          }
+          className="w-full bg-[#171717] border-b border-rose-500/80 py-0.5 text-zinc-200 text-center focus:outline-none"
+        />
+        <input
+          type="number"
+          step={0.01}
+          min={-0.6}
+          max={0.6}
+          aria-label={`${label} Green`}
+          value={Number((value.g / 100).toFixed(2))}
+          onChange={(e) =>
+            onChange({
+              ...value,
+              g: Math.max(-60, Math.min(60, Math.round((Number(e.target.value) || 0) * 100))),
+            })
+          }
+          className="w-full bg-[#171717] border-b border-emerald-500/80 py-0.5 text-zinc-200 text-center focus:outline-none"
+        />
+        <input
+          type="number"
+          step={0.01}
+          min={-0.6}
+          max={0.6}
+          aria-label={`${label} Blue`}
+          value={Number((value.b / 100).toFixed(2))}
+          onChange={(e) =>
+            onChange({
+              ...value,
+              b: Math.max(-60, Math.min(60, Math.round((Number(e.target.value) || 0) * 100))),
+            })
+          }
+          className="w-full bg-[#171717] border-b border-sky-500/80 py-0.5 text-zinc-200 text-center focus:outline-none"
+        />
+        <input
+          type="number"
+          step={0.01}
+          min={-0.4}
+          max={0.4}
+          aria-label={`${label} Master Luma`}
+          value={Number((masterY / 100).toFixed(2))}
+          onChange={(e) =>
+            onChangeMaster(Math.max(-40, Math.min(40, Math.round((Number(e.target.value) || 0) * 100))))
+          }
+          className="w-full bg-[#171717] border-b border-zinc-400/70 py-0.5 text-zinc-200 text-center focus:outline-none"
+        />
       </div>
 
       {/* Master Luminance Wheel Slider (Adjusts Y luminance without changing hue!) */}
@@ -141,6 +200,7 @@ function ResolveColorWheel({
 export function ColorPage() {
   const {
     project,
+    engineSettings,
     uiPreferences,
     selectedSceneId,
     setSelectedSceneId,
@@ -153,6 +213,14 @@ export function ColorPage() {
     deleteCustomLut,
     addColorStill,
   } = useStudioStore();
+
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [copiedNodeParams, setCopiedNodeParams] = useState<Pick<
+    ColorNodeItem,
+    'exposure' | 'contrast' | 'saturation' | 'temperature' | 'tint'
+  > | null>(null);
+  const [matchRefSceneId, setMatchRefSceneId] = useState<string>('');
+  const [matchingBusy, setMatchingBusy] = useState(false);
 
   // Resizable panel dimensions
   const [leftWidth, setLeftWidth] = useState(225);
@@ -506,12 +574,105 @@ export function ColorPage() {
 
           {gradeScope === 'clip' && activeScene?.colorGrade && (
             <button
+              type="button"
               onClick={() => copyClipGradeToAll(activeScene.id)}
               className="btn-studio btn-secondary btn-pill px-2.5 py-1 text-[10px] !text-cyan-300"
               title="Copy this clip's grade to the whole timeline"
             >
               Apply to All
             </button>
+          )}
+
+          {project.scenes.length > 1 && (
+            <div className="hidden xl:flex items-center gap-1 bg-[#171717] border border-[#292929] rounded-full px-2 py-0.5">
+              <select
+                aria-label="Shot Match Reference Scene"
+                value={matchRefSceneId || project.scenes.find((s) => s.id !== activeScene?.id)?.id || ''}
+                onChange={(e) => setMatchRefSceneId(e.target.value)}
+                className="bg-transparent text-[10px] text-zinc-300 max-w-[95px] focus:outline-none cursor-pointer"
+              >
+                {project.scenes
+                  .filter((s) => s.id !== activeScene?.id)
+                  .map((s) => (
+                    <option key={s.id} value={s.id} className="bg-[#171717]">
+                      Ref S{s.order}
+                    </option>
+                  ))}
+              </select>
+              <button
+                type="button"
+                disabled={matchingBusy}
+                onClick={async () => {
+                  const refId = matchRefSceneId || project.scenes.find((s) => s.id !== activeScene?.id)?.id;
+                  const refScene = project.scenes.find((s) => s.id === refId);
+                  const curUrl = activeScene?.startFrame.upscaledUrl || activeScene?.startFrame.imageUrl;
+                  const refUrl = refScene?.startFrame.upscaledUrl || refScene?.startFrame.imageUrl;
+                  if (!refUrl || !curUrl) {
+                    setLutNotice('Both active clip and reference shot need image frames for pixel matching.');
+                    return;
+                  }
+                  setMatchingBusy(true);
+                  const [curStats, refStats] = await Promise.all([
+                    sampleImagePixelStats(curUrl),
+                    sampleImagePixelStats(refUrl),
+                  ]);
+                  setMatchingBusy(false);
+                  if (!curStats || !refStats) {
+                    setLutNotice('Pixel readback blocked by external image CORS; adjust Wheels manually.');
+                    return;
+                  }
+                  const expDelta = Math.max(-45, Math.min(45, Math.round((refStats.avgLuma - curStats.avgLuma) * 0.45)));
+                  const contDelta = Math.max(-40, Math.min(40, Math.round((refStats.lumaStdDev - curStats.lumaStdDev) * 0.6)));
+                  const tempDelta = Math.max(-45, Math.min(45, Math.round(((refStats.avgR - refStats.avgB) - (curStats.avgR - curStats.avgB)) * 0.5)));
+                  const satDelta = Math.max(-45, Math.min(45, Math.round((refStats.avgChroma - curStats.avgChroma) * 0.55)));
+                  applyGradePatch({
+                    exposure: expDelta,
+                    contrast: contDelta,
+                    temperature: tempDelta,
+                    saturation: satDelta,
+                  });
+                  setLutNotice(`Matched active look pixels to Shot S${refScene?.order ?? '?'}.`);
+                }}
+                className="text-[10px] text-cyan-300 hover:text-white font-medium cursor-pointer disabled:opacity-40"
+                title="Match active shot luma/white-balance/chroma to selected Reference Shot pixels"
+              >
+                {matchingBusy ? 'Matching...' : 'Match Shot'}
+              </button>
+              <button
+                type="button"
+                disabled={matchingBusy}
+                onClick={async () => {
+                  if (!activeScene || matchingBusy) return;
+                  setMatchingBusy(true);
+                  try {
+                    const reply = await generateAIText(
+                      `Shot "${activeScene.title}" (${activeScene.lighting || 'cinematic lighting'}, ${project.genre}): choose one best preset from [Neutral, Teal & Orange, Cyberpunk Neon, Film Kodak 2383, Noir B&W, Warm Sunset] and respond with just the preset name plus a 10-word grade rationale.`,
+                      'You are a Senior Film Colorist.',
+                      engineSettings,
+                      'chat'
+                    );
+                    const matched = (Object.keys(PRESETS) as ColorGradeSettings['preset'][]).find((k) =>
+                      reply.toLowerCase().includes(k.toLowerCase())
+                    );
+                    if (matched) {
+                      applyGradePatch({ preset: matched, ...PRESETS[matched] });
+                      setLutNotice(`AI Colorist applied "${matched}".`);
+                    } else {
+                      setLutNotice(reply.slice(0, 72));
+                    }
+                  } catch {
+                    applyGradePatch({ preset: 'Film Kodak 2383', ...PRESETS['Film Kodak 2383'] });
+                    setLutNotice('AI Colorist offline — applied Film Kodak 2383 baseline.');
+                  } finally {
+                    setMatchingBusy(false);
+                  }
+                }}
+                className="text-[10px] text-[#FCA5A5] hover:text-white font-medium pl-1 border-l border-white/15 cursor-pointer"
+                title="Run AI Colorist look recommendation for active shot"
+              >
+                AI Match
+              </button>
+            </div>
           )}
 
           {lutNotice && <span className="text-[10px] text-cyan-300">{lutNotice}</span>}
@@ -970,45 +1131,174 @@ export function ColorPage() {
                 })}
 
                 {/* Dynamic Serial / Parallel / Layer / Outside Nodes */}
-                {extraNodes.map((nd, i) => (
-                  <div key={nd.id} className="flex items-center">
-                    <div
-                      onClick={() =>
-                        applyGradePatch({
-                          nodeGraph: extraNodes.map((x) => (x.id === nd.id ? { ...x, enabled: !x.enabled } : x)),
-                        })
-                      }
-                      className={`w-16 rounded-md border p-1.5 text-left transition-all cursor-pointer relative group ${
-                        nd.enabled
-                          ? nd.kind === 'parallel'
-                            ? 'bg-[#1E2528] border-cyan-400 text-cyan-50'
-                            : nd.kind === 'layer'
-                              ? 'bg-[#25212B] border-violet-400 text-violet-50'
-                              : nd.kind === 'outside'
-                                ? 'bg-[#332614] border-amber-400 text-amber-50'
-                                : 'bg-[#292929] border-[#F87171] text-zinc-100'
-                          : 'bg-[#171717] border-[#292929] opacity-40 text-zinc-500'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-[9px] font-mono font-bold">{nd.num}</span>
+                {extraNodes.map((nd, i) => {
+                  const isSel = selectedNodeId === nd.id;
+                  return (
+                    <div key={nd.id} className="flex items-center">
+                      <div
+                        className={`w-20 rounded-md border p-1.5 text-left transition-all ${
+                          isSel
+                            ? 'ring-1 ring-white/60'
+                            : ''
+                        } ${
+                          nd.enabled
+                            ? nd.kind === 'parallel'
+                              ? 'bg-[#1E2528] border-cyan-400 text-cyan-50'
+                              : nd.kind === 'layer'
+                                ? 'bg-[#25212B] border-violet-400 text-violet-50'
+                                : nd.kind === 'outside'
+                                  ? 'bg-[#332614] border-amber-400 text-amber-50'
+                                  : 'bg-[#292929] border-[#F87171] text-zinc-100'
+                            : 'bg-[#171717] border-[#292929] opacity-45 text-zinc-500'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedNodeId(isSel ? null : nd.id)}
+                            className="text-[9px] font-mono font-bold hover:underline cursor-pointer"
+                            title="Inspect & Edit Node Parameters"
+                          >
+                            {nd.num}
+                          </button>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                applyGradePatch({
+                                  nodeGraph: extraNodes.map((x) =>
+                                    x.id === nd.id ? { ...x, enabled: !x.enabled } : x
+                                  ),
+                                })
+                              }
+                              className="text-[8px] font-mono text-zinc-300 hover:text-white cursor-pointer"
+                              title={nd.enabled ? 'Bypass Node' : 'Enable Node'}
+                            >
+                              {nd.enabled ? 'ON' : 'OFF'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                applyGradePatch({ nodeGraph: extraNodes.filter((x) => x.id !== nd.id) });
+                                if (isSel) setSelectedNodeId(null);
+                              }}
+                              className="text-[9px] text-zinc-400 hover:text-rose-400 cursor-pointer"
+                              title="Delete Node"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        </div>
                         <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            applyGradePatch({ nodeGraph: extraNodes.filter((x) => x.id !== nd.id) });
-                          }}
-                          className="text-[9px] text-zinc-500 hover:text-rose-400 opacity-0 group-hover:opacity-100 cursor-pointer"
-                          title="Delete Node"
+                          type="button"
+                          onClick={() => setSelectedNodeId(isSel ? null : nd.id)}
+                          className="w-full text-left text-[9px] truncate mt-0.5 cursor-pointer"
                         >
-                          ×
+                          {nd.label}
                         </button>
                       </div>
-                      <div className="text-[9px] truncate mt-0.5">{nd.label}</div>
+                      {i < extraNodes.length - 1 && <div className="w-2.5 h-0.5 bg-emerald-400/80" />}
                     </div>
-                    {i < extraNodes.length - 1 && <div className="w-2.5 h-0.5 bg-emerald-400/80" />}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
+
+              {/* Per-Node Parameter Inspector (Rename, Reorder, Copy/Paste, Grading Sliders) */}
+              {selectedNodeId && (() => {
+                const idx = extraNodes.findIndex((n) => n.id === selectedNodeId);
+                const nd = extraNodes[idx];
+                if (!nd) return null;
+                const updateNode = (patch: Partial<ColorNodeItem>) =>
+                  applyGradePatch({
+                    nodeGraph: extraNodes.map((x) => (x.id === nd.id ? { ...x, ...patch } : x)),
+                  });
+                const moveNode = (dir: -1 | 1) => {
+                  const nextIdx = idx + dir;
+                  if (nextIdx < 0 || nextIdx >= extraNodes.length) return;
+                  const arr = [...extraNodes];
+                  const [m] = arr.splice(idx, 1);
+                  arr.splice(nextIdx, 0, m);
+                  applyGradePatch({
+                    nodeGraph: arr.map((item, k) => ({ ...item, num: String(4 + k).padStart(2, '0') })),
+                  });
+                };
+                return (
+                  <div className="border-t border-[#292929] bg-[#16161B] p-2 space-y-1.5 text-[9.5px]">
+                    <div className="flex items-center justify-between gap-1">
+                      <input
+                        value={nd.label}
+                        onChange={(e) => updateNode({ label: e.target.value })}
+                        className="flex-1 min-w-0 h-5 px-1.5 rounded bg-[#09090B] border border-white/10 text-white text-[10px]"
+                        title="Rename Color Node"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => moveNode(-1)}
+                        disabled={idx === 0}
+                        className="px-1 h-5 rounded bg-white/[0.06] text-zinc-300 disabled:opacity-30 cursor-pointer"
+                        title="Move Node Earlier"
+                      >
+                        &larr;
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveNode(1)}
+                        disabled={idx === extraNodes.length - 1}
+                        className="px-1 h-5 rounded bg-white/[0.06] text-zinc-300 disabled:opacity-30 cursor-pointer"
+                        title="Move Node Later"
+                      >
+                        &rarr;
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCopiedNodeParams({
+                            exposure: nd.exposure ?? 0,
+                            contrast: nd.contrast ?? 0,
+                            saturation: nd.saturation ?? 0,
+                            temperature: nd.temperature ?? 0,
+                            tint: nd.tint ?? 0,
+                          })
+                        }
+                        className="p-1 rounded bg-white/[0.06] text-zinc-300 hover:text-white cursor-pointer"
+                        title="Copy Node Grade Params"
+                      >
+                        <Copy className="w-2.5 h-2.5" />
+                      </button>
+                      {copiedNodeParams && (
+                        <button
+                          type="button"
+                          onClick={() => updateNode(copiedNodeParams)}
+                          className="px-1.5 h-5 rounded bg-cyan-500/20 text-cyan-200 cursor-pointer"
+                        >
+                          Paste
+                        </button>
+                      )}
+                    </div>
+                    {(
+                      [
+                        ['exposure', 'Exp', -40, 40],
+                        ['contrast', 'Cont', -40, 40],
+                        ['saturation', 'Sat', -60, 60],
+                        ['temperature', 'Temp', -40, 40],
+                      ] as const
+                    ).map(([k, lbl, min, max]) => (
+                      <label key={k} className="flex items-center justify-between gap-2 text-zinc-400">
+                        <span className="w-8 font-mono">{lbl}</span>
+                        <input
+                          type="range"
+                          min={min}
+                          max={max}
+                          value={nd[k] ?? 0}
+                          onChange={(e) => updateNode({ [k]: Number(e.target.value) })}
+                          className="flex-1 accent-[#F04B5B]"
+                        />
+                        <span className="w-6 font-mono text-right text-zinc-200">{nd[k] ?? 0}</span>
+                      </label>
+                    ))}
+                  </div>
+                );
+              })()}
             </aside>
           </>
         )}
@@ -1276,6 +1566,7 @@ export function ColorPage() {
           grade={g}
           gradeScope={gradeScope}
           highlightMask={highlightMask}
+          videoUrl={activeScene?.videoUrl}
           onToggleHighlight={() => setHighlightMask((v) => !v)}
           onPatchGrade={applyGradePatch}
         />
@@ -1296,7 +1587,11 @@ export function ColorPage() {
             </select>
           </div>
           <div className="flex-1 bg-[#121212] p-1 flex items-center justify-center overflow-hidden">
-            <ColorScopesCanvas mode={scopeMode} grade={g} />
+            <ColorScopesCanvas
+              mode={scopeMode}
+              grade={g}
+              imageUrl={activeScene?.startFrame.upscaledUrl || activeScene?.startFrame.imageUrl}
+            />
           </div>
         </div>
       </div>

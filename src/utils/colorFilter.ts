@@ -31,11 +31,14 @@ export function buildColorGradeFilter(g: ColorGradeSettings): string {
   const extraNodesBoost = (g.nodeGraph ?? []).reduce(
     (acc, n) => {
       if (!n.enabled) return acc;
-      if (n.kind === 'layer') acc.contrast += 4;
-      if (n.kind === 'parallel') acc.sat += 5;
+      acc.exp += n.exposure ?? 0;
+      acc.contrast += (n.contrast ?? 0) + (n.kind === 'layer' ? 4 : 0);
+      acc.sat += (n.saturation ?? 0) + (n.kind === 'parallel' ? 5 : 0);
+      acc.temp += n.temperature ?? 0;
+      acc.tint += n.tint ?? 0;
       return acc;
     },
-    { contrast: 0, sat: 0 }
+    { exp: 0, contrast: 0, sat: 0, temp: 0, tint: 0 }
   );
 
   const masterBright = (wm.lift * 0.25 + wm.gamma * 0.4 + wm.gain * 0.35 + wm.offset * 0.5) + hc.hueVsLum * 0.3;
@@ -45,15 +48,16 @@ export function buildColorGradeFilter(g: ColorGradeSettings): string {
     (hslLum - 50) * 0.4 +
     curves.midtone * 0.45 +
     curves.highlight * 0.2 +
-    masterBright;
+    masterBright +
+    extraNodesBoost.exp;
   const curveContrast = (curves.highlight - curves.shadow) * 0.55 + extraNodesBoost.contrast;
   const satBoost = hc.hueVsSat * 0.5 + hc.lumVsSat * 0.3 + hc.satVsSat * 0.3 + extraNodesBoost.sat;
 
   const brightness = Math.max(20, 100 + (nodes.primary ? g.exposure + wheelBright : 0));
   const contrast = Math.max(20, 100 + (nodes.primary ? g.contrast + curveContrast : 0));
   const saturate = Math.max(0, 100 + (nodes.lut ? g.saturation + (hslSat - 50) + satBoost : 0));
-  const hueRotate = (nodes.lut ? g.tint * 0.6 : 0) + (nodes.primary ? wheelShiftHue : 0);
-  const sepia = Math.max(0, nodes.lut ? g.temperature * 0.38 : 0);
+  const hueRotate = (nodes.lut ? (g.tint + extraNodesBoost.tint) * 0.6 : 0) + (nodes.primary ? wheelShiftHue : 0);
+  const sepia = Math.max(0, nodes.lut ? (g.temperature + extraNodesBoost.temp) * 0.38 : 0);
 
   return `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturate}%) hue-rotate(${hueRotate}deg) sepia(${sepia}%)`;
 }

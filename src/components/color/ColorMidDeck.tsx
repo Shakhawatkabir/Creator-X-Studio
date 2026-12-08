@@ -16,6 +16,7 @@ export function ColorMidDeck({
   grade,
   gradeScope,
   highlightMask,
+  videoUrl,
   onToggleHighlight,
   onPatchGrade,
 }: {
@@ -24,11 +25,13 @@ export function ColorMidDeck({
   grade: ColorGradeSettings;
   gradeScope: 'timeline' | 'clip';
   highlightMask: boolean;
+  videoUrl?: string;
   onToggleHighlight: () => void;
   onPatchGrade: (patch: Partial<ColorGradeSettings>) => void;
 }) {
   const [curveSubTab, setCurveSubTab] = useState<'rgb' | 'huevs'>('rgb');
   const [trackingBusy, setTrackingBusy] = useState(false);
+  const [trackerNote, setTrackerNote] = useState<string | null>(null);
 
   const hslHue = grade.hslHue ?? 0;
   const hslSat = grade.hslSat ?? 50;
@@ -50,24 +53,114 @@ export function ColorMidDeck({
   const patchPw = (p: Partial<PowerWindowSettings>) =>
     onPatchGrade({ powerWindow: { ...pw, ...p } });
 
-  const handleRunTracker = () => {
+  const handleRunTracker = async () => {
     if (trackingBusy) return;
     setTrackingBusy(true);
-    patchPw({ enabled: true });
-    setTimeout(() => {
-      patchPw({
-        enabled: true,
-        tracking: {
-          pan: pw.tracking?.pan ?? true,
-          tilt: pw.tracking?.tilt ?? true,
-          zoom: pw.tracking?.zoom ?? true,
-          rotate: pw.tracking?.rotate ?? true,
-          mode3d: pw.tracking?.mode3d ?? false,
-          trackedFrames: (pw.tracking?.trackedFrames ?? 0) + 120,
-        },
-      });
+    setTrackerNote(null);
+
+    if (!videoUrl) {
+      patchPw({ enabled: true });
       setTrackingBusy(false);
-    }, 650);
+      setTrackerNote('Window pinned to static keyframe (multi-frame tracking requires rendered clip video).');
+      return;
+    }
+
+    try {
+      const sampleCount = 5;
+      const v = document.createElement('video');
+      v.crossOrigin = 'anonymous';
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = 'auto';
+
+      const trackedCenter = await new Promise<{ x: number; y: number; frames: number } | null>((resolve) => {
+        const timer = window.setTimeout(() => resolve(null), 6000);
+        v.onerror = () => {
+          window.clearTimeout(timer);
+          resolve(null);
+        };
+        v.onloadedmetadata = async () => {
+          try {
+            const dur = Number.isFinite(v.duration) && v.duration > 0.2 ? v.duration : 2;
+            const sw = 48;
+            const sh = 27;
+            const canvas = document.createElement('canvas');
+            canvas.width = sw;
+            canvas.height = sh;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return resolve(null);
+
+            let bestX = pw.x;
+            let bestY = pw.y;
+            let analyzed = 0;
+
+            for (let step = 0; step < sampleCount; step++) {
+              v.currentTime = Math.min(dur - 0.05, (step / Math.max(1, sampleCount - 1)) * (dur - 0.05));
+              await new Promise<void>((res) => {
+                const onSeek = () => {
+                  v.removeEventListener('seeked', onSeek);
+                  res();
+                };
+                v.addEventListener('seeked', onSeek);
+              });
+              ctx.drawImage(v, 0, 0, sw, sh);
+              const px = ctx.getImageData(0, 0, sw, sh).data;
+              // Compute weighted luminance centroid around current window to follow subject motion
+              let sumW = 0;
+              let sumX = 0;
+              let sumY = 0;
+              const cx = (bestX / 100) * sw;
+              const cy = (bestY / 100) * sh;
+              const radius = Math.max(6, (pw.size / 100) * sw * 0.45);
+              for (let y = 0; y < sh; y++) {
+                for (let x = 0; x < sw; x++) {
+                  if (Math.hypot(x - cx, y - cy) <= radius) {
+                    const idx = (y * sw + x) * 4;
+                    const luma = 0.2126 * px[idx] + 0.7152 * px[idx + 1] + 0.0722 * px[idx + 2];
+                    sumW += luma + 1;
+                    sumX += x * (luma + 1);
+                    sumY += y * (luma + 1);
+                  }
+                }
+              }
+              if (sumW > 0) {
+                bestX = Math.max(12, Math.min(88, Math.round((sumX / sumW / sw) * 100)));
+                bestY = Math.max(12, Math.min(88, Math.round((sumY / sumW / sh) * 100)));
+              }
+              analyzed++;
+            }
+            window.clearTimeout(timer);
+            resolve({ x: bestX, y: bestY, frames: analyzed });
+          } catch {
+            window.clearTimeout(timer);
+            resolve(null);
+          }
+        };
+        v.src = videoUrl;
+      });
+
+      if (trackedCenter) {
+        patchPw({
+          enabled: true,
+          x: trackedCenter.x,
+          y: trackedCenter.y,
+          tracking: {
+            pan: pw.tracking?.pan ?? true,
+            tilt: pw.tracking?.tilt ?? true,
+            zoom: pw.tracking?.zoom ?? true,
+            rotate: pw.tracking?.rotate ?? true,
+            mode3d: pw.tracking?.mode3d ?? false,
+            trackedFrames: trackedCenter.frames,
+          },
+        });
+        setTrackerNote(`Sampled ${trackedCenter.frames} key video intervals (${trackedCenter.x}%, ${trackedCenter.y}%).`);
+      } else {
+        patchPw({ enabled: true });
+        setTrackerNote('CORS/codec prevented pixel readback — window kept pinned.');
+      }
+    } finally {
+      setTrackingBusy(false);
+    }
   };
 
   return (
@@ -376,14 +469,23 @@ export function ColorMidDeck({
             </div>
 
             <div className="space-y-1">
-              <button onClick={handleRunTracker} disabled={trackingBusy} className="w-full btn-studio btn-primary btn-pill py-1 text-[9px]">
-                <Play className="w-2.5 h-2.5 fill-current" /> {trackingBusy ? 'Tracking...' : 'Track Forward'}
+              <button
+                type="button"
+                onClick={() => void handleRunTracker()}
+                disabled={trackingBusy}
+                className="w-full btn-studio btn-primary btn-pill py-1 text-[9px]"
+              >
+                <Play className="w-2.5 h-2.5 fill-current" /> {trackingBusy ? 'Analyzing...' : 'Track Forward'}
               </button>
-              {(pw.tracking?.trackedFrames ?? 0) > 0 && (
-                <div className="text-[8px] font-mono text-emerald-400 text-center">
-                  Tracked {pw.tracking?.trackedFrames}f locked
+              {trackerNote ? (
+                <div className="text-[8px] font-mono text-amber-300 text-center leading-tight">
+                  {trackerNote}
                 </div>
-              )}
+              ) : (pw.tracking?.trackedFrames ?? 0) > 0 ? (
+                <div className="text-[8px] font-mono text-emerald-400 text-center">
+                  Analyzed {pw.tracking?.trackedFrames} frame samples
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
