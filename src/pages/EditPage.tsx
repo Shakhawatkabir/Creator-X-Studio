@@ -69,6 +69,9 @@ import { exportCmx3600Edl, exportDaVinciFcpxml } from '../utils/exporters';
 import { saveMediaBlob } from '../utils/mediaDb';
 import { computeSceneFxVisuals } from '../data/resolveFxCatalog';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
+import { StudioModal } from '../design';
+import { generateAIText } from '../services/aiEngine';
+import { shotGraphId } from '../services/projectGraph';
 import { EditLeftPanel, type EditLeftTab } from '../components/edit/EditLeftPanel';
 import { EditInspector, type InspectorTab } from '../components/edit/EditInspector';
 import { EditMixerPanel } from '../components/edit/EditMixerPanel';
@@ -93,6 +96,7 @@ function toTimecode(sec: number, fps: number) {
 export function EditPage() {
   const {
     project,
+    engineSettings,
     systemPreferences,
     uiPreferences,
     selectedSceneId,
@@ -152,6 +156,24 @@ export function EditPage() {
   const voRecorderRef = useRef<MediaRecorder | null>(null);
   const voChunksRef = useRef<Blob[]>([]);
   const [dualViewer, setDualViewer] = useState(false);
+  const [sourceInSec, setSourceInSec] = useState<number>(0);
+  const [sourceOutSec, setSourceOutSec] = useState<number>(4);
+  const sourceVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [aiEditModalOpen, setAiEditModalOpen] = useState(false);
+  const [aiEditBusy, setAiEditBusy] = useState(false);
+  const [aiEditProposalNote, setAiEditProposalNote] = useState<string>('');
+  const [aiEditPlan, setAiEditPlan] = useState<
+    Array<{
+      sceneId: string;
+      label: string;
+      oldDur: number;
+      nextDur: number;
+      oldTransition: SceneItem['transition'];
+      nextTransition: SceneItem['transition'];
+      trimEndSec: number;
+      rationale: string;
+    }>
+  >([]);
   const [transformOverlay, setTransformOverlay] = useState(false);
   const [viewerOverlayMode, setViewerOverlayMode] = useState<'transform' | 'crop' | 'dynamic-zoom'>('transform');
   const [viewerMenuOpen, setViewerMenuOpen] = useState(false);
@@ -424,7 +446,12 @@ export function EditPage() {
     const inSec = project.markInSec ?? 0;
     const outSec = project.markOutSec ?? totalSec;
     const targetDur = Math.max(0.5, Math.min(60, Math.round((outSec - inSec) * 10) / 10));
-    updateScene(activeScene.id, { durationSec: targetDur });
+    const baseStart = activeScene.trimStartSec ?? 0;
+    updateScene(activeScene.id, {
+      durationSec: targetDur,
+      trimStartSec: baseStart,
+      trimEndSec: Number((baseStart + targetDur).toFixed(2)),
+    });
   };
 
   // Place on Top (V2 Overlay / Callout at Playhead — Resolve F12)
@@ -456,9 +483,70 @@ export function EditPage() {
     if (v1Locked || !activeScene) return;
     if (project.markInSec != null && project.markOutSec != null && project.markOutSec > project.markInSec) {
       const targetDur = Math.max(0.5, Math.min(60, Math.round((project.markOutSec - project.markInSec) * 10) / 10));
-      updateScene(activeScene.id, { durationSec: targetDur });
+      const baseStart = activeScene.trimStartSec ?? 0;
+      updateScene(activeScene.id, {
+        durationSec: targetDur,
+        trimStartSec: baseStart,
+        trimEndSec: Number((baseStart + targetDur).toFixed(2)),
+      });
     } else {
       duplicateScene(activeScene.id);
+    }
+  };
+
+  const buildAiEditProposal = async (runAiCritique = false) => {
+    const scenes = project.scenes;
+    const targetDur = project.productionBlueprint?.creativeDirection.targetDurationSec ?? scenes.reduce((a, s) => a + s.durationSec, 0);
+    const currentSum = scenes.reduce((a, s) => a + s.durationSec, 0) || 1;
+    const factor = targetDur > 0 && Math.abs(currentSum - targetDur) > 2 ? targetDur / currentSum : 0.85;
+    const proposals = scenes.map((sc, idx) => {
+      const suggestedDur = Math.max(1.5, Math.round(sc.durationSec * factor * 4) / 4);
+      const nextTrans: SceneItem['transition'] =
+        idx === scenes.length - 1
+          ? 'fade-black'
+          : sc.cameraMove.toLowerCase().includes('whip')
+            ? 'whip-pan'
+            : idx % 2 === 0
+              ? 'cut'
+              : 'crossfade';
+      const baseStart = sc.trimStartSec ?? 0;
+      return {
+        sceneId: sc.id,
+        label: `${shotGraphId(sc)} · ${sc.title}`,
+        oldDur: sc.durationSec,
+        nextDur: suggestedDur,
+        oldTransition: sc.transition,
+        nextTransition: nextTrans,
+        trimEndSec: Number((baseStart + suggestedDur).toFixed(2)),
+        rationale:
+          suggestedDur < sc.durationSec
+            ? 'Tighten tail pause for sharper editorial momentum'
+            : 'Match target editorial rhythm',
+      };
+    });
+    setAiEditPlan(proposals);
+    setAiEditModalOpen(true);
+
+    if (runAiCritique && scenes.length > 0) {
+      setAiEditBusy(true);
+      try {
+        const desc = scenes
+          .map((s) => `${shotGraphId(s)} (${s.durationSec}s, ${s.transition}, ${s.cameraMove}): ${s.title}`)
+          .join('\n');
+        const note = await generateAIText(
+          `Review this rough assembly cut (${currentSum.toFixed(1)}s total vs target ${targetDur}s) and give 2 concise editing rhythm notes before applying cuts:\n${desc}`,
+          'You are a Senior Film Editor.',
+          engineSettings,
+          'chat'
+        );
+        setAiEditProposalNote(note.trim());
+      } catch {
+        setAiEditProposalNote('Deterministic pacing proposal generated (cloud LLM offline). Review exact shot deltas below before applying.');
+      } finally {
+        setAiEditBusy(false);
+      }
+    } else {
+      setAiEditProposalNote('Review proposed clip duration, trim out-points, and transition changes below before applying to V1.');
     }
   };
 
@@ -1449,26 +1537,103 @@ export function EditPage() {
 
           {/* Monitor Canvas Area */}
           <div className="flex-1 flex min-h-0 overflow-hidden">
-            {/* Optional Source Viewer (Dual Mode, hidden during Full Screen Canvas) */}
+            {/* Optional Source Viewer with Mark-In/Out Subclip Insertion (Dual Mode) */}
             {dualViewer && !canvasFullScreen && (
               <div
-                className={`flex-1 border-r border-[#292929] flex flex-col items-center justify-center p-3 relative ${
+                className={`flex-1 border-r border-[#292929] flex flex-col justify-between p-2.5 gap-2 relative min-w-0 ${
                   uiPreferences.grayViewerBackground ? 'bg-[#292929]' : 'bg-[#121212]'
                 }`}
               >
-                <span className="absolute top-2 left-2.5 text-[9px] uppercase tracking-wider font-mono text-zinc-500">
-                  Source Monitor — {activeScene?.title}
-                </span>
-                {activeScene?.endFrame.imageUrl || activeScene?.startFrame.imageUrl ? (
-                  <img
-                    src={activeScene.endFrame.imageUrl || activeScene.startFrame.imageUrl}
-                    alt="Source"
-                    className="max-h-full max-w-full object-contain rounded"
-                  />
-                ) : (
-                  <div className="text-center text-[11px] text-zinc-500 space-y-1">
-                    <Film className="w-6 h-6 mx-auto text-zinc-600" />
-                    <div>Source Frame Preview</div>
+                <div className="flex items-center justify-between gap-2 text-[10px]">
+                  <span className="uppercase tracking-wider font-mono text-zinc-400 truncate">
+                    Source Monitor — {activeScene?.title || 'No Clip'}
+                  </span>
+                  <span className="font-mono text-cyan-300 shrink-0">
+                    In {sourceInSec.toFixed(1)}s · Out {Math.max(sourceInSec + 0.5, Math.min(activeScene?.durationSec ?? 4, sourceOutSec)).toFixed(1)}s
+                  </span>
+                </div>
+
+                <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden rounded bg-black/50">
+                  {activeScene?.videoUrl ? (
+                    <video
+                      ref={sourceVideoRef}
+                      src={activeScene.videoUrl}
+                      controls
+                      playsInline
+                      className="max-h-full max-w-full object-contain rounded"
+                    />
+                  ) : activeScene?.endFrame.imageUrl || activeScene?.startFrame.imageUrl ? (
+                    <img
+                      src={activeScene.endFrame.imageUrl || activeScene.startFrame.imageUrl}
+                      alt="Source"
+                      className="max-h-full max-w-full object-contain rounded"
+                    />
+                  ) : (
+                    <div className="text-center text-[11px] text-zinc-500 space-y-1">
+                      <Film className="w-6 h-6 mx-auto text-zinc-600" />
+                      <div>Source Frame Preview</div>
+                    </div>
+                  )}
+                </div>
+
+                {activeScene && (
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] pt-1 border-t border-white/[0.08]">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const t = sourceVideoRef.current?.currentTime ?? 0;
+                          const clamped = Math.max(0, Math.min((activeScene.durationSec || 4) - 0.5, Number(t.toFixed(2))));
+                          setSourceInSec(clamped);
+                          if (sourceOutSec <= clamped) setSourceOutSec(Number(Math.min(activeScene.durationSec || 4, clamped + 1).toFixed(2)));
+                        }}
+                        className="h-6 px-2 rounded bg-white/[0.07] hover:bg-white/[0.14] text-cyan-300 font-mono cursor-pointer"
+                      >
+                        Set In
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const dur = activeScene.durationSec || 4;
+                          const t = sourceVideoRef.current?.currentTime && sourceVideoRef.current.currentTime > sourceInSec
+                            ? sourceVideoRef.current.currentTime
+                            : dur;
+                          setSourceOutSec(Math.max(sourceInSec + 0.5, Math.min(dur, Number(t.toFixed(2)))));
+                        }}
+                        className="h-6 px-2 rounded bg-white/[0.07] hover:bg-white/[0.14] text-cyan-300 font-mono cursor-pointer"
+                      >
+                        Set Out
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={v1Locked}
+                      onClick={() => {
+                        const durMax = activeScene.durationSec || 4;
+                        const sIn = Math.max(0, Math.min(durMax - 0.5, sourceInSec));
+                        const sOut = Math.max(sIn + 0.5, Math.min(durMax, sourceOutSec));
+                        const subDur = Number((sOut - sIn).toFixed(2));
+                        handleInsertAtPlayhead({
+                          title: `${activeScene.title} (Subclip)`,
+                          visualPrompt: activeScene.visualPrompt,
+                          description: activeScene.description,
+                          durationSec: subDur,
+                          trimStartSec: sIn,
+                          trimEndSec: sOut,
+                          cameraMove: activeScene.cameraMove,
+                          lighting: activeScene.lighting,
+                          characterIds: [...activeScene.characterIds],
+                          startFrame: { ...activeScene.startFrame },
+                          endFrame: { ...activeScene.endFrame },
+                          videoUrl: activeScene.videoUrl,
+                          videoMediaId: activeScene.videoMediaId,
+                          videoStatus: activeScene.videoStatus,
+                        });
+                      }}
+                      className="h-6 px-2.5 rounded bg-[#F04B5B] hover:bg-[#DC2626] disabled:opacity-40 text-white font-medium cursor-pointer"
+                    >
+                      Insert Subclip ({Math.max(0.5, Math.min(activeScene.durationSec || 4, sourceOutSec) - sourceInSec).toFixed(1)}s)
+                    </button>
                   </div>
                 )}
               </div>
@@ -2286,11 +2451,22 @@ export function EditPage() {
             Fit
           </button>
           <button
+            type="button"
             onClick={() => addScene()}
             className="btn-studio btn-ghost px-2 py-1 text-[10.5px]"
             title="Append New Shot to End of Timeline (Shift+F12)"
           >
             +Shot
+          </button>
+          <button
+            type="button"
+            onClick={() => void buildAiEditProposal(false)}
+            disabled={v1Locked || project.scenes.length === 0}
+            className="btn-studio btn-ghost px-2 py-1 text-[10.5px] !text-cyan-200 inline-flex items-center gap-1 disabled:opacity-40"
+            title="Preview AI Rough-Cut Pacing & Transition Proposals before applying"
+          >
+            <Sparkles className="w-3 h-3 text-[#F04B5B]" />
+            <span>AI Edit</span>
           </button>
 
           <span className="w-px h-4 bg-[#323232] mx-0.5" />
@@ -2591,6 +2767,84 @@ export function EditPage() {
         onAutoDuckMusic={handleAutoDuckMusic}
         onDeleteAudio={(id) => deleteAudioClip(id)}
       />
+
+      {/* AI Edit Proposal Approval Preview Modal */}
+      {aiEditModalOpen && (
+        <StudioModal
+          open={true}
+          onClose={() => setAiEditModalOpen(false)}
+          title="AI Edit Agent · Proposed Sequence Rough Cut Approval"
+          maxWidthClass="max-w-2xl"
+          footer={
+            <div className="flex items-center justify-between w-full gap-2">
+              <button
+                type="button"
+                disabled={aiEditBusy}
+                onClick={() => void buildAiEditProposal(true)}
+                className="h-8 px-3 rounded bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11.5px] text-cyan-200 inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+              >
+                {aiEditBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />}
+                <span>Analyze with AI Editor</span>
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAiEditModalOpen(false)}
+                  className="h-8 px-3 rounded bg-white/[0.06] hover:bg-white/[0.12] text-[12px] text-zinc-200 cursor-pointer"
+                >
+                  Reject Proposal
+                </button>
+                <button
+                  type="button"
+                  disabled={v1Locked || aiEditPlan.length === 0}
+                  onClick={() => {
+                    for (const item of aiEditPlan) {
+                      updateScene(item.sceneId, {
+                        durationSec: item.nextDur,
+                        trimEndSec: item.trimEndSec,
+                        transition: item.nextTransition,
+                      });
+                    }
+                    setAiEditModalOpen(false);
+                  }}
+                  className="h-8 px-3.5 rounded bg-[#F04B5B] hover:bg-[#DC2626] disabled:opacity-40 text-[12px] font-medium text-white cursor-pointer"
+                >
+                  Approve &amp; Apply ({aiEditPlan.length} clips)
+                </button>
+              </div>
+            </div>
+          }
+        >
+          <div className="space-y-3 text-[11.5px]">
+            {aiEditProposalNote && (
+              <div className="p-2.5 rounded bg-[#09090B] border border-white/10 text-zinc-300 whitespace-pre-wrap leading-relaxed">
+                {aiEditProposalNote}
+              </div>
+            )}
+            <div className="max-h-64 overflow-y-auto space-y-1.5">
+              {aiEditPlan.map((item) => (
+                <div
+                  key={item.sceneId}
+                  className="p-2 rounded bg-[#111115] border border-white/[0.08] flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium text-white truncate">{item.label}</div>
+                    <div className="text-[10px] text-zinc-400">{item.rationale}</div>
+                  </div>
+                  <div className="flex items-center gap-2 font-mono text-[10.5px] shrink-0">
+                    <span className="text-zinc-400">
+                      {item.oldDur}s &rarr; <strong className="text-emerald-300">{item.nextDur}s</strong>
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-white/[0.06] text-cyan-200">
+                      {item.oldTransition} &rarr; {item.nextTransition}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </StudioModal>
+      )}
     </div>
   );
 }

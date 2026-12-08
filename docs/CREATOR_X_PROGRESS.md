@@ -173,3 +173,19 @@
   - `npm.cmd test`: **33 / 33 passed** (`36.26s`)
   - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.49s`)
 - **Next:** Phase 09 — Studio 06 Edit Studio Completion (Source Monitor In/Out insertion, persistent Roll/Ripple trim edits, AI Edit approval preview).
+
+---
+
+## Phase 09 — Studio 06 · Edit Studio Completion
+- **Date:** 2026-12-09
+- **Status:** Implemented & Verified (`DevToolsActivePort` browser environment blocker remains unchanged)
+- **Implemented:**
+  - Updated `rollEditBetweenScenes` and `insertSceneAtIndex` in `src/store/useStudioStore.ts` plus `v1-trim` in `src/components/edit/EditTimeline.tsx` and `handleFitToFill`/`handleRippleOverwrite` in `src/pages/EditPage.tsx` so `trimStartSec` and `trimEndSec` persist alongside `durationSec` cleanly and support Undo/Redo (`Ctrl+Z`).
+  - Upgraded the `dualViewer` Source Monitor in `src/pages/EditPage.tsx` with interactive video/still preview, `Set In` / `Set Out` controls, and direct `Insert Subclip` at playhead preserving marked trim points.
+  - Added `AI Edit` multi-clip rough-cut / pacing proposal approval modal (`buildAiEditProposal` + `StudioModal`) displaying clip duration and transition diffs for user approval or rejection prior to mutating timeline state.
+  - Added Test 34 in `tests/workflowAndSecurity.test.ts`.
+- **Verification Results:**
+  - `npx.cmd tsc -b --force`: **0 errors**
+  - `npm.cmd test`: **34 / 34 passed** (`36.55s`)
+  - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.11s`)
+- **Next:** Phase 10 — Studio 07 Color Studio Completion (real pixel-sampled `ColorScopesCanvas`, removing fake `setTimeout(+120)` tracker in `ColorMidDeck.tsx`, per-node color grade parameters, numeric wheel inputs, AI Color shot matching).

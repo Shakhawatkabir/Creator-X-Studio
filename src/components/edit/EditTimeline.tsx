@@ -306,7 +306,13 @@ export function EditTimeline({
 
     if (drag.kind === 'v1-trim' && !getTrack('V1').locked) {
       const nextDur = Math.max(0.5, Math.min(60, Math.round((drag.origDur + dxSec) * 4) / 4));
-      updateScene(drag.sceneId, { durationSec: nextDur });
+      const trimmedScene = project.scenes.find((s) => s.id === drag.sceneId);
+      const baseTrimStart = trimmedScene?.trimStartSec ?? 0;
+      updateScene(drag.sceneId, {
+        durationSec: nextDur,
+        trimStartSec: baseTrimStart,
+        trimEndSec: Number((baseTrimStart + nextDur).toFixed(2)),
+      });
     } else if (drag.kind === 'v1-roll' && !getTrack('V1').locked) {
       if (Math.abs(dxSec) >= 0.25) {
         rollEditBetweenScenes(drag.leftId, drag.rightId, Math.round(dxSec * 4) / 4);

@@ -2851,6 +2851,7 @@ export const useStudioStore = create<StudioState>()(
         set((state) => {
           const clampedIdx = Math.max(0, Math.min(state.project.scenes.length, index));
           const newScene: SceneItem = {
+            ...partial,
             id: uid('scene'),
             order: clampedIdx + 1,
             title: partial?.title ?? `Inserted Clip ${state.project.scenes.length + 1}`,
@@ -2866,10 +2867,10 @@ export const useStudioStore = create<StudioState>()(
             musicMood: partial?.musicMood ?? '',
             startFrame: partial?.startFrame ?? { prompt: '', status: 'idle' },
             endFrame: partial?.endFrame ?? { prompt: '', status: 'idle' },
-            videoStatus: 'idle',
+            videoStatus: partial?.videoStatus ?? 'idle',
             transition: partial?.transition ?? 'cut',
-            trimStartSec: 0,
-            trimEndSec: partial?.durationSec ?? 4,
+            trimStartSec: partial?.trimStartSec ?? 0,
+            trimEndSec: partial?.trimEndSec ?? partial?.durationSec ?? 4,
             colorTag: partial?.colorTag ?? 'cyan',
           };
           const list = [...state.project.scenes];
@@ -3142,13 +3143,30 @@ export const useStudioStore = create<StudioState>()(
           if (Math.abs(clampedDelta) < 0.05) return state;
           const nextLeftDur = Math.round((left.durationSec + clampedDelta) * 10) / 10;
           const nextRightDur = Math.round((right.durationSec - clampedDelta) * 10) / 10;
+          const leftTrimStart = left.trimStartSec ?? 0;
+          const nextLeftTrimEnd = Number((leftTrimStart + nextLeftDur).toFixed(2));
+          const nextRightTrimStart = Math.max(
+            0,
+            Number(((right.trimStartSec ?? 0) + clampedDelta).toFixed(2))
+          );
+          const nextRightTrimEnd = Number((nextRightTrimStart + nextRightDur).toFixed(2));
           const updated = {
             ...state.project,
             scenes: state.project.scenes.map((s) =>
               s.id === leftId
-                ? { ...s, durationSec: nextLeftDur }
+                ? {
+                    ...s,
+                    durationSec: nextLeftDur,
+                    trimStartSec: leftTrimStart,
+                    trimEndSec: nextLeftTrimEnd,
+                  }
                 : s.id === rightId
-                  ? { ...s, durationSec: nextRightDur }
+                  ? {
+                      ...s,
+                      durationSec: nextRightDur,
+                      trimStartSec: nextRightTrimStart,
+                      trimEndSec: nextRightTrimEnd,
+                    }
                   : s
             ),
             updatedAt: nowIso(),

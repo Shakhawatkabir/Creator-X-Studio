@@ -2243,3 +2243,52 @@ test('33. Phase 08: Video Studio provider model filtering, frame-step/speed/scru
   assert.ok(videoSrc.includes('AI Motion Assist'));
   assert.ok(videoSrc.includes('requestFullscreen'));
 });
+
+test('34. Phase 09: Edit Studio Source Monitor subclip insertion, persistent Roll trimStart/trimEnd & AI Edit approval preview', async () => {
+  const beforeProject = useStudioStore.getState().project;
+  try {
+    const store = useStudioStore.getState();
+    store.addScene({ title: 'Left Cut', durationSec: 5, trimStartSec: 0, trimEndSec: 5 });
+    store.addScene({ title: 'Right Cut', durationSec: 5, trimStartSec: 0, trimEndSec: 5 });
+    const scenes = useStudioStore.getState().project.scenes;
+    const left = scenes[scenes.length - 2];
+    const right = scenes[scenes.length - 1];
+
+    // Roll edit shifts trimEndSec on left and trimStartSec on right
+    useStudioStore.getState().rollEditBetweenScenes(left.id, right.id, 1.5);
+    const afterRoll = useStudioStore.getState().project.scenes;
+    const updatedLeft = afterRoll.find((s) => s.id === left.id)!;
+    const updatedRight = afterRoll.find((s) => s.id === right.id)!;
+    assert.equal(updatedLeft.durationSec, 6.5);
+    assert.equal(updatedLeft.trimEndSec, 6.5);
+    assert.equal(updatedRight.durationSec, 3.5);
+    assert.equal(updatedRight.trimStartSec, 1.5);
+
+    // Undo restores previous durations & trims
+    useStudioStore.getState().undo();
+    const afterUndo = useStudioStore.getState().project.scenes;
+    assert.equal(afterUndo.find((s) => s.id === left.id)?.durationSec, 5);
+    assert.equal(afterUndo.find((s) => s.id === right.id)?.trimStartSec, 0);
+
+    // Source Monitor subclip insert preserves trimStartSec / trimEndSec
+    useStudioStore.getState().insertSceneAtIndex(1, {
+      title: 'Marked Subclip',
+      durationSec: 2.5,
+      trimStartSec: 1.0,
+      trimEndSec: 3.5,
+      videoMediaId: 'media_sub_01',
+      videoStatus: 'ready',
+    });
+    const inserted = useStudioStore.getState().project.scenes.find((s) => s.title === 'Marked Subclip')!;
+    assert.equal(inserted.trimStartSec, 1.0);
+    assert.equal(inserted.trimEndSec, 3.5);
+    assert.equal(inserted.videoMediaId, 'media_sub_01');
+
+    const editSrc = await fs.readFile(path.join(process.cwd(), 'src/pages/EditPage.tsx'), 'utf8');
+    assert.ok(editSrc.includes('Insert Subclip'));
+    assert.ok(editSrc.includes('AI Edit Agent'));
+    assert.ok(editSrc.includes('Approve &amp; Apply'));
+  } finally {
+    useStudioStore.getState().importProjectJson(beforeProject);
+  }
+});
