@@ -53,3 +53,18 @@
 ## Next Action
 1. Review the Phase 01 audit & implementation plan (`CREATOR_X_AUDIT.md`, `CREATOR_X_ARCHITECTURE.md`, `CREATOR_X_DATA_FLOW.md`, `CREATOR_X_IMPLEMENTATION_PLAN.md`, `CREATOR_X_TEST_PLAN.md`).
 2. Confirm whether to create a Git checkpoint commit for the existing staged/unstaged work in the working tree before beginning **Phase 02 (Design System & Config Hygiene)** and **Phase 03 (Unified Shell & Smart Asset Vault)**.
+
+---
+
+## Phase 02 — Design System & `.env.example` Hygiene
+- **Date:** 2026-12-09
+- **Status:** Complete
+- **Implemented:**
+  - Fixed `.env.example` port (`PORT=4310` matching `server/index.mjs` and `vite.config.ts`) and documented all server-side environment variables (`OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `HUGGINGFACE_TOKEN`, `BRIDGE_SESSION_TOKEN`, `ALLOWED_ORIGINS`, `OLLAMA_BASE_URL`, `COMFYUI_BASE_URL`, `COMFYUI_DIR`) with zero secret values.
+  - Extended `src/design/tokens.css`, `src/design/components.tsx`, and `src/design/index.ts` with standardized semantic workflow status tokens and reusable primitives: `StudioButton`, `StudioInput`, `StudioTextarea`, `StudioPanel`, `StudioPanelHeader`, `StudioTabs`, `StudioStatusBadge`, `StudioModal`, `StudioDrawer`, `StudioContextMenu`, `StudioTooltip`, and `StudioProgressBar`.
+  - Added Test 27 in `tests/workflowAndSecurity.test.ts` validating `.env.example` config hygiene and design system exports.
+- **Verification Results:**
+  - `npx.cmd tsc -b --force`: **0 errors**
+  - `npm.cmd test`: **27 / 27 passed** (`35.95s`)
+  - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `5.07s`)
+- **Next:** Phase 03 — Unified Global Shell & Smart Asset Vault upgrade.

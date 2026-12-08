@@ -1890,3 +1890,31 @@ test('26. Master Project Graph: graph IDs, Cast look versioning, Outdated detect
     useStudioStore.getState().importProjectJson(beforeProject);
   }
 });
+
+test('27. Phase 02: .env.example server config hygiene & Design System primitive exports', async () => {
+  const root = process.cwd();
+  const envExample = await fs.readFile(path.join(root, '.env.example'), 'utf8');
+  assert.ok(envExample.includes('PORT=4310'), '.env.example should match server/index.mjs port 4310');
+  for (const key of ['OPENROUTER_API_KEY=', 'GEMINI_API_KEY=', 'GROQ_API_KEY=', 'HUGGINGFACE_TOKEN=']) {
+    assert.ok(envExample.includes(key), `.env.example missing ${key}`);
+  }
+  assert.equal(/VITE_[A-Z0-9_]*=(sk-|AIza|hf_|gsk_)/.test(envExample), false);
+
+  const designMod = await import('../src/design/index');
+  for (const sym of [
+    'StudioButton',
+    'StudioInput',
+    'StudioTextarea',
+    'StudioPanel',
+    'StudioPanelHeader',
+    'StudioTabs',
+    'StudioStatusBadge',
+    'StudioModal',
+    'StudioDrawer',
+    'StudioContextMenu',
+    'StudioTooltip',
+    'StudioProgressBar',
+  ]) {
+    assert.equal(typeof (designMod as Record<string, unknown>)[sym], 'function', `Missing design export: ${sym}`);
+  }
+});
