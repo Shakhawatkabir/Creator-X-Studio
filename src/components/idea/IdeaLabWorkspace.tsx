@@ -5,6 +5,7 @@ import {
   BookmarkPlus,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clipboard,
   Copy,
   FilePlus2,
@@ -35,6 +36,7 @@ import type {
   IdeaOutputCategory,
   IdeaRequirementField,
   MasterPromptSections,
+  ProductionMode,
   RefinedIdeaDraft,
 } from '../../types/studio';
 
@@ -61,6 +63,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
     restoreIdeaPromptVersion,
     saveIdeaDocument,
     syncIdeaLabToPipeline,
+    setProductionMode,
   } = useStudioStore();
 
   const lab = useMemo(
@@ -75,6 +78,9 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [customReqLabel, setCustomReqLabel] = useState('');
   const [updateInstruction, setUpdateInstruction] = useState('');
+  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [refinedOpen, setRefinedOpen] = useState(false);
+  const [requirementsOpen, setRequirementsOpen] = useState(false);
 
   // Ensure initial workspace structure exists in store cleanly without side effects during render
   useEffect(() => {
@@ -112,6 +118,9 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
       });
       updateIdeaLab(next, true);
       setUpdateInstruction('');
+      if (!section || section === 'analysis') setAnalysisOpen(true);
+      if (!section || section === 'refined') setRefinedOpen(true);
+      if (!section || section === 'requirements') setRequirementsOpen(true);
       onNotify(
         section
           ? `Regenerated ${section} section for ${lab.selectedOutputType.toUpperCase()}.`
@@ -217,7 +226,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
   const updateReqField = (id: string, value: string) => {
     updateIdeaLab({
       productionRequirements: lab.productionRequirements.map((r) =>
-        r.id === id ? { ...r, value } : r
+        r.id === id ? { ...r, value, aiSuggested: false, provenance: 'user_provided' } : r
       ),
     });
   };
@@ -232,6 +241,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
       value: '',
       category: lab.selectedOutputType,
       aiSuggested: false,
+      provenance: 'user_provided',
     };
     updateIdeaLab({
       productionRequirements: [...lab.productionRequirements, item],
@@ -346,6 +356,20 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
         </div>
 
         <div className="flex items-center gap-2">
+          <select
+            value={project.productionMode || 'ai'}
+            onChange={(e) => {
+              const mode = e.target.value as ProductionMode;
+              setProductionMode(mode);
+              onNotify(`Switched project to ${mode.toUpperCase()} Production Mode.`);
+            }}
+            title="Project Production Mode (AI-only mode never blocks on live-action paperwork)"
+            className="h-7 px-2 rounded-md bg-[#09090B] border border-white/15 text-[10.5px] font-medium text-zinc-200 focus:outline-none focus:border-[#F04B5B]"
+          >
+            <option value="ai">AI Mode</option>
+            <option value="live-action">Live-Action</option>
+            <option value="hybrid">Hybrid Mode</option>
+          </select>
           <span
             className={`text-[10.5px] font-mono inline-flex items-center gap-1 ${
               saveState === 'error' ? 'text-rose-300' : 'text-emerald-300'
@@ -512,27 +536,42 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
             </div>
           </section>
 
-          {/* SECTION 3 — AI IDEA ANALYSIS */}
-          <section className="p-4 rounded-xl bg-[#121215] border border-white/[0.08] space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-cyan-300" />
-                <h3 className="text-[12.5px] font-semibold text-white">
-                  Section 3 · AI Idea Analysis &amp; Original Preservation
+          {/* SECTION 3 — AI IDEA ANALYSIS (Collapsible) */}
+          <section className="rounded-xl bg-[#121215] border border-white/[0.08] overflow-hidden">
+            <div className="px-4 py-3 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setAnalysisOpen((v) => !v)}
+                className="flex items-center gap-2 text-left cursor-pointer min-w-0 flex-1"
+              >
+                <ChevronDown
+                  className={`w-4 h-4 text-zinc-400 transition-transform shrink-0 ${
+                    analysisOpen ? '' : '-rotate-90'
+                  }`}
+                />
+                <AlertCircle className="w-4 h-4 text-cyan-300 shrink-0" />
+                <h3 className="text-[12.5px] font-semibold text-white truncate">
+                  AI Idea Analysis &amp; Original Preservation
                 </h3>
-              </div>
+                {lab.analysis && (
+                  <span className="hidden sm:inline text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-300">
+                    {lab.analysis.languageDetected}
+                  </span>
+                )}
+              </button>
               <button
                 type="button"
                 onClick={() => void runAnalysisPipeline('regenerate', 'analysis')}
                 disabled={Boolean(busyMode)}
-                className="h-6 px-2.5 rounded bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-[10.5px] text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
+                className="h-6 px-2.5 rounded bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-[10.5px] text-zinc-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
               >
                 <RefreshCw className="w-3 h-3" />
                 <span>Re-analyze</span>
               </button>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-[11px]">
+            {analysisOpen && (
+              <div className="px-4 pb-4 pt-1 border-t border-white/[0.06] grid grid-cols-1 lg:grid-cols-2 gap-3 text-[11px]">
               <div className="p-3 rounded-lg bg-[#09090B] border border-white/[0.07] space-y-1">
                 <div className="text-[10px] font-mono uppercase text-zinc-500">
                   Original User Idea (Preserved Verbatim)
@@ -574,26 +613,42 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                 )}
               </div>
             </div>
+            )}
           </section>
 
-          {/* SECTION 4 — REFINED CREATIVE IDEA */}
-          <section className="p-4 rounded-xl bg-[#121215] border border-white/[0.08] space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[12.5px] font-semibold text-white">
-                Section 4 · Refined Creative Concept &amp; Brief (Editable)
-              </h3>
+          {/* SECTION 4 — REFINED CREATIVE IDEA (Collapsible) */}
+          <section className="rounded-xl bg-[#121215] border border-white/[0.08] overflow-hidden">
+            <div className="px-4 py-3 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setRefinedOpen((v) => !v)}
+                className="flex items-center gap-2 text-left cursor-pointer min-w-0 flex-1"
+              >
+                <ChevronDown
+                  className={`w-4 h-4 text-zinc-400 transition-transform shrink-0 ${
+                    refinedOpen ? '' : '-rotate-90'
+                  }`}
+                />
+                <h3 className="text-[12.5px] font-semibold text-white truncate">
+                  Refined Creative Concept &amp; Brief
+                </h3>
+                <span className="hidden sm:inline text-[10px] font-mono text-zinc-400 truncate max-w-[200px]">
+                  {lab.refinedIdea.projectTitle}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={() => void runAnalysisPipeline('regenerate', 'refined')}
                 disabled={Boolean(busyMode)}
-                className="h-6 px-2.5 rounded bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-[10.5px] text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
+                className="h-6 px-2.5 rounded bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-[10.5px] text-zinc-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
               >
                 <RefreshCw className="w-3 h-3" />
                 <span>Regenerate Concept</span>
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-[11px]">
+            {refinedOpen && (
+              <div className="px-4 pb-4 pt-2 border-t border-white/[0.06] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-[11px]">
               {(
                 [
                   { key: 'projectTitle', label: 'Project Title', rows: 1 },
@@ -618,34 +673,48 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                 </div>
               ))}
             </div>
+            )}
           </section>
 
-          {/* SECTION 5 — COMPLETE PRODUCTION REQUIREMENTS */}
-          <section className="p-4 rounded-xl bg-[#121215] border border-white/[0.08] space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-[12.5px] font-semibold text-white">
-                  Section 5 · Dynamic {lab.selectedOutputType.toUpperCase()} Production Requirements
-                </h3>
-                <p className="text-[10.5px] text-zinc-400">
-                  Tailored parameters for {lab.selectedOutputType.toUpperCase()} workflows — edit any row or add custom rules.
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <input
-                  value={customReqLabel}
-                  onChange={(e) => setCustomReqLabel(e.target.value)}
-                  placeholder="Add requirement field..."
-                  className="h-7 px-2.5 rounded bg-[#09090B] border border-white/10 text-[10.5px] text-white w-40 focus:outline-none focus:border-[#F04B5B]"
+          {/* SECTION 5 — COMPLETE PRODUCTION REQUIREMENTS (Collapsible) */}
+          <section className="rounded-xl bg-[#121215] border border-white/[0.08] overflow-hidden">
+            <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setRequirementsOpen((v) => !v)}
+                className="flex items-center gap-2 text-left cursor-pointer min-w-0 flex-1"
+              >
+                <ChevronDown
+                  className={`w-4 h-4 text-zinc-400 transition-transform shrink-0 ${
+                    requirementsOpen ? '' : '-rotate-90'
+                  }`}
                 />
-                <button
-                  type="button"
-                  onClick={addCustomRequirement}
-                  className="h-7 px-2.5 rounded bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[10.5px] text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus className="w-3 h-3 text-[#F04B5B]" />
-                  <span>Add</span>
-                </button>
+                <h3 className="text-[12.5px] font-semibold text-white truncate">
+                  Dynamic {lab.selectedOutputType.toUpperCase()} Production Requirements
+                </h3>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.05] border border-white/10 text-zinc-300 shrink-0">
+                  {lab.productionRequirements.filter((r) => r.category === lab.selectedOutputType).length} fields
+                </span>
+              </button>
+              <div className="flex items-center gap-1.5">
+                {requirementsOpen && (
+                  <>
+                    <input
+                      value={customReqLabel}
+                      onChange={(e) => setCustomReqLabel(e.target.value)}
+                      placeholder="Add requirement field..."
+                      className="h-7 px-2.5 rounded bg-[#09090B] border border-white/10 text-[10.5px] text-white w-36 focus:outline-none focus:border-[#F04B5B]"
+                    />
+                    <button
+                      type="button"
+                      onClick={addCustomRequirement}
+                      className="h-7 px-2.5 rounded bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[10.5px] text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3 text-[#F04B5B]" />
+                      <span>Add</span>
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => void runAnalysisPipeline('regenerate', 'requirements')}
@@ -658,7 +727,8 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {requirementsOpen && (
+              <div className="px-4 pb-4 pt-2 border-t border-white/[0.06] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {lab.productionRequirements
                 .filter((r) => r.category === lab.selectedOutputType)
                 .map((req) => (
@@ -670,14 +740,19 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                       <span className="text-[10px] font-mono uppercase text-zinc-400 truncate">
                         {req.label}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => removeReqField(req.id)}
-                        title="Remove requirement field"
-                        className="text-zinc-600 hover:text-rose-400 cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className="text-[8.5px] font-mono px-1 rounded bg-white/[0.04] text-zinc-500">
+                          {req.provenance || (req.aiSuggested ? 'ai_suggested' : 'user_provided')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeReqField(req.id)}
+                          title="Remove requirement field"
+                          className="text-zinc-600 hover:text-rose-400 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
                     <input
                       value={req.value}
@@ -687,7 +762,8 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                     />
                   </div>
                 ))}
-            </div>
+              </div>
+            )}
           </section>
 
           {/* SECTION 6 — MASTER PROMPT EDITOR */}

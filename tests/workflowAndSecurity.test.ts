@@ -1754,3 +1754,70 @@ test('24. Idea Lab Redesign: Text-Only Video/Image/Audio Analysis, Versions, Fol
     useStudioStore.getState().importProjectJson(beforeProject);
   }
 });
+
+test('25. Idea Page v2.0: Production Modes, Immutable Script Lock/Branching & Configurable Breakdown Elements', () => {
+  const beforeProject = useStudioStore.getState().project;
+  try {
+    const store = useStudioStore.getState();
+
+    // 1. Production Mode defaults to 'ai' / switches cleanly without blocking workflow
+    store.setProductionMode('hybrid');
+    assert.equal(useStudioStore.getState().project.productionMode, 'hybrid');
+    store.setProductionMode('ai');
+    assert.equal(useStudioStore.getState().project.productionMode, 'ai');
+
+    // 2. Script Lock prevents silent mutation of storyScript until explicitly branched
+    const lockedBody = 'INT. MARS HABITAT - NIGHT\n\nARIF listens to the rhythmic static.';
+    useStudioStore.getState().updateProjectMeta({ storyScript: lockedBody });
+    useStudioStore.getState().lockProjectScript('Locked Shooting Draft', 'Blue');
+    assert.equal(useStudioStore.getState().project.scriptLocked, true);
+    assert.equal(useStudioStore.getState().project.scriptRevisionColor, 'Blue');
+
+    useStudioStore.getState().updateProjectMeta({ storyScript: 'UNAUTHORIZED OVERWRITE ATTEMPT' });
+    assert.equal(useStudioStore.getState().project.storyScript, lockedBody);
+
+    useStudioStore.getState().unlockProjectScriptAsNewDraft();
+    assert.equal(useStudioStore.getState().project.scriptLocked, false);
+    assert.equal(useStudioStore.getState().project.scriptDraftStatus, 'revision_polish');
+    useStudioStore.getState().updateProjectMeta({ storyScript: `${lockedBody}\n\nARIF adjusts gain.` });
+    assert.match(useStudioStore.getState().project.storyScript, /ARIF adjusts gain/);
+
+    // 3. Configurable Breakdown Categories & Scene-Linked Production Elements
+    const cats = useStudioStore.getState().ensureDefaultBreakdownCategories();
+    assert.ok(cats.length >= 10);
+    const customCat = useStudioStore.getState().addBreakdownCategory('Zero-G Rigging');
+    useStudioStore.getState().renameBreakdownCategory(customCat.id, 'Mars EVA Suiting');
+    useStudioStore.getState().toggleBreakdownCategory(customCat.id, false);
+    const updatedCat = (useStudioStore.getState().project.breakdownCategories ?? []).find(
+      (c) => c.id === customCat.id
+    );
+    assert.equal(updatedCat?.name, 'Mars EVA Suiting');
+    assert.equal(updatedCat?.enabled, false);
+
+    const firstSceneId = useStudioStore.getState().project.scenes[0]?.id;
+    assert.ok(firstSceneId);
+    const elem = useStudioStore.getState().addProductionElement({
+      categoryId: cats[2].id,
+      name: 'Beacon Telemetry Case',
+      quantity: 2,
+      department: cats[2].name,
+      status: 'planned',
+      sceneIds: [firstSceneId],
+      provenance: 'user_provided',
+    });
+    useStudioStore.getState().updateProductionElement(elem.id, { status: 'ready' });
+    const storedElem = (useStudioStore.getState().project.productionElements ?? []).find(
+      (e) => e.id === elem.id
+    );
+    assert.equal(storedElem?.status, 'ready');
+    assert.equal(storedElem?.provenance, 'user_provided');
+    assert.deepEqual(storedElem?.sceneIds, [firstSceneId]);
+    useStudioStore.getState().deleteProductionElement(elem.id);
+    assert.equal(
+      (useStudioStore.getState().project.productionElements ?? []).some((e) => e.id === elem.id),
+      false
+    );
+  } finally {
+    useStudioStore.getState().importProjectJson(beforeProject);
+  }
+});

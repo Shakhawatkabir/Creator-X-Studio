@@ -6,7 +6,6 @@ import {
   ArrowUp,
   BookOpen,
   BookmarkPlus,
-  Bot,
   CheckCircle2,
   Clapperboard,
   ClipboardList,
@@ -15,13 +14,13 @@ import {
   Download,
   FileText,
   Film,
-  FolderOpen,
   Globe,
   History,
   Layers,
   LayoutGrid,
   Lightbulb,
   Loader2,
+  Lock,
   Megaphone,
   Mic,
   Music,
@@ -34,7 +33,6 @@ import {
   Save,
   Scissors,
   Search,
-  Send,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -54,15 +52,17 @@ import { IdeaBoardGallery } from '../components/idea/IdeaBoardGallery';
 import { IdeaAgentSidebar } from '../components/idea/IdeaAgentSidebar';
 import { IdeaAssetExplorer } from '../components/idea/IdeaAssetExplorer';
 import { IdeaLabWorkspace } from '../components/idea/IdeaLabWorkspace';
+import { BreakdownWorkspace } from '../components/idea/BreakdownWorkspace';
 import type {
   CreativeBrief,
   IdeaAssetDocument,
   IdeaBoardItem,
   IdeaLabWorkspaceState,
+  ScriptDraftStatus,
   StudioProject,
 } from '../types/studio';
 
-type MainTab = 'idea' | 'board' | 'blueprint' | 'brief' | 'story' | 'script' | 'outline';
+type MainTab = 'idea' | 'board' | 'blueprint' | 'brief' | 'story' | 'script' | 'breakdown' | 'outline';
 type TemplateCategory = 'All' | 'Cinema' | 'Creator' | 'Commercial';
 
 const GENRE_OPTIONS = [
@@ -299,7 +299,6 @@ export function BrainstormPage() {
     duplicateScene,
     deleteScene,
     reorderScenes,
-    addChatMessage,
     applyGeneratedPipeline,
     saveStoryVersion,
     restoreStoryVersion,
@@ -312,6 +311,8 @@ export function BrainstormPage() {
     handoffToPage,
     updateIdeaLab,
     saveIdeaPromptVersion,
+    lockProjectScript,
+    unlockProjectScriptAsNewDraft,
   } = useStudioStore();
 
   const brief: CreativeBrief = useMemo(
@@ -320,12 +321,11 @@ export function BrainstormPage() {
   );
 
   const [leftOpen, setLeftOpen] = useState(true);
-  const [assetSidebarOpen, setAssetSidebarOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(false);
-  const [leftWidth, setLeftWidth] = useState(268);
-  const [assetWidth, setAssetWidth] = useState(248);
+  const [leftWidth, setLeftWidth] = useState(280);
   const [rightWidth, setRightWidth] = useState(296);
-  const [leftPanelMode, setLeftPanelMode] = useState<'agents' | 'templates'>('agents');
+  const [leftPanelMode, setLeftPanelMode] = useState<'agents' | 'assets' | 'templates'>('agents');
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState<MainTab>('idea');
   const [navSearch, setNavSearch] = useState('');
@@ -338,10 +338,20 @@ export function BrainstormPage() {
   const [stageGenerating, setStageGenerating] = useState<'brief' | 'story' | 'script' | null>(null);
   const [pendingTemplate, setPendingTemplate] = useState<(typeof TEMPLATE_LIBRARY)[number] | null>(null);
   const [rewriting, setRewriting] = useState<'expand' | 'shorten' | null>(null);
-  const [chatInput, setChatInput] = useState('');
-  const [chatLoading, setChatLoading] = useState(false);
   const [confirmDeleteSceneId, setConfirmDeleteSceneId] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onToggleIdeaAi = () => {
+      setLeftOpen((open) => {
+        if (open && leftPanelMode === 'agents') return false;
+        setLeftPanelMode('agents');
+        return true;
+      });
+    };
+    window.addEventListener('creatorx:toggle-idea-ai', onToggleIdeaAi);
+    return () => window.removeEventListener('creatorx:toggle-idea-ai', onToggleIdeaAi);
+  }, [leftPanelMode]);
 
   const stageValidation = useMemo(() => evaluateStageValidation(project, 'brainstorm'), [project]);
 
@@ -724,31 +734,6 @@ export function BrainstormPage() {
     }
   };
 
-  const handleDirectorChat = async () => {
-    const q = chatInput.trim();
-    if (!q || chatLoading) return;
-    setChatInput('');
-    addChatMessage({ role: 'user', content: q });
-    setChatLoading(true);
-    try {
-      const res = await runStudioAgent({
-        agentId: 'quick-assist',
-        skill: 'fast-chat',
-        prompt: `Project: ${project.title} (${project.genre}, ${brief.targetDurationSec}s, ${project.aspectRatio}).\nIdea: ${project.ideaNotes}\nTone: ${brief.toneTags.join(', ')}\nRequest: ${q}`,
-        systemOverride: 'You are a concise, practical film director helping shape story structure, pacing, and visual beats.',
-        settings: engineSettings,
-      });
-      addChatMessage({ role: 'assistant', content: res.text });
-    } catch {
-      addChatMessage({
-        role: 'assistant',
-        content: 'Could not reach AI engine. Check Settings -> Local AI Engines or API keys.',
-      });
-    } finally {
-      setChatLoading(false);
-    }
-  };
-
   const handleApproveAndOpenCast = () => {
     const report = evaluateStageValidation(project, 'brainstorm');
     if (report.signal === 'RED') {
@@ -783,7 +768,7 @@ export function BrainstormPage() {
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <button
             onClick={() => setLeftOpen((v) => !v)}
-            title="Toggle Left AI Agents Sidebar"
+            title="Toggle Left Workspace Sidebar (AI Agents, Assets & Templates)"
             className={`p-2 rounded-lg border transition-colors cursor-pointer ${
               leftOpen
                 ? 'border-white/15 bg-white/[0.08] text-[#F4F4F5]'
@@ -791,17 +776,6 @@ export function BrainstormPage() {
             }`}
           >
             <PanelLeft className="w-[18px] h-[18px]" />
-          </button>
-          <button
-            onClick={() => setAssetSidebarOpen((v) => !v)}
-            title="Toggle Project Asset Explorer"
-            className={`p-2 rounded-lg border transition-colors cursor-pointer hidden md:inline-flex ${
-              assetSidebarOpen
-                ? 'border-white/15 bg-white/[0.08] text-[#F4F4F5]'
-                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
-            }`}
-          >
-            <FolderOpen className="w-[18px] h-[18px]" />
           </button>
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#F04B5B]/15 border border-[#F04B5B]/35 text-[#FCA5A5] shrink-0">
@@ -825,14 +799,6 @@ export function BrainstormPage() {
             <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
             {stageValidation.signal} · {stageValidation.score}%
           </span>
-          <span
-            className={`hidden sm:inline-flex items-center gap-1 text-[11px] shrink-0 ${
-              saveState === 'error' ? 'text-[#FCA5A5]' : 'text-[#34D399]'
-            }`}
-          >
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save Failed' : 'Saved'}
-          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -842,39 +808,60 @@ export function BrainstormPage() {
               <span className="truncate">{statusNotice}</span>
             </span>
           )}
-          <button
-            onClick={handleSaveCurrentToBoard}
-            className="h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
-            title="Save current idea to Project Idea Board"
-          >
-            <BookmarkPlus className="w-3.5 h-3.5 text-amber-300" />
-            <span className="hidden xl:inline">Save to Board</span>
-          </button>
-          <button
-            onClick={() => exportIdeaAndStoryMarkdown(project)}
-            className="h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
-            title="Download full Idea, Story, Idea Board & Scenes as Markdown (.md)"
-          >
-            <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
-            <span>.MD</span>
-          </button>
-          <button
-            onClick={() => exportIdeaAndStoryTxt(project)}
-            className="h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
-            title="Download organized Production Plan & Scenes as Plain Text (.txt)"
-          >
-            <FileText className="w-3.5 h-3.5 text-[#A1A1AA]" />
-            <span>.TXT</span>
-          </button>
           <div className="relative">
             <button
-              onClick={() => setResetConfirmOpen((v) => !v)}
-              className="h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-rose-500/15 hover:border-rose-400/40 text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
-              title="Reset Idea Canvas or Full Idea Workspace"
+              onClick={() => setExportMenuOpen((v) => !v)}
+              className="h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+              title="Export Markdown/Text, Save to Idea Board, or Reset"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-[#FCA5A5]" />
-              <span className="hidden xl:inline">Reset</span>
+              <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
+              <span>Actions &amp; Export</span>
             </button>
+            {exportMenuOpen && (
+              <div className="absolute right-0 top-10 z-50 w-56 p-1.5 rounded-xl bg-[#18191E] border border-white/15 shadow-2xl space-y-1 text-[11.5px]">
+                <button
+                  onClick={() => {
+                    handleSaveCurrentToBoard();
+                    setExportMenuOpen(false);
+                  }}
+                  className="w-full h-7 px-2.5 rounded-lg hover:bg-white/[0.08] text-left text-[#F4F4F5] inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <BookmarkPlus className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Save to Idea Board</span>
+                </button>
+                <button
+                  onClick={() => {
+                    exportIdeaAndStoryMarkdown(project);
+                    setExportMenuOpen(false);
+                  }}
+                  className="w-full h-7 px-2.5 rounded-lg hover:bg-white/[0.08] text-left text-[#F4F4F5] inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-zinc-400" />
+                  <span>Export Markdown (.MD)</span>
+                </button>
+                <button
+                  onClick={() => {
+                    exportIdeaAndStoryTxt(project);
+                    setExportMenuOpen(false);
+                  }}
+                  className="w-full h-7 px-2.5 rounded-lg hover:bg-white/[0.08] text-left text-[#F4F4F5] inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5 text-zinc-400" />
+                  <span>Export Plain Text (.TXT)</span>
+                </button>
+                <div className="border-t border-white/10 my-1" />
+                <button
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    setResetConfirmOpen(true);
+                  }}
+                  className="w-full h-7 px-2.5 rounded-lg hover:bg-rose-500/15 text-left text-rose-300 inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset Full Workspace...</span>
+                </button>
+              </div>
+            )}
             {resetConfirmOpen && (
               <div className="absolute right-0 top-10 z-50 w-64 p-3 rounded-xl bg-[#18191E] border border-white/15 shadow-2xl space-y-2 text-[11px]">
                 <p className="font-semibold text-white">Reset Idea Workspace?</p>
@@ -901,6 +888,12 @@ export function BrainstormPage() {
                     className="w-full h-7 px-2.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-left text-rose-200 cursor-pointer"
                   >
                     Reset Everything (Clear Idea Board too)
+                  </button>
+                  <button
+                    onClick={() => setResetConfirmOpen(false)}
+                    className="w-full h-6 px-2 text-center text-zinc-400 hover:text-white cursor-pointer"
+                  >
+                    Cancel
                   </button>
                 </div>
               </div>
@@ -929,14 +922,14 @@ export function BrainstormPage() {
 
       {/* MULTI-PANEL DESKTOP WORKSPACE BODY */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* LEFT SIDEBAR B: AI Agent Assistant & Workforce Navigation (or Templates/History) */}
+        {/* SINGLE UNIFIED LEFT SIDEBAR: AI Agents | Assets | Templates */}
         {leftOpen && (
           <>
             <aside
               style={{ width: leftWidth }}
               className="shrink-0 bg-[#141418]/90 border-r border-white/[0.07] backdrop-blur-xl flex flex-col min-h-0 overflow-hidden"
             >
-              <div className="px-2 pt-2 pb-1.5 border-b border-white/[0.06] grid grid-cols-2 gap-1 shrink-0">
+              <div className="px-2 pt-2 pb-1.5 border-b border-white/[0.06] grid grid-cols-3 gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={() => setLeftPanelMode('agents')}
@@ -950,6 +943,17 @@ export function BrainstormPage() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setLeftPanelMode('assets')}
+                  className={`h-7 rounded text-[10.5px] font-semibold cursor-pointer ${
+                    leftPanelMode === 'assets'
+                      ? 'bg-[#F04B5B]/20 text-white border border-[#F04B5B]/45'
+                      : 'bg-white/[0.03] text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Assets ({(project.ideaAssetDocuments ?? []).length})
+                </button>
+                <button
+                  type="button"
                   onClick={() => setLeftPanelMode('templates')}
                   className={`h-7 rounded text-[10.5px] font-semibold cursor-pointer ${
                     leftPanelMode === 'templates'
@@ -957,7 +961,7 @@ export function BrainstormPage() {
                       : 'bg-white/[0.03] text-zinc-400 hover:text-white'
                   }`}
                 >
-                  Templates &amp; Log
+                  Templates
                 </button>
               </div>
 
@@ -968,6 +972,11 @@ export function BrainstormPage() {
                     updateIdeaLab({ masterPrompt: promptText }, true);
                     flashNotice('Applied agent prompt suggestion to Master Prompt Editor.');
                   }}
+                  onNotify={flashNotice}
+                />
+              ) : leftPanelMode === 'assets' ? (
+                <IdeaAssetExplorer
+                  onOpenDocument={handleOpenAssetDocument}
                   onNotify={flashNotice}
                 />
               ) : (
@@ -1121,29 +1130,8 @@ export function BrainstormPage() {
             </aside>
             <ResizeHandle
               direction="horizontal"
-              onDelta={(dx) => setLeftWidth((w) => Math.max(220, Math.min(380, w + dx)))}
+              onDelta={(dx) => setLeftWidth((w) => Math.max(240, Math.min(400, w + dx)))}
             />
-          </>
-        )}
-
-        {/* LEFT SIDEBAR C: Folder-Based Project Asset Explorer */}
-        {assetSidebarOpen && (
-          <>
-            <aside
-              style={{ width: assetWidth }}
-              className="hidden md:flex shrink-0 bg-[#101014]/95 border-r border-white/[0.07] flex-col min-h-0 overflow-hidden"
-            >
-              <IdeaAssetExplorer
-                onOpenDocument={handleOpenAssetDocument}
-                onNotify={flashNotice}
-              />
-            </aside>
-            <div className="hidden md:flex">
-              <ResizeHandle
-                direction="horizontal"
-                onDelta={(dx) => setAssetWidth((w) => Math.max(210, Math.min(360, w + dx)))}
-              />
-            </div>
           </>
         )}
 
@@ -1163,6 +1151,11 @@ export function BrainstormPage() {
                   { id: 'brief', label: 'Brief', icon: ClipboardList },
                   { id: 'story', label: 'Story', icon: BookOpen },
                   { id: 'script', label: 'Script', icon: FileText },
+                  {
+                    id: 'breakdown',
+                    label: `Breakdown (${(project.productionElements ?? []).length})`,
+                    icon: ClipboardList,
+                  },
                   {
                     id: 'blueprint',
                     label: `Blueprint (${project.productionBlueprint?.scenePlans.length ?? project.scenes.length})`,
@@ -1557,35 +1550,102 @@ export function BrainstormPage() {
 
             {activeTab === 'script' && (
               <div className="max-w-4xl mx-auto space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[12px] font-medium text-[#A1A1AA]">
-                    Screenplay / Voiceover Script (Non-destructive — save snapshots anytime)
-                  </span>
-                  <div className="flex items-center gap-2">
+                <div className="p-3 rounded-lg bg-[#18181D] border border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold text-white">
+                      Draft Lifecycle:
+                    </span>
+                    <select
+                      value={project.scriptDraftStatus || 'concept_draft'}
+                      disabled={Boolean(project.scriptLocked)}
+                      onChange={(e) =>
+                        updateProjectMeta({
+                          scriptDraftStatus: e.target.value as ScriptDraftStatus,
+                        })
+                      }
+                      className="h-7 px-2 rounded bg-[#09090B] border border-white/15 text-[11px] text-zinc-200 disabled:opacity-50"
+                    >
+                      <option value="concept_draft">Concept Draft</option>
+                      <option value="treatment_outline">Treatment / Outline</option>
+                      <option value="first_draft">First Draft</option>
+                      <option value="revision_polish">Revision / Polish</option>
+                      <option value="director_notes">Director / Producer Notes</option>
+                      <option value="shooting_draft">Shooting Draft</option>
+                      <option value="locked_production">Locked Production Draft</option>
+                    </select>
+                    <input
+                      value={project.scriptRevisionColor || 'White'}
+                      disabled={Boolean(project.scriptLocked)}
+                      onChange={(e) =>
+                        updateProjectMeta({ scriptRevisionColor: e.target.value })
+                      }
+                      placeholder="Revision Color (metadata)"
+                      className="h-7 w-28 px-2 rounded bg-[#09090B] border border-white/15 text-[10.5px] text-zinc-300 disabled:opacity-50"
+                      title="Configurable revision print color metadata"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       onClick={() => handleRewriteText('expand')}
-                      disabled={rewriting !== null}
-                      className="h-7 px-2.5 rounded bg-[#222222] border border-[#292929] hover:bg-[#292929] text-[11px] text-[#F4F4F5] disabled:opacity-50"
+                      disabled={rewriting !== null || Boolean(project.scriptLocked)}
+                      className="h-7 px-2.5 rounded bg-[#222222] border border-[#292929] hover:bg-[#292929] text-[11px] text-[#F4F4F5] disabled:opacity-45 cursor-pointer"
                     >
                       {rewriting === 'expand' ? 'Expanding...' : 'Expand Script'}
                     </button>
                     <button
                       onClick={() => handleRewriteText('shorten')}
-                      disabled={rewriting !== null}
-                      className="h-7 px-2.5 rounded bg-[#222222] border border-[#292929] hover:bg-[#292929] text-[11px] text-[#F4F4F5] disabled:opacity-50"
+                      disabled={rewriting !== null || Boolean(project.scriptLocked)}
+                      className="h-7 px-2.5 rounded bg-[#222222] border border-[#292929] hover:bg-[#292929] text-[11px] text-[#F4F4F5] disabled:opacity-45 cursor-pointer"
                     >
                       {rewriting === 'shorten' ? 'Tightening...' : 'Shorten Script'}
                     </button>
+                    {project.scriptLocked ? (
+                      <button
+                        onClick={() => {
+                          unlockProjectScriptAsNewDraft();
+                          flashNotice('Branched a new editable revision draft (locked snapshot preserved).');
+                        }}
+                        className="h-7 px-2.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-[11px] font-medium text-amber-200 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Lock className="w-3 h-3" />
+                        <span>Branch New Draft</span>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          lockProjectScript('Locked Production Draft', project.scriptRevisionColor || 'White');
+                          flashNotice('Script locked as immutable production snapshot.');
+                        }}
+                        className="h-7 px-2.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-[11px] font-medium text-emerald-200 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Lock className="w-3 h-3" />
+                        <span>Lock Script</span>
+                      </button>
+                    )}
                   </div>
                 </div>
+
+                {project.scriptLocked && (
+                  <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/35 text-[11px] text-emerald-200 flex items-center justify-between gap-2">
+                    <span>
+                      <strong>Locked Production Script:</strong> Immutable to protect scene &amp; breakdown traceability. Click <em>Branch New Draft</em> to revise.
+                    </span>
+                  </div>
+                )}
+
                 <textarea
                   value={project.storyScript}
+                  readOnly={Boolean(project.scriptLocked)}
                   onChange={(e) => updateProjectMeta({ storyScript: e.target.value })}
                   rows={18}
                   placeholder="INT. STUDIO - NIGHT&#10;&#10;Write or generate your full scene-by-scene script here..."
-                  className="w-full p-4 rounded bg-[#1C1C1C] border border-[#292929] font-mono text-[13px] leading-relaxed text-[#F4F4F5] placeholder:text-[#A1A1AA]/50 focus:outline-none focus:border-[#F04B5B]"
+                  className="w-full p-4 rounded bg-[#1C1C1C] border border-[#292929] font-mono text-[13px] leading-relaxed text-[#F4F4F5] placeholder:text-[#A1A1AA]/50 focus:outline-none focus:border-[#F04B5B] read-only:opacity-80"
                 />
               </div>
+            )}
+
+            {activeTab === 'breakdown' && (
+              <BreakdownWorkspace onNotify={flashNotice} />
             )}
 
             {activeTab === 'board' && (
@@ -1967,106 +2027,64 @@ export function BrainstormPage() {
                     />
                   </div>
                 </div>
-
-                {/* Compact AI Director Assistant */}
-                <div className="pt-2 border-t border-[#292929] space-y-2">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                    <Bot className="w-3.5 h-3.5 text-[#F04B5B]" />
-                    AI Story Assistant
-                  </div>
-                  <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
-                    {project.chatHistory.slice(-4).map((m) => (
-                      <div
-                        key={m.id}
-                        className={`p-2 rounded text-[11px] leading-relaxed select-text ${
-                          m.role === 'user'
-                            ? 'bg-[#222222] border border-[#292929] text-[#F4F4F5]'
-                            : 'bg-[#121212] border border-[#292929]/70 text-[#A1A1AA]'
-                        }`}
-                      >
-                        {m.content}
-                      </div>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      value={chatInput}
-                      onChange={(e) => setChatInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleDirectorChat();
-                      }}
-                      placeholder="Ask AI to refine plot or hook..."
-                      className="flex-1 h-8 px-2.5 rounded bg-[#222222] border border-[#292929] text-[12px] text-[#F4F4F5] placeholder:text-[#A1A1AA]/50 focus:outline-none focus:border-[#F04B5B]"
-                    />
-                    <button
-                      onClick={handleDirectorChat}
-                      disabled={chatLoading}
-                      className="h-8 w-8 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] flex items-center justify-center text-[#F4F4F5] disabled:opacity-50"
-                    >
-                      {chatLoading ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Send className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-                  </div>
-                </div>
               </div>
             </aside>
           </>
         )}
       </div>
 
-      {/* CONTEXTUAL FOOTER (Section 2.4 & 5.4) */}
-      <footer className="h-11 shrink-0 border-t border-[#292929] bg-[#1C1C1C] px-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 text-[11px] text-[#A1A1AA]">
-          <span>{project.scenes.length} Scenes</span>
-          <span>·</span>
-          <span>{project.characters.length} Characters</span>
-          <span>·</span>
-          <span>{versions.length} Versions</span>
-        </div>
+      {/* CONTEXTUAL FOOTER (Shown on Story / Script / Blueprint / Board tabs only — zero duplicate bar on Idea Workspace) */}
+      {activeTab !== 'idea' && (
+        <footer className="h-11 shrink-0 border-t border-[#292929] bg-[#1C1C1C] px-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 text-[11px] text-[#A1A1AA]">
+            <span>{project.scenes.length} Scenes</span>
+            <span>·</span>
+            <span>{project.characters.length} Characters</span>
+            <span>·</span>
+            <span>{versions.length} Versions</span>
+          </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => handleRewriteText('expand')}
-            disabled={rewriting !== null}
-            className="h-7 px-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 disabled:opacity-50"
-          >
-            <Wand2 className="w-3.5 h-3.5 text-[#A1A1AA]" />
-            <span>{rewriting === 'expand' ? 'Expanding...' : 'Expand Idea'}</span>
-          </button>
-          <button
-            onClick={() => handleRewriteText('shorten')}
-            disabled={rewriting !== null}
-            className="h-7 px-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[12px] text-[#F4F4F5] disabled:opacity-50"
-          >
-            {rewriting === 'shorten' ? 'Shortening...' : 'Shorten'}
-          </button>
-          <button
-            onClick={() => {
-              saveStoryVersion();
-              flashNotice('Version snapshot saved.');
-            }}
-            className="h-7 px-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5"
-          >
-            <Save className="w-3.5 h-3.5 text-[#A1A1AA]" />
-            <span>Save Version</span>
-          </button>
-          <button
-            onClick={() => void handleGenerateScriptAndScenes()}
-            disabled={buildingPipeline}
-            className="h-7 px-3 rounded bg-[#F04B5B] hover:bg-[#DC2626] disabled:opacity-50 text-[12px] font-medium text-white inline-flex items-center gap-1.5"
-          >
-            {buildingPipeline ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="w-3.5 h-3.5" />
-            )}
-            <span>{buildingPipeline ? 'Generating...' : 'Generate Script & Scenes'}</span>
-          </button>
-        </div>
-      </footer>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => handleRewriteText('expand')}
+              disabled={rewriting !== null}
+              className="h-7 px-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <Wand2 className="w-3.5 h-3.5 text-[#A1A1AA]" />
+              <span>{rewriting === 'expand' ? 'Expanding...' : 'Expand Idea'}</span>
+            </button>
+            <button
+              onClick={() => handleRewriteText('shorten')}
+              disabled={rewriting !== null}
+              className="h-7 px-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[12px] text-[#F4F4F5] disabled:opacity-50"
+            >
+              {rewriting === 'shorten' ? 'Shortening...' : 'Shorten'}
+            </button>
+            <button
+              onClick={() => {
+                saveStoryVersion();
+                flashNotice('Version snapshot saved.');
+              }}
+              className="h-7 px-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5"
+            >
+              <Save className="w-3.5 h-3.5 text-[#A1A1AA]" />
+              <span>Save Version</span>
+            </button>
+            <button
+              onClick={() => void handleGenerateScriptAndScenes()}
+              disabled={buildingPipeline}
+              className="h-7 px-3 rounded bg-[#F04B5B] hover:bg-[#DC2626] disabled:opacity-50 text-[12px] font-medium text-white inline-flex items-center gap-1.5"
+            >
+              {buildingPipeline ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+              <span>{buildingPipeline ? 'Generating...' : 'Generate Script & Scenes'}</span>
+            </button>
+          </div>
+        </footer>
+      )}
     </div>
   );
 }

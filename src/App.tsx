@@ -100,6 +100,14 @@ export function App() {
   const [aiDrawerWidth, setAiDrawerWidth] = useState(340);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  const handleToggleAiPanel = () => {
+    if (activePage === 'brainstorm') {
+      window.dispatchEvent(new CustomEvent('creatorx:toggle-idea-ai'));
+      return;
+    }
+    setAiChatOpen((v) => !v);
+  };
+
   const notify = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => {
@@ -512,8 +520,8 @@ export function App() {
 
         <div className="relative z-10 flex flex-col flex-1 min-h-0">
           <TopBar
-            aiChatOpen={aiChatOpen}
-            onToggleAiChat={() => setAiChatOpen((v) => !v)}
+            aiChatOpen={activePage === 'brainstorm' ? true : aiChatOpen}
+            onToggleAiChat={handleToggleAiPanel}
             onOpenProjects={() => setProjectsOpen(true)}
             onOpenProjectSettings={() => setProjectSettingsOpen(true)}
             onOpenPreferences={openPreferences}
@@ -583,7 +591,7 @@ export function App() {
               </StudioErrorBoundary>
             </main>
 
-            {aiChatOpen && (
+            {aiChatOpen && activePage !== 'brainstorm' && (
               <>
                 <ResizeHandle
                   direction="horizontal"
@@ -601,16 +609,16 @@ export function App() {
             )}
           </div>
 
-            {uiPreferences.alwaysShowAiBar && (
+            {uiPreferences.alwaysShowAiBar && activePage !== 'brainstorm' && (
               <AIChatBar
                 drawerOpen={aiChatOpen}
-                onToggleDrawer={() => setAiChatOpen((v) => !v)}
+                onToggleDrawer={handleToggleAiPanel}
               />
             )}
 
             <BottomDock
-              aiChatOpen={aiChatOpen}
-              onToggleAiChat={() => setAiChatOpen((v) => !v)}
+              aiChatOpen={activePage === 'brainstorm' ? true : aiChatOpen}
+              onToggleAiChat={handleToggleAiPanel}
               onOpenProjects={() => setProjectsOpen(true)}
               onOpenCommand={() => setCommandOpen(true)}
               onNotify={notify}

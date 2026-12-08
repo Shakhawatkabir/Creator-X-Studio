@@ -1140,11 +1140,57 @@ export interface StudioProject {
   problemSolverLogs?: ProblemSolverLog[];
   syncMeta?: ProjectSyncMeta;
   pipelineSnapshots?: PipelineSnapshot[];
+  productionMode?: ProductionMode;
+  scriptDraftStatus?: ScriptDraftStatus;
+  scriptLocked?: boolean;
+  scriptRevisionLabel?: string;
+  scriptRevisionColor?: string;
+  breakdownCategories?: BreakdownCategoryConfig[];
+  productionElements?: ProductionElementItem[];
   ideaLab?: IdeaLabWorkspaceState;
   ideaAssetFolders?: IdeaAssetFolder[];
   ideaAssetDocuments?: IdeaAssetDocument[];
   archived?: boolean;
   updatedAt: string;
+}
+
+export type ProductionMode = 'ai' | 'live-action' | 'hybrid';
+
+export type ValueProvenance =
+  | 'user_provided'
+  | 'ai_suggested'
+  | 'inherited'
+  | 'derived'
+  | 'estimated'
+  | 'unknown';
+
+export type ScriptDraftStatus =
+  | 'concept_draft'
+  | 'treatment_outline'
+  | 'first_draft'
+  | 'revision_polish'
+  | 'director_notes'
+  | 'shooting_draft'
+  | 'locked_production';
+
+export interface BreakdownCategoryConfig {
+  id: string;
+  name: string;
+  enabled: boolean;
+  order: number;
+  custom?: boolean;
+}
+
+export interface ProductionElementItem {
+  id: string;
+  categoryId: string;
+  name: string;
+  quantity: number;
+  department: string;
+  status: 'planned' | 'ready' | 'missing';
+  notes?: string;
+  sceneIds: string[];
+  provenance: ValueProvenance;
 }
 
 export type IdeaOutputCategory = 'video' | 'image' | 'audio';
@@ -1156,6 +1202,7 @@ export interface IdeaRequirementField {
   value: string;
   category: IdeaOutputCategory;
   aiSuggested?: boolean;
+  provenance?: ValueProvenance;
 }
 
 export interface RefinedIdeaDraft {

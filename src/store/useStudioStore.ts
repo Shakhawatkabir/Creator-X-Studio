@@ -17,6 +17,7 @@ import type {
   AudioClipItem,
   AudioVersionItem,
   BlueprintChangeRequest,
+  BreakdownCategoryConfig,
   CharacterProfile,
   CharacterReferenceVersionItem,
   ChatMessage,
@@ -38,9 +39,12 @@ import type {
   PreProdStageId,
   ProblemSolverLog,
   ProductionBlueprint,
+  ProductionElementItem,
+  ProductionMode,
   ProjectSyncMeta,
   SceneAppearancePlan,
   SceneItem,
+  ScriptDraftStatus,
   StageApprovalRecord,
   StoryVersionItem,
   StudioAgentId,
@@ -895,6 +899,16 @@ interface StudioState {
   archiveIdeaDocument: (docId: string) => void;
   deleteIdeaDocument: (docId: string) => void;
   syncIdeaLabToPipeline: () => void;
+  setProductionMode: (mode: ProductionMode) => void;
+  lockProjectScript: (revisionLabel?: string, revisionColor?: string) => void;
+  unlockProjectScriptAsNewDraft: () => void;
+  ensureDefaultBreakdownCategories: () => BreakdownCategoryConfig[];
+  addBreakdownCategory: (name: string) => BreakdownCategoryConfig;
+  renameBreakdownCategory: (id: string, name: string) => void;
+  toggleBreakdownCategory: (id: string, enabled: boolean) => void;
+  addProductionElement: (el: Omit<ProductionElementItem, 'id'>) => ProductionElementItem;
+  updateProductionElement: (id: string, patch: Partial<ProductionElementItem>) => void;
+  deleteProductionElement: (id: string) => void;
   insertSceneAtIndex: (index: number, partial?: Partial<SceneItem>) => void;
   updateScene: (id: string, patch: Partial<SceneItem>) => void;
   splitSceneAtOffset: (id: string, splitOffsetSec: number) => void;
@@ -1954,9 +1968,13 @@ export const useStudioStore = create<StudioState>()(
                   lastChangeNote: 'Idea Lab metadata/script updated — downstream sync available',
                 }
               : patch.syncMeta ?? prevMeta;
+          const safePatch: Partial<StudioProject> =
+            state.project.scriptLocked && patch.storyScript !== undefined && patch.scriptLocked !== false
+              ? { ...patch, storyScript: state.project.storyScript }
+              : patch;
           const updated = {
             ...state.project,
-            ...patch,
+            ...safePatch,
             syncMeta: nextSyncMeta,
             stageApprovals: nextApprovals,
             updatedAt: nowIso(),
@@ -3612,6 +3630,190 @@ export const useStudioStore = create<StudioState>()(
             project: updated,
             projects: syncProjectList(state.projects, updated),
           };
+        }),
+
+      setProductionMode: (mode) =>
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            productionMode: mode,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      lockProjectScript: (revisionLabel, revisionColor) =>
+        set((state) => {
+          const proj = state.project;
+          const backupVer: StoryVersionItem = {
+            id: uid('ver'),
+            versionNo: (proj.storyVersions ?? []).length + 1,
+            label: revisionLabel || `Locked Production Draft`,
+            ideaNotes: proj.ideaNotes,
+            logline: proj.logline,
+            storyScript: proj.storyScript,
+            creativeBrief: proj.creativeBrief,
+            blueprintSnapshot: proj.productionBlueprint,
+            createdAt: nowIso(),
+            status: 'approved',
+          };
+          const updated: StudioProject = {
+            ...proj,
+            scriptLocked: true,
+            scriptDraftStatus: 'locked_production' as ScriptDraftStatus,
+            scriptRevisionLabel: revisionLabel || proj.scriptRevisionLabel || 'Locked Production Draft',
+            scriptRevisionColor: revisionColor || proj.scriptRevisionColor || 'White',
+            storyVersions: [backupVer, ...(proj.storyVersions ?? [])].slice(0, 30),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, proj),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      unlockProjectScriptAsNewDraft: () =>
+        set((state) => {
+          const proj = state.project;
+          const branchVer: StoryVersionItem = {
+            id: uid('ver'),
+            versionNo: (proj.storyVersions ?? []).length + 1,
+            label: `Branched from ${proj.scriptRevisionLabel || 'Locked Draft'}`,
+            ideaNotes: proj.ideaNotes,
+            logline: proj.logline,
+            storyScript: proj.storyScript,
+            creativeBrief: proj.creativeBrief,
+            blueprintSnapshot: proj.productionBlueprint,
+            createdAt: nowIso(),
+            status: 'draft',
+          };
+          const updated: StudioProject = {
+            ...proj,
+            scriptLocked: false,
+            scriptDraftStatus: 'revision_polish',
+            storyVersions: [branchVer, ...(proj.storyVersions ?? [])].slice(0, 30),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      ensureDefaultBreakdownCategories: () => {
+        const existing = get().project.breakdownCategories ?? [];
+        if (existing.length > 0) return existing;
+        const defaults = [
+          'Cast Members / Speaking Roles',
+          'Background / Extras',
+          'Props & Hero Props',
+          'Wardrobe / Costume',
+          'Art / Sets & Locations',
+          'Practical SFX',
+          'Visual Effects (VFX)',
+          'Camera & Lighting',
+          'Sound & Music',
+          'Stunts & Safety',
+        ].map((name, idx) => ({
+          id: `bcat_${idx + 1}`,
+          name,
+          enabled: true,
+          order: idx,
+          custom: false,
+        }));
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            breakdownCategories: defaults,
+            updatedAt: nowIso(),
+          };
+          return { project: updated, projects: syncProjectList(state.projects, updated) };
+        });
+        return defaults;
+      },
+
+      addBreakdownCategory: (name) => {
+        const list = get().project.breakdownCategories ?? [];
+        const created: BreakdownCategoryConfig = {
+          id: uid('bcat'),
+          name: name.trim() || 'Custom Category',
+          enabled: true,
+          order: list.length,
+          custom: true,
+        };
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            breakdownCategories: [...(state.project.breakdownCategories ?? []), created],
+            updatedAt: nowIso(),
+          };
+          return { project: updated, projects: syncProjectList(state.projects, updated) };
+        });
+        return created;
+      },
+
+      renameBreakdownCategory: (id, name) =>
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            breakdownCategories: (state.project.breakdownCategories ?? []).map((c) =>
+              c.id === id ? { ...c, name } : c
+            ),
+            updatedAt: nowIso(),
+          };
+          return { project: updated, projects: syncProjectList(state.projects, updated) };
+        }),
+
+      toggleBreakdownCategory: (id, enabled) =>
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            breakdownCategories: (state.project.breakdownCategories ?? []).map((c) =>
+              c.id === id ? { ...c, enabled } : c
+            ),
+            updatedAt: nowIso(),
+          };
+          return { project: updated, projects: syncProjectList(state.projects, updated) };
+        }),
+
+      addProductionElement: (el) => {
+        const created: ProductionElementItem = { ...el, id: uid('elem') };
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            productionElements: [created, ...(state.project.productionElements ?? [])],
+            updatedAt: nowIso(),
+          };
+          return { project: updated, projects: syncProjectList(state.projects, updated) };
+        });
+        return created;
+      },
+
+      updateProductionElement: (id, patch) =>
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            productionElements: (state.project.productionElements ?? []).map((e) =>
+              e.id === id ? { ...e, ...patch } : e
+            ),
+            updatedAt: nowIso(),
+          };
+          return { project: updated, projects: syncProjectList(state.projects, updated) };
+        }),
+
+      deleteProductionElement: (id) =>
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            productionElements: (state.project.productionElements ?? []).filter((e) => e.id !== id),
+            updatedAt: nowIso(),
+          };
+          return { project: updated, projects: syncProjectList(state.projects, updated) };
         }),
 
       addCharacter: (partial) =>
