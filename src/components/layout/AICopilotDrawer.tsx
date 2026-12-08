@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import {
+  Activity,
+  AlertTriangle,
   Bot,
+  Check,
   CheckCircle2,
   Cpu,
+  ListTodo,
   Loader2,
+  MessageSquare,
   RotateCcw,
   Send,
   Sparkles,
@@ -13,11 +18,14 @@ import {
   X,
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { useWorkforceStore } from '../../store/useWorkforceStore';
 import {
   AI_CONTROL_GROUPS,
   PAGE_AI_CHIPS,
   runStudioAICommand,
 } from '../../services/aiStudioActions';
+
+type AgentTab = 'agent' | 'tasks' | 'activity';
 
 export function AICopilotDrawer({
   open,
@@ -28,11 +36,55 @@ export function AICopilotDrawer({
   width: number;
   onClose: () => void;
 }) {
-  const { activePage, project, aiControlStatus, clearChat, undo, past } = useStudioStore();
+  const {
+    activePage,
+    project,
+    aiControlStatus,
+    generationTasks,
+    clearCompletedTasks,
+    clearChat,
+    undo,
+    past,
+  } = useStudioStore();
+  const {
+    tasks: wfTasks,
+    messages: wfMessages,
+    approvals: wfApprovals,
+    events: wfEvents,
+    approveGate,
+    rejectGate,
+  } = useWorkforceStore();
+
+  const [tab, setTab] = useState<AgentTab>('agent');
+  const [activityQuery, setActivityQuery] = useState('');
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
 
   if (!open) return null;
+
+  const AGENT_LABEL: Record<string, string> = {
+    brainstorm: 'AI Idea Agent',
+    characters: 'AI Cast Agent',
+    storyboard: 'AI Board Agent',
+    images: 'AI Image Agent',
+    video: 'AI Motion Agent',
+    edit: 'AI Edit Agent',
+    color: 'AI Color Agent',
+    audio: 'AI Audio Agent',
+    deliver: 'AI Delivery Agent',
+  };
+  const agentTitle = AGENT_LABEL[activePage] ?? 'AI Studio Agent';
+  const activeJobs = generationTasks.filter(
+    (t) => t.status === 'processing' || t.status === 'queued'
+  );
+  const projectWfTasks = wfTasks.filter((t) => t.projectId === project.id);
+  const pendingApprovals = wfApprovals.filter(
+    (a) => a.projectId === project.id && a.status === 'pending'
+  );
+  const projectMessages = wfMessages.filter((m) => m.projectId === project.id);
+  const projectEvents = wfEvents.filter((e) => e.projectId === project.id);
+  const totalTaskCount = generationTasks.length + projectWfTasks.length;
+  const totalActivityCount = projectMessages.length + projectEvents.length;
 
   const chips = PAGE_AI_CHIPS[activePage] ?? PAGE_AI_CHIPS.edit;
   const isBusy = loading || aiControlStatus.busy;
@@ -52,76 +104,126 @@ export function AICopilotDrawer({
   return (
     <aside
       style={{ width: `${width}px` }}
-      className="shrink-0 lg-glass border-l border-white/[0.08] flex flex-col h-full shadow-2xl z-20 min-w-[280px] max-w-[580px]"
+      className="shrink-0 bg-[#111115] border-l border-white/[0.06] flex flex-col h-full min-h-0 overflow-hidden z-20 min-w-[260px] max-w-[420px]"
     >
       {/* Header */}
-      <div className="resolve-panel-header min-h-[48px] px-3.5 py-1.5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-white/[0.08] border border-white/15 flex items-center justify-center shrink-0">
-            <Sparkles className="w-[18px] h-[18px] text-[#F04B5B]" />
+      <div className="px-3 py-2.5 border-b border-white/[0.06] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-[#F04B5B]/15 border border-[#F04B5B]/35 flex items-center justify-center shrink-0">
+            <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-semibold text-white leading-tight truncate">
-              AI UI Controller &amp; Log
+            <div className="text-[11.5px] font-semibold text-white leading-tight truncate">
+              {agentTitle}
             </div>
-            <div className="text-[11px] text-white/60 capitalize truncate">
-              Active Stage: <span className="text-white font-medium">{activePage}</span>
+            <div className="text-[10px] text-zinc-400 truncate flex items-center gap-1.5">
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  isBusy || activeJobs.length > 0 ? 'bg-[#F04B5B] animate-pulse' : 'bg-emerald-400'
+                }`}
+              />
+              <span>
+                {isBusy
+                  ? 'Running...'
+                  : pendingApprovals.length > 0
+                    ? `${pendingApprovals.length} awaiting approval`
+                    : activeJobs.length > 0
+                      ? `${activeJobs.length} background job${activeJobs.length > 1 ? 's' : ''}`
+                      : 'Ready'}
+              </span>
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           {past.length > 0 && (
             <button
               onClick={undo}
-              className="lg-circle-btn w-8 h-8 text-amber-300 hover:text-white cursor-pointer"
+              className="w-7 h-7 rounded-md bg-white/[0.04] hover:bg-white/[0.09] flex items-center justify-center text-amber-300 hover:text-white cursor-pointer"
               title="Undo Last Studio Change"
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-3.5 h-3.5" />
             </button>
           )}
           <button
             onClick={clearChat}
-            className="lg-circle-btn w-8 h-8 text-white/70 hover:text-white cursor-pointer"
+            className="w-7 h-7 rounded-md bg-white/[0.04] hover:bg-white/[0.09] flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
             title="Clear Chat History"
           >
-            <Trash2 className="w-4 h-4" />
+            <Trash2 className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={onClose}
-            className="lg-circle-btn w-8 h-8 text-white/70 hover:text-white cursor-pointer"
-            title="Close Panel"
+            className="w-7 h-7 rounded-md bg-white/[0.04] hover:bg-white/[0.09] flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
+            title="Collapse AI Panel"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Live Execution Visibility Box inside Drawer */}
+      {/* Mode Switcher: Chat | Tasks & Approvals | Agent Comms */}
+      <div className="px-2 py-1.5 border-b border-white/[0.06] grid grid-cols-3 gap-1 shrink-0 text-[10px]">
+        <button
+          onClick={() => setTab('agent')}
+          className={`h-7 rounded-md font-medium inline-flex items-center justify-center gap-1 cursor-pointer ${
+            tab === 'agent'
+              ? 'bg-[#F04B5B]/20 border border-[#F04B5B]/45 text-white'
+              : 'bg-white/[0.03] text-zinc-400 hover:text-white'
+          }`}
+        >
+          <MessageSquare className="w-3 h-3" />
+          <span>Agent</span>
+        </button>
+        <button
+          onClick={() => setTab('tasks')}
+          className={`h-7 rounded-md font-medium inline-flex items-center justify-center gap-1 cursor-pointer ${
+            tab === 'tasks'
+              ? 'bg-[#F04B5B]/20 border border-[#F04B5B]/45 text-white'
+              : 'bg-white/[0.03] text-zinc-400 hover:text-white'
+          }`}
+        >
+          <ListTodo className="w-3 h-3" />
+          <span>Tasks ({totalTaskCount})</span>
+        </button>
+        <button
+          onClick={() => setTab('activity')}
+          className={`h-7 rounded-md font-medium inline-flex items-center justify-center gap-1 cursor-pointer ${
+            tab === 'activity'
+              ? 'bg-[#F04B5B]/20 border border-[#F04B5B]/45 text-white'
+              : 'bg-white/[0.03] text-zinc-400 hover:text-white'
+          }`}
+        >
+          <Activity className="w-3 h-3" />
+          <span>Activity ({totalActivityCount})</span>
+        </button>
+      </div>
+
+      {/* Live Execution Visibility Box */}
       {(aiControlStatus.busy || aiControlStatus.executedActions.length > 0) && (
-        <div className="px-3.5 py-2.5 border-b border-white/[0.08] bg-white/[0.03] space-y-1.5 text-[11px]">
+        <div className="px-3 py-2 border-b border-white/[0.06] bg-white/[0.03] space-y-1 text-[10.5px] shrink-0">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-semibold text-white">
               {aiControlStatus.busy ? (
-                <Loader2 className="w-4 h-4 animate-spin text-[#F04B5B]" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F04B5B]" />
               ) : (
-                <CheckCircle2 className="w-4 h-4 text-[#22C55E]" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#22C55E]" />
               )}
-              <span>{aiControlStatus.busy ? 'Executing UI Task' : 'Last UI Actions Applied'}</span>
+              <span>{aiControlStatus.busy ? 'Executing Task' : 'Last Actions'}</span>
             </span>
             <span className="inline-flex items-center gap-1 text-[10px] text-[#FCA5A5]">
-              <Cpu className="w-3.5 h-3.5" />
-              {aiControlStatus.activeAgent || 'AI Director'}
+              <Cpu className="w-3 h-3" />
+              {aiControlStatus.activeAgent || agentTitle}
             </span>
           </div>
           {aiControlStatus.currentStep && (
-            <div className="text-zinc-300">{aiControlStatus.currentStep}</div>
+            <div className="text-zinc-300 truncate">{aiControlStatus.currentStep}</div>
           )}
           {aiControlStatus.executedActions.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-0.5">
+            <div className="flex flex-wrap gap-1 pt-0.5">
               {aiControlStatus.executedActions.map((act, i) => (
                 <span
                   key={`${act}_${i}`}
-                  className="px-2 py-0.5 rounded-md bg-[#22C55E]/15 border border-[#22C55E]/35 text-emerald-200 text-[10.5px]"
+                  className="px-1.5 py-0.5 rounded bg-[#22C55E]/15 border border-[#22C55E]/35 text-emerald-200 text-[10px]"
                 >
                   ✓ {act}
                 </span>
@@ -131,43 +233,204 @@ export function AICopilotDrawer({
         </div>
       )}
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
-        {project.chatHistory.slice(-30).map((msg) => (
-          <div
-            key={msg.id}
-            className={`flex gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-          >
-            {msg.role !== 'user' && (
-              <div className="w-7 h-7 rounded-md bg-white/[0.08] border border-white/15 flex items-center justify-center shrink-0 mt-0.5">
-                <Bot className="w-4 h-4 text-[#F04B5B]" />
+      {tab === 'tasks' ? (
+        <div className="flex-1 overflow-y-auto p-3 space-y-2.5 text-[11px]">
+          {pendingApprovals.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-amber-300">
+                Pending Approvals ({pendingApprovals.length})
               </div>
-            )}
-            <div
-              className={`max-w-[85%] rounded-lg px-3.5 py-2.5 leading-relaxed whitespace-pre-wrap break-words ${
-                msg.role === 'user'
-                  ? 'bg-white/[0.11] border border-white/18 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
-                  : 'bg-white/[0.045] border border-white/[0.08] text-zinc-200'
-              }`}
-            >
-              {msg.content}
+              {pendingApprovals.map((ap) => (
+                <div
+                  key={ap.id}
+                  className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/35 space-y-1.5"
+                >
+                  <div className="font-semibold text-amber-100">{ap.title}</div>
+                  <div className="text-[10.5px] text-zinc-300">{ap.description}</div>
+                  <div className="flex items-center gap-1.5 pt-1">
+                    <button
+                      onClick={() => void approveGate(ap.id)}
+                      className="flex-1 h-6 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10.5px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Check className="w-3 h-3" /> Approve
+                    </button>
+                    <button
+                      onClick={() => rejectGate(ap.id)}
+                      className="flex-1 h-6 rounded bg-white/[0.06] hover:bg-rose-500/20 border border-white/10 text-zinc-200 text-[10.5px] cursor-pointer"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
-            {msg.role === 'user' && (
-              <div className="w-7 h-7 rounded-md bg-[#F04B5B]/20 border border-[#F04B5B]/35 flex items-center justify-center shrink-0 mt-0.5">
-                <User className="w-4 h-4 text-[#FCA5A5]" />
-              </div>
+          )}
+
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+              Background Jobs ({generationTasks.length})
+            </span>
+            {generationTasks.some((t) => t.status === 'completed' || t.status === 'failed') && (
+              <button
+                onClick={clearCompletedTasks}
+                className="text-[10px] text-zinc-400 hover:text-white cursor-pointer"
+              >
+                Clear Done
+              </button>
             )}
           </div>
-        ))}
-        {isBusy && (
-          <div className="flex items-center gap-2 text-white/80 pl-9">
-            <Loader2 className="w-4 h-4 animate-spin text-[#F04B5B]" /> AI Director controlling Studio UI...
-          </div>
-        )}
-      </div>
 
-      {/* Click-First Dropdown + Quick Chips + Input */}
-      <div className="p-3 border-t border-white/[0.08] bg-black/45 backdrop-blur-xl space-y-2.5">
+          {generationTasks.length === 0 && projectWfTasks.length === 0 ? (
+            <div className="p-4 rounded-lg bg-white/[0.03] border border-white/[0.06] text-center text-zinc-500">
+              No active or queued agent jobs yet. Run a quick task below to begin.
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {generationTasks.map((job) => (
+                <div
+                  key={job.id}
+                  className="p-2 rounded-lg bg-[#19191F] border border-white/[0.06] space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-zinc-100 truncate">{job.label}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono shrink-0 ${
+                        job.status === 'completed'
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : job.status === 'failed'
+                            ? 'bg-rose-500/15 text-rose-300'
+                            : 'bg-amber-500/15 text-amber-300'
+                      }`}
+                    >
+                      {job.status}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-zinc-400 truncate">
+                    {job.model} · {job.workspace}
+                  </div>
+                  {job.error && (
+                    <div className="text-[10px] text-rose-300 flex items-start gap-1">
+                      <AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" />
+                      <span>{job.error}</span>
+                    </div>
+                  )}
+                </div>
+              ))}
+              {projectWfTasks.map((wt) => (
+                <div
+                  key={wt.taskId}
+                  className="p-2 rounded-lg bg-[#19191F] border border-white/[0.06] space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-zinc-100 truncate">{wt.title}</span>
+                    <span className="text-[9.5px] font-mono text-zinc-300">{wt.progressPct}%</span>
+                  </div>
+                  <div className="text-[10px] text-zinc-400 truncate">
+                    {wt.ownerAgentName} · {wt.department} ({wt.status})
+                  </div>
+                  {wt.summary && <div className="text-[10px] text-zinc-300">{wt.summary}</div>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : tab === 'activity' ? (
+        <div className="flex-1 overflow-y-auto p-3 space-y-2 text-[11px]">
+          <input
+            value={activityQuery}
+            onChange={(e) => setActivityQuery(e.target.value)}
+            placeholder="Filter inter-agent handoffs & events..."
+            className="w-full h-7 px-2.5 rounded-md bg-[#08080A] border border-white/[0.08] text-[11px] text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:border-[#F04B5B]"
+          />
+          {projectMessages.length === 0 && projectEvents.length === 0 ? (
+            <div className="p-4 rounded-lg bg-white/[0.03] border border-white/[0.06] text-center text-zinc-500">
+              No structured agent handoffs logged for this project yet.
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {projectMessages
+                .filter((m) =>
+                  !activityQuery.trim() ||
+                  `${m.fromAgent} ${m.toAgent} ${m.summary}`.toLowerCase().includes(activityQuery.trim().toLowerCase())
+                )
+                .slice(0, 30)
+                .map((m) => (
+                  <div
+                    key={m.messageId}
+                    className="p-2 rounded-lg bg-[#19191F] border border-white/[0.06] space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-1 text-[10px]">
+                      <span className="font-semibold text-[#FCA5A5] truncate">
+                        {m.fromAgent} &rarr; {m.toAgent}
+                      </span>
+                      <span className="font-mono uppercase text-zinc-500 shrink-0">{m.type}</span>
+                    </div>
+                    <div className="text-zinc-200">{m.summary}</div>
+                    {m.requiredAction && (
+                      <div className="text-[10px] text-amber-300">Action: {m.requiredAction}</div>
+                    )}
+                  </div>
+                ))}
+              {projectEvents
+                .filter((ev) =>
+                  !activityQuery.trim() ||
+                  `${ev.actor} ${ev.title} ${ev.detail}`.toLowerCase().includes(activityQuery.trim().toLowerCase())
+                )
+                .slice(0, 20)
+                .map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="p-2 rounded-lg bg-white/[0.03] border border-white/[0.06] space-y-0.5"
+                  >
+                    <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                      <span className="font-medium text-zinc-200">{ev.actor}</span>
+                      <span className="font-mono">{ev.eventType}</span>
+                    </div>
+                    <div className="text-zinc-300">{ev.title}</div>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        /* Messages (Agent Chat) */
+        <div className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
+          {project.chatHistory.slice(-30).map((msg) => (
+            <div
+              key={msg.id}
+              className={`flex gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+            >
+              {msg.role !== 'user' && (
+                <div className="w-7 h-7 rounded-md bg-white/[0.08] border border-white/15 flex items-center justify-center shrink-0 mt-0.5">
+                  <Bot className="w-4 h-4 text-[#F04B5B]" />
+                </div>
+              )}
+              <div
+                className={`max-w-[85%] rounded-lg px-3.5 py-2.5 leading-relaxed whitespace-pre-wrap break-words ${
+                  msg.role === 'user'
+                    ? 'bg-white/[0.11] border border-white/18 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
+                    : 'bg-white/[0.045] border border-white/[0.08] text-zinc-200'
+                }`}
+              >
+                {msg.content}
+              </div>
+              {msg.role === 'user' && (
+                <div className="w-7 h-7 rounded-md bg-[#F04B5B]/20 border border-[#F04B5B]/35 flex items-center justify-center shrink-0 mt-0.5">
+                  <User className="w-4 h-4 text-[#FCA5A5]" />
+                </div>
+              )}
+            </div>
+          ))}
+          {isBusy && (
+            <div className="flex items-center gap-2 text-white/80 pl-9">
+              <Loader2 className="w-4 h-4 animate-spin text-[#F04B5B]" /> {agentTitle} working...
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Click-First Dropdown + Quick Chips + Input (always accessible at bottom of Agent Panel) */}
+      <div className="p-3 border-t border-white/[0.08] bg-black/45 backdrop-blur-xl space-y-2.5 shrink-0">
         <select
           aria-label="Run Quick AI Action from Drawer"
           value=""
@@ -208,7 +471,7 @@ export function AICopilotDrawer({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void handleSend()}
-            placeholder={`Ask AI to edit/control ${activePage}...`}
+            placeholder={`Ask ${agentTitle}...`}
             className="flex-1 h-9 studio-input rounded-lg px-3 text-xs text-zinc-100"
           />
           <button

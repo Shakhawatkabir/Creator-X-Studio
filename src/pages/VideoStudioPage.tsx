@@ -28,6 +28,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
+import { ShotSyncBadge } from '../components/ui/ShotSyncBadge';
 import {
   formatGenerationError,
   generateAIVideo,
@@ -975,8 +976,9 @@ export function VideoStudioPage() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between text-[10px] font-mono">
-                            <span className="text-[#A1A1AA]">
+                            <span className="text-[#A1A1AA] inline-flex items-center gap-1">
                               S{String(sc.order).padStart(2, '0')} · {sc.durationSec}s
+                              <ShotSyncBadge shot={sc} asClip compact />
                             </span>
                             <span
                               className={

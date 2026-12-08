@@ -35,6 +35,7 @@ import { bridgeFetch } from '../utils/bridgeClient';
 import { renderMasterAudioToWavBlob } from '../utils/audioTools';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { CanvasViewport } from '../components/ui/CanvasViewport';
+import { getShotSyncStatus } from '../services/projectGraph';
 import type { DataBurnInSettings } from '../types/studio';
 import {
   exportAllPromptsTxt,
@@ -1047,9 +1048,69 @@ export function DeliverPage() {
           style={{ width: `${rightWidth}px` }}
           className="shrink-0 bg-[#1C1C1C] flex flex-col overflow-hidden text-xs min-w-[210px]"
         >
-          <div className="resolve-panel-header px-3 py-1.5 text-[11px] font-semibold text-zinc-200">
-            Render Queue
+          <div className="resolve-panel-header px-3 py-1.5 text-[11px] font-semibold text-zinc-200 flex items-center justify-between">
+            <span>Render Queue &amp; QC</span>
+            <span className="text-[10px] font-mono text-zinc-400">{project.scenes.length} shots</span>
           </div>
+
+          {/* Pre-Flight Quality Control Checks (100% Real Store Metrics) */}
+          {(() => {
+            const totalShots = project.scenes.length;
+            const visualReady = project.scenes.filter(
+              (s) => Boolean(s.videoUrl || s.startFrame.imageUrl)
+            ).length;
+            const approvedShots = project.scenes.filter(
+              (s) => s.approvalStatus === 'approved'
+            ).length;
+            const outdatedSync = project.scenes.filter(
+              (s) => getShotSyncStatus(project, s).isOutdated
+            ).length;
+            const audioCount = project.audioClips.length;
+            return (
+              <div className="mx-2.5 mt-2 p-2 rounded-lg bg-[#121215] border border-white/[0.08] space-y-1 text-[10px] shrink-0">
+                <div className="font-semibold text-zinc-200 flex items-center justify-between">
+                  <span>Pre-Flight Quality Control</span>
+                  <span
+                    className={
+                      totalShots > 0 && visualReady === totalShots && outdatedSync === 0
+                        ? 'text-emerald-400'
+                        : 'text-amber-300'
+                    }
+                  >
+                    {totalShots === 0
+                      ? 'No Shots'
+                      : visualReady === totalShots && outdatedSync === 0
+                        ? 'Passed'
+                        : 'Review'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-zinc-400">
+                  <span>Visual Media</span>
+                  <span className={visualReady === totalShots && totalShots > 0 ? 'text-emerald-300' : 'text-amber-300'}>
+                    {visualReady}/{totalShots} ready
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-zinc-400">
+                  <span>Approved Shots</span>
+                  <span className={approvedShots === totalShots && totalShots > 0 ? 'text-emerald-300' : 'text-zinc-300'}>
+                    {approvedShots}/{totalShots}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-zinc-400">
+                  <span>Cast Sync Status</span>
+                  <span className={outdatedSync === 0 ? 'text-emerald-300' : 'text-amber-300'}>
+                    {outdatedSync === 0 ? 'Synced' : `${outdatedSync} outdated`}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-zinc-400">
+                  <span>Audio Stems</span>
+                  <span className={audioCount > 0 ? 'text-emerald-300' : 'text-amber-300'}>
+                    {audioCount} track clip{audioCount === 1 ? '' : 's'}
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
           {renderError && (
             <div className="mx-2.5 mt-2 px-2.5 py-1.5 rounded border border-rose-500/40 bg-rose-500/10 text-[10px] text-rose-200 flex items-center justify-between gap-2">
               <span className="truncate" title={renderError}>{renderError}</span>

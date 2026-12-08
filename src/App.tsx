@@ -10,6 +10,7 @@ import { DesktopUpdaterBanner } from './components/layout/DesktopUpdaterBanner';
 import { SplashScreen } from './components/layout/SplashScreen';
 import { AgentControlCenterModal } from './components/workforce/AgentControlCenterModal';
 import { AICopilotDrawer } from './components/layout/AICopilotDrawer';
+import { SmartAssetVault } from './components/layout/SmartAssetVault';
 import { AIChatBar } from './components/layout/AIChatBar';
 import { ResizeHandle } from './components/ui/ResizeHandle';
 import { HandoffBanner } from './components/ui/HandoffBanner';
@@ -96,15 +97,13 @@ export function App() {
   const [prefTab, setPrefTab] = useState<'system' | 'user'>('system');
   const [prefSection, setPrefSection] = useState<string | undefined>(undefined);
   const [commandOpen, setCommandOpen] = useState(false);
-  const [aiChatOpen, setAiChatOpen] = useState(false);
-  const [aiDrawerWidth, setAiDrawerWidth] = useState(340);
+  const [aiChatOpen, setAiChatOpen] = useState(true);
+  const [aiDrawerWidth, setAiDrawerWidth] = useState(300);
+  const [vaultOpen, setVaultOpen] = useState(true);
+  const [vaultWidth, setVaultWidth] = useState(260);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const handleToggleAiPanel = () => {
-    if (activePage === 'brainstorm') {
-      window.dispatchEvent(new CustomEvent('creatorx:toggle-idea-ai'));
-      return;
-    }
     setAiChatOpen((v) => !v);
   };
 
@@ -122,7 +121,8 @@ export function App() {
   };
 
   const resetLayout = () => {
-    setAiDrawerWidth(340);
+    setAiDrawerWidth(300);
+    setVaultWidth(260);
   };
 
   // Project-scoped URL hash sync + browser Back/Forward deep-link support (Spec Section 2.1 & 2.7)
@@ -435,7 +435,11 @@ export function App() {
         redo();
         return;
       }
-      if (e.altKey && !e.shiftKey && e.key >= '1' && e.key <= '9') {
+      if (
+        ((!isTyping && !mod && !e.shiftKey && !e.altKey) || (e.altKey && !e.shiftKey)) &&
+        e.key >= '1' &&
+        e.key <= '9'
+      ) {
         const idx = Number(e.key) - 1;
         const target = PAGE_ORDER[idx];
         if (target) {
@@ -520,7 +524,7 @@ export function App() {
 
         <div className="relative z-10 flex flex-col flex-1 min-h-0">
           <TopBar
-            aiChatOpen={activePage === 'brainstorm' ? true : aiChatOpen}
+            aiChatOpen={aiChatOpen}
             onToggleAiChat={handleToggleAiPanel}
             onOpenProjects={() => setProjectsOpen(true)}
             onOpenProjectSettings={() => setProjectSettingsOpen(true)}
@@ -576,6 +580,21 @@ export function App() {
           <HandoffBanner />
 
           <div className="flex-1 min-h-0 flex overflow-hidden">
+            <SmartAssetVault
+              open={vaultOpen}
+              width={vaultWidth}
+              onToggle={() => setVaultOpen((v) => !v)}
+            />
+            {vaultOpen && (
+              <ResizeHandle
+                direction="horizontal"
+                onDelta={(dx) =>
+                  setVaultWidth((w) => Math.max(220, Math.min(360, w + dx)))
+                }
+                onReset={() => setVaultWidth(260)}
+              />
+            )}
+
             <main className="flex-1 min-w-0 min-h-0 overflow-hidden">
               <StudioErrorBoundary>
                 <Suspense
@@ -591,14 +610,14 @@ export function App() {
               </StudioErrorBoundary>
             </main>
 
-            {aiChatOpen && activePage !== 'brainstorm' && (
+            {aiChatOpen && (
               <>
                 <ResizeHandle
                   direction="horizontal"
                   onDelta={(dx) =>
-                    setAiDrawerWidth((w) => Math.max(270, Math.min(560, w - dx)))
+                    setAiDrawerWidth((w) => Math.max(260, Math.min(420, w - dx)))
                   }
-                  onReset={() => setAiDrawerWidth(340)}
+                  onReset={() => setAiDrawerWidth(300)}
                 />
                 <AICopilotDrawer
                   open={aiChatOpen}
@@ -617,7 +636,7 @@ export function App() {
             )}
 
             <BottomDock
-              aiChatOpen={activePage === 'brainstorm' ? true : aiChatOpen}
+              aiChatOpen={aiChatOpen}
               onToggleAiChat={handleToggleAiPanel}
               onOpenProjects={() => setProjectsOpen(true)}
               onOpenCommand={() => setCommandOpen(true)}

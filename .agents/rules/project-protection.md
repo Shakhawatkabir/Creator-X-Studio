@@ -1,0 +1,8 @@
+# Project Protection Rules
+
+1. **Preserve Existing Product & Uncommitted Work:** Never rebuild Creator X Studio from scratch, discard uncommitted user/working-tree edits, delete existing project files without explicit authorization, or reset/force-push Git history.
+2. **Backward-Compatible Additive Migrations Only:** All new fields added to `StudioProject`, `CharacterProfile`, `SceneItem`, `ColorGradeSettings`, or `AudioClipItem` in `src/types/studio.ts` must remain optional (`?`) or migrate safely inside `migrateProjectToV42Pipeline()` (`src/services/approvalEngine.ts`) and `useStudioStore.ts` (`merge`).
+3. **Media & Storage Integrity:** Never overwrite or delete IndexedDB binaries (`creator-x-media-db` in `src/utils/mediaDb.ts`) silently. Persist binary assets via `mediaId` references so `localStorage` (`creator-x-studio-v3`) never exceeds quota with raw base64 media.
+4. **Zero Secret Exposure:** Never place private API keys or `VITE_*` provider credentials in client-side `src/` code or `.cxstudio` exports (`src/utils/projectBundle.ts`). Keep `.env.local` out of Git commits and never print credential values in logs or docs.
+5. **Non-Destructive Approvals & Confirmations:** Never replace approved Story, Cast, Storyboard, Keyframe, Video, Timeline, Color, Audio, or Export artifacts silently. Use inline studio confirmation controls (never `window.alert`, `window.confirm`, or `window.prompt`).
+6. **Preserve Deployment & Desktop Configs:** Do not alter `vercel.json`, `vite.config.ts` build targets, `electron/main.cjs`, `electron/preload.cjs`, or `package.json` packaging scripts without explicit authorization.

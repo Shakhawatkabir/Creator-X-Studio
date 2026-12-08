@@ -43,6 +43,7 @@ import { persistImageSourceToVault } from '../utils/mediaDb';
 import { exportCharacterBibleJson } from '../utils/exporters';
 import { ResizeHandle } from '../components/ui/ResizeHandle';
 import { QuickOptionSelect } from '../components/ui/QuickOptionSelect';
+import { characterGraphId } from '../services/projectGraph';
 import { MediaLightboxModal } from '../components/ui/MediaLightboxModal';
 import { SceneAppearancesGallery } from '../components/cast/SceneAppearancesGallery';
 import type { CharacterProfile } from '../types/studio';
@@ -1260,7 +1261,12 @@ export function CharacterPage() {
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
-                                <div className="font-semibold text-[12.5px] text-white truncate">{ch.name}</div>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10 font-mono text-[9.5px] text-zinc-300 shrink-0">
+                                    {characterGraphId(project, ch.id)} · v{ch.version ?? 1}
+                                  </span>
+                                  <span className="font-semibold text-[12.5px] text-white truncate">{ch.name}</span>
+                                </div>
                                 <div className="text-[10.5px] text-zinc-400 truncate">
                                   {ch.role} · Seed #{ch.seed}
                                 </div>
@@ -1465,9 +1471,14 @@ export function CharacterPage() {
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <h2 className="text-[18px] font-semibold text-[#F4F4F5]">
-                          {selectedChar.name}
-                        </h2>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-2 py-0.5 rounded bg-[#F04B5B]/15 border border-[#F04B5B]/35 font-mono text-[10.5px] text-[#FCA5A5]">
+                            {characterGraphId(project, selectedChar.id)} · v{selectedChar.version ?? 1}
+                          </span>
+                          <h2 className="text-[18px] font-semibold text-[#F4F4F5]">
+                            {selectedChar.name}
+                          </h2>
+                        </div>
                         <p className="text-[12px] text-[#A1A1AA]">
                           {selectedChar.role} · Age {selectedChar.age} · Seed #{selectedChar.seed}
                         </p>
@@ -1497,6 +1508,46 @@ export function CharacterPage() {
                       {selectedChar.outfit || 'Not set'}
                     </p>
                   </div>
+
+                  {/* Look Version History (v1 -> v2 snapshots) */}
+                  {(selectedChar.lookHistory ?? []).length > 0 && (
+                    <div className="p-2.5 rounded-lg bg-[#121215] border border-white/[0.08] space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-medium text-zinc-200 inline-flex items-center gap-1.5">
+                          <History className="w-3.5 h-3.5 text-[#F04B5B]" />
+                          Look Version History ({(selectedChar.lookHistory ?? []).length} saved)
+                        </span>
+                        <span className="text-[10px] font-mono text-zinc-400">
+                          Current: v{selectedChar.version ?? 1}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(selectedChar.lookHistory ?? []).map((snap) => (
+                          <button
+                            key={snap.version}
+                            onClick={() => {
+                              updateCharacter(selectedChar.id, {
+                                appearance: snap.appearance,
+                                outfit: snap.outfit,
+                                visualPrompt: snap.visualPrompt,
+                                facialTraits: snap.facialTraits,
+                                hairstyle: snap.hairstyle,
+                                referenceImageUrl: snap.referenceImageUrl,
+                                referenceMediaId: snap.referenceMediaId,
+                              });
+                              flash(`Restored ${characterGraphId(project, selectedChar.id)} look from v${snap.version} (current look archived).`);
+                            }}
+                            title={`Restore v${snap.version}: ${snap.outfit || snap.appearance}`}
+                            className="px-2 py-1 rounded bg-[#09090B] hover:bg-white/[0.08] border border-white/[0.1] text-[10.5px] text-zinc-300 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <RotateCcw className="w-3 h-3 text-[#F04B5B]" />
+                            <span>v{snap.version}</span>
+                            {snap.outfit && <span className="text-zinc-500 truncate max-w-[120px]">· {snap.outfit}</span>}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Continuity Banner */}
                   <div className="p-3 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#A1A1AA] flex items-start gap-2">

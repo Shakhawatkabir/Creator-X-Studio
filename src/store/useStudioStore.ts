@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { DEFAULT_OPENROUTER_TASK_MODELS } from '../data/openrouterModels';
 import { persistImageSourceToVault } from '../utils/mediaDb';
+import { characterVersionStamp } from '../services/projectGraph';
 import {
   CURRENT_PIPELINE_SCHEMA_VERSION,
   migrateProjectToV42Pipeline,
@@ -19,6 +20,7 @@ import type {
   BlueprintChangeRequest,
   BreakdownCategoryConfig,
   CharacterProfile,
+  CharacterLookSnapshot,
   CharacterReferenceVersionItem,
   ChatMessage,
   ColorGradeSettings,
@@ -836,6 +838,10 @@ interface StudioState {
   duplicateCharacter: (id: string) => void;
   appendSceneFrameVersion: (sceneId: string, version: Omit<FrameVersionItem, 'id' | 'createdAt'>) => void;
   appendSceneVideoVersion: (sceneId: string, version: Omit<VideoVersionItem, 'id' | 'createdAt'>) => void;
+  /** Accept the latest Cast looks for a shot: clears pins and flags it for regeneration. */
+  resyncShotCharacters: (sceneId: string) => void;
+  /** Lock a shot to a specific Cast look version (null = unpin and follow latest). */
+  pinShotCharacterVersion: (sceneId: string, characterId: string, version: number | null) => void;
 
   // Resolve-style Undo / Redo
   undo: () => void;
@@ -1819,6 +1825,59 @@ export const useStudioStore = create<StudioState>()(
           };
         }),
 
+      resyncShotCharacters: (sceneId) =>
+        set((state) => {
+          const target = state.project.scenes.find((s) => s.id === sceneId);
+          if (!target) return {};
+          const updated: StudioProject = {
+            ...state.project,
+            scenes: state.project.scenes.map((s) =>
+              s.id === sceneId
+                ? {
+                    ...s,
+                    pinnedCharacterVersions: undefined,
+                    stale: true,
+                    staleReason:
+                      'Re-sync requested: latest Cast look accepted. Regenerate frames/clip to apply it.',
+                  }
+                : s
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      pinShotCharacterVersion: (sceneId, characterId, version) =>
+        set((state) => {
+          const updated: StudioProject = {
+            ...state.project,
+            scenes: state.project.scenes.map((s) => {
+              if (s.id !== sceneId) return s;
+              const pins = { ...(s.pinnedCharacterVersions ?? {}) };
+              if (version === null) delete pins[characterId];
+              else pins[characterId] = version;
+              const hasPins = Object.keys(pins).length > 0;
+              return {
+                ...s,
+                pinnedCharacterVersions: hasPins ? pins : undefined,
+                ...(version !== null ? { stale: false, staleReason: undefined } : {}),
+              };
+            }),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
       appendSceneVideoVersion: (sceneId, version) =>
         set((state) => {
           const item: VideoVersionItem = { ...version, id: uid('vver'), createdAt: nowIso() };
@@ -2542,9 +2601,24 @@ export const useStudioStore = create<StudioState>()(
           const updated = {
             ...state.project,
             stageApprovals: nextApprovals,
-            scenes: state.project.scenes.map((s) =>
-              s.id === id ? { ...s, ...injectedStalePatch, ...patch } : s
-            ),
+            scenes: state.project.scenes.map((s) => {
+              if (s.id !== id) return s;
+              // Live cross-page sync: stamp the Cast versions a fresh render was made with.
+              const newRender =
+                (patch.startFrame?.imageUrl && patch.startFrame.imageUrl !== s.startFrame.imageUrl) ||
+                (patch.endFrame?.imageUrl && patch.endFrame.imageUrl !== s.endFrame.imageUrl) ||
+                (patch.videoUrl && patch.videoUrl !== s.videoUrl);
+              const merged = { ...s, ...injectedStalePatch, ...patch };
+              return newRender && !patch.characterVersionsUsed
+                ? {
+                    ...merged,
+                    characterVersionsUsed: {
+                      ...(s.characterVersionsUsed ?? {}),
+                      ...characterVersionStamp(merged, state.project.characters),
+                    },
+                  }
+                : merged;
+            }),
             updatedAt: nowIso(),
           };
           return {
@@ -3860,9 +3934,10 @@ export const useStudioStore = create<StudioState>()(
             : state.project.stageApprovals;
 
           // Precision invalidation: mark ONLY scenes & sceneAppearances referencing this character
+          // (shots that pinned an older look of this character are intentionally left untouched).
           const nextScenes = touchedIdentity
             ? state.project.scenes.map((sc) =>
-                sc.characterIds.includes(id)
+                sc.characterIds.includes(id) && sc.pinnedCharacterVersions?.[id] === undefined
                   ? {
                       ...sc,
                       stale: true,
@@ -3908,9 +3983,45 @@ export const useStudioStore = create<StudioState>()(
             syncMeta: nextSyncMeta,
             scenes: nextScenes,
             sceneAppearances: nextAppearances,
-            characters: state.project.characters.map((c) =>
-              c.id === id ? { ...c, ...patch, updatedAt: nowIso() } : c
-            ),
+            characters: state.project.characters.map((c) => {
+              if (c.id !== id) return c;
+              if (!touchedIdentity) return { ...c, ...patch, updatedAt: nowIso() };
+              const prevVersion = c.version ?? 1;
+              // Only branch a new version once the current look has been consumed by a render
+              // or pinned by a shot; otherwise keep editing the same (unrendered) version in place.
+              const consumed = state.project.scenes.some(
+                (sc) =>
+                  sc.characterVersionsUsed?.[id] === prevVersion ||
+                  sc.pinnedCharacterVersions?.[id] === prevVersion ||
+                  // Legacy renders made before version stamping count as v1 renders.
+                  (prevVersion === 1 &&
+                    sc.characterIds.includes(id) &&
+                    sc.characterVersionsUsed?.[id] === undefined &&
+                    Boolean(sc.startFrame.imageUrl || sc.endFrame.imageUrl || sc.videoUrl))
+              );
+              if (!consumed) return { ...c, ...patch, version: prevVersion, updatedAt: nowIso() };
+              const snapshot: CharacterLookSnapshot = {
+                version: prevVersion,
+                appearance: c.appearance,
+                outfit: c.outfit,
+                visualPrompt: c.visualPrompt,
+                facialTraits: c.facialTraits,
+                hairstyle: c.hairstyle,
+                referenceImageUrl: c.referenceImageUrl,
+                referenceMediaId: c.referenceMediaId,
+                createdAt: c.updatedAt || nowIso(),
+              };
+              const history = c.lookHistory ?? [];
+              return {
+                ...c,
+                ...patch,
+                version: prevVersion + 1,
+                lookHistory: history.some((h) => h.version === prevVersion)
+                  ? history
+                  : [snapshot, ...history].slice(0, 20),
+                updatedAt: nowIso(),
+              };
+            }),
             updatedAt: nowIso(),
           };
           return {

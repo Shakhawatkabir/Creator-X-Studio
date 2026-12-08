@@ -221,7 +221,23 @@ export interface CharacterProfile {
   outfitVariants?: CharacterOutfitVariant[];
   stale?: boolean;
   staleReason?: string;
+  /** Look/identity version (CHAR-01 v1 -> v2). Bumped whenever identity fields change. */
+  version?: number;
+  /** Immutable snapshots of previous looks so any page can pin or roll back to them. */
+  lookHistory?: CharacterLookSnapshot[];
   updatedAt: string;
+}
+
+export interface CharacterLookSnapshot {
+  version: number;
+  appearance: string;
+  outfit: string;
+  visualPrompt: string;
+  facialTraits?: string;
+  hairstyle?: string;
+  referenceImageUrl?: string;
+  referenceMediaId?: string;
+  createdAt: string;
 }
 
 export interface IdeaCorrectionReport {
@@ -715,6 +731,10 @@ export interface SceneItem {
   frameVersions?: FrameVersionItem[];
   videoVersions?: VideoVersionItem[];
   keyframesSignedOff?: boolean;
+  /** characterId -> character version this shot's frames/clip were rendered with. */
+  characterVersionsUsed?: Record<string, number>;
+  /** characterId -> version intentionally locked for this shot (ignores newer looks). */
+  pinnedCharacterVersions?: Record<string, number>;
 }
 
 export interface OverlayClipItem {

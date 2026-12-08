@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Eye, EyeOff, Film, Flag, Lock, Minus, Plus, Subtitles, Unlock, Zap } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { ShotSyncBadge } from '../ui/ShotSyncBadge';
 import { getClipColorClasses } from '../../utils/colorFilter';
 import { generateFallbackPeaks } from '../../utils/audioTools';
 import { createEffectFromDefinition, RESOLVE_FX_CATALOG } from '../../data/resolveFxCatalog';
@@ -1012,6 +1013,9 @@ export function EditTimeline({
                   <div className="px-1.5 min-w-0 flex-1 pointer-events-none">
                     <div className="text-[10px] font-semibold truncate flex items-center gap-1">
                       <span>S{scene.order} {scene.title}</span>
+                      <span className="pointer-events-auto">
+                        <ShotSyncBadge shot={scene} asClip compact />
+                      </span>
                       {scene.flagged && <Flag className="w-2.5 h-2.5 text-amber-400 fill-amber-400 shrink-0" />}
                       {(scene.effects?.filter((e) => e.enabled).length ?? 0) > 0 && (
                         <span

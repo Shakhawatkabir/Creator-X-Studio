@@ -29,6 +29,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
+import { ShotSyncBadge } from '../components/ui/ShotSyncBadge';
 import {
   formatGenerationError,
   generateAIImage,
@@ -759,8 +760,9 @@ export function ImageStudioPage() {
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-[11px] font-mono text-[#A1A1AA]">
+                        <span className="text-[11px] font-mono text-[#A1A1AA] inline-flex items-center gap-1">
                           S{String(scene.order).padStart(2, '0')}
+                          <ShotSyncBadge shot={scene} compact />
                         </span>
                         <span
                           className={`text-[10px] font-mono ${

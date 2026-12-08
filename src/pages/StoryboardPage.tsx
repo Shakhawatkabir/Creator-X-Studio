@@ -34,6 +34,7 @@ import {
   Video,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
+import { ShotSyncBadge } from '../components/ui/ShotSyncBadge';
 import {
   formatGenerationError,
   generateAIImage,
@@ -994,6 +995,7 @@ export function StoryboardPage() {
                                         Outdated
                                       </span>
                                     )}
+                                    <ShotSyncBadge shot={scene} />
                                   </div>
                                   <span className={`absolute top-2 right-2 text-[9.5px] px-1.5 py-0.5 rounded border ${badge.cls}`}>
                                     {badge.label}
@@ -1157,6 +1159,7 @@ export function StoryboardPage() {
                               STALE
                             </span>
                           )}
+                          <ShotSyncBadge shot={scene} compact />
                         </div>
                         <span
                           className={`absolute top-2 right-2 text-[10px] px-1.5 py-0.5 rounded border bg-[#121212]/90 ${badge.cls}`}

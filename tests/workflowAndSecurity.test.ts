@@ -1821,3 +1821,72 @@ test('25. Idea Page v2.0: Production Modes, Immutable Script Lock/Branching & Co
     useStudioStore.getState().importProjectJson(beforeProject);
   }
 });
+
+test('26. Master Project Graph: graph IDs, Cast look versioning, Outdated detection, Keep-version pin & Re-sync', async () => {
+  const { useStudioStore } = await import('../src/store/useStudioStore');
+  const { getShotSyncStatus, graphId, shotGraphId, clipGraphId } = await import(
+    '../src/services/projectGraph'
+  );
+  const beforeProject = useStudioStore.getState().project;
+  try {
+    assert.equal(graphId('CHAR', 1), 'CHAR-01');
+    assert.equal(graphId('SH', 12), 'SH-12');
+
+    const st = () => useStudioStore.getState();
+    st().addCharacter({ name: 'Graph Hero', outfit: 'Grey coat' });
+    const hero = st().project.characters[st().project.characters.length - 1];
+    st().addCharacter({ name: 'Graph Extra', outfit: 'Blue jacket' });
+    const extra = st().project.characters[st().project.characters.length - 1];
+
+    st().addScene({ title: 'Graph Shot', characterIds: [hero.id] });
+    const shot0 = st().project.scenes[st().project.scenes.length - 1];
+    assert.match(shotGraphId(shot0), /^SH-\d{2}$/);
+    assert.match(clipGraphId(shot0), /^CLIP-\d{2}$/);
+
+    // Editing an unrendered look keeps it on the same version (no version spam per keystroke).
+    st().updateCharacter(extra.id, { outfit: 'Blue jacket v2' });
+    st().updateCharacter(extra.id, { outfit: 'Blue jacket v3' });
+    assert.equal(st().project.characters.find((c) => c.id === extra.id)?.version ?? 1, 1);
+
+    // Rendering a frame stamps the Cast version used.
+    st().updateScene(shot0.id, {
+      startFrame: { ...shot0.startFrame, imageUrl: 'https://example.com/graph-frame-a.png' },
+    });
+    let shot = st().project.scenes.find((s) => s.id === shot0.id)!;
+    assert.equal(shot.characterVersionsUsed?.[hero.id], 1);
+    assert.equal(getShotSyncStatus(st().project, shot).isOutdated, false);
+
+    // Changing the consumed look bumps CHAR v1 -> v2 and snapshots v1.
+    st().updateCharacter(hero.id, { outfit: 'Red armor' });
+    const heroV2 = st().project.characters.find((c) => c.id === hero.id)!;
+    assert.equal(heroV2.version, 2);
+    assert.equal(heroV2.lookHistory?.[0]?.version, 1);
+    assert.equal(heroV2.lookHistory?.[0]?.outfit, 'Grey coat');
+    shot = st().project.scenes.find((s) => s.id === shot0.id)!;
+    const status = getShotSyncStatus(st().project, shot);
+    assert.equal(status.isOutdated, true);
+    assert.equal(status.outdated[0].usedVersion, 1);
+    assert.equal(status.outdated[0].currentVersion, 2);
+
+    // Keep v1: pinned shots are no longer outdated.
+    st().pinShotCharacterVersion(shot0.id, hero.id, 1);
+    shot = st().project.scenes.find((s) => s.id === shot0.id)!;
+    assert.equal(getShotSyncStatus(st().project, shot).isOutdated, false);
+    assert.equal(getShotSyncStatus(st().project, shot).pinned.length, 1);
+
+    // Re-sync: clears pins, flags for regeneration; a new render stamps v2 and clears Outdated.
+    st().resyncShotCharacters(shot0.id);
+    shot = st().project.scenes.find((s) => s.id === shot0.id)!;
+    assert.equal(shot.pinnedCharacterVersions, undefined);
+    assert.equal(shot.stale, true);
+    assert.equal(getShotSyncStatus(st().project, shot).isOutdated, true);
+    st().updateScene(shot0.id, {
+      startFrame: { ...shot.startFrame, imageUrl: 'https://example.com/graph-frame-b.png' },
+    });
+    shot = st().project.scenes.find((s) => s.id === shot0.id)!;
+    assert.equal(shot.characterVersionsUsed?.[hero.id], 2);
+    assert.equal(getShotSyncStatus(st().project, shot).isOutdated, false);
+  } finally {
+    useStudioStore.getState().importProjectJson(beforeProject);
+  }
+});

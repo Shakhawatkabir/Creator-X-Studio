@@ -1,0 +1,55 @@
+# Creator X Studio — Implementation & QA Progress Log
+
+## Phase 01 — Existing Project Audit & Governance Planning (Current)
+- **Date:** 2026-12-09
+- **Status:** Complete (Audit & Planning only; no new application code modified in this phase)
+- **Git Baseline Inspected:**
+  - Branch `main` at commit `06306d2`.
+  - Preserved existing uncommitted working-tree changes (`16` staged files, `4` unstaged files in `src/`, `tests/`, `docs/Creator-X-Studio-System-Blueprint.pdf`).
+- **Baseline Checks Executed:**
+  - `npx.cmd tsc -b --force`: **Passed (0 errors)**
+  - `npm.cmd test`: **26 / 26 passed** (`tests/workflowAndSecurity.test.ts`, duration `35.9s`)
+  - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `3.81s`)
+- **Governance & Planning Artifacts Written:**
+  - `.agents/rules/` (`project-protection.md`, `architecture-rules.md`, `ui-design-system.md`, `coding-standards.md`, `data-integrity.md`, `testing-requirements.md`)
+  - `.agents/workflows/` (`audit-project.md`, `implement-phase.md`, `verify-studio.md`, `integrate-agents.md`, `production-release.md`)
+  - `docs/CREATOR_X_AUDIT.md`
+  - `docs/CREATOR_X_ARCHITECTURE.md`
+  - `docs/CREATOR_X_DATA_FLOW.md`
+  - `docs/CREATOR_X_IMPLEMENTATION_PLAN.md`
+  - `docs/CREATOR_X_TEST_PLAN.md`
+  - `docs/CREATOR_X_PROGRESS.md`
+
+---
+
+## Honest Classification of Current Codebase Capabilities (Verified at Audit)
+
+### A. Fully Working & Verified in Current Codebase
+- **Core Persistence & Media Vault:** Multi-project Zustand persistence (`creator-x-studio-v3`), 30-step Undo/Redo, pipeline snapshots + rollback, IndexedDB media blob vault (`creator-x-media-db`), `.cxstudio` 8-folder binary ZIP export/import, `.fcpxml`/`.edl`/`.cube`/`.srt`/`.csv`/`.md`/`.json` exporters.
+- **Master Project Graph (`projectGraph.ts`):** `SCN-xx`, `SH-xx`, `CHAR-xx`, `CLIP-xx` IDs, automatic Cast look versioning (`lookHistory`) when consumed identity changes, `ShotSyncBadge` (`Auto-Sync` & `Keep vN` pin) across Board, Image, Video, Edit, and Deliver Pre-Flight QC.
+- **Core Idea Lab (`BrainstormPage.tsx`, `flowPipeline.ts`):** Original idea preservation, grammar/typo refiner, 12 templates, 8 workspace tabs, `ProductionMode`, immutable `scriptLocked` + draft branching, `ProductionBlueprint` with runtime reconciliation, upload extractor.
+- **Edit & Audio Foundations:** Multitrack NLE (`V1`, `V2+`, `ST1`, `A1–An`), keyframe/transform/crop/composite/FX inspector, Web Audio live mic recording, procedural WAV SFX/music synthesis, Fairlight WebAudio DSP chain (`EQ`/`Compressor`/`Gate`/`Limiter`), Auto-Duck keyframes, 48kHz WAV bounce, and Canvas/MediaRecorder WebM export (`videoRenderer.ts`).
+- **Security Hygiene:** Zero `VITE_*` secrets in client code; secrets stripped from `localStorage` and `.cxstudio` exports; loopback/SSRF/Bearer-token security on `server/index.mjs`.
+
+### B. Implemented as Partial / Needs Consolidation (Targeted in Phases 02–13)
+- **3-Column Shell Consistency:** Pages `01–05` still have internal `leftOpen` / `rightOpen` sidebars alongside the global `SmartAssetVault` and `AICopilotDrawer`.
+- **Smart Asset Vault (`SmartAssetVault.tsx`):** Custom folders created via `FolderPlus` are stored in `ideaAssetFolders` but not rendered; missing nested `SCN_xx/SH_xx` tree, rename/move/copy, full metadata (size, dimensions, duration, format), missing `mediaId` recovery, and persisted export files.
+- **Cast / Board / Image / Video / Edit / Deliver Gaps:** Cast lacks `Back View` slot & 7 independent trait anchors; Board lacks scene-level CRUD & shot prompt revision history; Video player lacks frame-step/speed/fullscreen/scrub; Edit Source Monitor lacks in/out clip insertion; Deliver `queue` is unpersisted React state and hard-clamps exports to `1920x1080` (blocking true 4K).
+- **Multi-Agent Unification:** `agentOrchestrator.ts` (19 agents / 30 skills) and `useWorkforceStore.ts` (42 skills) are disconnected from `AICopilotDrawer` chat (`runStudioAICommand`).
+
+### C. Simulated / Heuristic Logic Flagged for Replacement
+1. **`ColorScopesCanvas.tsx`:** Draws synthetic sine/Gaussian plots instead of sampling real graded pixels (`getImageData`). *(Target: Phase 10)*
+2. **`ColorMidDeck.tsx` (`handleRunTracker`):** Simulates tracking with a 650ms `setTimeout` adding `+120` frames. *(Target: Phase 10)*
+3. **`promptInheritance.ts` (`validatePairedKeyframes`):** Computes a heuristic `continuityScore` (`45+35+10+10`) instead of VLM inspection or a descriptive readiness checklist. *(Target: Phase 07)*
+4. **`AudioPage.tsx` (initial loudness state):** Defaults `liveIntegratedLufs` to `-14.6` and `liveTruePeak` to `-1.4` prior to audition instead of calculating real project mix loudness. *(Target: Phase 11)*
+
+### D. Backend / Provider-Dependent & Config Gaps
+- **`.env.example` mismatch:** Lists `PORT=3001` instead of `4310` and omits `GEMINI_API_KEY`, `GROQ_API_KEY`, `HUGGINGFACE_TOKEN`, `BRIDGE_SESSION_TOKEN`, `ALLOWED_ORIGINS`, `COMFYUI_DIR`. *(Target: Phase 02)*
+- **External AI / Render Engines:** Cloud LLM (`OPENROUTER_API_KEY` present in `.env.local`), ComfyUI image/video, Ollama, Upscayl-NCNN, Kokoro TTS, and FFmpeg transcode require runtime credentials or local services to execute live jobs.
+- **Browser Visual QA Status:** Not yet executed in this session (prior progress log recorded `DevToolsActivePort` missing in local Chrome profile). Will be checked during Phase 03+ browser verification or flagged if blocked by environment.
+
+---
+
+## Next Action
+1. Review the Phase 01 audit & implementation plan (`CREATOR_X_AUDIT.md`, `CREATOR_X_ARCHITECTURE.md`, `CREATOR_X_DATA_FLOW.md`, `CREATOR_X_IMPLEMENTATION_PLAN.md`, `CREATOR_X_TEST_PLAN.md`).
+2. Confirm whether to create a Git checkpoint commit for the existing staged/unstaged work in the working tree before beginning **Phase 02 (Design System & Config Hygiene)** and **Phase 03 (Unified Shell & Smart Asset Vault)**.

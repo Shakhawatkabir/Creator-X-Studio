@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ShotSyncBadge } from '../components/ui/ShotSyncBadge';
 import {
   ArrowDownToLine,
   ArrowRightFromLine,
@@ -1352,6 +1353,7 @@ export function EditPage() {
                 </span>
                 <ChevronDown className="w-3 h-3 shrink-0 opacity-70" />
               </button>
+              {displayScene && <ShotSyncBadge shot={displayScene} asClip />}
               {timelineMenuOpen && (
                 <div className="absolute top-6 left-1/2 -translate-x-1/2 z-50 w-52 rounded resolve-menu-dropdown p-1.5 space-y-1 text-[10px] shadow-2xl">
                   <div className="px-2 py-1 text-zinc-400 border-b border-[#323232]">
