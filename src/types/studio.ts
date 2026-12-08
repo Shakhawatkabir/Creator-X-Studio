@@ -898,10 +898,83 @@ export interface MediaAssetItem {
   sceneId?: string;
   sceneOrder?: number;
   shotLabel?: string;
+  characterId?: string;
   frameType?: 'first' | 'last' | 'video' | 'cast' | 'audio';
   upscaleStatus?: 'none' | '2x' | '4x';
   versionNo?: number;
   promptMetadata?: string;
+  vaultFolder?: string;
+  customFolderId?: string;
+  sizeBytes?: number;
+  width?: number;
+  height?: number;
+  durationSec?: number;
+  format?: string;
+  status?: 'draft' | 'approved' | 'rejected' | 'outdated';
+  missingBinary?: boolean;
+}
+
+export interface VaultFolderItem {
+  id: string;
+  name: string;
+  parentPath: string;
+  createdAt: string;
+}
+
+export interface CustomExportPreset {
+  id: string;
+  name: string;
+  format: string;
+  codec: string;
+  resolution: string;
+  aspectRatio: '16:9' | '9:16' | '1:1' | '2.39:1';
+  fps: number;
+  exportVideo: boolean;
+  exportAudio: boolean;
+  audioCodec: 'AAC' | 'Linear PCM (WAV)' | 'Opus';
+  audioBitrate: '192' | '320';
+  createdAt: string;
+}
+
+export interface PersistedRenderJob {
+  id: string;
+  fileName: string;
+  preset: string;
+  format: string;
+  codec: string;
+  resolution: string;
+  fps: number;
+  mode: 'single' | 'individual';
+  exportVideo: boolean;
+  exportAudio: boolean;
+  status: 'queued' | 'rendering' | 'paused' | 'done' | 'failed' | 'cancelled';
+  progress: number;
+  etaSec?: number;
+  error?: string;
+  logs?: string[];
+  createdAt: string;
+}
+
+export interface ExportAssetItem {
+  id: string;
+  fileName: string;
+  preset: string;
+  format: string;
+  codec: string;
+  resolution: string;
+  fps: number;
+  folderBucket: 'Drafts' | 'Approved' | 'Final';
+  sizeBytes?: number;
+  durationSec?: number;
+  sourceSequenceVersion?: string;
+  colorVersion?: string;
+  audioVersion?: string;
+  renderDurationMs?: number;
+  status: 'completed' | 'failed';
+  errorLog?: string;
+  mediaId?: string;
+  url?: string;
+  createdAt: string;
 }
 
 export interface AudioClipItem {
@@ -1170,6 +1243,10 @@ export interface StudioProject {
   ideaLab?: IdeaLabWorkspaceState;
   ideaAssetFolders?: IdeaAssetFolder[];
   ideaAssetDocuments?: IdeaAssetDocument[];
+  vaultFolders?: VaultFolderItem[];
+  renderQueue?: PersistedRenderJob[];
+  exportHistory?: ExportAssetItem[];
+  customExportPresets?: CustomExportPreset[];
   archived?: boolean;
   updatedAt: string;
 }

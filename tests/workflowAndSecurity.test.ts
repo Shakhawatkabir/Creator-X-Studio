@@ -1918,3 +1918,133 @@ test('27. Phase 02: .env.example server config hygiene & Design System primitive
     assert.equal(typeof (designMod as Record<string, unknown>)[sym], 'function', `Missing design export: ${sym}`);
   }
 });
+
+test('28. Phase 03: Smart Asset Vault folder CRUD, media routing, move/rename/duplicate & export persistence', () => {
+  const beforeProject = useStudioStore.getState().project;
+  try {
+    const store = useStudioStore.getState();
+
+    // 1. Deterministic Vault folder routing on addMediaAsset
+    const keyframeId = store.addMediaAsset({
+      name: 'kf_01.png',
+      kind: 'image',
+      url: 'blob:http://localhost/kf',
+      mediaId: 'media_kf_01',
+      bin: 'Generated',
+      sceneOrder: 1,
+      shotLabel: 'SH-01',
+      frameType: 'first',
+      sizeBytes: 2048,
+      width: 1920,
+      height: 1080,
+      format: 'PNG',
+    });
+    const vidId = store.addMediaAsset({
+      name: 'clip_02.mp4',
+      kind: 'video',
+      url: '',
+      mediaId: 'media_vid_02',
+      bin: 'Generated',
+      sceneOrder: 1,
+      shotLabel: 'SH-02',
+      frameType: 'video',
+      durationSec: 4,
+    });
+    const sfxId = store.addMediaAsset({
+      name: 'thunder_foley_sfx.wav',
+      kind: 'audio',
+      url: '',
+      mediaId: 'media_sfx_01',
+      bin: 'Uploaded',
+      frameType: 'audio',
+    });
+
+    const lib = useStudioStore.getState().project.mediaLibrary ?? [];
+    assert.equal(lib.find((m) => m.id === keyframeId)?.vaultFolder, '04_Keyframes/SCN_01/SH-01');
+    assert.equal(lib.find((m) => m.id === vidId)?.vaultFolder, '05_Generated_Video/SH-02');
+    assert.equal(lib.find((m) => m.id === sfxId)?.vaultFolder, '06_Audio_Tracks/SFX');
+
+    // 2. Folder create, rename remapping, and non-destructive delete
+    const folderId = useStudioStore.getState().createVaultFolder('LookDev', '04_Keyframes');
+    useStudioStore.getState().updateMediaAsset(keyframeId, {
+      vaultFolder: '04_Keyframes/LookDev',
+      customFolderId: folderId,
+      status: 'approved',
+    });
+    useStudioStore.getState().renameVaultFolder(folderId, 'HeroShots');
+    const renamedAsset = (useStudioStore.getState().project.mediaLibrary ?? []).find(
+      (m) => m.id === keyframeId
+    );
+    assert.equal(renamedAsset?.vaultFolder, '04_Keyframes/HeroShots');
+    assert.equal(renamedAsset?.status, 'approved');
+
+    // Duplicate & Rename
+    const copyId = useStudioStore.getState().duplicateMediaAsset(keyframeId, '07_Final_Exports/Drafts');
+    assert.ok(copyId);
+    useStudioStore.getState().updateMediaAsset(copyId, { name: 'kf_01_master_copy.png' });
+    const copyAsset = (useStudioStore.getState().project.mediaLibrary ?? []).find((m) => m.id === copyId);
+    assert.equal(copyAsset?.name, 'kf_01_master_copy.png');
+    assert.equal(copyAsset?.vaultFolder, '07_Final_Exports/Drafts');
+
+    // Delete folder safely preserves asset by moving it back to parent path
+    useStudioStore.getState().deleteVaultFolder(folderId);
+    const preserved = (useStudioStore.getState().project.mediaLibrary ?? []).find(
+      (m) => m.id === keyframeId
+    );
+    assert.equal(preserved?.vaultFolder, '04_Keyframes');
+
+    // 3. Export history, render queue, and custom export presets survive sanitization safely
+    useStudioStore.getState().addExportAsset({
+      fileName: 'master_4k.webm',
+      preset: 'Cinema 4K WebM',
+      format: 'WebM',
+      codec: 'VP9',
+      resolution: '3840x2160',
+      fps: 24,
+      folderBucket: 'Final',
+      sizeBytes: 1234567,
+      status: 'completed',
+      mediaId: 'media_exp_01',
+      url: 'blob:http://localhost/exp01',
+    });
+    useStudioStore.getState().setRenderQueue([
+      {
+        id: 'job_1',
+        fileName: 'reel.webm',
+        preset: '1080p',
+        format: 'WebM',
+        codec: 'VP9',
+        resolution: '1920x1080',
+        fps: 24,
+        mode: 'single',
+        exportVideo: true,
+        exportAudio: true,
+        status: 'queued',
+        progress: 0,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    const presetId = useStudioStore.getState().addCustomExportPreset({
+      name: 'Studio 4K Master',
+      format: 'WebM',
+      codec: 'VP9',
+      resolution: '3840x2160',
+      aspectRatio: '16:9',
+      fps: 24,
+      exportVideo: true,
+      exportAudio: true,
+      audioCodec: 'Opus',
+      audioBitrate: '320',
+    });
+    assert.ok(presetId);
+
+    const sanitized = sanitizeProjectForStorage(useStudioStore.getState().project);
+    assert.equal(sanitized.renderQueue?.length, 1);
+    assert.equal(sanitized.customExportPresets?.length, 1);
+    assert.equal(sanitized.exportHistory?.length, 1);
+    assert.equal(sanitized.exportHistory?.[0]?.mediaId, 'media_exp_01');
+    assert.equal(sanitized.exportHistory?.[0]?.url, undefined);
+  } finally {
+    useStudioStore.getState().importProjectJson(beforeProject);
+  }
+});

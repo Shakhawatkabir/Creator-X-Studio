@@ -26,8 +26,10 @@ import type {
   ColorGradeSettings,
   ColorStillItem,
   CustomAgentConfig,
+  CustomExportPreset,
   CustomLutItem,
   EngineSettings,
+  ExportAssetItem,
   FrameVersionItem,
   GenerationTaskItem,
   IdeaAssetDocument,
@@ -35,6 +37,8 @@ import type {
   IdeaLabWorkspaceState,
   IdeaPromptVersion,
   MediaAssetItem,
+  PersistedRenderJob,
+  VaultFolderItem,
   OptionalAssetSkipRecord,
   OverlayClipItem,
   PipelineSnapshot,
@@ -575,6 +579,17 @@ export function sanitizeProjectForStorage(proj: StudioProject): StudioProject {
         ...m,
         url: stripVolatileOrBase64Url(m.url) || '',
       })),
+    vaultFolders: proj.vaultFolders ?? [],
+    renderQueue: proj.renderQueue ?? [],
+    customExportPresets: proj.customExportPresets ?? [],
+    exportHistory: (proj.exportHistory ?? [])
+      .filter((ex) =>
+        Boolean(ex.mediaId || stripVolatileOrBase64Url(ex.url) || ex.status === 'failed')
+      )
+      .map((ex) => ({
+        ...ex,
+        url: ex.url ? stripVolatileOrBase64Url(ex.url) || undefined : undefined,
+      })),
   };
 }
 
@@ -870,9 +885,21 @@ interface StudioState {
   addMarker: (sec: number, label?: string, color?: TimelineMarker['color']) => void;
   deleteMarker: (id: string) => void;
 
-  // Global Media Asset Pool
-  addMediaAsset: (asset: Omit<MediaAssetItem, 'id' | 'createdAt'>) => void;
+  // Global Media Asset Pool & Smart Asset Vault
+  addMediaAsset: (asset: Omit<MediaAssetItem, 'id' | 'createdAt'>) => string;
+  updateMediaAsset: (id: string, patch: Partial<MediaAssetItem>) => void;
+  duplicateMediaAsset: (id: string, targetFolder?: string) => string | null;
   deleteMediaAsset: (id: string) => void;
+  createVaultFolder: (name: string, parentPath?: string) => string;
+  renameVaultFolder: (id: string, name: string) => void;
+  deleteVaultFolder: (id: string) => void;
+
+  // Export & Deliver Persistence
+  addExportAsset: (item: Omit<ExportAssetItem, 'id' | 'createdAt'>) => string;
+  updateExportAsset: (id: string, patch: Partial<ExportAssetItem>) => void;
+  setRenderQueue: (queue: PersistedRenderJob[]) => void;
+  addCustomExportPreset: (preset: Omit<CustomExportPreset, 'id' | 'createdAt'>) => string;
+  deleteCustomExportPreset: (id: string) => void;
 
   // Color Stills
   addColorStill: (name: string, previewUrl?: string) => void;
@@ -2120,10 +2147,63 @@ export const useStudioStore = create<StudioState>()(
           };
         }),
 
-      addMediaAsset: (asset) =>
+      addMediaAsset: (asset) => {
+        const resolveDefaultVaultFolder = (): string => {
+          if (asset.vaultFolder && asset.vaultFolder.trim()) {
+            return asset.vaultFolder.trim();
+          }
+          const sceneSeg =
+            typeof asset.sceneOrder === 'number' && asset.sceneOrder > 0
+              ? `SCN_${String(asset.sceneOrder).padStart(2, '0')}`
+              : '';
+          const shotSeg = asset.shotLabel
+            ? asset.shotLabel.trim().replace(/[^a-zA-Z0-9_-]/g, '_')
+            : '';
+
+          if (asset.frameType === 'cast' || asset.characterId) {
+            return '02_Cast';
+          }
+          if (asset.frameType === 'video' || asset.kind === 'video') {
+            if (shotSeg) return `05_Generated_Video/${shotSeg}`;
+            if (sceneSeg) return `05_Generated_Video/${sceneSeg}`;
+            return '05_Generated_Video';
+          }
+          if (asset.frameType === 'audio' || asset.kind === 'audio') {
+            const meta = `${asset.name} ${asset.promptMetadata ?? ''}`.toLowerCase();
+            if (/(?:^|[^a-z])(dialogue|dialog|line|adr)(?:[^a-z]|$)/.test(meta))
+              return '06_Audio_Tracks/Dialogue';
+            if (/(?:^|[^a-z])(voiceover|voice-over|narration|vo)(?:[^a-z]|$)/.test(meta))
+              return '06_Audio_Tracks/Voiceover';
+            if (/(?:^|[^a-z])(sfx|foley|effect|impact|whoosh)(?:[^a-z]|$)/.test(meta))
+              return '06_Audio_Tracks/SFX';
+            if (/(?:^|[^a-z])(ambience|ambient|atmo|room tone)(?:[^a-z]|$)/.test(meta))
+              return '06_Audio_Tracks/Ambience';
+            if (/(?:^|[^a-z])(music|score|theme|ost)(?:[^a-z]|$)/.test(meta))
+              return '06_Audio_Tracks/Music';
+            return '06_Audio_Tracks';
+          }
+          if (asset.frameType === 'first' || asset.frameType === 'last') {
+            if (sceneSeg && shotSeg) return `04_Keyframes/${sceneSeg}/${shotSeg}`;
+            if (sceneSeg) return `04_Keyframes/${sceneSeg}`;
+            if (shotSeg) return `04_Keyframes/${shotSeg}`;
+            return '04_Keyframes';
+          }
+          if (sceneSeg) {
+            return `03_Storyboards/${sceneSeg}`;
+          }
+          return '01_Ideas';
+        };
+
+        const id = uid('media');
         set((state) => {
           const existing = state.project.mediaLibrary ?? [];
-          const item: MediaAssetItem = { ...asset, id: uid('media'), createdAt: nowIso() };
+          const item: MediaAssetItem = {
+            ...asset,
+            id,
+            createdAt: nowIso(),
+            vaultFolder: resolveDefaultVaultFolder(),
+            status: asset.status ?? 'draft',
+          };
           const updated = {
             ...state.project,
             mediaLibrary: [item, ...existing],
@@ -2135,13 +2215,245 @@ export const useStudioStore = create<StudioState>()(
             project: updated,
             projects: syncProjectList(state.projects, updated),
           };
+        });
+        return id;
+      },
+
+      updateMediaAsset: (id, patch) =>
+        set((state) => {
+          const existing = state.project.mediaLibrary ?? [];
+          if (!existing.some((m) => m.id === id)) return state;
+          const updated = {
+            ...state.project,
+            mediaLibrary: existing.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
         }),
+
+      duplicateMediaAsset: (id, targetFolder) => {
+        let createdId: string | null = null;
+        set((state) => {
+          const existing = state.project.mediaLibrary ?? [];
+          const source = existing.find((m) => m.id === id);
+          if (!source) return state;
+          createdId = uid('media');
+          const copy: MediaAssetItem = {
+            ...source,
+            id: createdId,
+            name: `${source.name} (Copy)`,
+            vaultFolder: targetFolder ?? source.vaultFolder,
+            createdAt: nowIso(),
+          };
+          const updated = {
+            ...state.project,
+            mediaLibrary: [copy, ...existing],
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return createdId;
+      },
 
       deleteMediaAsset: (id) =>
         set((state) => {
           const updated = {
             ...state.project,
             mediaLibrary: (state.project.mediaLibrary ?? []).filter((m) => m.id !== id),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      createVaultFolder: (name, parentPath = '') => {
+        const cleanName = (name.trim() || 'New Folder').replace(/[\\/]/g, '-');
+        const cleanParent = parentPath.trim().replace(/^\/+|\/+$/g, '');
+        const id = uid('vfolder');
+        set((state) => {
+          const existing = state.project.vaultFolders ?? [];
+          const folder: VaultFolderItem = {
+            id,
+            name: cleanName,
+            parentPath: cleanParent,
+            createdAt: nowIso(),
+          };
+          const updated = {
+            ...state.project,
+            vaultFolders: [...existing, folder],
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return id;
+      },
+
+      renameVaultFolder: (id, name) =>
+        set((state) => {
+          const cleanName = (name.trim() || 'Untitled Folder').replace(/[\\/]/g, '-');
+          const existing = state.project.vaultFolders ?? [];
+          const target = existing.find((f) => f.id === id);
+          if (!target) return state;
+          const oldPath = target.parentPath ? `${target.parentPath}/${target.name}` : target.name;
+          const newPath = target.parentPath ? `${target.parentPath}/${cleanName}` : cleanName;
+          const remapPath = (path?: string) => {
+            if (!path) return path;
+            if (path === oldPath) return newPath;
+            if (path.startsWith(`${oldPath}/`)) return `${newPath}${path.slice(oldPath.length)}`;
+            return path;
+          };
+          const updated = {
+            ...state.project,
+            vaultFolders: existing.map((f) =>
+              f.id === id
+                ? { ...f, name: cleanName }
+                : { ...f, parentPath: remapPath(f.parentPath) ?? f.parentPath }
+            ),
+            mediaLibrary: (state.project.mediaLibrary ?? []).map((m) => ({
+              ...m,
+              vaultFolder: remapPath(m.vaultFolder),
+            })),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      deleteVaultFolder: (id) =>
+        set((state) => {
+          const existing = state.project.vaultFolders ?? [];
+          const target = existing.find((f) => f.id === id);
+          if (!target) return state;
+          const fullPath = target.parentPath ? `${target.parentPath}/${target.name}` : target.name;
+          const updated = {
+            ...state.project,
+            vaultFolders: existing.filter(
+              (f) => f.id !== id && f.parentPath !== fullPath && !f.parentPath.startsWith(`${fullPath}/`)
+            ),
+            mediaLibrary: (state.project.mediaLibrary ?? []).map((m) => {
+              if (
+                m.customFolderId === id ||
+                m.vaultFolder === fullPath ||
+                m.vaultFolder?.startsWith(`${fullPath}/`)
+              ) {
+                return {
+                  ...m,
+                  customFolderId: undefined,
+                  vaultFolder: target.parentPath || '01_Ideas',
+                };
+              }
+              return m;
+            }),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      addExportAsset: (item) => {
+        const id = uid('export');
+        set((state) => {
+          const existing = state.project.exportHistory ?? [];
+          const entry: ExportAssetItem = {
+            ...item,
+            id,
+            createdAt: nowIso(),
+          };
+          const updated = {
+            ...state.project,
+            exportHistory: [entry, ...existing],
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return id;
+      },
+
+      updateExportAsset: (id, patch) =>
+        set((state) => {
+          const existing = state.project.exportHistory ?? [];
+          if (!existing.some((e) => e.id === id)) return state;
+          const updated = {
+            ...state.project,
+            exportHistory: existing.map((e) => (e.id === id ? { ...e, ...patch } : e)),
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      setRenderQueue: (queue) =>
+        set((state) => {
+          const updated = {
+            ...state.project,
+            renderQueue: queue,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      addCustomExportPreset: (preset) => {
+        const id = uid('preset');
+        set((state) => {
+          const existing = state.project.customExportPresets ?? [];
+          const entry: CustomExportPreset = {
+            ...preset,
+            id,
+            createdAt: nowIso(),
+          };
+          const updated = {
+            ...state.project,
+            customExportPresets: [...existing, entry],
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return id;
+      },
+
+      deleteCustomExportPreset: (id) =>
+        set((state) => {
+          const updated = {
+            ...state.project,
+            customExportPresets: (state.project.customExportPresets ?? []).filter((p) => p.id !== id),
             updatedAt: nowIso(),
           };
           return {
@@ -4265,7 +4577,12 @@ export const useStudioStore = create<StudioState>()(
               ),
             })),
             mediaLibrary: (p.mediaLibrary ?? []).map((m) =>
-              m.mediaId && urlMap[m.mediaId] ? { ...m, url: urlMap[m.mediaId] } : m
+              m.mediaId && urlMap[m.mediaId]
+                ? { ...m, url: urlMap[m.mediaId], missingBinary: false }
+                : m
+            ),
+            exportHistory: (p.exportHistory ?? []).map((ex) =>
+              ex.mediaId && urlMap[ex.mediaId] ? { ...ex, url: urlMap[ex.mediaId] } : ex
             ),
           });
           const nextProject = hydrateProj(state.project);

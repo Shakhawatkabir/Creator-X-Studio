@@ -97,7 +97,7 @@ export function VideoStudioPage() {
     handoffToPage,
   } = useStudioStore();
 
-  const [leftOpen, setLeftOpen] = useState(true);
+  const [leftOpen, setLeftOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(true);
   const [leftWidth, setLeftWidth] = useState(260);
   const [rightWidth, setRightWidth] = useState(336);

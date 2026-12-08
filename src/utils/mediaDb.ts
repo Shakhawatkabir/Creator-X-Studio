@@ -148,6 +148,49 @@ export async function persistImageSourceToVault(
   return { mediaId: undefined, url: trimmed };
 }
 
+export async function inspectMediaRecord(mediaId: string): Promise<{
+  exists: boolean;
+  sizeBytes?: number;
+  mime?: string;
+  name?: string;
+  createdAt?: string;
+}> {
+  if (!mediaId) return { exists: false };
+  try {
+    const db = await openMediaDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).get(mediaId);
+      req.onsuccess = () => {
+        const rec = req.result as StoredMediaRecord | undefined;
+        if (!rec) {
+          resolve({ exists: false });
+          return;
+        }
+        resolve({
+          exists: true,
+          sizeBytes: rec.size || rec.blob?.size || 0,
+          mime: rec.mime,
+          name: rec.name,
+          createdAt: rec.createdAt,
+        });
+      };
+      req.onerror = () => resolve({ exists: false });
+    });
+  } catch {
+    return { exists: false };
+  }
+}
+
+export async function findMissingMediaIds(mediaIds: string[]): Promise<string[]> {
+  const unique = Array.from(new Set(mediaIds.filter(Boolean)));
+  if (unique.length === 0) return [];
+  const checks = await Promise.all(
+    unique.map(async (id) => ({ id, info: await inspectMediaRecord(id) }))
+  );
+  return checks.filter((c) => !c.info.exists).map((c) => c.id);
+}
+
 export async function loadMediaBlob(mediaId: string): Promise<Blob | null> {
   try {
     const db = await openMediaDb();

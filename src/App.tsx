@@ -97,9 +97,13 @@ export function App() {
   const [prefTab, setPrefTab] = useState<'system' | 'user'>('system');
   const [prefSection, setPrefSection] = useState<string | undefined>(undefined);
   const [commandOpen, setCommandOpen] = useState(false);
-  const [aiChatOpen, setAiChatOpen] = useState(true);
+  const [aiChatOpen, setAiChatOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
+  );
   const [aiDrawerWidth, setAiDrawerWidth] = useState(300);
-  const [vaultOpen, setVaultOpen] = useState(true);
+  const [vaultOpen, setVaultOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
   const [vaultWidth, setVaultWidth] = useState(260);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -124,6 +128,23 @@ export function App() {
     setAiDrawerWidth(300);
     setVaultWidth(260);
   };
+
+  // Auto-collapse global drawers when crossing below narrow viewport breakpoints
+  useEffect(() => {
+    let lastWidth = window.innerWidth;
+    const onResize = () => {
+      const nextWidth = window.innerWidth;
+      if (lastWidth >= 1280 && nextWidth < 1280) {
+        setAiChatOpen(false);
+      }
+      if (lastWidth >= 1024 && nextWidth < 1024) {
+        setVaultOpen(false);
+      }
+      lastWidth = nextWidth;
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   // Project-scoped URL hash sync + browser Back/Forward deep-link support (Spec Section 2.1 & 2.7)
   useEffect(() => {
@@ -273,6 +294,9 @@ export function App() {
       }
       for (const m of proj.mediaLibrary ?? []) {
         if (m.mediaId && !m.url) neededIds.add(m.mediaId);
+      }
+      for (const ex of proj.exportHistory ?? []) {
+        if (ex.mediaId && !ex.url) neededIds.add(ex.mediaId);
       }
     };
 

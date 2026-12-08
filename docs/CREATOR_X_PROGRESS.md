@@ -68,3 +68,23 @@
   - `npm.cmd test`: **27 / 27 passed** (`35.95s`)
   - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `5.07s`)
 - **Next:** Phase 03 — Unified Global Shell & Smart Asset Vault upgrade.
+
+---
+
+## Phase 03 — Unified Global Shell, Sync Bar & Smart Asset Vault
+- **Date:** 2026-12-09
+- **Status:** Implemented & Verified (automated suite green; browser visual QA blocked by Chrome `DevToolsActivePort` missing)
+- **Implemented:**
+  - Extended `src/types/studio.ts` (`MediaAssetItem` metadata/folder/status/health fields, `VaultFolderItem`, `CustomExportPreset`, `PersistedRenderJob`, `ExportAssetItem`) and `src/utils/mediaDb.ts` (`inspectMediaRecord`, `findMissingMediaIds`).
+  - Upgraded `src/store/useStudioStore.ts` (`resolveDefaultVaultFolder` deterministic routing for `01_Ideas`–`07_Final_Exports`, `updateMediaAsset`, `duplicateMediaAsset`, `createVaultFolder`/`renameVaultFolder`/`deleteVaultFolder`, `addExportAsset`/`updateExportAsset`/`setRenderQueue`/`addCustomExportPreset`/`deleteCustomExportPreset`, `sanitizeProjectForStorage` volatile URL stripping, and `hydrateProjectMediaUrls` export history hydration).
+  - Upgraded `src/App.tsx` (`exportHistory` IndexedDB hydration and `<1280px` / `<1024px` responsive drawer auto-collapse while keeping manual toggle access).
+  - Upgraded `src/components/layout/GlobalSyncVersionBar.tsx` with active Scene/Shot dropdown selector (`SCN-xx · SH-xx`) synced to `selectedSceneId` and real Notifications Center popover (`saveError`, failed `generationTasks`, pending `wfApprovals`, `outdatedStages`, missing media warnings).
+  - Rebuilt `src/components/layout/SmartAssetVault.tsx` with canonical 7-folder hierarchy (`01_Ideas` through `07_Final_Exports`), `SCN_xx` / `SH_xx` / Audio / Export sub-grouping, IndexedDB binary persistence on upload (`saveMediaBlob` + dimension/duration/format probing), subfolder creation/rename/delete, internal drag-and-drop moves, copy/duplicate, Scene & Status filters, right-click `StudioContextMenu`, missing-binary audit + relink workflow, and inline metadata Inspector.
+  - Set secondary `leftOpen` default to `false` on `CharacterPage`, `StoryboardPage`, `ImageStudioPage`, and `VideoStudioPage` (retaining `PanelLeft` toggle) so global `SmartAssetVault` never collides with duplicate internal sidebars.
+  - Added Test 28 in `tests/workflowAndSecurity.test.ts`.
+- **Verification Results:**
+  - `npx.cmd tsc -b --force`: **0 errors**
+  - `npm.cmd test`: **28 / 28 passed** (`35.90s`)
+  - `npm.cmd run build`: **Succeeded** (`vite build` -> `dist/` in `4.17s`)
+  - **Browser QA (`http://localhost:5173/`):** **BLOCKED** — `browser` subagent reported `Could not find DevToolsActivePort for chrome at C:\Users\mdsha\AppData\Local\Google\Chrome\User Data\DevToolsActivePort` (`chrome://inspect/#remote-debugging` not enabled). Zero browser runtime checks or screenshots completed; logged without fabrication.
+- **Next:** Phase 04 — Studio 01 Idea Workspace Upgrade.
