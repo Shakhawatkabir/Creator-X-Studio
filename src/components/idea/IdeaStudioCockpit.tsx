@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { shotGraphId } from '../../services/projectGraph';
-import type { CreativeBrief } from '../../types/studio';
+import type { CreativeBrief, StudioProject } from '../../types/studio';
 
 interface IdeaStudioCockpitProps {
   buildingPipeline: boolean;
@@ -21,6 +21,20 @@ interface IdeaStudioCockpitProps {
   onOpenTab: (tab: 'idea' | 'board' | 'blueprint' | 'brief' | 'story' | 'script' | 'vision' | 'breakdown' | 'outline') => void;
   onNotify: (msg: string) => void;
 }
+
+const ASPECT_OPTIONS: StudioProject['aspectRatio'][] = ['16:9', '9:16', '1:1', '2.39:1'];
+const QUICK_DURATIONS = [30, 60, 90, 120, 180];
+const QUICK_GENRES = [
+  'Cinematic Realism',
+  'Sci-Fi Noir',
+  'Feature Movie',
+  'Documentary',
+  '3D Animated Film',
+  'Commercial Ad',
+  'Music Video',
+  'Social Reel / Shorts',
+];
+const QUICK_TONES = ['Cinematic', 'Atmospheric', 'Emotional', 'Gritty', 'Upbeat'];
 
 export function IdeaStudioCockpit({
   buildingPipeline,
@@ -40,6 +54,7 @@ export function IdeaStudioCockpit({
   } = useStudioStore();
 
   const [activeSceneIdx, setActiveSceneIdx] = useState(0);
+  const [narrativeView, setNarrativeView] = useState<'script' | 'premise'>('script');
   const treatmentInputRef = useRef<HTMLInputElement | null>(null);
 
   const brief: CreativeBrief = useMemo(
@@ -59,7 +74,7 @@ export function IdeaStudioCockpit({
   );
 
   const scenePlans = project.productionBlueprint?.scenePlans ?? [];
-  const activeScenePlan = scenePlans[activeSceneIdx];
+  const activeScenePlan = scenePlans[activeSceneIdx] ?? null;
   const activeShot =
     project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0];
 
@@ -98,6 +113,19 @@ export function IdeaStudioCockpit({
     onNotify('Ready for a new concept (previous draft saved in Version History).');
   };
 
+  const toggleQuickTone = (tone: string) => {
+    const exists = brief.toneTags.includes(tone);
+    const next = exists
+      ? brief.toneTags.filter((t) => t !== tone)
+      : [...brief.toneTags.slice(-2), tone];
+    updateProjectMeta({
+      creativeBrief: {
+        ...brief,
+        toneTags: next.length > 0 ? next : ['Cinematic'],
+      },
+    });
+  };
+
   const handleApproveAndSendAllToBoard = () => {
     const res = syncPipelineAcrossPages('idea');
     setStageApproval(
@@ -111,101 +139,100 @@ export function IdeaStudioCockpit({
     );
   };
 
-  const formatDurationLabel = (sec: number) => {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return m > 0 ? `${m} min ${s}s` : `${s}s`;
-  };
+  const promptWords = project.ideaNotes.trim() ? project.ideaNotes.trim().split(/\s+/).length : 0;
 
   return (
-    <div className="h-full flex flex-col min-h-0 bg-[#0D0D10] overflow-y-auto p-4 space-y-3">
-      {/* Compact Scene Context + Quick Concept Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/[0.06]">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-[11px] font-mono text-[#F04B5B] shrink-0">
-            {activeScenePlan ? `SCN-${String(activeScenePlan.order).padStart(2, '0')}` : 'SCN-01'}
-          </span>
-          <h2 className="text-[14px] font-semibold text-white truncate">
-            {activeScenePlan ? activeScenePlan.title : 'Concept & Script Formulation'}
-          </h2>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleNewConcept}
-            className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>New Concept</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => treatmentInputRef.current?.click()}
-            className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>Import Treatment</span>
-          </button>
-          <input
-            ref={treatmentInputRef}
-            type="file"
-            accept=".txt,.md,.fountain"
-            onChange={(e) => {
-              void handleImportTreatment(e.target.files?.[0]);
-              e.target.value = '';
-            }}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              const res = syncPipelineAcrossPages('idea');
-              onNotify(`Synced assets (+${res.syncedCharacters} cast, ${res.syncedScenes} shots).`);
-            }}
-            className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />
-            <span>Sync Assets</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 3-Column Prompt -> Script -> Shot Breakdown Cockpit */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-        {/* Column 1: Core Story & Script Prompt (Crimson Focus Card) */}
+    <div className="h-full flex flex-col min-h-0 bg-[#0D0D10] overflow-y-auto p-4">
+      {/* Clean 3-Column Prompt -> Narrative -> Shot Breakdown Workspace */}
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Column 1: Core Story & Prompt + Inline Production Specs */}
         <section className="lg:col-span-4 flex flex-col gap-3 min-h-0">
-          <div className="flex-1 flex flex-col rounded-xl bg-[#131317] border border-[#F04B5B]/70 shadow-[0_0_0_1px_rgba(240,75,91,0.18)] p-3.5 space-y-2.5 min-h-[260px]">
-            <div>
-              <div className="text-[13px] font-semibold text-white">Core Story &amp; Script Prompt</div>
-              <div className="text-[10.5px] text-zinc-400">
-                Active input and conception from your prompt
+          <div className="flex-1 flex flex-col rounded-2xl bg-[#131318] border border-[#F04B5B]/60 shadow-[0_0_24px_-12px_rgba(240,75,91,0.45)] p-4 space-y-3 min-h-[260px]">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-[13.5px] font-semibold text-white tracking-tight">
+                  Core Story &amp; Script Prompt
+                </div>
+                <div className="text-[11px] text-zinc-400">
+                  Describe your film concept, characters &amp; visual mood
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleNewConcept}
+                  title="Clear prompt & start fresh (saves backup)"
+                  className="h-6 px-2 rounded-md bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-[10.5px] text-zinc-300 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>New</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => treatmentInputRef.current?.click()}
+                  title="Import .txt, .md, or .fountain treatment"
+                  className="h-6 px-2 rounded-md bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-[10.5px] text-zinc-300 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Upload className="w-3 h-3" />
+                  <span>Import</span>
+                </button>
+                <input
+                  ref={treatmentInputRef}
+                  type="file"
+                  accept=".txt,.md,.fountain"
+                  onChange={(e) => {
+                    void handleImportTreatment(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
               </div>
             </div>
+
             <textarea
               value={project.ideaNotes}
               onChange={(e) => updateProjectMeta({ ideaNotes: e.target.value })}
-              placeholder="Write your visual story concept, setting, protagonist conflict, atmosphere, camera mood, and pacing..."
-              className="flex-1 w-full min-h-[170px] p-3 rounded-lg bg-[#0B0B0E] border border-white/[0.08] text-[12.5px] leading-relaxed text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-[#F04B5B] resize-none select-text"
+              placeholder="Write your visual story idea, hero conflict, setting, lighting mood, and pacing..."
+              className="flex-1 w-full min-h-[160px] p-3 rounded-xl bg-[#09090C] border border-white/[0.08] text-[13px] leading-relaxed text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-[#F04B5B] resize-none select-text"
             />
-            <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500">
-              <span>{project.ideaNotes.trim() ? `${project.ideaNotes.trim().split(/\s+/).length} words` : 'Empty draft'}</span>
-              <span>Aspect {project.aspectRatio}</span>
+
+            <div className="flex items-center justify-between text-[10.5px] font-mono text-zinc-500">
+              <span>{promptWords > 0 ? `${promptWords} words` : 'Empty prompt'}</span>
+              <span>{project.aspectRatio} · {brief.targetDurationSec}s</span>
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#131317] border border-[#27272E] p-3.5 space-y-3">
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
-              <div className="flex items-center justify-between gap-1 col-span-2">
-                <span className="text-zinc-400">Genre:</span>
-                <input
-                  value={project.genre}
-                  onChange={(e) => updateProjectMeta({ genre: e.target.value })}
-                  className="bg-transparent text-right font-medium text-zinc-100 focus:outline-none border-b border-transparent focus:border-[#F04B5B] w-44"
-                />
-              </div>
-              <div className="flex items-center justify-between gap-1 col-span-2">
-                <span className="text-zinc-400">Structure:</span>
+          {/* Interactive Compact Style, Aspect & Duration Controls */}
+          <div className="rounded-2xl bg-[#131318] border border-[#272730] p-3.5 space-y-3">
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="space-y-1">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                  Genre
+                </span>
+                <select
+                  value={QUICK_GENRES.includes(project.genre) ? project.genre : '__custom__'}
+                  onChange={(e) => {
+                    if (e.target.value !== '__custom__') {
+                      updateProjectMeta({ genre: e.target.value });
+                    }
+                  }}
+                  className="w-full h-7 px-2 rounded-lg bg-[#09090C] border border-white/10 text-[11px] text-zinc-100 focus:outline-none focus:border-[#F04B5B]"
+                >
+                  {!QUICK_GENRES.includes(project.genre) && (
+                    <option value="__custom__">{project.genre || 'Custom'}</option>
+                  )}
+                  {QUICK_GENRES.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                  Structure
+                </span>
                 <select
                   value={brief.narrativeStructure ?? 'three-act'}
                   onChange={(e) =>
@@ -216,33 +243,93 @@ export function IdeaStudioCockpit({
                       },
                     })
                   }
-                  className="bg-[#0B0B0E] border border-white/10 rounded px-2 py-0.5 text-zinc-200 text-[11px]"
+                  className="w-full h-7 px-2 rounded-lg bg-[#09090C] border border-white/10 text-[11px] text-zinc-100 focus:outline-none focus:border-[#F04B5B]"
                 >
                   <option value="three-act">Three-Act</option>
                   <option value="heros-journey">Hero&apos;s Journey</option>
                   <option value="commercial-hook">Commercial Hook</option>
                   <option value="documentary-arc">Documentary Arc</option>
                 </select>
-              </div>
-              <div className="flex items-center justify-between gap-1 col-span-2">
-                <span className="text-zinc-400">Tone:</span>
-                <span className="text-zinc-200 font-medium truncate max-w-[190px]">
-                  {brief.toneTags.join(', ') || 'Cinematic'}
+              </label>
+            </div>
+
+            {/* Aspect Ratio & Duration Quick Chips */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                  Frame
                 </span>
+                <div className="flex items-center gap-1">
+                  {ASPECT_OPTIONS.map((ratio) => (
+                    <button
+                      key={ratio}
+                      type="button"
+                      onClick={() => updateProjectMeta({ aspectRatio: ratio })}
+                      className={`h-6 px-2 rounded-md text-[10px] font-mono border transition-colors cursor-pointer ${
+                        project.aspectRatio === ratio
+                          ? 'border-[#F04B5B] bg-[#F04B5B]/20 text-white'
+                          : 'border-white/10 bg-[#09090C] text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {ratio}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="flex items-center justify-between gap-1 col-span-2">
-                <span className="text-zinc-400">Est. Duration:</span>
-                <span className="text-zinc-200 font-mono">
-                  {formatDurationLabel(brief.targetDurationSec)}
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                  Length
                 </span>
+                <div className="flex items-center gap-1">
+                  {QUICK_DURATIONS.map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() =>
+                        updateProjectMeta({
+                          creativeBrief: { ...brief, targetDurationSec: sec },
+                        })
+                      }
+                      className={`h-6 px-2 rounded-md text-[10px] font-mono border transition-colors cursor-pointer ${
+                        brief.targetDurationSec === sec
+                          ? 'border-[#F04B5B] bg-[#F04B5B]/20 text-white'
+                          : 'border-white/10 bg-[#09090C] text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {sec >= 60 ? `${sec / 60}m` : `${sec}s`}
+                    </button>
+                  ))}
+                </div>
               </div>
+            </div>
+
+            {/* Quick Tone Chips */}
+            <div className="flex flex-wrap items-center gap-1">
+              {QUICK_TONES.map((tone) => {
+                const active = brief.toneTags.includes(tone);
+                return (
+                  <button
+                    key={tone}
+                    type="button"
+                    onClick={() => toggleQuickTone(tone)}
+                    className={`h-5 px-2 rounded-full text-[10px] border transition-colors cursor-pointer ${
+                      active
+                        ? 'border-[#F04B5B]/60 bg-[#F04B5B]/15 text-[#FCA5A5]'
+                        : 'border-white/10 bg-[#09090C] text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {tone}
+                  </button>
+                );
+              })}
             </div>
 
             <button
               type="button"
               onClick={() => void onGenerateFullPipeline()}
               disabled={buildingPipeline}
-              className="w-full h-11 px-4 rounded-xl bg-gradient-to-r from-[#F04B5B] to-[#DC2626] hover:from-[#F45A69] hover:to-[#E12D2D] text-white font-semibold text-[12.5px] shadow-[0_6px_22px_-6px_rgba(240,75,91,0.7)] inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="w-full h-10 px-4 rounded-xl bg-gradient-to-r from-[#F04B5B] to-[#DC2626] hover:from-[#F45A69] hover:to-[#E12D2D] text-white font-semibold text-[12px] shadow-[0_8px_22px_-8px_rgba(240,75,91,0.75)] inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {buildingPipeline ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -250,123 +337,198 @@ export function IdeaStudioCockpit({
                 <Sparkles className="w-4 h-4" />
               )}
               <span>
-                {buildingPipeline ? 'Building Storyboard & Shots...' : 'Generate Full Storyboard & Shot Breakdown'}
+                {buildingPipeline
+                  ? 'Building Storyboard & Shots...'
+                  : 'Generate Full Storyboard & Shot Breakdown'}
               </span>
             </button>
           </div>
         </section>
 
-        {/* Column 2: AI Generated Narrative & Script */}
-        <section className="lg:col-span-4 flex flex-col rounded-xl bg-[#131317] border border-[#27272E] p-3.5 space-y-3 min-h-[340px]">
-          <div className="flex items-start justify-between gap-2">
+        {/* Column 2: Narrative & Script Output + Detected Characters */}
+        <section className="lg:col-span-4 flex flex-col rounded-2xl bg-[#131318] border border-[#272730] p-4 space-y-3 min-h-[340px]">
+          <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="text-[13px] font-semibold text-white">AI Generated Narrative &amp; Script</div>
-              <div className="text-[10.5px] text-zinc-400">Scene Timeline Progress</div>
-            </div>
-            <button
-              type="button"
-              onClick={() => onOpenTab('script')}
-              className="h-6 px-2 rounded bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[10px] text-zinc-200 cursor-pointer"
-            >
-              Full Editor
-            </button>
-          </div>
-
-          {/* Scene Timeline Progress Segmented Bar */}
-          <div className="grid grid-cols-5 gap-1.5">
-            {(scenePlans.length > 0
-              ? scenePlans.slice(0, 5)
-              : [{ id: 's1', order: 1, title: 'Scene 1' }]
-            ).map((sp, idx) => (
-              <button
-                key={sp.id}
-                type="button"
-                onClick={() => setActiveSceneIdx(idx)}
-                title={sp.title}
-                className={`h-1.5 rounded-full transition-colors cursor-pointer ${
-                  idx === activeSceneIdx
-                    ? 'bg-[#F04B5B]'
-                    : idx < activeSceneIdx
-                      ? 'bg-zinc-400'
-                      : 'bg-zinc-700 hover:bg-zinc-600'
-                }`}
-              />
-            ))}
-          </div>
-
-          {/* Formatted Screenplay / Narrative Preview */}
-          <div className="flex-1 min-h-0 overflow-y-auto rounded-lg bg-[#0B0B0E] border border-white/[0.06] p-3.5 font-mono text-[11.5px] leading-relaxed text-zinc-200 whitespace-pre-wrap select-text">
-            {scriptPreviewText.trim() ? (
-              scriptPreviewText
-            ) : (
-              <span className="text-zinc-500 font-sans">
-                No narrative or screenplay generated yet. Enter your prompt on the left and click{' '}
-                <strong className="text-zinc-300">Generate Full Storyboard &amp; Shot Breakdown</strong>, or open the{' '}
-                <strong className="text-zinc-300">Script</strong> tab to write directly.
-              </span>
-            )}
-          </div>
-
-          {/* Key Characters Identified */}
-          <div className="pt-1 border-t border-white/[0.06] space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11.5px] font-semibold text-white flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5 text-[#F04B5B]" />
-                <span>Key Characters Identified ({project.characters.length})</span>
-              </span>
-            </div>
-            {project.characters.length === 0 ? (
-              <div className="text-[10.5px] text-zinc-500">
-                Characters will appear here after script breakdown or Cast creation.
+              <div className="text-[13.5px] font-semibold text-white tracking-tight">
+                AI Generated Narrative &amp; Script
               </div>
-            ) : (
-              <ul className="space-y-1 text-[11px] text-zinc-300 max-h-24 overflow-y-auto">
-                {project.characters.slice(0, 5).map((ch) => (
-                  <li key={ch.id} className="flex items-center gap-1.5 truncate">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#F04B5B] shrink-0" />
-                    <span className="font-medium text-white truncate">{ch.name}</span>
-                    {ch.role && <span className="text-zinc-400 truncate">({ch.role})</span>}
-                  </li>
+              <div className="text-[11px] text-zinc-400">
+                {scenePlans.length > 0
+                  ? `${scenePlans.length} scenes mapped`
+                  : 'Screenplay & premise overview'}
+              </div>
+            </div>
+            <div className="flex items-center gap-1 bg-[#09090C] border border-white/10 rounded-lg p-0.5">
+              <button
+                type="button"
+                onClick={() => setNarrativeView('script')}
+                className={`h-6 px-2 rounded-md text-[10px] font-medium cursor-pointer ${
+                  narrativeView === 'script'
+                    ? 'bg-white/[0.12] text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                Script
+              </button>
+              <button
+                type="button"
+                onClick={() => setNarrativeView('premise')}
+                className={`h-6 px-2 rounded-md text-[10px] font-medium cursor-pointer ${
+                  narrativeView === 'premise'
+                    ? 'bg-white/[0.12] text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                Logline
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenTab('script')}
+                title="Open Full Screenplay Editor"
+                className="h-6 px-2 rounded-md text-[10px] text-[#FCA5A5] hover:bg-white/[0.06] cursor-pointer"
+              >
+                Editor
+              </button>
+            </div>
+          </div>
+
+          {/* Interactive Scene Selector Strip */}
+          {scenePlans.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-5 gap-1.5">
+                {scenePlans.slice(0, 5).map((sp, idx) => (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    onClick={() => setActiveSceneIdx(idx)}
+                    title={sp.title}
+                    className={`h-1.5 rounded-full transition-colors cursor-pointer ${
+                      idx === activeSceneIdx
+                        ? 'bg-[#F04B5B]'
+                        : idx < activeSceneIdx
+                          ? 'bg-zinc-400'
+                          : 'bg-zinc-700 hover:bg-zinc-600'
+                    }`}
+                  />
                 ))}
-              </ul>
-            )}
+              </div>
+              {activeScenePlan && (
+                <div className="px-2.5 py-1.5 rounded-lg bg-[#09090C] border border-white/[0.07] flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-zinc-200 font-medium truncate">
+                    <span className="text-[#F04B5B] font-mono mr-1.5">
+                      SCN-{String(activeScenePlan.order).padStart(2, '0')}
+                    </span>
+                    {activeScenePlan.title}
+                  </span>
+                  <span className="text-zinc-500 font-mono text-[10px] shrink-0">
+                    {activeScenePlan.location ? `${activeScenePlan.location} · ` : ''}
+                    {activeScenePlan.durationSec}s
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {narrativeView === 'premise' ? (
+            <div className="flex-1 flex flex-col gap-2 min-h-0">
+              <label className="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                Project Title &amp; Logline
+              </label>
+              <input
+                value={project.title}
+                onChange={(e) => updateProjectMeta({ title: e.target.value })}
+                placeholder="Project Title"
+                className="h-8 px-2.5 rounded-lg bg-[#09090C] border border-white/[0.08] text-[12px] font-semibold text-white focus:outline-none focus:border-[#F04B5B]"
+              />
+              <textarea
+                value={project.logline}
+                onChange={(e) => updateProjectMeta({ logline: e.target.value })}
+                placeholder="One-sentence dramatic hook / logline..."
+                className="flex-1 w-full min-h-[120px] p-3 rounded-xl bg-[#09090C] border border-white/[0.08] text-[12.5px] leading-relaxed text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:border-[#F04B5B] resize-none select-text"
+              />
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 overflow-y-auto rounded-xl bg-[#09090C] border border-white/[0.06] p-3.5 font-mono text-[11.5px] leading-relaxed text-zinc-200 whitespace-pre-wrap select-text">
+              {scriptPreviewText.trim() ? (
+                scriptPreviewText
+              ) : (
+                <span className="text-zinc-500 font-sans leading-relaxed block">
+                  No script generated yet. Write your story idea on the left and click{' '}
+                  <strong className="text-zinc-300">
+                    Generate Full Storyboard &amp; Shot Breakdown
+                  </strong>
+                  .
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Key Characters Strip */}
+          <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto">
+              <Users className="w-3.5 h-3.5 text-[#F04B5B] shrink-0" />
+              {project.characters.length === 0 ? (
+                <span className="text-[11px] text-zinc-500 truncate">No cast detected yet</span>
+              ) : (
+                project.characters.slice(0, 4).map((ch) => (
+                  <span
+                    key={ch.id}
+                    className="px-2 py-0.5 rounded-full bg-[#1C1C22] border border-white/10 text-[10.5px] text-zinc-200 shrink-0"
+                  >
+                    {ch.name}
+                  </span>
+                ))
+              )}
+            </div>
             <button
               type="button"
               onClick={() => handoffToPage('characters', 'Review & lock character bible from Idea Studio.')}
-              className="h-7 px-2.5 rounded-md bg-[#1B1B21] hover:bg-[#25252E] border border-[#2F2F38] text-[10.5px] text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-7 px-2.5 rounded-lg bg-[#1B1B21] hover:bg-[#25252E] border border-[#2F2F38] text-[10.5px] text-zinc-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
             >
-              <span>Send to Cast Page</span>
+              <span>Cast</span>
               <ArrowRight className="w-3 h-3" />
             </button>
           </div>
         </section>
 
         {/* Column 3: AI Shot Breakdown */}
-        <section className="lg:col-span-4 flex flex-col rounded-xl bg-[#131317] border border-[#27272E] p-3.5 space-y-2.5 min-h-[340px]">
+        <section className="lg:col-span-4 flex flex-col rounded-2xl bg-[#131318] border border-[#272730] p-4 space-y-3 min-h-[340px]">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="text-[13px] font-semibold text-white">AI Shot Breakdown</div>
-              <div className="text-[10.5px] text-zinc-400">
-                ({project.scenes.length} Shots Generated)
+              <div className="text-[13.5px] font-semibold text-white tracking-tight">
+                AI Shot Breakdown
+              </div>
+              <div className="text-[11px] text-zinc-400">
+                {project.scenes.length} {project.scenes.length === 1 ? 'shot' : 'shots'} ready
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => onOpenTab('vision')}
-              className="h-6 px-2 rounded bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[10px] text-zinc-200 cursor-pointer"
-            >
-              Shot List
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => void onGenerateFullPipeline()}
+                disabled={buildingPipeline}
+                title="Regenerate Shot Sequence"
+                className="h-7 w-7 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/10 text-zinc-300 inline-flex items-center justify-center cursor-pointer disabled:opacity-40"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${buildingPipeline ? 'animate-spin' : ''}`} />
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenTab('vision')}
+                className="h-7 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/10 text-[10.5px] text-zinc-200 cursor-pointer"
+              >
+                Shot List
+              </button>
+            </div>
           </div>
 
-          {/* Scrollable Shot Cards */}
           <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
             {project.scenes.length === 0 ? (
-              <div className="p-6 rounded-lg bg-[#0B0B0E] border border-dashed border-white/10 text-center space-y-1.5">
-                <Film className="w-6 h-6 text-zinc-500 mx-auto" />
-                <div className="text-[12px] text-zinc-300 font-medium">No shots generated yet</div>
-                <p className="text-[10.5px] text-zinc-500">
-                  Run Generate Full Storyboard &amp; Shot Breakdown to populate shots.
+              <div className="h-full min-h-[200px] p-6 rounded-xl bg-[#09090C] border border-dashed border-white/10 flex flex-col items-center justify-center text-center space-y-2">
+                <Film className="w-6 h-6 text-zinc-500" />
+                <div className="text-[12px] text-zinc-300 font-medium">No shots planned yet</div>
+                <p className="text-[11px] text-zinc-500 max-w-[230px]">
+                  Your generated scenes and camera framing cards will appear here.
                 </p>
               </div>
             ) : (
@@ -379,12 +541,12 @@ export function IdeaStudioCockpit({
                     onClick={() => setSelectedSceneId(sc.id)}
                     className={`p-2.5 rounded-xl border transition-colors cursor-pointer space-y-2 ${
                       selected
-                        ? 'bg-[#171418] border-[#F04B5B] shadow-[0_0_0_1px_rgba(240,75,91,0.2)]'
-                        : 'bg-[#0E0E12] border-[#26262E] hover:border-[#3A3A44]'
+                        ? 'bg-[#191418] border-[#F04B5B] shadow-[0_0_0_1px_rgba(240,75,91,0.2)]'
+                        : 'bg-[#09090C] border-[#25252E] hover:border-[#3A3A46]'
                     }`}
                   >
                     <div className="flex items-start gap-2.5">
-                      <div className="w-20 h-12 rounded-md overflow-hidden bg-[#18181E] border border-white/10 shrink-0 flex items-center justify-center">
+                      <div className="w-20 h-12 rounded-lg overflow-hidden bg-[#15151B] border border-white/10 shrink-0 flex items-center justify-center">
                         {thumb ? (
                           <img src={thumb} alt={sc.title} className="w-full h-full object-cover" />
                         ) : (
@@ -392,19 +554,22 @@ export function IdeaStudioCockpit({
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="text-[11.5px] font-semibold text-white truncate">
-                          {shotGraphId(sc)}: {sc.title}
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[11.5px] font-semibold text-white truncate">
+                            {shotGraphId(sc)} · {sc.title}
+                          </span>
+                          <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                            {sc.durationSec}s
+                          </span>
                         </div>
                         <p className="text-[10.5px] text-zinc-400 line-clamp-2 mt-0.5">
                           {sc.subjectAction || sc.description || 'Planned visual shot'}
                         </p>
-                        <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                          <span className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10 text-[9.5px] font-mono text-zinc-300">
+                        <div className="flex items-center gap-1.5 mt-1 text-[9.5px] text-zinc-400">
+                          <span className="px-1.5 py-0.5 rounded bg-white/[0.05] border border-white/10 font-mono">
                             {project.aspectRatio}
                           </span>
-                          <span className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10 text-[9.5px] text-zinc-300">
-                            {sc.shotType || 'Shot'}
-                          </span>
+                          <span className="truncate">{sc.shotType || sc.cameraMove || 'Shot'}</span>
                         </div>
                       </div>
                     </div>
@@ -416,9 +581,10 @@ export function IdeaStudioCockpit({
                           setSelectedSceneId(sc.id);
                           handoffToPage('storyboard', `Inspecting ${shotGraphId(sc)} (${sc.title}) on Storyboard.`);
                         }}
-                        className="w-full h-7 rounded-md bg-[#F04B5B] hover:bg-[#DC2626] text-white text-[11px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="w-full h-7 rounded-lg bg-[#F04B5B] hover:bg-[#DC2626] text-white text-[11px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <span>Send to Board / Storyboard</span>
+                        <span>Open Shot on Storyboard</span>
+                        <ArrowRight className="w-3 h-3" />
                       </button>
                     )}
                   </div>
@@ -427,24 +593,15 @@ export function IdeaStudioCockpit({
             )}
           </div>
 
-          {/* Sticky Bottom Actions */}
-          <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
+          <div className="pt-2 border-t border-white/[0.06]">
             <button
               type="button"
               onClick={handleApproveAndSendAllToBoard}
-              className="w-full h-8 px-3 rounded-lg bg-[#1A1A20] hover:bg-emerald-500/20 border border-[#2D2D36] hover:border-emerald-500/40 text-[11.5px] font-medium text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              disabled={project.scenes.length === 0}
+              className="w-full h-9 px-3 rounded-xl bg-[#1A1A22] hover:bg-emerald-500/20 border border-[#2E2E38] hover:border-emerald-500/45 text-[12px] font-medium text-white inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
             >
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
               <span>Approve &amp; Send All to Board</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void onGenerateFullPipeline()}
-              disabled={buildingPipeline}
-              className="w-full h-8 px-3 rounded-lg bg-[#141418] hover:bg-[#1E1E24] border border-[#282830] text-[11px] font-medium text-zinc-300 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3 h-3 ${buildingPipeline ? 'animate-spin' : ''}`} />
-              <span>Regenerate Shot Sequence</span>
             </button>
           </div>
         </section>
