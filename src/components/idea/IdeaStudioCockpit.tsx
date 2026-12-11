@@ -118,16 +118,15 @@ export function IdeaStudioCockpit({
   };
 
   return (
-    <div className="h-full flex flex-col min-h-0 bg-[#0D0D10] overflow-y-auto p-4 space-y-3.5">
-      {/* Studio Sub-Header matching Mockup #1 */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2 border-b border-white/[0.06]">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
-            <span className="text-[#F04B5B] font-semibold">&quot;IDEA&quot;</span>
-            <span>Prompt to Script &amp; Shot Breakdown Studio</span>
-          </div>
-          <h2 className="text-[15px] font-semibold text-white truncate mt-0.5">
-            Idea Studio — {activeScenePlan ? `SCN-${String(activeScenePlan.order).padStart(2, '0')}: ${activeScenePlan.title}` : 'SCN-01: Concept & Script Formulation'}
+    <div className="h-full flex flex-col min-h-0 bg-[#0D0D10] overflow-y-auto p-4 space-y-3">
+      {/* Compact Scene Context + Quick Concept Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/[0.06]">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[11px] font-mono text-[#F04B5B] shrink-0">
+            {activeScenePlan ? `SCN-${String(activeScenePlan.order).padStart(2, '0')}` : 'SCN-01'}
+          </span>
+          <h2 className="text-[14px] font-semibold text-white truncate">
+            {activeScenePlan ? activeScenePlan.title : 'Concept & Script Formulation'}
           </h2>
         </div>
 
@@ -135,7 +134,7 @@ export function IdeaStudioCockpit({
           <button
             type="button"
             onClick={handleNewConcept}
-            className="h-8 px-3 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11.5px] font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>New Concept</span>
@@ -143,7 +142,7 @@ export function IdeaStudioCockpit({
           <button
             type="button"
             onClick={() => treatmentInputRef.current?.click()}
-            className="h-8 px-3 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11.5px] font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>Import Treatment</span>
@@ -162,12 +161,12 @@ export function IdeaStudioCockpit({
             type="button"
             onClick={() => {
               const res = syncPipelineAcrossPages('idea');
-              onNotify(`Generated & synced assets (+${res.syncedCharacters} cast, ${res.syncedScenes} shots).`);
+              onNotify(`Synced assets (+${res.syncedCharacters} cast, ${res.syncedScenes} shots).`);
             }}
-            className="h-8 px-3 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11.5px] font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />
-            <span>Generate to Assets</span>
+            <span>Sync Assets</span>
           </button>
         </div>
       </div>

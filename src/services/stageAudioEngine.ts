@@ -46,13 +46,15 @@ export async function generateStageVoiceover(params: {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: cleanText,
-          voice: params.voiceProfile || 'default',
+          voice: params.voiceProfile || 'af_bella',
+          speed: params.speakingRate ?? 1.0,
           rate: Math.max(-5, Math.min(5, Math.round(((params.speakingRate ?? 1) - 1) * 8))),
         }),
       });
       if (res.ok) {
         const blob = await res.blob();
         if (blob.size > 44) {
+          const modelHdr = res.headers.get('X-Model-Used') || 'Local Bridge Kokoro/System TTS';
           const { mediaId, objectUrl } = await saveMediaBlob(blob, `vo_${Date.now()}.wav`);
           const arr = await blob.arrayBuffer();
           const ctx = new AudioContext();
@@ -64,7 +66,7 @@ export async function generateStageVoiceover(params: {
               mediaId,
               waveformPeaks: peaks,
               durationSec: Number(decoded.duration.toFixed(2)),
-              modelUsed: 'Local Bridge Neural/System TTS',
+              modelUsed: modelHdr,
             };
           } finally {
             await ctx.close().catch(() => {});
@@ -136,9 +138,53 @@ export async function generateStageMusicTrack(params: {
   bpm?: number;
   durationSec?: number;
   intensity?: 'low' | 'medium' | 'high';
+  settings?: EngineSettings;
+  bridgeOnline?: boolean;
+  onStatus?: (msg: string) => void;
 }): Promise<GeneratedAudioResult> {
   const dur = Math.max(3, Math.min(30, params.durationSec ?? 10));
   const bpm = Math.max(60, Math.min(170, params.bpm ?? 95));
+
+  // 1. Try Local GPU Music Diffusion via ComfyUI ACE-Step 3.5B
+  if (params.bridgeOnline && params.settings?.localBridgeUrl) {
+    params.onStatus?.('Rendering Local GPU Music via ACE-Step...');
+    try {
+      const res = await bridgeFetch(params.settings.localBridgeUrl, '/api/audio/music', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          comfyUiUrl: params.settings.comfyUiUrl,
+          prompt: `${params.prompt}, ${bpm} bpm, ${params.intensity || 'medium'} intensity, cinematic instrumental score`,
+          durationSec: dur,
+        }),
+      });
+      if (res.ok) {
+        const blob = await res.blob();
+        if (blob.size > 128) {
+          const modelHdr = res.headers.get('X-Model-Used') || 'ComfyUI ACE-Step 3.5B (Local GPU)';
+          const ext = blob.type.includes('flac') ? 'flac' : 'wav';
+          const { mediaId, objectUrl } = await saveMediaBlob(blob, `music_gpu_${Date.now()}.${ext}`);
+          const arr = await blob.arrayBuffer();
+          const ctx = new AudioContext();
+          try {
+            const decoded = await ctx.decodeAudioData(arr);
+            return {
+              audioUrl: objectUrl,
+              mediaId,
+              waveformPeaks: extractPeaksFromAudioBuffer(decoded, 48),
+              durationSec: Number(decoded.duration.toFixed(2)),
+              modelUsed: modelHdr,
+            };
+          } finally {
+            await ctx.close().catch(() => {});
+          }
+        }
+      }
+    } catch {
+      // fall through cleanly to WebAudio underscore synth
+    }
+  }
+
   const sampleRate = getPreferredAudioSampleRate();
   const offline = new OfflineAudioContext(2, Math.floor(dur * sampleRate), sampleRate);
 
@@ -220,7 +266,49 @@ export async function generateStageMusicTrack(params: {
 export async function generateStageSfxTrack(params: {
   cue: string;
   durationSec?: number;
+  settings?: EngineSettings;
+  bridgeOnline?: boolean;
+  onStatus?: (msg: string) => void;
 }): Promise<GeneratedAudioResult> {
+  // 1. Try Local GPU Diffusion SFX via AudioLDM (Intel Arc XPU)
+  if (params.bridgeOnline && params.settings?.localBridgeUrl) {
+    params.onStatus?.('Synthesizing Local GPU SFX via AudioLDM...');
+    try {
+      const res = await bridgeFetch(params.settings.localBridgeUrl, '/api/audio/sfx', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: params.cue,
+          duration: Math.max(1.5, Math.min(10, params.durationSec ?? 3.0)),
+          steps: 20,
+        }),
+      });
+      if (res.ok) {
+        const blob = await res.blob();
+        if (blob.size > 128) {
+          const modelHdr = res.headers.get('X-Model-Used') || 'AudioLDM SFX (Local GPU)';
+          const { mediaId, objectUrl } = await saveMediaBlob(blob, `sfx_gpu_${Date.now()}.wav`);
+          const arr = await blob.arrayBuffer();
+          const ctx = new AudioContext();
+          try {
+            const decoded = await ctx.decodeAudioData(arr);
+            return {
+              audioUrl: objectUrl,
+              mediaId,
+              waveformPeaks: extractPeaksFromAudioBuffer(decoded, 48),
+              durationSec: Number(decoded.duration.toFixed(2)),
+              modelUsed: modelHdr,
+            };
+          } finally {
+            await ctx.close().catch(() => {});
+          }
+        }
+      }
+    } catch {
+      // fall through cleanly to procedural Web Audio SFX generator
+    }
+  }
+
   const lower = params.cue.toLowerCase();
   let preset: SfxPresetId = 'whoosh';
   if (/rain|water|storm|wind|ambien|city|hum/.test(lower)) preset = 'rain';

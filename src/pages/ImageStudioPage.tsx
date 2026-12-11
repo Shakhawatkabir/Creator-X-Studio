@@ -839,68 +839,8 @@ export function ImageStudioPage() {
 
         {/* CENTER IMAGE VIEWER + NON-DESTRUCTIVE VERSION HISTORY */}
         <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0D0D10] overflow-hidden">
-          {/* Mockup #5 IMAGE Sub-Header */}
-          <div className="shrink-0 border-b border-white/[0.06] bg-[#101012] px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
-                <span className="text-[#F04B5B] font-semibold">IMAGE</span>
-                <span>Keyframe Generation Studio</span>
-              </div>
-              <div className="text-[14px] font-semibold text-white truncate">
-                Image Studio — Keyframe Generation{' '}
-                {selectedScene && (
-                  <span className="text-zinc-400 font-mono text-[11px] ml-1">
-                    // SH-{String(selectedScene.order).padStart(2, '0')}: {selectedScene.title}
-                  </span>
-                )}
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => void handleGenerateActiveSlot()}
-                disabled={!selectedScene || generating}
-                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
-              >
-                <Plus className="w-3 h-3" />
-                <span>New Keyframe</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleGenerateBothFrames()}
-                disabled={!selectedScene || generating}
-                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
-              >
-                <Sparkles className="w-3 h-3 text-[#F04B5B]" />
-                <span>Batch Generate</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const res = useStudioStore.getState().syncPipelineAcrossPages('image');
-                  flash(`Synced Storyboard & Cast refs (+${res.syncedCharacters} cast, ${res.syncedScenes} shots).`);
-                }}
-                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
-              >
-                <RefreshCw className="w-3 h-3" />
-                <span>Sync from Storyboard</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setStageApproval('images', true, 'Keyframes reviewed & pushed to Video Studio.');
-                  handoffToPage('video', `Keyframes ready for ${selectedScene?.title || 'scene'} motion generation.`);
-                }}
-                className="h-7 px-3 rounded-lg bg-[#18181D] hover:bg-[#F04B5B] border border-[#2E2E36] hover:border-[#F04B5B] text-[11px] font-medium text-white inline-flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <span>Send to Video Page</span>
-                <ArrowRight className="w-3 h-3" />
-              </button>
-            </div>
-          </div>
-
           {/* Canvas Toolbar */}
-          <div className="h-10 shrink-0 border-b border-[#292929] bg-[#141418] px-4 flex items-center justify-between gap-2">
+          <div className="min-h-[42px] py-1 shrink-0 border-b border-[#292929] bg-[#141418] px-4 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <button
                 onClick={() => {
@@ -952,10 +892,30 @@ export function ImageStudioPage() {
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handleGenerateBothFrames()}
+                disabled={!selectedScene || generating}
+                className="h-7 px-2.5 rounded bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              >
+                <Sparkles className="w-3 h-3 text-[#F04B5B]" />
+                <span>Batch A+B</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const res = useStudioStore.getState().syncPipelineAcrossPages('image');
+                  flash(`Synced Storyboard & Cast refs (+${res.syncedCharacters} cast, ${res.syncedScenes} shots).`);
+                }}
+                className="h-7 px-2.5 rounded bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Sync Storyboard</span>
+              </button>
               <button
                 onClick={() => uploadInputRef.current?.click()}
-                className="h-7 px-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[11px] text-[#F4F4F5] inline-flex items-center gap-1"
+                className="h-7 px-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[11px] text-[#F4F4F5] inline-flex items-center gap-1 cursor-pointer"
               >
                 <Upload className="w-3 h-3 text-[#A1A1AA]" />
                 Upload

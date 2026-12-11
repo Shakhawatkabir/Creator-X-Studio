@@ -661,7 +661,21 @@ function pickComfyCheckpoint(checkpoints, requestedModel, explicitCheckpoint) {
     const m = checkpoints.find((c) => c.toLowerCase().includes('ltx'));
     if (m) return m;
   }
-  return checkpoints[0];
+  return checkpoints.find((c) => !/ltx|wan|ace[_-]?step/i.test(c)) || checkpoints[0];
+}
+
+function pickComfyVideoCheckpoint(checkpoints, requestedModel) {
+  if (!checkpoints.length) return null;
+  const reqLower = String(requestedModel || '').toLowerCase();
+  if (reqLower.includes('ltx')) {
+    const m = checkpoints.find((c) => c.toLowerCase().includes('ltx'));
+    if (m) return m;
+  }
+  if (reqLower.includes('wan')) {
+    const wan = checkpoints.find((c) => c.toLowerCase().includes('wan'));
+    if (wan) return wan;
+  }
+  return checkpoints.find((c) => /ltx|wan/i.test(c)) || null;
 }
 
 async function uploadImageToComfy(comfyUiUrl, imageSource, prefix = 'creatorx_ref') {
@@ -872,9 +886,12 @@ async function runComfyVideoWorkflow({
   }
 
   const checkpoints = await discoverComfyCheckpoints(comfyUiUrl);
-  const ckptName = pickComfyCheckpoint(checkpoints, model);
+  const ckptName = pickComfyVideoCheckpoint(checkpoints, model);
   if (!ckptName) {
-    throw new HttpError(503, 'No video checkpoint (.safetensors) found in ComfyUI.');
+    throw new HttpError(
+      503,
+      'No video checkpoint (ltx-video-2b-v0.9.5.safetensors or Wan 2.1) found in ComfyUI models/checkpoints.'
+    );
   }
 
   const safeFps = [24, 30, 60].includes(Number(fps)) ? Number(fps) : 24;
@@ -895,22 +912,53 @@ async function runComfyVideoWorkflow({
     endImgName = await uploadImageToComfy(comfyUiUrl, endFrameSource, 'vid_end');
   }
 
+  const isLtxSelected =
+    String(model || '').toLowerCase().includes('ltx') || ckptName.toLowerCase().includes('ltx');
+  const t5Choices = objectInfo?.CLIPLoader?.input?.required?.clip_name?.[0];
+  const t5Name = Array.isArray(t5Choices)
+    ? t5Choices.find((c) => /t5xxl.*scaled|t5xxl/i.test(String(c))) || null
+    : null;
+  const preferLtx = isLtxSelected && hasLtx && Boolean(t5Name);
+  const effectiveCfg = preferLtx
+    ? motionIntensity === 'high'
+      ? 4.2
+      : motionIntensity === 'low'
+        ? 2.8
+        : 3.5
+    : cfg;
+
   const workflow = {
     '1': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: ckptName } },
-    '2': { class_type: 'CLIPTextEncode', inputs: { text: prompt || 'cinematic motion', clip: ['1', 1] } },
-    '3': {
-      class_type: 'CLIPTextEncode',
+  };
+
+  let clipNodeRef = ['1', 1];
+  if (preferLtx && t5Name) {
+    workflow['12'] = {
+      class_type: 'CLIPLoader',
       inputs: {
-        text: negativePrompt || 'flicker, morphing, distorted limbs, static, low quality',
-        clip: ['1', 1],
+        clip_name: t5Name,
+        type: 'ltxv',
+        device: 'cpu',
       },
+    };
+    clipNodeRef = ['12', 0];
+  }
+
+  workflow['2'] = {
+    class_type: 'CLIPTextEncode',
+    inputs: { text: prompt || 'cinematic motion', clip: clipNodeRef },
+  };
+  workflow['3'] = {
+    class_type: 'CLIPTextEncode',
+    inputs: {
+      text: negativePrompt || 'flicker, morphing, distorted limbs, static, low quality',
+      clip: clipNodeRef,
     },
   };
 
   let positiveLink = ['2', 0];
   let negativeLink = ['3', 0];
   let latentLink = ['4', 0];
-  const preferLtx = String(model || '').toLowerCase().includes('ltx') && hasLtx;
 
   if (!preferLtx && startImgName && endImgName && hasWanFirstLast) {
     workflow['10'] = { class_type: 'LoadImage', inputs: { image: startImgName } };
@@ -951,31 +999,41 @@ async function runComfyVideoWorkflow({
     negativeLink = ['4', 1];
     latentLink = ['4', 2];
   } else {
-    // LTX-Video T2V / I2V graph
-    workflow['4'] =
-      startImgName && objectInfo?.LTXVImgToVideo
-        ? {
-            class_type: 'LTXVImgToVideo',
-            inputs: {
-              positive: ['2', 0],
-              negative: ['3', 0],
-              vae: ['1', 2],
-              image: ['10', 0],
-              width: safeW,
-              height: safeH,
-              length: frameCount,
-              batch_size: 1,
-            },
-          }
-        : {
-            class_type: 'EmptyLTXVLatentVideo',
-            inputs: { width: safeW, height: safeH, length: frameCount, batch_size: 1 },
-          };
+    // LTX-Video T2V / I2V graph with LTXVConditioning
+    workflow['14'] = {
+      class_type: 'LTXVConditioning',
+      inputs: {
+        positive: ['2', 0],
+        negative: ['3', 0],
+        frame_rate: safeFps,
+      },
+    };
+    positiveLink = ['14', 0];
+    negativeLink = ['14', 1];
     if (startImgName && objectInfo?.LTXVImgToVideo) {
       workflow['10'] = { class_type: 'LoadImage', inputs: { image: startImgName } };
+      workflow['4'] = {
+        class_type: 'LTXVImgToVideo',
+        inputs: {
+          positive: ['14', 0],
+          negative: ['14', 1],
+          vae: ['1', 2],
+          image: ['10', 0],
+          width: safeW,
+          height: safeH,
+          length: frameCount,
+          batch_size: 1,
+          strength: 1.0,
+        },
+      };
       positiveLink = ['4', 0];
       negativeLink = ['4', 1];
       latentLink = ['4', 2];
+    } else {
+      workflow['4'] = {
+        class_type: 'EmptyLTXVLatentVideo',
+        inputs: { width: safeW, height: safeH, length: frameCount, batch_size: 1 },
+      };
     }
   }
 
@@ -984,7 +1042,7 @@ async function runComfyVideoWorkflow({
     inputs: {
       seed: numericSeed,
       steps: 24,
-      cfg,
+      cfg: effectiveCfg,
       sampler_name: 'euler',
       scheduler: 'normal',
       denoise: 1.0,
@@ -999,6 +1057,7 @@ async function runComfyVideoWorkflow({
     inputs: { samples: ['5', 0], vae: ['1', 2] },
   };
 
+  const hasBuiltinSaveVideo = Boolean(objectInfo?.CreateVideo && objectInfo?.SaveVideo);
   if (hasVhsCombine) {
     workflow['7'] = {
       class_type: 'VHS_VideoCombine',
@@ -1009,6 +1068,23 @@ async function runComfyVideoWorkflow({
         format: 'video/webm',
         save_output: true,
         images: ['6', 0],
+      },
+    };
+  } else if (hasBuiltinSaveVideo) {
+    workflow['15'] = {
+      class_type: 'CreateVideo',
+      inputs: {
+        images: ['6', 0],
+        fps: safeFps,
+      },
+    };
+    workflow['7'] = {
+      class_type: 'SaveVideo',
+      inputs: {
+        video: ['15', 0],
+        filename_prefix: 'video/CreatorXVideo',
+        format: 'auto',
+        codec: 'auto',
       },
     };
   } else {
@@ -1036,7 +1112,7 @@ async function runComfyVideoWorkflow({
   const { prompt_id: promptId } = await queueRes.json();
   if (!promptId) throw new HttpError(502, 'ComfyUI did not return video prompt_id');
 
-  const deadline = Date.now() + 240_000;
+  const deadline = Date.now() + 300_000;
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 1200));
     const histRes = await fetch(`${comfyUiUrl}/history/${promptId}`);
@@ -1052,7 +1128,16 @@ async function runComfyVideoWorkflow({
       const viewRes = await fetch(viewUrl);
       if (!viewRes.ok) throw new HttpError(502, 'Failed to download ComfyUI output video');
       const buf = Buffer.from(await viewRes.arrayBuffer());
-      const contentType = viewRes.headers.get('content-type') || 'video/webm';
+      const fname = String(item.filename || '').toLowerCase();
+      const rawCt = viewRes.headers.get('content-type') || '';
+      const contentType =
+        rawCt && !rawCt.includes('octet-stream')
+          ? rawCt
+          : fname.endsWith('.mp4')
+            ? 'video/mp4'
+            : fname.endsWith('.webp')
+              ? 'image/webp'
+              : 'video/webm';
       return {
         buffer: buf,
         contentType,
@@ -1060,7 +1145,121 @@ async function runComfyVideoWorkflow({
       };
     }
   }
-  throw new HttpError(504, 'ComfyUI video generation timed out after 240s');
+  throw new HttpError(504, 'ComfyUI video generation timed out after 300s');
+}
+
+async function runComfyMusicWorkflow({
+  comfyUiUrl,
+  prompt,
+  lyrics = '[instrumental]',
+  durationSec = 10,
+  seed,
+}) {
+  const objRes = await fetch(`${comfyUiUrl}/object_info`);
+  if (!objRes.ok) {
+    throw new HttpError(503, 'Unable to inspect ComfyUI music nodes');
+  }
+  const objectInfo = await objRes.json();
+  if (!objectInfo?.TextEncodeAceStepAudio || !objectInfo?.EmptyAceStepLatentAudio || !objectInfo?.SaveAudio) {
+    throw new HttpError(501, 'ComfyUI is missing ACE-Step or SaveAudio nodes.');
+  }
+  const checkpoints = await discoverComfyCheckpoints(comfyUiUrl);
+  const aceCkpt = checkpoints.find((c) => /ace[_-]?step/i.test(c));
+  if (!aceCkpt) {
+    throw new HttpError(503, 'ACE-Step checkpoint (ace_step_v1_3.5b.safetensors) is not installed in ComfyUI.');
+  }
+
+  const safeDur = Math.max(4, Math.min(45, Number(durationSec) || 10));
+  const numericSeed = Number(seed) || Math.floor(Math.random() * 1_000_000);
+  const workflow = {
+    '1': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: aceCkpt } },
+    '2': {
+      class_type: 'TextEncodeAceStepAudio',
+      inputs: {
+        clip: ['1', 1],
+        tags: String(prompt || 'cinematic orchestral synth underscore, crisp studio mix'),
+        lyrics: String(lyrics || '[instrumental]'),
+        lyrics_strength: 0.99,
+      },
+    },
+    '3': {
+      class_type: 'TextEncodeAceStepAudio',
+      inputs: {
+        clip: ['1', 1],
+        tags: '',
+        lyrics: '',
+        lyrics_strength: 0.99,
+      },
+    },
+    '4': {
+      class_type: 'EmptyAceStepLatentAudio',
+      inputs: { seconds: safeDur, batch_size: 1 },
+    },
+    '5': {
+      class_type: 'KSampler',
+      inputs: {
+        seed: numericSeed,
+        steps: 28,
+        cfg: 5.0,
+        sampler_name: 'euler',
+        scheduler: 'simple',
+        denoise: 1.0,
+        model: ['1', 0],
+        positive: ['2', 0],
+        negative: ['3', 0],
+        latent_image: ['4', 0],
+      },
+    },
+    '6': {
+      class_type: 'VAEDecodeAudio',
+      inputs: { samples: ['5', 0], vae: ['1', 2] },
+    },
+    '7': {
+      class_type: 'SaveAudio',
+      inputs: {
+        audio: ['6', 0],
+        filename_prefix: 'audio/CreatorXMusic',
+      },
+    },
+  };
+
+  const queueRes = await fetch(`${comfyUiUrl}/prompt`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: workflow }),
+  });
+  if (!queueRes.ok) {
+    throw new HttpError(502, `ComfyUI rejected music workflow (${queueRes.status})`);
+  }
+  const { prompt_id: promptId } = await queueRes.json();
+  if (!promptId) throw new HttpError(502, 'ComfyUI did not return music prompt_id');
+
+  const deadline = Date.now() + 180_000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const histRes = await fetch(`${comfyUiUrl}/history/${promptId}`);
+    if (!histRes.ok) continue;
+    const hist = await histRes.json();
+    const outNode = hist?.[promptId]?.outputs?.['7'];
+    const audioList = outNode?.audio || outNode?.files || outNode?.images;
+    if (Array.isArray(audioList) && audioList.length > 0) {
+      const item = audioList[0];
+      const viewUrl = `${comfyUiUrl}/view?filename=${encodeURIComponent(item.filename)}&subfolder=${encodeURIComponent(
+        item.subfolder || ''
+      )}&type=${encodeURIComponent(item.type || 'output')}`;
+      const viewRes = await fetch(viewUrl);
+      if (!viewRes.ok) throw new HttpError(502, 'Failed to download ComfyUI output audio');
+      const buf = Buffer.from(await viewRes.arrayBuffer());
+      const fname = String(item.filename || '').toLowerCase();
+      const contentType = fname.endsWith('.wav')
+        ? 'audio/wav'
+        : fname.endsWith('.mp3')
+          ? 'audio/mpeg'
+          : 'audio/flac';
+      return { buffer: buf, contentType, modelUsed: `ComfyUI ACE-Step (${aceCkpt})` };
+    }
+  }
+  throw new HttpError(504, 'ComfyUI music generation timed out after 180s');
 }
 
 const ALLOWED_UPSCAYL_BINS = new Set([
@@ -1592,24 +1791,38 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    // 5. Real Downloadable WAV TTS
+    // 5. Real Downloadable WAV TTS (Local Kokoro-82M Neural TTS -> Windows SAPI fallback)
     if (req.method === 'POST' && url.pathname === '/api/audio/tts') {
-      const { text = '', rate = 1.0, localAudioUrl = 'http://127.0.0.1:8000' } =
+      const { text = '', voice = 'af_bella', rate = 1.0, speed, localAudioUrl = 'http://127.0.0.1:8000' } =
         await readBody(req, LIMIT_JSON_BYTES);
       const cleanText = String(text).trim().slice(0, 8000);
       if (!cleanText) return sendJson(req, res, 400, { error: 'text is required' });
 
       const safeAudioOrigin = assertLoopbackServiceUrl(localAudioUrl, 'http://127.0.0.1:8000');
+      await ensureLocalAudioServer(safeAudioOrigin);
 
       try {
         const ttsRes = await fetch(`${safeAudioOrigin}/v1/audio/speech`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'kokoro', voice: 'af_bella', input: cleanText, speed: rate }),
+          body: JSON.stringify({
+            model: 'kokoro',
+            voice: String(voice || 'af_bella'),
+            input: cleanText,
+            speed: Number(speed ?? rate) || 1.0,
+          }),
         });
         if (ttsRes.ok) {
           const buf = Buffer.from(await ttsRes.arrayBuffer());
-          return sendBinary(req, res, 200, buf, ttsRes.headers.get('content-type') || 'audio/wav');
+          const modelHdr = ttsRes.headers.get('x-model-used') || 'Kokoro-82M Local Neural TTS';
+          res.writeHead(200, {
+            'Content-Type': ttsRes.headers.get('content-type') || 'audio/wav',
+            'Content-Length': buf.length,
+            'X-Model-Used': modelHdr,
+            'Access-Control-Expose-Headers': 'X-Model-Used',
+            ...getCorsHeaders(req),
+          });
+          return res.end(buf);
         }
       } catch {
         // fall through to Windows built-in SAPI WAV synthesizer
@@ -1621,7 +1834,11 @@ const server = http.createServer(async (req, res) => {
         const txtPath = path.join(tmpDir, 'script.txt');
         try {
           await fs.writeFile(txtPath, cleanText, 'utf8');
-          const sapiRate = Math.max(-5, Math.min(5, Math.round((Number(rate) - 1) * 10)));
+          const numericRate = Number(rate) || 1.0;
+          const sapiRate =
+            numericRate <= 0 || numericRate > 2.5
+              ? Math.max(-5, Math.min(5, Math.round(numericRate)))
+              : Math.max(-5, Math.min(5, Math.round((numericRate - 1) * 8)));
           const psCmd = [
             'Add-Type -AssemblyName System.Speech;',
             '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;',
@@ -1640,6 +1857,64 @@ const server = http.createServer(async (req, res) => {
       }
 
       return sendJson(req, res, 503, { error: 'No local TTS service detected on port 8000.' });
+    }
+
+    // 5b. Local GPU Diffusion SFX via AudioLDM (port 8000)
+    if (req.method === 'POST' && url.pathname === '/api/audio/sfx') {
+      const { prompt = '', duration = 3.0, steps = 20, seed, localAudioUrl = 'http://127.0.0.1:8000' } =
+        await readBody(req, LIMIT_JSON_BYTES);
+      const cleanPrompt = String(prompt).trim().slice(0, 1000);
+      if (!cleanPrompt) return sendJson(req, res, 400, { error: 'prompt is required' });
+      const safeAudioOrigin = assertLoopbackServiceUrl(localAudioUrl, 'http://127.0.0.1:8000');
+      const ready = await ensureLocalAudioServer(safeAudioOrigin);
+      if (!ready) {
+        return sendJson(req, res, 503, { error: 'Local GPU Audio server is offline (port 8000).' });
+      }
+      const sfxRes = await fetch(`${safeAudioOrigin}/v1/audio/sfx`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: cleanPrompt, duration, steps, seed }),
+      });
+      if (!sfxRes.ok) {
+        const errPayload = await sfxRes.json().catch(() => ({}));
+        return sendJson(req, res, sfxRes.status, { error: errPayload.error || 'Local SFX synthesis failed' });
+      }
+      const buf = Buffer.from(await sfxRes.arrayBuffer());
+      const modelHdr = sfxRes.headers.get('x-model-used') || 'AudioLDM SFX (Local GPU)';
+      res.writeHead(200, {
+        'Content-Type': 'audio/wav',
+        'Content-Length': buf.length,
+        'X-Model-Used': modelHdr,
+        'Access-Control-Expose-Headers': 'X-Model-Used',
+        ...getCorsHeaders(req),
+      });
+      return res.end(buf);
+    }
+
+    // 5c. Local GPU Music Underscore via ComfyUI ACE-Step 3.5B
+    if (req.method === 'POST' && url.pathname === '/api/audio/music') {
+      const { prompt = '', lyrics = '[instrumental]', durationSec = 10, seed, comfyUiUrl = 'http://127.0.0.1:8188' } =
+        await readBody(req, LIMIT_JSON_BYTES);
+      const safeComfy = assertLoopbackServiceUrl(comfyUiUrl, 'http://127.0.0.1:8188');
+      const alive = await checkHttp(`${safeComfy}/system_stats`);
+      if (!alive) {
+        return sendJson(req, res, 503, { error: 'ComfyUI music engine is not running at ' + safeComfy });
+      }
+      const musicOut = await runComfyMusicWorkflow({
+        comfyUiUrl: safeComfy,
+        prompt,
+        lyrics,
+        durationSec,
+        seed,
+      });
+      res.writeHead(200, {
+        'Content-Type': musicOut.contentType,
+        'Content-Length': musicOut.buffer.length,
+        'X-Model-Used': musicOut.modelUsed,
+        'Access-Control-Expose-Headers': 'X-Model-Used',
+        ...getCorsHeaders(req),
+      });
+      return res.end(musicOut.buffer);
     }
 
     // 6. Local FFmpeg Transcoder
@@ -1761,6 +2036,51 @@ const LOCAL_MODEL_ALLOWLIST = [
     url: 'https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors',
   },
   {
+    id: 'ltx-video-2b-v095',
+    name: 'LTX-Video 2B v0.9.5 (Local AI Video I2V / T2V)',
+    filename: 'ltx-video-2b-v0.9.5.safetensors',
+    subdir: 'checkpoints',
+    category: 'video',
+    sizeMb: 6047,
+    expectedBytes: 6340700000,
+    vramGb: '12 GB+',
+    recommended: true,
+    description:
+      'Real-time open-weights Lightricks LTX-Video 2B diffusion checkpoint for Image-to-Video & Text-to-Video motion synthesis on Intel Arc / CUDA.',
+    bestFor: ['Video Studio', 'I2V Motion', 'T2V'],
+    url: 'https://huggingface.co/Lightricks/LTX-Video/resolve/main/ltx-video-2b-v0.9.5.safetensors',
+  },
+  {
+    id: 't5xxl-fp8-scaled',
+    name: 'T5-XXL FP8 Text Encoder (For LTX-Video)',
+    filename: 't5xxl_fp8_e4m3fn_scaled.safetensors',
+    subdir: 'text_encoders',
+    category: 'video',
+    sizeMb: 4918,
+    expectedBytes: 5157300000,
+    vramGb: 'CPU / 8 GB',
+    recommended: true,
+    description:
+      'Required T5-XXL FP8 text encoder paired with LTX-Video (runs cleanly on System RAM with COMFYUI_CPU_TEXT_ENCODER=1).',
+    bestFor: ['LTX-Video', 'Video Prompts'],
+    url: 'https://huggingface.co/Comfy-Org/mochi_preview_repackaged/resolve/main/split_files/text_encoders/t5xxl_fp8_e4m3fn_scaled.safetensors',
+  },
+  {
+    id: 'ace-step-v1-35b',
+    name: 'ACE-Step v1 3.5B (Local AI Music Score)',
+    filename: 'ace_step_v1_3.5b.safetensors',
+    subdir: 'checkpoints',
+    category: 'music',
+    sizeMb: 7343,
+    expectedBytes: 7699700000,
+    vramGb: '12 GB+',
+    recommended: true,
+    description:
+      'All-in-one ComfyUI diffusion music generation checkpoint for underscores, cinematic cues, and multi-genre tracks.',
+    bestFor: ['Music Underscore', 'Audio Studio', 'Video Scoring'],
+    url: 'https://huggingface.co/Comfy-Org/ACE-Step_ComfyUI_repackaged/resolve/main/all_in_one/ace_step_v1_3.5b.safetensors',
+  },
+  {
     id: 'ultrasharp-4x',
     name: '4x-UltraSharp Detail Upscaler',
     filename: '4x-UltraSharp.pth',
@@ -1776,6 +2096,42 @@ const LOCAL_MODEL_ALLOWLIST = [
     url: 'https://huggingface.co/Kim2091/UltraSharp/resolve/main/4x-UltraSharp.pth',
   },
 ];
+
+let localAudioSpawnPromise = null;
+async function ensureLocalAudioServer(safeAudioOrigin) {
+  if (await checkHttp(`${safeAudioOrigin}/health`)) return true;
+  if (!safeAudioOrigin.includes('127.0.0.1:8000') && !safeAudioOrigin.includes('localhost:8000')) {
+    return false;
+  }
+  if (!localAudioSpawnPromise) {
+    localAudioSpawnPromise = (async () => {
+      const pyExe = path.join(DEFAULT_COMFY_DIR, 'venv', 'Scripts', 'python.exe');
+      const scriptPath = path.resolve(process.cwd(), 'server', 'local_gpu_audio.py');
+      try {
+        await fs.access(pyExe);
+        await fs.access(scriptPath);
+      } catch {
+        return false;
+      }
+      const child = spawn(pyExe, [scriptPath], {
+        cwd: process.cwd(),
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      child.unref();
+      const deadline = Date.now() + 14_000;
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 700));
+        if (await checkHttp(`${safeAudioOrigin}/health`)) return true;
+      }
+      return false;
+    })().finally(() => {
+      localAudioSpawnPromise = null;
+    });
+  }
+  return await localAudioSpawnPromise;
+}
 
 const localSetupJobs = new Map();
 let cachedComfyUpdateInfo = null;
@@ -2005,7 +2361,7 @@ async function queueBackgroundModelDownload(entry, comfyDir) {
 
   const proc = spawn(
     'curl.exe',
-    ['-L', '--retry', '5', '--retry-delay', '5', '--continue-at', '-', '-sS', '-o', partPath, entry.url],
+    ['--http1.1', '-L', '--retry', '5', '--retry-delay', '5', '--continue-at', '-', '-sS', '-o', partPath, entry.url],
     { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }
   );
   job.proc = proc;

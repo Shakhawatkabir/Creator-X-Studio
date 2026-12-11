@@ -560,7 +560,7 @@ export function StoryboardPage() {
               03
             </span>
             <h1 className="text-[20px] leading-tight font-semibold tracking-tight text-[#F4F4F5] truncate">
-              Storyboard — Shot Sequencer
+              Storyboard &amp; Shot Sequencer
             </h1>
             <span className="text-[#303036]">/</span>
             <span className="text-[12px] text-[#A1A1AA] truncate max-w-[180px]">{project.title}</span>
@@ -806,25 +806,16 @@ export function StoryboardPage() {
 
         {/* MAIN CANVAS */}
         <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0D0D10] overflow-hidden">
-          {/* Mockup #3 BOARD Sequencer Sub-Header */}
-          <div className="shrink-0 border-b border-white/[0.06] bg-[#101012] px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
-                <span className="text-[#F04B5B] font-semibold">BOARD</span>
-                <span>— Storyboard &amp; Shot Sequencer</span>
-              </div>
-              <div className="text-[14px] font-semibold text-white truncate">
-                {project.title || 'Active Sequence'} <span className="text-zinc-400 font-mono text-[11px] ml-1.5">// {filteredScenes.length} Shots in Sequence</span>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
+          {/* View Mode Bar + Core Sequence Actions */}
+          <div className="min-h-[42px] py-1 shrink-0 border-b border-[#303036] bg-[#101012] px-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 onClick={() => {
                   addScene({ title: `Shot ${project.scenes.length + 1}` });
                   flash('Added new shot to sequence.');
                 }}
-                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
+                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer mr-1"
               >
                 <Plus className="w-3 h-3" />
                 <span>Add Shot</span>
@@ -843,34 +834,11 @@ export function StoryboardPage() {
                   }
                 }}
                 disabled={project.scenes.length < 2}
-                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40 mr-2"
               >
                 <Rows3 className="w-3 h-3" />
-                <span>Reorder Sequence</span>
+                <span>Reorder</span>
               </button>
-              <button
-                type="button"
-                onClick={() => void handleGenerateMissingFrames()}
-                disabled={batchGenerating}
-                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
-              >
-                <Sparkles className="w-3 h-3 text-[#F04B5B]" />
-                <span>Generate Shot Layout</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleApproveStoryboard}
-                className="h-7 px-3 rounded-lg bg-[#18181D] hover:bg-[#F04B5B] border border-[#2E2E36] hover:border-[#F04B5B] text-[11px] font-medium text-white inline-flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <span>Push All to Image Page</span>
-                <ArrowRight className="w-3 h-3" />
-              </button>
-            </div>
-          </div>
-
-          {/* View Mode Bar */}
-          <div className="h-10 shrink-0 border-b border-[#303036] bg-[#101012] px-4 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-1">
               {(
                 [
                   { id: 'strip', label: 'Filmstrip', icon: Rows3 },
