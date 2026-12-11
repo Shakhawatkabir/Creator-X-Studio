@@ -8,3 +8,5 @@ release/
 Thumbs.db
 __pycache__/
 *.pyc
+
+.vercel
