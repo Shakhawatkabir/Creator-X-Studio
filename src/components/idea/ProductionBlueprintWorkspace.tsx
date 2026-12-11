@@ -48,6 +48,26 @@ const BLUEPRINT_SECTIONS: {
   { key: 'productionNotes', label: 'Risks & Requests', desc: 'Production risks & Cast change requests' },
 ];
 
+// Dark Modern Theme Constants
+const THEME = {
+  bgPrimary: 'bg-slate-950',
+  bgSecondary: 'bg-slate-900/80',
+  bgCard: 'bg-[#0f172a]',
+  bgElevated: 'bg-[#1e293b]',
+  borderPrimary: 'border-slate-800',
+  borderAccent: 'border-cyan-500/50',
+  textPrimary: 'text-white',
+  textSecondary: 'text-slate-400',
+  textMuted: 'text-slate-500',
+  primary: 'bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400',
+  secondary: 'bg-slate-800 hover:bg-slate-700',
+  danger: 'bg-red-500/20 text-red-400 border-red-500/30',
+  success: 'bg-green-500/20 text-green-400 border-green-500/30',
+  accent: 'text-cyan-400',
+  inputBg: 'bg-slate-900/50 border-slate-700 focus:border-cyan-500',
+  buttonDefault: 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-medium rounded-lg px-4 py-2 transition-all shadow-lg shadow-blue-900/20',
+};
+
 export function ProductionBlueprintWorkspace({
   onBuildBlueprint,
   buildingPipeline,
@@ -995,16 +1015,16 @@ export function ProductionBlueprintWorkspace({
                           </button>
                           <button
                             onClick={() => resolveBlueprintChangeRequest(req.id, 'dismissed')}
-                            className="h-6 px-2 rounded bg-white/10 text-[#A1A1AA] hover:text-white text-[10px] cursor-pointer"
+                            className="h-6 px-2 rounded bg-white/10 text-{THEME.textMuted} hover:text-white text-[10px] cursor-pointer"
                           >
                             Dismiss
                           </button>
                         </div>
                       ) : (
-                        <span className="text-[10px] uppercase font-mono text-[#34D399] inline-flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3" />
-                          {req.status}
-                        </span>
+                        <span className="text-[10px] uppercase font-mono text-{THEME.success} inline-flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3" />
+                        {req.status}
+                      </span>
                       )}
                     </div>
                   ))}
