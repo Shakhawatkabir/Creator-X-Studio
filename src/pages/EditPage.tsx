@@ -42,7 +42,6 @@ import {
   Sparkles,
   Square,
   Subtitles,
-  Trash2,
   Unlock,
   Volume2,
   VolumeX,

@@ -45,6 +45,8 @@ const CATEGORY_TABS: { id: 'all' | LocalModelCategory; label: string }[] = [
   { id: 'all', label: 'All Models' },
   { id: 'photoreal', label: 'Photoreal' },
   { id: 'stylized', label: 'Stylized & 3D' },
+  { id: 'video', label: 'AI Video' },
+  { id: 'music', label: 'AI Music' },
   { id: 'anime', label: 'Anime' },
   { id: 'base', label: 'Base SDXL' },
   { id: 'upscaler', label: '4x Upscaler' },

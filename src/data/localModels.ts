@@ -1,10 +1,17 @@
-export type LocalModelCategory = 'photoreal' | 'stylized' | 'anime' | 'base' | 'upscaler';
+export type LocalModelCategory =
+  | 'photoreal'
+  | 'stylized'
+  | 'anime'
+  | 'base'
+  | 'upscaler'
+  | 'video'
+  | 'music';
 
 export interface LocalModelEntry {
   id: string;
   name: string;
   filename: string;
-  subdir: 'checkpoints' | 'upscale_models';
+  subdir: 'checkpoints' | 'upscale_models' | 'text_encoders';
   category: LocalModelCategory;
   sizeMb: number;
   vramGb: string;
@@ -42,6 +49,48 @@ export const LOCAL_MODEL_CATALOG: LocalModelEntry[] = [
       'Ultra-fast SD 1.5 checkpoint for rapid storyboards, promo ads, stylized concept art, and 3D-inspired frames.',
     bestFor: ['Promo', 'Storyboard', '3D & Stylized', 'Fast Draft'],
     url: 'https://huggingface.co/Lykon/DreamShaper/resolve/main/DreamShaper_8_pruned.safetensors',
+  },
+  {
+    id: 'ltx-video-2b-v095',
+    name: 'LTX-Video 2B v0.9.5 (Local AI Video I2V / T2V)',
+    filename: 'ltx-video-2b-v0.9.5.safetensors',
+    subdir: 'checkpoints',
+    category: 'video',
+    sizeMb: 6047,
+    vramGb: '12 GB+',
+    recommended: true,
+    description:
+      'Real-time open-weights Lightricks LTX-Video 2B diffusion checkpoint for Image-to-Video & Text-to-Video motion synthesis on Intel Arc / CUDA.',
+    bestFor: ['Video Studio', 'I2V Motion', 'T2V'],
+    url: 'https://huggingface.co/Lightricks/LTX-Video/resolve/main/ltx-video-2b-v0.9.5.safetensors',
+  },
+  {
+    id: 't5xxl-fp8-scaled',
+    name: 'T5-XXL FP8 Text Encoder (For LTX-Video)',
+    filename: 't5xxl_fp8_e4m3fn_scaled.safetensors',
+    subdir: 'text_encoders',
+    category: 'video',
+    sizeMb: 4918,
+    vramGb: 'CPU / 8 GB',
+    recommended: true,
+    description:
+      'Required T5-XXL FP8 text encoder paired with LTX-Video (runs cleanly on System RAM with COMFYUI_CPU_TEXT_ENCODER=1).',
+    bestFor: ['LTX-Video', 'Video Prompts'],
+    url: 'https://huggingface.co/Comfy-Org/mochi_preview_repackaged/resolve/main/split_files/text_encoders/t5xxl_fp8_e4m3fn_scaled.safetensors',
+  },
+  {
+    id: 'ace-step-v1-35b',
+    name: 'ACE-Step v1 3.5B (Local AI Music Score)',
+    filename: 'ace_step_v1_3.5b.safetensors',
+    subdir: 'checkpoints',
+    category: 'music',
+    sizeMb: 7343,
+    vramGb: '12 GB+',
+    recommended: true,
+    description:
+      'All-in-one ComfyUI diffusion music generation checkpoint for underscores, cinematic cues, and multi-genre tracks.',
+    bestFor: ['Music Underscore', 'Audio Studio', 'Video Scoring'],
+    url: 'https://huggingface.co/Comfy-Org/ACE-Step_ComfyUI_repackaged/resolve/main/all_in_one/ace_step_v1_3.5b.safetensors',
   },
   {
     id: 'realvis-xl-v4',

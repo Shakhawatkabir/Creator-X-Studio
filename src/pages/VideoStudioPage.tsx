@@ -7,7 +7,6 @@ import {
   ChevronRight,
   Download,
   Film,
-  History,
   Image as ImageIcon,
   Link2,
   Loader2,
@@ -61,8 +60,8 @@ type VideoMode = 'i2v' | 'first-last' | 't2v';
 type MotionIntensity = 'low' | 'balanced' | 'high';
 
 const VIDEO_MODELS = [
-  'Wan 2.1 / 2.2 I2V (ComfyUI / HF)',
   'LTX-Video (ComfyUI / HF)',
+  'Wan 2.1 / 2.2 I2V (ComfyUI / HF)',
   'Wan 2.1 First+Last Keyframe',
   'Offline Animatic Preview',
 ];
@@ -429,8 +428,8 @@ export function VideoStudioPage() {
     const list: string[] = [];
     if (hasLocalBridge || hasHf) {
       list.push(
-        'Wan 2.1 / 2.2 I2V (ComfyUI / HF)',
         'LTX-Video (ComfyUI / HF)',
+        'Wan 2.1 / 2.2 I2V (ComfyUI / HF)',
         'Wan 2.1 First+Last Keyframe'
       );
     }
@@ -844,6 +843,8 @@ export function VideoStudioPage() {
         bpm: musicBpm,
         durationSec: musicDuration,
         intensity: musicIntensity,
+        settings: engineSettings,
+        bridgeOnline: localBridgeOnline,
       });
       upsertStageAudioClip(
         'music',
@@ -878,6 +879,8 @@ export function VideoStudioPage() {
       const res = await generateStageSfxTrack({
         cue: cueText,
         durationSec: sfxDuration,
+        settings: engineSettings,
+        bridgeOnline: localBridgeOnline,
       });
       upsertStageAudioClip(
         'sfx',
@@ -1264,75 +1267,6 @@ export function VideoStudioPage() {
 
         {/* CENTER STAGE 05 WORKSPACE */}
         <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0D0D10] overflow-y-auto p-4 gap-3.5">
-          {/* Mockup #4 VIDEO Studio Sub-Header */}
-          <div className="max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/[0.06]">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
-                <span className="text-[#F04B5B] font-semibold">VIDEO</span>
-                <span>Motion Generation Studio</span>
-              </div>
-              <div className="text-[14px] font-semibold text-white truncate">
-                Video Studio — Motion Generation &amp; Extension{' '}
-                {selectedScene && (
-                  <span className="text-zinc-400 font-mono text-[11px] ml-1">
-                    // SH-{String(selectedScene.order).padStart(2, '0')}: {selectedScene.title}
-                  </span>
-                )}
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => void handleGenerateClip()}
-                disabled={!selectedScene || rendering}
-                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
-              >
-                <Plus className="w-3 h-3" />
-                <span>Generate Motion</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleExtendClip(4)}
-                disabled={!selectedScene || rendering}
-                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
-              >
-                <RefreshCw className="w-3 h-3 text-cyan-300" />
-                <span>Extend Clip +4s</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleUpscaleVideoFramesAndRender()}
-                disabled={!selectedScene || rendering || upscalingVideo || !selectedScene?.startFrame.imageUrl}
-                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
-              >
-                <Sparkles className="w-3 h-3 text-amber-300" />
-                <span>Upscale 4K</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowEditHandoff((v) => !v)}
-                className="h-7 px-3 rounded-lg bg-[#18181D] hover:bg-[#F04B5B] border border-[#2E2E36] hover:border-[#F04B5B] text-[11px] font-medium text-white inline-flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <span>Send to Edit Timeline</span>
-                <ArrowRight className="w-3 h-3" />
-              </button>
-            </div>
-          </div>
-
-          {selectedScene && stageSection === 'video' && (
-            <div className="max-w-6xl w-full mx-auto px-3 py-1.5 rounded-lg bg-[#131317] border border-[#27272E] flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono text-zinc-300">
-              <span>
-                Shot {String(selectedScene.order).padStart(2, '0')}: {selectedScene.title}{' '}
-                <span className="text-zinc-500">//</span> Target Duration: {selectedScene.durationSec}s ({Math.round(selectedScene.durationSec * outputFps)} Frames){' '}
-                <span className="text-zinc-500">//</span> {outputFps} FPS{' '}
-                <span className="text-zinc-500">//</span> Motion Style: {motionIntensity}{' '}
-                <span className="text-zinc-500">//</span> Camera: {selectedScene.cameraMove}
-              </span>
-              <span className={selectedScene.videoUrl ? 'text-emerald-400' : 'text-zinc-500'}>
-                {selectedScene.videoUrl ? 'Clip Ready' : 'Awaiting Render'}
-              </span>
-            </div>
-          )}
           {generationError && (
             <GenerationErrorBanner
               error={generationError}

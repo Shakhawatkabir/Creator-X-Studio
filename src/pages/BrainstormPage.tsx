@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -7,6 +7,7 @@ import {
   BookOpen,
   BookmarkPlus,
   CheckCircle2,
+  ChevronDown,
   Clapperboard,
   ClipboardList,
   Clock,
@@ -19,8 +20,6 @@ import {
   Layers,
   LayoutGrid,
   Lightbulb,
-  Loader2,
-  Lock,
   Megaphone,
   Mic,
   Music,
@@ -38,7 +37,6 @@ import {
   Sparkles,
   Trash2,
   User,
-  Wand2,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
 import { runStudioAgent } from '../services/agentOrchestrator';
@@ -60,7 +58,6 @@ import type {
   IdeaAssetDocument,
   IdeaBoardItem,
   IdeaLabWorkspaceState,
-  ScriptDraftStatus,
   StudioProject,
 } from '../types/studio';
 
@@ -294,7 +291,6 @@ export function BrainstormPage() {
   const {
     project,
     engineSettings,
-    saveState,
     updateProjectMeta,
     addScene,
     updateScene,
@@ -312,9 +308,6 @@ export function BrainstormPage() {
     setStageApproval,
     handoffToPage,
     updateIdeaLab,
-    saveIdeaPromptVersion,
-    lockProjectScript,
-    unlockProjectScriptAsNewDraft,
     createScreenplay,
     setActiveScreenplay,
     activeScreenplayId,
@@ -332,6 +325,7 @@ export function BrainstormPage() {
   const [rightWidth, setRightWidth] = useState(296);
   const [leftPanelMode, setLeftPanelMode] = useState<'assets' | 'templates'>('templates');
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState<MainTab>('studio');
   const [navSearch, setNavSearch] = useState('');
@@ -771,7 +765,9 @@ export function BrainstormPage() {
         'draft'
       );
       updateGenerationTask(taskId, { status: 'completed' });
-      setActiveTab('blueprint');
+      if (activeTab !== 'studio') {
+        setActiveTab('blueprint');
+      }
       flashNotice(
         `Planned ${output.productionBlueprint.scenePlans.length} scenes across ${output.scenes.length} shots (${output.characters.length} cast).`
       );
@@ -894,6 +890,17 @@ export function BrainstormPage() {
             </button>
             {exportMenuOpen && (
               <div className="absolute right-0 top-10 z-50 w-56 p-1.5 rounded-[8px] bg-[#151518] border border-[#303036] shadow-2xl space-y-1 text-[11.5px]">
+                <button
+                  onClick={() => {
+                    saveStoryVersion();
+                    setExportMenuOpen(false);
+                    flashNotice('Version snapshot saved.');
+                  }}
+                  className="w-full h-7 px-2.5 rounded-lg hover:bg-white/[0.08] text-left text-[#F4F4F5] inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <History className="w-3.5 h-3.5 text-emerald-300" />
+                  <span>Save Version Snapshot</span>
+                </button>
                 <button
                   onClick={() => {
                     handleSaveCurrentToBoard();
@@ -1200,30 +1207,12 @@ export function BrainstormPage() {
                 [
                   { id: 'studio', label: 'Studio', icon: Sparkles },
                   { id: 'idea', label: 'Idea Lab', icon: Lightbulb },
-                  {
-                    id: 'board',
-                    label: `Idea Board (${(project.ideaBoard ?? []).length})`,
-                    icon: LayoutGrid,
-                  },
-                  { id: 'brief', label: 'Brief', icon: ClipboardList },
-                  { id: 'story', label: 'Story', icon: BookOpen },
                   { id: 'script', label: 'Script', icon: FileText },
                   {
                     id: 'vision',
-                    label: `Vision & Shots (${project.productionBlueprint?.shotPlans.length ?? project.scenes.length})`,
+                    label: `Shots (${project.productionBlueprint?.shotPlans.length ?? project.scenes.length})`,
                     icon: Clapperboard,
                   },
-                  {
-                    id: 'breakdown',
-                    label: `Breakdown (${(project.productionElements ?? []).length})`,
-                    icon: ClipboardList,
-                  },
-                  {
-                    id: 'blueprint',
-                    label: `Blueprint (${project.productionBlueprint?.scenePlans.length ?? project.scenes.length})`,
-                    icon: Layers,
-                  },
-                  { id: 'outline', label: `Cuts (${project.scenes.length})`, icon: Scissors },
                 ] as { id: MainTab; label: string; icon: typeof Lightbulb }[]
               ).map((tab) => {
                 const active = activeTab === tab.id;
@@ -1231,8 +1220,12 @@ export function BrainstormPage() {
                 return (
                   <button
                     key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`h-8 px-2.5 rounded-lg text-[12px] font-medium border transition-all whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      setMoreMenuOpen(false);
+                    }}
+                    className={`h-8 px-3 rounded-lg text-[12px] font-medium border transition-all whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
                       active
                         ? 'border-[#F04B5B]/50 bg-gradient-to-r from-[#F04B5B]/26 to-[#DC2626]/20 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
                         : 'border-transparent text-[#A1A1AA] hover:text-white hover:bg-white/[0.06]'
@@ -1243,6 +1236,63 @@ export function BrainstormPage() {
                   </button>
                 );
               })}
+
+              {/* Secondary Tools Switcher (Keeps primary bar calm & minimal) */}
+              <div className="relative">
+                {(() => {
+                  const secondaryTabs: { id: MainTab; label: string; icon: typeof Lightbulb }[] = [
+                    { id: 'board', label: `Idea Board (${(project.ideaBoard ?? []).length})`, icon: LayoutGrid },
+                    { id: 'story', label: 'Story Treatment', icon: BookOpen },
+                    { id: 'brief', label: 'Creative Brief', icon: ClipboardList },
+                    { id: 'breakdown', label: `Breakdown (${(project.productionElements ?? []).length})`, icon: ClipboardList },
+                    { id: 'blueprint', label: `Blueprint (${project.productionBlueprint?.scenePlans.length ?? project.scenes.length})`, icon: Layers },
+                    { id: 'outline', label: `Scene Cuts (${project.scenes.length})`, icon: Scissors },
+                  ];
+                  const activeSecondary = secondaryTabs.find((s) => s.id === activeTab);
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setMoreMenuOpen((v) => !v)}
+                        className={`h-8 px-2.5 rounded-lg text-[12px] font-medium border transition-all whitespace-nowrap inline-flex items-center gap-1 cursor-pointer ${
+                          activeSecondary
+                            ? 'border-[#F04B5B]/50 bg-[#F04B5B]/15 text-white'
+                            : 'border-transparent text-[#A1A1AA] hover:text-white hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        <span>{activeSecondary ? activeSecondary.label : 'More'}</span>
+                        <ChevronDown className="w-3.5 h-3.5 opacity-75" />
+                      </button>
+                      {moreMenuOpen && (
+                        <div className="absolute left-0 top-10 z-50 w-52 p-1.5 rounded-xl bg-[#151518] border border-[#303036] shadow-2xl space-y-0.5 text-[11.5px]">
+                          {secondaryTabs.map((item) => {
+                            const Icon = item.icon;
+                            const isCur = activeTab === item.id;
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => {
+                                  setActiveTab(item.id);
+                                  setMoreMenuOpen(false);
+                                }}
+                                className={`w-full h-7 px-2.5 rounded-lg text-left inline-flex items-center gap-2 cursor-pointer ${
+                                  isCur
+                                    ? 'bg-[#F04B5B]/20 text-white'
+                                    : 'text-zinc-300 hover:bg-white/[0.07] hover:text-white'
+                                }`}
+                              >
+                                <Icon className={`w-3.5 h-3.5 ${isCur ? 'text-[#F04B5B]' : 'text-zinc-400'}`} />
+                                <span>{item.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
             </div>
             <div className="text-[11px] text-[#A1A1AA] font-mono hidden sm:block">
               {wordCount} words · {totalSceneDuration}s runtime
@@ -1294,30 +1344,6 @@ export function BrainstormPage() {
             </div>
           ) : (
             <div className="flex-1 overflow-y-auto p-5 select-text">
-              <div className="max-w-5xl mx-auto mb-4 px-3.5 py-2.5 rounded-xl border border-white/[0.08] bg-white/[0.03] flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <div className="flex flex-wrap items-center gap-2 text-zinc-300">
-                  <span className="font-semibold text-white">Director Pipeline Links:</span>
-                  <span className="px-2 py-0.5 rounded bg-black/40 border border-white/10 font-mono">
-                    Cast: {project.characters.length}/{project.productionBlueprint?.characterRequirements.length ?? project.characters.length}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-black/40 border border-white/10 font-mono">
-                    Shots: {project.scenes.length}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-black/40 border border-white/10 font-mono">
-                    Gallery: {(project.mediaLibrary ?? []).length}
-                  </span>
-                </div>
-                <button
-                  onClick={() => {
-                    const res = useStudioStore.getState().syncPipelineAcrossPages('idea');
-                    flashNotice(`Synced requirements across Cast (+${res.syncedCharacters}) & Board (${res.syncedScenes} shots updated).`);
-                  }}
-                  className="h-7 px-3 rounded-lg bg-[#F04B5B]/20 hover:bg-[#F04B5B]/30 border border-[#F04B5B]/45 text-[#FCA5A5] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RefreshCw className="w-3 h-3" />
-                  <span>Sync Requirements to Cast &amp; Board</span>
-                </button>
-              </div>
 
             {activeTab === 'blueprint' && (
               <div className="max-w-5xl mx-auto">
@@ -2116,59 +2142,6 @@ export function BrainstormPage() {
           </>
         )}
       </div>
-
-      {/* CONTEXTUAL FOOTER (Shown on Story / Script / Blueprint / Board tabs only — zero duplicate bar on Idea Workspace) */}
-      {activeTab !== 'idea' && (
-        <footer className="h-11 shrink-0 border-t border-white/[0.08] bg-[#121215] px-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 text-[11px] text-[#A1A1AA]">
-            <span>{project.scenes.length} Scenes</span>
-            <span>·</span>
-            <span>{project.characters.length} Characters</span>
-            <span>·</span>
-            <span>{versions.length} Versions</span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => handleRewriteText('expand')}
-              disabled={rewriting !== null}
-              className="h-7 px-2.5 rounded bg-[#09090B] hover:bg-white/[0.06] border border-white/[0.08] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 disabled:opacity-50"
-            >
-              <Wand2 className="w-3.5 h-3.5 text-[#A1A1AA]" />
-              <span>{rewriting === 'expand' ? 'Expanding...' : 'Expand Idea'}</span>
-            </button>
-            <button
-              onClick={() => handleRewriteText('shorten')}
-              disabled={rewriting !== null}
-              className="h-7 px-2.5 rounded bg-[#09090B] hover:bg-white/[0.06] border border-white/[0.08] text-[12px] text-[#F4F4F5] disabled:opacity-50"
-            >
-              {rewriting === 'shorten' ? 'Shortening...' : 'Shorten'}
-            </button>
-            <button
-              onClick={() => {
-                saveStoryVersion();
-                flashNotice('Version snapshot saved.');
-              }}
-              className="h-7 px-2.5 rounded bg-[#09090B] hover:bg-white/[0.06] border border-white/[0.08] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5"
-            >
-              <Save className="w-3.5 h-3.5 text-[#A1A1AA]" />
-              <span>Save Version</span>
-            </button>
-            <button
-              onClick={() => void handleGenerateScriptAndScenes()}
-              disabled={buildingPipeline}
-              className="h-7 px-3 rounded bg-[#F04B5B] hover:bg-[#DC2626] disabled:opacity-50 text-[12px] font-medium text-white inline-flex items-center gap-1.5"
-            >
-              {buildingPipeline ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5" />
-              )}
-              <span>{buildingPipeline ? 'Generating...' : 'Generate Script & Scenes'}</span>
-            </button>
-          </div>
-        </footer>
-      )}
     </div>
   );
 }

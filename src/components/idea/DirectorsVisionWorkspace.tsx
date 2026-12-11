@@ -45,6 +45,26 @@ const LOOKBOOK_CATEGORIES: { id: LookbookCategory | 'all'; label: string }[] = [
   { id: 'reference', label: 'Film Ref' },
 ];
 
+// Dark Modern Theme Constants
+const THEME = {
+  bgPrimary: 'bg-slate-950',
+  bgSecondary: 'bg-slate-900/80',
+  bgCard: 'bg-[#0f172a]',
+  bgElevated: 'bg-[#1e293b]',
+  borderPrimary: 'border-slate-800',
+  borderAccent: 'border-cyan-500/50',
+  textPrimary: 'text-white',
+  textSecondary: 'text-slate-400',
+  textMuted: 'text-slate-500',
+  primary: 'bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400',
+  secondary: 'bg-slate-800 hover:bg-slate-700',
+  danger: 'bg-red-500/20 text-red-400 border-red-500/30',
+  success: 'bg-green-500/20 text-green-400 border-green-500/30',
+  accent: 'text-cyan-400',
+  inputBg: 'bg-slate-900/50 border-slate-700 focus:border-cyan-500',
+  buttonDefault: 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-medium rounded-lg px-4 py-2 transition-all shadow-lg shadow-blue-900/20',
+};
+
 const SHOT_TYPE_OPTIONS = [
   'Establishing Wide',
   'Wide Shot',
@@ -136,7 +156,7 @@ export function DirectorsVisionWorkspace({
 
   // Color swatch quick add
   const [newSwatchName, setNewSwatchName] = useState('');
-  const [newSwatchHex, setNewSwatchHex] = useState('#E89B4B');
+  const [newSwatchHex, setNewSwatchHex] = useState('#3b82f6'); // Cyan accent color
   const [newSwatchRole, setNewSwatchRole] = useState('Accent Highlight');
 
   // Shot list state
@@ -621,7 +641,7 @@ export function DirectorsVisionWorkspace({
                   value={vision.visualApproach}
                   onChange={(e) => updateDirectorsVision({ visualApproach: e.target.value, provenance: 'user_provided' })}
                   placeholder="e.g., 35mm Anamorphic, shallow focus isolation, grounded eye-level..."
-                  className="w-full h-9 px-3 rounded-lg bg-[#09090B] border border-white/10 text-[12px] text-zinc-100 focus:outline-none focus:border-[#F04B5B]"
+                  className={`w-full h-9 px-3 rounded-lg ${THEME.inputBg} text-[12px] text-zinc-100 focus:outline-none focus:border-${THEME.accent.replace('text-', 'border-')}`}
                 />
               </div>
               <div className="space-y-1">
@@ -630,17 +650,17 @@ export function DirectorsVisionWorkspace({
                   value={vision.lightingPhilosophy}
                   onChange={(e) => updateDirectorsVision({ lightingPhilosophy: e.target.value, provenance: 'user_provided' })}
                   placeholder="e.g., Motivated practical tungsten vs cool sodium night fill..."
-                  className="w-full h-9 px-3 rounded-lg bg-[#09090B] border border-white/10 text-[12px] text-zinc-100 focus:outline-none focus:border-[#F04B5B]"
+                  className={`w-full h-9 px-3 rounded-lg ${THEME.inputBg} text-[12px] text-zinc-100 focus:outline-none focus:border-${THEME.accent.replace('text-', 'border-')}`}
                 />
               </div>
             </div>
           </div>
 
           {/* Color Palette Bible */}
-          <div className="p-4 rounded-xl bg-[#121215] border border-white/[0.08] space-y-3">
+          <div className={`p-4 rounded-xl ${THEME.bgCard} border ${THEME.borderPrimary} space-y-3`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-white text-[13px] flex items-center gap-1.5">
-                <Palette className="w-4 h-4 text-[#F04B5B]" />
+                <Palette className="w-4 h-4 text-cyan-400" />
                 <span>Color Bible &amp; Palette Swatches ({vision.colorPalette.length})</span>
               </span>
             </div>
@@ -648,7 +668,7 @@ export function DirectorsVisionWorkspace({
               {vision.colorPalette.map((sw) => (
                 <div
                   key={sw.id}
-                  className="p-2.5 rounded-lg bg-[#09090B] border border-white/[0.08] flex items-center gap-2.5"
+                  className={`p-2.5 rounded-lg ${THEME.inputBg} border ${THEME.borderPrimary} flex items-center gap-2.5`}
                 >
                   <input
                     type="color"
@@ -691,13 +711,13 @@ export function DirectorsVisionWorkspace({
                 value={newSwatchName}
                 onChange={(e) => setNewSwatchName(e.target.value)}
                 placeholder="Swatch name (e.g., Neon Rim)"
-                className="h-8 px-2.5 rounded-lg bg-[#09090B] border border-white/10 text-[11px] text-white w-44"
+                className={`h-8 px-2.5 rounded-lg ${THEME.inputBg} text-[11px] text-white w-44`}
               />
               <input
                 value={newSwatchRole}
                 onChange={(e) => setNewSwatchRole(e.target.value)}
                 placeholder="Role (e.g., Rim highlight)"
-                className="h-8 px-2.5 rounded-lg bg-[#09090B] border border-white/10 text-[11px] text-white w-44"
+                className={`h-8 px-2.5 rounded-lg ${THEME.inputBg} text-[11px] text-white w-44`}
               />
               <button
                 type="button"
@@ -711,13 +731,13 @@ export function DirectorsVisionWorkspace({
           </div>
 
           {/* Scene Direction Sheets */}
-          <div className="p-4 rounded-xl bg-[#121215] border border-white/[0.08] space-y-3">
+          <div className={`p-4 rounded-xl ${THEME.bgCard} border ${THEME.borderPrimary} space-y-3`}>
             <div className="font-semibold text-white text-[13px] flex items-center gap-1.5">
-              <Layers className="w-4 h-4 text-[#F04B5B]" />
+              <Layers className="w-4 h-4 text-cyan-400" />
               <span>Scene Direction Sheets ({bp?.scenePlans.length ?? 0} Scenes)</span>
             </div>
             {!bp || bp.scenePlans.length === 0 ? (
-              <div className="p-5 rounded-lg bg-[#09090B] border border-dashed border-white/10 text-center text-[11px] text-zinc-400">
+              <div className={`p-5 rounded-lg ${THEME.inputBg} border border-dashed ${THEME.borderPrimary} text-center text-[11px] text-zinc-400`}>
                 No scenes in Blueprint yet. Switch to Shot List or build Blueprint to annotate per-scene blocking &amp; screen direction.
               </div>
             ) : (
@@ -725,7 +745,7 @@ export function DirectorsVisionWorkspace({
                 {bp.scenePlans.map((sp) => {
                   const note = vision.sceneDirections[sp.id];
                   return (
-                    <div key={sp.id} className="p-3 rounded-lg bg-[#09090B] border border-white/[0.08] space-y-2">
+                    <div key={sp.id} className={`p-3 rounded-lg ${THEME.inputBg} border ${THEME.borderPrimary} space-y-2`}>
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-white text-[12px]">
                           Scene {sp.order}: {sp.title}
@@ -739,19 +759,19 @@ export function DirectorsVisionWorkspace({
                           value={note?.blockingNotes ?? ''}
                           onChange={(e) => upsertSceneDirection(sp.id, { blockingNotes: e.target.value })}
                           placeholder="Actor blocking & staging..."
-                          className="h-8 px-2.5 rounded bg-[#151519] border border-white/10 text-[11px] text-zinc-100"
+                          className={`h-8 px-2.5 rounded ${THEME.bgCard} border ${THEME.borderPrimary} text-[11px] text-zinc-100`}
                         />
                         <input
                           value={note?.screenDirection ?? ''}
                           onChange={(e) => upsertSceneDirection(sp.id, { screenDirection: e.target.value })}
                           placeholder="Screen direction (e.g., L -> R axis)"
-                          className="h-8 px-2.5 rounded bg-[#151519] border border-white/10 text-[11px] text-zinc-100"
+                          className={`h-8 px-2.5 rounded ${THEME.bgCard} border ${THEME.borderPrimary} text-[11px] text-zinc-100`}
                         />
                         <input
                           value={note?.cameraIntent ?? ''}
                           onChange={(e) => upsertSceneDirection(sp.id, { cameraIntent: e.target.value })}
                           placeholder="Camera emotional intent..."
-                          className="h-8 px-2.5 rounded bg-[#151519] border border-white/10 text-[11px] text-zinc-100"
+                          className={`h-8 px-2.5 rounded ${THEME.bgCard} border ${THEME.borderPrimary} text-[11px] text-zinc-100`}
                         />
                       </div>
                     </div>

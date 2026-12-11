@@ -40,9 +40,28 @@ import type {
   RefinedIdeaDraft,
 } from '../../types/studio';
 
+// Dark Modern Theme Constants
+const THEME = {
+  bgPrimary: 'bg-slate-950',
+  bgSecondary: 'bg-slate-900/80',
+  bgCard: 'bg-[#0f172a]',
+  bgElevated: 'bg-[#1e293b]',
+  borderPrimary: 'border-slate-800',
+  borderAccent: 'border-cyan-500/50',
+  textPrimary: 'text-white',
+  textSecondary: 'text-slate-400',
+  textMuted: 'text-slate-500',
+  primary: 'bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400',
+  secondary: 'bg-slate-800 hover:bg-slate-700',
+  danger: 'bg-red-500/20 text-red-400 border-red-500/30',
+  success: 'bg-green-500/20 text-green-400 border-green-500/30',
+  accent: 'text-cyan-400',
+  inputBg: 'bg-slate-900/50 border-slate-700 focus:border-cyan-500',
+  buttonDefault: 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-medium rounded-lg px-4 py-2 transition-all shadow-lg shadow-blue-900/20',
+};
+
 const PROMPT_SECTION_META: { key: keyof MasterPromptSections; label: string }[] = [
-  { key: 'mainObjective', label: 'Main Objective' },
-  { key: 'creativeContext', label: 'Creative Context' },
+  { key: 'mainObjective', label: 'Main Objective' },reativeContext', label: 'Creative Context' },
   { key: 'subjectDescription', label: 'Subject Description' },
   { key: 'detailedRequirements', label: 'Detailed Requirements' },
   { key: 'technicalSpecs', label: 'Technical Specifications' },
@@ -72,6 +91,14 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
   );
 
   const [busyMode, setBusyMode] = useState<string | null>(null);
+
+  // Dark Modern Theme UI Enhancements
+  const progressIndicatorClass = 'flex items-center justify-between min-h-[2rem] relative';
+  const sectionNumber = (num: number) => (
+    <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs transition-all ${num === 1 ? 'bg-gradient-to-br from-blue-600 to-cyan-500 text-white shadow-lg shadow-cyan-500/30' : num === lab.currentSection ? 'bg-slate-800 text-cyan-400 ring-2 ring-cyan-500/50' : 'bg-slate-900 text-slate-500'}`}>
+      {num}
+    </div>
+  );
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
   const [structuredPromptOpen, setStructuredPromptOpen] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
@@ -269,27 +296,30 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      {/* ACTION TOOLBAR: NEW GENERATE | REGENERATE | UPDATE | SAVE | RESET | SYNC */}
-      <div className="px-4 py-2 border-b border-white/[0.06] bg-[#141418]/90 backdrop-blur-md flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex flex-wrap items-center gap-1.5">
+      {/* DARK MODERN ACTION TOOLBAR */}
+      <div className="px-4 py-2 border-b border-cyan-500/10 bg-${THEME.panel}/80 flex flex-wrap items-center justify-between gap-2 shrink-0 relative overflow-hidden">
+        {/* Background gradient accent */}
+        <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-cyan-500/50 to-blue-600/30"></div>
+        
+        <div className="flex flex-wrap items-center gap-1.5 z-10">
           <button
             type="button"
             onClick={handleNewGenerate}
-            className="h-7 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-medium text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer"
+            className={`${THEME.buttonDefault} inline-flex items-center gap-1.5 cursor-pointer hover:scale-[1.02] active:scale-[0.98]`}
           >
-            <FilePlus2 className="w-3.5 h-3.5 text-[#FCA5A5]" />
+            <FilePlus2 className="w-4 h-4" />
             <span>New Generate</span>
           </button>
           <button
             type="button"
             onClick={() => void runAnalysisPipeline('regenerate')}
             disabled={Boolean(busyMode)}
-            className="h-7 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-medium text-zinc-100 inline-flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+            className={`${THEME.secondary} text-cyan-100 inline-flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed hover:scale-[1.02] active:scale-[0.98]`}
           >
             {busyMode === 'regenerate' ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F04B5B]" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-400" />
             ) : (
-              <RefreshCw className="w-3.5 h-3.5 text-cyan-300" />
+              <RefreshCw className="w-3.5 h-3.5 text-cyan-400 shadow-sm shadow-cyan-500/20" />
             )}
             <span>Regenerate</span>
           </button>
@@ -297,19 +327,19 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
             type="button"
             onClick={() => void runAnalysisPipeline('update')}
             disabled={Boolean(busyMode)}
-            className="h-7 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-medium text-zinc-100 inline-flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+            className={`${THEME.secondary} text-amber-200 inline-flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed hover:scale-[1.02] active:scale-[0.98]`}
           >
             {busyMode === 'update' ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F04B5B]" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
             ) : (
-              <Wand2 className="w-3.5 h-3.5 text-amber-300" />
+              <Wand2 className="w-3.5 h-3.5 text-amber-400 shadow-sm shadow-amber-500/20" />
             )}
             <span>Update</span>
           </button>
           <button
             type="button"
             onClick={handleSaveAll}
-            className="h-7 px-2.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[11px] font-semibold text-emerald-200 inline-flex items-center gap-1.5 cursor-pointer"
+            className={`${THEME.secondary} border-green-500/30 text-emerald-300 hover:text-emerald-200 inline-flex items-center gap-1.5 cursor-pointer`}
           >
             <Save className="w-3.5 h-3.5" />
             <span>Save</span>
@@ -319,13 +349,13 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
             <button
               type="button"
               onClick={() => setResetConfirmOpen((v) => !v)}
-              className="h-7 px-2.5 rounded-md bg-white/[0.04] hover:bg-rose-500/15 border border-white/10 text-[11px] text-zinc-300 hover:text-rose-200 inline-flex items-center gap-1 cursor-pointer"
+              className={`${THEME.secondary} border-rose-500/30 text-zinc-300 hover:text-rose-400 inline-flex items-center gap-1 cursor-pointer`}
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset</span>
             </button>
             {resetConfirmOpen && (
-              <div className="absolute left-0 top-9 z-40 w-64 p-3 rounded-lg bg-[#18181D] border border-white/15 shadow-2xl space-y-2 text-[11px]">
+              <div className="absolute left-0 top-9 z-40 w-64 p-3 rounded-lg bg-${THEME.panel} border ${THEME.divider} shadow-2xl space-y-2 text-[11px]">
                 <div className="font-semibold text-white">Clear unsaved editing draft?</div>
                 <p className="text-zinc-400">
                   Saved Project Assets &amp; Prompt Versions remain untouched.
@@ -364,7 +394,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
               onNotify(`Switched project to ${mode.toUpperCase()} Production Mode.`);
             }}
             title="Project Production Mode (AI-only mode never blocks on live-action paperwork)"
-            className="h-7 px-2 rounded-md bg-[#09090B] border border-white/15 text-[10.5px] font-medium text-zinc-200 focus:outline-none focus:border-[#F04B5B]"
+            className="h-7 px-2 rounded-md bg-${THEME.panel} border ${THEME.divider} text-[10.5px] font-medium text-zinc-200 focus:outline-ring-${THEME.cyan}"
           >
             <option value="ai">AI Mode</option>
             <option value="live-action">Live-Action</option>
@@ -384,19 +414,19 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
               syncIdeaLabToPipeline();
               onNotify('Synced Idea Lab requirements & flagged downstream modules for review.');
             }}
-            className="h-7 px-3 rounded-md bg-[#F04B5B] hover:bg-[#DC2626] text-[11px] font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+            className={`${THEME.syncButton} hover:scale-[1.02] active:scale-[0.98] shadow-md shadow-blue-500/10`}
           >
-            <Layers className="w-3.5 h-3.5" />
+            <Layers className="w-3.5 h-3.5 text-cyan-300" />
             <span>Sync to Pipeline</span>
           </button>
         </div>
       </div>
 
       {/* SCROLLABLE CENTRAL 6-SECTION WORKSPACE */}
-      <div className="flex-1 overflow-y-auto p-4 lg:p-6 space-y-6">
+      <div className="flex-1 overflow-y-auto p-4 lg:p-6 space-y-6 custom-scrollbar">
         <div className="max-w-5xl mx-auto space-y-6">
           {/* SECTION 1 — IDEA INPUT */}
-          <section className="p-4 lg:p-5 rounded-xl bg-[#121215] border border-white/[0.08] space-y-3">
+          <section className={`${THEME.sectionCard} rounded-xl p-4 lg:p-5 space-y-3`}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h2 className="text-[16px] font-bold text-white tracking-tight">
@@ -406,7 +436,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                   Describe your idea naturally. The AI will understand, organize, and transform it into a complete production-ready creative brief.
                 </p>
               </div>
-              <span className="px-2 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[10px] font-mono text-zinc-400">
+              <span className={`${THEME.badge} border-white/10 text-cyan-400 font-mono`}>
                 TEXT-ONLY PLANNING WORKSPACE
               </span>
             </div>
@@ -416,18 +446,18 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
               value={rawIdea}
               onChange={(e) => updateIdeaLab({ originalIdea: e.target.value })}
               placeholder='Example: "I want to make a cinematic short video about a lonely astronaut who discovers an unknown signal on Mars."'
-              className="w-full p-3.5 rounded-lg bg-[#09090B] border border-white/[0.1] focus:border-[#F04B5B] text-[13px] text-zinc-100 leading-relaxed resize-y focus:outline-none placeholder:text-zinc-600"
+              className={`${THEME.inputField} rounded-lg resize-y focus:border-cyan-400/60 focus:ring-[#22D3EE]/20`}
             />
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
-                <span className="px-2 py-1 rounded bg-black/40 border border-white/[0.07] font-mono text-zinc-400">
+                <span className={`${THEME.badge} border-cyan-500/30 text-cyan-300 font-mono`}>
                   {wordCount} words · {charCount} chars
                 </span>
                 <button
                   type="button"
                   onClick={() => void handlePasteClipboard()}
-                  className="h-7 px-2.5 rounded bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-zinc-300 inline-flex items-center gap-1 cursor-pointer"
+                  className={`${THEME.buttonSecondary} hover:bg-cyan-500/10 border-cyan-500/30`}
                 >
                   <Clipboard className="w-3 h-3" />
                   <span>Paste</span>
@@ -436,21 +466,20 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                   type="button"
                   onClick={() => updateIdeaLab({ originalIdea: '' })}
                   disabled={!rawIdea}
-                  className="h-7 px-2.5 rounded bg-white/[0.05] hover:bg-rose-500/15 border border-white/10 text-zinc-300 disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
-                >
+                  className={`h-7 px-2.5 rounded border bg-white/[0.04] hover:bg-rose-500/10 text-zinc-300 disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer ${THEME.buttonReset}`}\n                >
                   <Trash2 className="w-3 h-3" />
                   <span>Clear</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setAttachmentsOpen((v) => !v)}
-                  className={`h-7 px-2.5 rounded border inline-flex items-center gap-1 cursor-pointer ${
+                  className={`h-7 px-2.5 rounded border ${THEME.divider} inline-flex items-center gap-1 cursor-pointer ${
                     attachmentsOpen
-                      ? 'bg-[#F04B5B]/15 border-[#F04B5B]/45 text-white'
-                      : 'bg-white/[0.05] border-white/10 text-zinc-300 hover:text-white'
+                      ? 'bg-[#F04B5B]/15 border-cyan-400/45 text-white'
+                      : `${THEME.panel} hover:border-cyan-400/30`
                   }`}
                 >
-                  <Paperclip className="w-3 h-3 text-[#FCA5A5]" />
+                  <Paperclip className="w-3 h-3 text-cyan-400" />
                   <span>Reference Attachment</span>
                 </button>
               </div>
@@ -460,7 +489,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                   value={updateInstruction}
                   onChange={(e) => setUpdateInstruction(e.target.value)}
                   placeholder="Optional instruction (e.g. noir tone, 45s)..."
-                  className="hidden sm:block h-8 w-56 px-2.5 rounded-lg bg-[#09090B] border border-white/10 text-[11px] text-white focus:outline-none focus:border-[#F04B5B]"
+                  className={`${THEME.inputField} focus:ring-[#22D3EE]/20 rounded-lg border focus:border-cyan-400/60`}
                 />
                 <button
                   type="button"
@@ -510,20 +539,20 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                     key={id}
                     type="button"
                     onClick={() => handleCategorySwitch(id)}
-                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer space-y-1.5 ${
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer space-y-1.5 ${THEME.sectionCard} hover:shadow-lg ${
                       active
-                        ? 'bg-[#F04B5B]/12 border-[#F04B5B] text-white'
-                        : 'bg-[#121215] border-white/[0.08] text-zinc-300 hover:border-white/25'
+                        ? 'bg-gradient-to-br from-cyan-900/20 to-blue-950/20 border-cyan-400/50 text-white'
+                        : 'bg-zinc-900/30 border-zinc-800/50 text-zinc-300 hover:border-cyan-700/40 hover:bg-zinc-800/40'
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 font-bold text-[13px]">
-                        <Icon className={`w-4 h-4 ${active ? 'text-[#F04B5B]' : 'text-zinc-400'}`} />
-                        <span>{meta.label}</span>
+                        <Icon className={`w-4 h-4 transition-all ${active ? 'text-cyan-300 drop-shadow-[0_0_6px_rgba(34,211,238,0.7)]' : 'text-zinc-500 group-hover:text-cyan-400/70'}`} />
+                        <span className={active ? 'text-white' : 'text-zinc-300'}>{meta.label}</span>
                       </div>
                       <span
                         className={`text-[9.5px] font-mono px-1.5 py-0.5 rounded ${
-                          active ? 'bg-[#F04B5B] text-white' : 'bg-white/[0.06] text-zinc-400'
+                          active ? 'bg-cyan-600/80 text-white border border-cyan-400/30 shadow-[0_0_8px_rgba(34,211,238,0.4)]' : 'bg-zinc-800/50 text-zinc-500 border border-white/5'
                         }`}
                       >
                         {active ? 'ACTIVE' : 'SELECT'}
@@ -537,12 +566,12 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
           </section>
 
           {/* SECTION 3 — AI IDEA ANALYSIS (Collapsible) */}
-          <section className="rounded-xl bg-[#121215] border border-white/[0.08] overflow-hidden">
+          <section className="rounded-xl bg-${THEME.sectionCard} border ${THEME.divider} overflow-hidden">
             <div className="px-4 py-3 flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setAnalysisOpen((v) => !v)}
-                className="flex items-center gap-2 text-left cursor-pointer min-w-0 flex-1"
+                className="flex items-center gap-2 text-left cursor-pointer min-w-0 flex-1 bg-zinc-900/50 hover:bg-zinc-800/50 border border-zinc-800/50 rounded-lg px-2 py-1.5"
               >
                 <ChevronDown
                   className={`w-4 h-4 text-zinc-400 transition-transform shrink-0 ${
@@ -563,8 +592,11 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                 type="button"
                 onClick={() => void runAnalysisPipeline('regenerate', 'analysis')}
                 disabled={Boolean(busyMode)}
-                className="h-6 px-2.5 rounded bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-[10.5px] text-zinc-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
-              >
+                className={`h-6 px-2.5 rounded border inline-flex items-center gap-1 cursor-pointer shrink-0 ${
+                  busyMode 
+                    ? 'bg-white/[0.04] opacity-60 text-zinc-400' 
+                    : `${THEME.buttonSecondary} hover:bg-cyan-500/10`}
+                }`}\n              >
                 <RefreshCw className="w-3 h-3" />
                 <span>Re-analyze</span>
               </button>
@@ -572,7 +604,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
 
             {analysisOpen && (
               <div className="px-4 pb-4 pt-1 border-t border-white/[0.06] grid grid-cols-1 lg:grid-cols-2 gap-3 text-[11px]">
-              <div className="p-3 rounded-lg bg-[#09090B] border border-white/[0.07] space-y-1">
+              <div className="p-3 rounded-lg ${THEME.sectionCard} space-y-1">
                 <div className="text-[10px] font-mono uppercase text-zinc-500">
                   Original User Idea (Preserved Verbatim)
                 </div>
@@ -581,7 +613,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                 </p>
               </div>
 
-              <div className="p-3 rounded-lg bg-[#09090B] border border-white/[0.07] space-y-1.5">
+              <div className="p-3 rounded-lg ${THEME.sectionCard} space-y-1.5 bg-gradient-to-br from-cyan-900/10 to-blue-950/10">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-mono uppercase text-zinc-500">
                     Intent &amp; Clarity Diagnostics
@@ -617,7 +649,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
           </section>
 
           {/* SECTION 4 — REFINED CREATIVE IDEA (Collapsible) */}
-          <section className="rounded-xl bg-[#121215] border border-white/[0.08] overflow-hidden">
+          <section className="rounded-xl bg-${THEME.sectionCard} border ${THEME.divider} overflow-hidden">
             <div className="px-4 py-3 flex items-center justify-between gap-2">
               <button
                 type="button"
@@ -650,7 +682,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
             {refinedOpen && (
               <div className="px-4 pb-4 pt-2 border-t border-white/[0.06] space-y-3 text-[11px]">
                 {/* Side-by-Side Original vs Refined Compare + Accept / Reject */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 p-2.5 rounded-lg bg-[#09090B] border border-white/[0.08]">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 p-2.5 rounded-lg ${THEME.sectionCard} border ${THEME.divider}">
                   <div className="space-y-1">
                     <div className="text-[10px] font-mono uppercase text-zinc-400">
                       Original Idea (Preserved Read-Only)
@@ -725,7 +757,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                     rows={f.rows}
                     value={lab.refinedIdea[f.key]}
                     onChange={(e) => updateRefinedField(f.key, e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-md bg-[#09090B] border border-white/[0.09] focus:border-[#F04B5B] text-[11.5px] text-zinc-100 resize-none focus:outline-none"
+                    className="w-full px-2.5 py-1.5 rounded-md bg-${THEME.panel} border ${THEME.divider} focus:border-${THEME.cyan} text-[11.5px] text-zinc-100 resize-none focus:outline-ring-${THEME.cyan}"
                   />
                 </div>
               ))}
@@ -735,7 +767,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
           </section>
 
           {/* SECTION 5 — COMPLETE PRODUCTION REQUIREMENTS (Collapsible) */}
-          <section className="rounded-xl bg-[#121215] border border-white/[0.08] overflow-hidden">
+          <section className="rounded-xl ${THEME.sectionCard} border ${THEME.divider} overflow-hidden">
             <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
@@ -761,7 +793,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                       value={customReqLabel}
                       onChange={(e) => setCustomReqLabel(e.target.value)}
                       placeholder="Add requirement field..."
-                      className="h-7 px-2.5 rounded bg-[#09090B] border border-white/10 text-[10.5px] text-white w-36 focus:outline-none focus:border-[#F04B5B]"
+                      className="h-7 px-2.5 rounded bg-${THEME.panel} border ${THEME.divider} text-[10.5px] text-white w-36 focus:outline-none focus:border-cyan-400"
                     />
                     <button
                       type="button"
@@ -792,7 +824,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                 .map((req) => (
                   <div
                     key={req.id}
-                    className="p-2.5 rounded-lg bg-[#09090B] border border-white/[0.07] space-y-1"
+                    className="p-2.5 rounded-lg bg-${THEME.panel} border ${THEME.divider} space-y-1"
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className="text-[10px] font-mono uppercase text-zinc-400 truncate">
@@ -816,7 +848,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                       value={req.value}
                       onChange={(e) => updateReqField(req.id, e.target.value)}
                       placeholder={`Specify ${req.label.toLowerCase()}...`}
-                      className="w-full h-7 px-2 rounded bg-[#141418] border border-white/[0.08] focus:border-[#F04B5B] text-[11px] text-zinc-100 focus:outline-none"
+                      className="w-full h-7 px-2 rounded bg-${THEME.panel} border ${THEME.divider} focus:border-${THEME.cyan} text-[11px] text-zinc-100 focus:outline-ring-${THEME.cyan}"
                     />
                   </div>
                 ))}
@@ -825,7 +857,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
           </section>
 
           {/* SECTION 6 — MASTER PROMPT EDITOR */}
-          <section className="p-4 rounded-xl bg-[#121215] border border-white/[0.08] space-y-3">
+          <section className="p-4 rounded-xl ${THEME.sectionCard} border ${THEME.divider} space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-[13px] font-bold text-white">
@@ -879,7 +911,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
             </div>
 
             {structuredPromptOpen && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 p-3 rounded-lg bg-[#09090B] border border-white/[0.07]">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 p-3 rounded-lg ${THEME.sectionCard} border ${THEME.divider}">
                 {PROMPT_SECTION_META.map((sec) => (
                   <div key={sec.key} className="space-y-1">
                     <label className="text-[10px] font-mono uppercase text-zinc-400">
@@ -889,7 +921,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                       rows={2}
                       value={lab.masterPromptSections[sec.key]}
                       onChange={(e) => updatePromptSection(sec.key, e.target.value)}
-                      className="w-full px-2 py-1.5 rounded bg-[#141418] border border-white/[0.08] focus:border-[#F04B5B] text-[11px] text-zinc-100 resize-none focus:outline-none"
+                      className="w-full px-2 py-1.5 rounded bg-${THEME.panel} border ${THEME.divider} focus:border-${THEME.cyan} text-[11px] text-zinc-100 resize-none focus:outline-ring-${THEME.cyan}"
                     />
                   </div>
                 ))}
@@ -900,7 +932,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
               rows={9}
               value={lab.masterPrompt}
               onChange={(e) => updateIdeaLab({ masterPrompt: e.target.value })}
-              className="w-full p-3.5 rounded-lg bg-[#09090B] border border-white/[0.1] focus:border-[#F04B5B] font-mono text-[11.5px] text-zinc-100 leading-relaxed resize-y focus:outline-none"
+              className="w-full p-3.5 rounded-lg ${THEME.sectionCard} border ${THEME.divider} focus:border-${THEME.cyan} font-mono text-[11.5px] text-zinc-100 leading-relaxed resize-y focus:outline-ring-${THEME.cyan}"
             />
 
             {/* Prompt Version History */}
@@ -919,7 +951,7 @@ export function IdeaLabWorkspace({ onNotify }: { onNotify: (msg: string) => void
                       onNotify(`Restored ${ver.versionLabel} (auto-backup created).`);
                     }}
                     title={`${ver.category.toUpperCase()} · ${ver.note || ver.title} (${new Date(ver.createdAt).toLocaleTimeString()})`}
-                    className="h-6 px-2 rounded bg-white/[0.05] hover:bg-[#F04B5B]/20 border border-white/10 text-[10px] font-mono text-zinc-200 shrink-0 cursor-pointer"
+                    className="h-6 px-2 rounded bg-${THEME.panel} hover:bg-zinc-800/80 hover:border-cyan-400/35 border ${THEME.divider} text-[10px] font-mono text-zinc-200 shrink-0 cursor-pointer"
                   >
                     Restore {ver.versionLabel} · {ver.category.toUpperCase()}
                   </button>
