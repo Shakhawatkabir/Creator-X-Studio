@@ -1068,8 +1068,15 @@ export function SmartAssetVault({ open, width, onToggle }: SmartAssetVaultProps)
                         )}
                         <span className="truncate">{ch.name}</span>
                       </span>
-                      <span className="text-[9px] font-mono text-zinc-400 shrink-0">
-                        {characterGraphId(project, ch.id)} v{ch.version ?? 1}
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        {selected && (
+                          <span className="px-1.5 py-0.5 rounded bg-[#F04B5B]/20 border border-[#F04B5B]/45 text-[9px] font-medium text-[#FCA5A5]">
+                            Selected
+                          </span>
+                        )}
+                        <span className="text-[9px] font-mono text-zinc-400">
+                          {characterGraphId(project, ch.id)} v{ch.version ?? 1}
+                        </span>
                       </span>
                     </button>
                   );

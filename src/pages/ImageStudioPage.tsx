@@ -14,6 +14,7 @@ import {
   Maximize2,
   PanelLeft,
   PanelRight,
+  Plus,
   RefreshCw,
   Save,
   Search,
@@ -86,9 +87,8 @@ export function ImageStudioPage() {
   } = useStudioStore();
 
   const [leftOpen, setLeftOpen] = useState(false);
-  const [rightOpen, setRightOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
-  );
+  const [rightOpen, setRightOpen] = useState(false);
+  const [paramDockOpen, setParamDockOpen] = useState(true);
   const [leftWidth, setLeftWidth] = useState(252);
   const [rightWidth, setRightWidth] = useState(336);
   const [variationCount, setVariationCount] = useState<1 | 2 | 4>(1);
@@ -98,7 +98,7 @@ export function ImageStudioPage() {
   const [vlmResult, setVlmResult] = useState<KeyframePairVLMResult | null>(null);
 
   const [activeSlot, setActiveSlot] = useState<SlotKey>('startFrame');
-  const [stageMode, setStageMode] = useState<StageMode>('single');
+  const [stageMode, setStageMode] = useState<StageMode>('compare');
   const [assetFilter, setAssetFilter] = useState<AssetFilter>('all');
   const [charFilterId, setCharFilterId] = useState<string>('all');
   const [search, setSearch] = useState('');
@@ -838,9 +838,69 @@ export function ImageStudioPage() {
         )}
 
         {/* CENTER IMAGE VIEWER + NON-DESTRUCTIVE VERSION HISTORY */}
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#121212] overflow-hidden">
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0D0D10] overflow-hidden">
+          {/* Mockup #5 IMAGE Sub-Header */}
+          <div className="shrink-0 border-b border-white/[0.06] bg-[#101012] px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                <span className="text-[#F04B5B] font-semibold">IMAGE</span>
+                <span>Keyframe Generation Studio</span>
+              </div>
+              <div className="text-[14px] font-semibold text-white truncate">
+                Image Studio — Keyframe Generation{' '}
+                {selectedScene && (
+                  <span className="text-zinc-400 font-mono text-[11px] ml-1">
+                    // SH-{String(selectedScene.order).padStart(2, '0')}: {selectedScene.title}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handleGenerateActiveSlot()}
+                disabled={!selectedScene || generating}
+                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              >
+                <Plus className="w-3 h-3" />
+                <span>New Keyframe</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleGenerateBothFrames()}
+                disabled={!selectedScene || generating}
+                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              >
+                <Sparkles className="w-3 h-3 text-[#F04B5B]" />
+                <span>Batch Generate</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const res = useStudioStore.getState().syncPipelineAcrossPages('image');
+                  flash(`Synced Storyboard & Cast refs (+${res.syncedCharacters} cast, ${res.syncedScenes} shots).`);
+                }}
+                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Sync from Storyboard</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStageApproval('images', true, 'Keyframes reviewed & pushed to Video Studio.');
+                  handoffToPage('video', `Keyframes ready for ${selectedScene?.title || 'scene'} motion generation.`);
+                }}
+                className="h-7 px-3 rounded-lg bg-[#18181D] hover:bg-[#F04B5B] border border-[#2E2E36] hover:border-[#F04B5B] text-[11px] font-medium text-white inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <span>Send to Video Page</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+
           {/* Canvas Toolbar */}
-          <div className="h-10 shrink-0 border-b border-[#292929] bg-[#1C1C1C] px-4 flex items-center justify-between gap-2">
+          <div className="h-10 shrink-0 border-b border-[#292929] bg-[#141418] px-4 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <button
                 onClick={() => {
@@ -1176,25 +1236,27 @@ export function ImageStudioPage() {
                   selectedScene.endFrame.prompt ||
                   `Matched ending pose & frame settlement keeping identical lighting, set, and character identity from First Frame: ${selectedScene.startFrame.prompt || selectedScene.visualPrompt || selectedScene.title}`;
                 return (
-                  <div className="grid grid-cols-1 xl:grid-cols-[1fr_210px_1fr] gap-3 flex-1 items-start">
-                    {/* LEFT: Locked First Frame A */}
-                    <div className="rounded-lg bg-[#1C1C1C] border border-[#292929] overflow-hidden flex flex-col">
-                      <div className="px-3 py-2 border-b border-[#292929] flex items-center justify-between text-[11px]">
-                        <span className="font-semibold text-[#F4F4F5] inline-flex items-center gap-1.5">
+                  <div className="grid grid-cols-1 xl:grid-cols-[1fr_230px_1fr] gap-3.5 flex-1 items-stretch">
+                    {/* LEFT: First Frame (Start State) */}
+                    <div className="rounded-xl bg-[#131317] border border-[#27272E] overflow-hidden flex flex-col justify-between">
+                      <div className="px-3 py-2 border-b border-white/[0.06] flex items-center justify-between text-[11.5px]">
+                        <span className="font-semibold text-white inline-flex items-center gap-1.5">
                           <Lock className="w-3 h-3 text-emerald-400" />
-                          First Frame (A)
+                          First Frame (Start State)
                         </span>
                         <div className="flex items-center gap-1.5">
                           <button
+                            type="button"
                             onClick={() => {
                               setActiveSlot('startFrame');
                               setStageMode('single');
                             }}
-                            className="px-2 py-0.5 rounded bg-[#222222] border border-[#292929] text-[10px] text-[#FCA5A5] hover:text-white cursor-pointer"
+                            className="px-2 py-0.5 rounded bg-[#1D1D24] border border-white/10 text-[10px] text-[#FCA5A5] hover:text-white cursor-pointer"
                           >
                             Edit A
                           </button>
                           <button
+                            type="button"
                             onClick={() => {
                               if (!startImg) return;
                               addMediaAsset(
@@ -1216,35 +1278,46 @@ export function ImageStudioPage() {
                           </button>
                         </div>
                       </div>
-                      <div className="aspect-video bg-[#121212] flex items-center justify-center">
+                      <div className="aspect-video bg-[#08080A] relative flex items-center justify-center">
                         {startImg ? (
                           <img src={startImg} alt="First Frame A" className="w-full h-full object-contain" />
                         ) : (
                           <span className="text-[12px] text-[#A1A1AA]/50">Generate First Frame A first</span>
                         )}
-                      </div>
-                      <div className="p-2.5 border-t border-[#292929] flex items-center justify-between gap-2 text-[10.5px]">
-                        <span className="text-[#A1A1AA] truncate">
-                          {selectedScene.startFrame.upscaledUrl ? '4x Upscaled Plate' : 'Base First Frame'}
+                        <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/75 border border-white/10 font-mono text-[9.5px] text-zinc-200">
+                          {aspectRatio}
                         </span>
-                        <button
-                          onClick={() => {
-                            setActiveSlot('startFrame');
-                            void runGenerateForSlot(selectedScene, 'startFrame', selectedScene.startFrame.prompt || promptText);
-                          }}
-                          disabled={generating}
-                          className="h-6 px-2 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[#F4F4F5] inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer shrink-0"
-                        >
-                          <RefreshCw className="w-3 h-3" />
-                          <span>Regen A</span>
-                        </button>
+                      </div>
+                      <div className="p-3 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="font-mono text-white truncate">
+                            SH-{String(selectedScene.order).padStart(2, '0')}_Start
+                          </div>
+                          <div className="text-zinc-400">
+                            Status: <span className={startImg ? 'text-emerald-400' : 'text-zinc-500'}>{startImg ? 'Ready' : 'Idle'}</span> · Seed: {seed}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveSlot('startFrame');
+                              void runGenerateForSlot(selectedScene, 'startFrame', selectedScene.startFrame.prompt || promptText);
+                            }}
+                            disabled={generating}
+                            className="h-7 px-2.5 rounded-lg bg-[#1C1C23] hover:bg-[#F04B5B] border border-[#2E2E38] text-white inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer transition-colors"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>Regenerate First Frame</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
 
-                    {/* CENTER: First -> Last Interpolation Flow Card & Continuity Verification */}
-                    <div className="rounded-lg bg-[#181818] border border-[#292929] p-3 space-y-2.5 self-center w-full">
+                    {/* CENTER: First-to-Last Frame Interpolation Flow Card */}
+                    <div className="rounded-xl bg-[#131317] border border-[#27272E] p-3 space-y-2.5 self-center w-full">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-mono uppercase tracking-wider text-[#A1A1AA]">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
                           First + Last Flow
                         </span>
                         <span
@@ -1264,12 +1337,12 @@ export function ImageStudioPage() {
                         </span>
                       </div>
 
-                      <div className="p-2 rounded bg-[#141414] border border-[#262626] text-[10px] text-zinc-300 space-y-0.5">
-                        <div className="font-mono text-[#FCA5A5]">
-                          A &rarr; B Interpolation Bridge
+                      <div className="p-2.5 rounded-lg bg-[#0B0B0E] border border-[#26262E] text-center space-y-1">
+                        <div className="text-[11px] font-semibold text-white">
+                          First-to-Last Frame Interpolation Flow
                         </div>
-                        <div className="text-zinc-400">
-                          {selectedScene.durationSec}s · {selectedScene.cameraMove}
+                        <div className="text-[10px] font-mono text-zinc-400">
+                          Target Duration: {selectedScene.durationSec}s ({Math.round(selectedScene.durationSec * project.fps)} Frames)
                         </div>
                       </div>
 
@@ -1277,7 +1350,7 @@ export function ImageStudioPage() {
                         {kfCheck.checklist.slice(0, 4).map((item) => (
                           <div
                             key={item.id}
-                            className="flex items-center justify-between px-2 py-1 rounded bg-[#141414] border border-[#262626]"
+                            className="flex items-center justify-between px-2 py-1 rounded bg-[#0B0B0E] border border-[#262626]"
                           >
                             <span className="text-[#A1A1AA] truncate">{item.label}</span>
                             <span className={item.passed ? 'text-emerald-300 font-medium shrink-0' : 'text-amber-300 shrink-0'}>
@@ -1313,7 +1386,7 @@ export function ImageStudioPage() {
                           setVlmChecking(false);
                         }}
                         disabled={vlmChecking || !startImg || !endImg}
-                        className="w-full h-7 px-2 rounded bg-[#222222] hover:bg-[#292929] border border-white/10 text-[10.5px] text-cyan-200 disabled:opacity-40 cursor-pointer"
+                        className="w-full h-7 px-2 rounded bg-[#1C1C23] hover:bg-[#262630] border border-white/10 text-[10.5px] text-cyan-200 disabled:opacity-40 cursor-pointer"
                       >
                         {vlmChecking ? 'Inspecting via VLM...' : 'Inspect Continuity (VLM)'}
                       </button>
@@ -1340,7 +1413,7 @@ export function ImageStudioPage() {
                         className={`w-full h-7 px-2.5 rounded border text-[10.5px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                           selectedScene.keyframesSignedOff
                             ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
-                            : 'border-[#292929] bg-[#222222] text-zinc-200 hover:border-white/25'
+                            : 'border-[#292929] bg-[#1C1C23] text-zinc-200 hover:border-white/25'
                         }`}
                       >
                         {selectedScene.keyframesSignedOff ? (
@@ -1361,31 +1434,33 @@ export function ImageStudioPage() {
                             `Paired keyframes A+B ready for ${selectedScene.title} interpolation`
                           );
                         }}
-                        className="w-full h-7 px-2.5 rounded bg-[#F04B5B] hover:bg-[#DC2626] disabled:opacity-40 text-[10.5px] font-semibold text-white inline-flex items-center justify-center gap-1 cursor-pointer"
+                        className="w-full h-8 px-2.5 rounded-lg bg-[#F04B5B] hover:bg-[#DC2626] disabled:opacity-40 text-[10.5px] font-semibold text-white inline-flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <Video className="w-3 h-3" />
                         <span>Send Paired A+B to Video</span>
                       </button>
                     </div>
 
-                    {/* RIGHT: Matched Last Frame B */}
-                    <div className="rounded-lg bg-[#1C1C1C] border border-[#292929] overflow-hidden flex flex-col">
-                      <div className="px-3 py-2 border-b border-[#292929] flex items-center justify-between text-[11px]">
-                        <span className="font-semibold text-[#F4F4F5] inline-flex items-center gap-1.5">
+                    {/* RIGHT: Last Frame (End State / Target) */}
+                    <div className="rounded-xl bg-[#131317] border border-[#27272E] overflow-hidden flex flex-col justify-between">
+                      <div className="px-3 py-2 border-b border-white/[0.06] flex items-center justify-between text-[11.5px]">
+                        <span className="font-semibold text-white inline-flex items-center gap-1.5">
                           <Sparkles className="w-3 h-3 text-[#F04B5B]" />
-                          Matched Last Frame (B)
+                          Last Frame (End State / Target)
                         </span>
                         <div className="flex items-center gap-1.5">
                           <button
+                            type="button"
                             onClick={() => {
                               setActiveSlot('endFrame');
                               setStageMode('single');
                             }}
-                            className="px-2 py-0.5 rounded bg-[#222222] border border-[#292929] text-[10px] text-[#FCA5A5] hover:text-white cursor-pointer"
+                            className="px-2 py-0.5 rounded bg-[#1D1D24] border border-white/10 text-[10px] text-[#FCA5A5] hover:text-white cursor-pointer"
                           >
                             Edit B
                           </button>
                           <button
+                            type="button"
                             onClick={() => {
                               if (!endImg) return;
                               addMediaAsset(
@@ -1407,14 +1482,17 @@ export function ImageStudioPage() {
                           </button>
                         </div>
                       </div>
-                      <div className="aspect-video bg-[#121212] flex items-center justify-center">
+                      <div className="aspect-video bg-[#08080A] relative flex items-center justify-center">
                         {endImg ? (
                           <img src={endImg} alt="Matched Last Frame B" className="w-full h-full object-contain" />
                         ) : (
                           <span className="text-[12px] text-[#A1A1AA]/50">Not generated yet</span>
                         )}
+                        <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/75 border border-white/10 font-mono text-[9.5px] text-zinc-200">
+                          {aspectRatio}
+                        </span>
                       </div>
-                      <div className="p-2.5 border-t border-[#292929] space-y-2">
+                      <div className="p-3 border-t border-white/[0.06] space-y-2">
                         <textarea
                           rows={2}
                           value={selectedScene.endFrame.prompt || ''}
@@ -1424,22 +1502,23 @@ export function ImageStudioPage() {
                             })
                           }
                           placeholder={endMotionPrompt}
-                          className="w-full px-2.5 py-1.5 rounded bg-[#141414] border border-[#292929] text-[11px] text-[#F4F4F5] resize-none focus:outline-none focus:border-[#F04B5B]"
+                          className="w-full px-2.5 py-1.5 rounded bg-[#0B0B0E] border border-white/10 text-[11px] text-[#F4F4F5] resize-none focus:outline-none focus:border-[#F04B5B]"
                         />
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[10px] text-[#A1A1AA]">
                             Uses Start A as visual anchor
                           </span>
                           <button
+                            type="button"
                             onClick={() => {
                               setActiveSlot('endFrame');
                               void runGenerateForSlot(selectedScene, 'endFrame', endMotionPrompt);
                             }}
                             disabled={generating}
-                            className="h-6 px-2.5 rounded bg-[#F04B5B] hover:bg-[#e13c4d] text-[10.5px] font-medium text-white inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer shrink-0"
+                            className="h-7 px-2.5 rounded-lg bg-[#F04B5B] hover:bg-[#e13c4d] text-[10.5px] font-medium text-white inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer shrink-0"
                           >
                             <Sparkles className="w-3 h-3" />
-                            <span>{endImg ? 'Regen Matched B' : 'Generate Matched B'}</span>
+                            <span>{endImg ? 'Regenerate Last Frame' : 'Generate Matched B'}</span>
                           </button>
                         </div>
                       </div>
@@ -1554,50 +1633,164 @@ export function ImageStudioPage() {
               </div>
             )}
 
-            {/* Non-Destructive Version History Strip */}
+            {/* Bottom Docked PARAMETER & PROMPT PANEL (INTELLIGENT UI) */}
             {selectedScene && stageMode !== 'gallery' && (
-              <div className="shrink-0 p-3 rounded bg-[#1C1C1C] border border-[#292929] space-y-2">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-semibold uppercase tracking-wider text-[#A1A1AA] flex items-center gap-1.5">
-                    <History className="w-3.5 h-3.5" />
-                    Version History ({slotVersions.length}) — Non-Destructive Lineage
+              <div className="shrink-0 rounded-xl bg-[#131317] border border-[#27272E] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono uppercase tracking-wider font-semibold text-white">
+                    PARAMETER &amp; PROMPT PANEL (INTELLIGENT UI)
                   </span>
-                  <span className="text-[#A1A1AA]">Click any version to restore</span>
+                  <button
+                    type="button"
+                    onClick={() => setParamDockOpen((v) => !v)}
+                    className="text-[10.5px] text-zinc-400 hover:text-white cursor-pointer"
+                  >
+                    {paramDockOpen ? 'Collapse' : 'Expand'}
+                  </button>
                 </div>
-                {slotVersions.length === 0 ? (
-                  <p className="text-[11px] text-[#A1A1AA]/75">
-                    Every generation or upload creates a new version snapshot here without overwriting prior frames.
-                  </p>
-                ) : (
-                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                    {slotVersions.map((ver, i) => (
-                      <button
-                        key={ver.id}
-                        onClick={() => handleRestoreVersion(ver)}
-                        className={`w-36 shrink-0 rounded bg-[#222222] border overflow-hidden text-left transition-colors ${
-                          activeUrl === ver.url
-                            ? 'border-[#F04B5B]'
-                            : 'border-[#292929] hover:border-[#A1A1AA]/60'
-                        }`}
-                      >
-                        <div className="aspect-video bg-[#121212] overflow-hidden">
-                          <img src={ver.url} alt={`v${slotVersions.length - i}`} className="w-full h-full object-cover" />
+
+                {paramDockOpen && (
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+                    {/* Base Prompt */}
+                    <div className="lg:col-span-4 space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px] text-zinc-400">
+                        <span className="font-medium text-zinc-200">Base Prompt ({activeSlot === 'startFrame' ? 'First A' : 'Last B'})</span>
+                        <span className="font-mono text-[9.5px]">{promptText.length} chars</span>
+                      </div>
+                      <textarea
+                        value={promptText}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPromptText(val);
+                          updateScene(selectedScene.id, {
+                            [activeSlot]: { ...selectedScene[activeSlot], prompt: val },
+                          });
+                        }}
+                        rows={3}
+                        placeholder="Describe keyframe composition, lighting, cast action, and lens details..."
+                        className="w-full p-2.5 rounded-lg bg-[#0B0B0E] border border-white/10 text-[11px] leading-relaxed text-zinc-100 focus:outline-none focus:border-[#F04B5B] select-text"
+                      />
+                    </div>
+
+                    {/* Visual Model + Consistency + Steps/CFG/Seed */}
+                    <div className="lg:col-span-4 grid grid-cols-2 gap-2 text-[10.5px]">
+                      <div>
+                        <span className="text-zinc-500 block">Visual Model</span>
+                        <select
+                          value={modelName}
+                          onChange={(e) => setModelName(e.target.value)}
+                          className="w-full h-7 mt-0.5 px-2 rounded bg-[#0B0B0E] border border-white/10 text-zinc-100 text-[11px]"
+                        >
+                          {MODEL_OPTIONS.map((m) => (
+                            <option key={m} value={m}>{m}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <span className="text-zinc-500 block">Consistency ({Math.round(refWeight * 100)}%)</span>
+                        <input
+                          type="range"
+                          min={0.2}
+                          max={1}
+                          step={0.05}
+                          value={refWeight}
+                          onChange={(e) => setRefWeight(Number(e.target.value))}
+                          className="w-full mt-2 accent-[#F04B5B]"
+                        />
+                      </div>
+                      <div className="col-span-2 grid grid-cols-4 gap-1.5 pt-0.5">
+                        <div>
+                          <span className="text-zinc-500 block text-[9.5px]">Aspect</span>
+                          <select
+                            value={aspectRatio}
+                            onChange={(e) => setAspectRatio(e.target.value as StudioProject['aspectRatio'])}
+                            className="w-full h-7 px-1 rounded bg-[#0B0B0E] border border-white/10 font-mono text-[10.5px] text-zinc-200"
+                          >
+                            <option value="2.39:1">2.39:1</option>
+                            <option value="16:9">16:9</option>
+                            <option value="9:16">9:16</option>
+                            <option value="1:1">1:1</option>
+                          </select>
                         </div>
-                        <div className="p-1.5 space-y-0.5">
-                          <div className="flex items-center justify-between text-[10px]">
-                            <span className="font-mono text-[#F4F4F5]">
-                              v{slotVersions.length - i}
-                            </span>
-                            <span className="text-[#A1A1AA] truncate max-w-[80px]">{ver.model}</span>
-                          </div>
-                          {ver.seed && (
-                            <div className="text-[9px] font-mono text-[#A1A1AA]">
-                              Seed {ver.seed}
+                        <div>
+                          <span className="text-zinc-500 block text-[9.5px]">Steps</span>
+                          <input
+                            type="number"
+                            min={10}
+                            max={60}
+                            value={steps}
+                            onChange={(e) => setSteps(Math.max(10, Math.min(60, Number(e.target.value) || 22)))}
+                            className="w-full h-7 px-1.5 rounded bg-[#0B0B0E] border border-white/10 font-mono text-[10.5px] text-zinc-200"
+                          />
+                        </div>
+                        <div>
+                          <span className="text-zinc-500 block text-[9.5px]">Guidance</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={20}
+                            step={0.5}
+                            value={cfgScale}
+                            onChange={(e) => setCfgScale(Math.max(1, Math.min(20, Number(e.target.value) || 7)))}
+                            className="w-full h-7 px-1.5 rounded bg-[#0B0B0E] border border-white/10 font-mono text-[10.5px] text-zinc-200"
+                          />
+                        </div>
+                        <div>
+                          <span className="text-zinc-500 block text-[9.5px]">Seed</span>
+                          <input
+                            type="number"
+                            value={seed}
+                            onChange={(e) => setSeed(Number(e.target.value) || 84920)}
+                            className="w-full h-7 px-1.5 rounded bg-[#0B0B0E] border border-white/10 font-mono text-[10.5px] text-zinc-200"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Version History Strip */}
+                    <div className="lg:col-span-4 space-y-1.5">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="font-medium text-zinc-200 inline-flex items-center gap-1">
+                          <History className="w-3.5 h-3.5 text-[#F04B5B]" />
+                          <span>Version History ({slotVersions.length})</span>
+                        </span>
+                        <span className="text-[9.5px] text-zinc-500">Click to restore</span>
+                      </div>
+                      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                        {slotVersions.map((ver, i) => (
+                          <button
+                            key={ver.id}
+                            type="button"
+                            onClick={() => handleRestoreVersion(ver)}
+                            className={`w-24 shrink-0 rounded-lg bg-[#0B0B0E] border overflow-hidden text-left transition-colors cursor-pointer ${
+                              activeUrl === ver.url
+                                ? 'border-[#F04B5B]'
+                                : 'border-[#292929] hover:border-zinc-500'
+                            }`}
+                          >
+                            <div className="aspect-video bg-[#121216] overflow-hidden">
+                              <img src={ver.url} alt={`v${slotVersions.length - i}`} className="w-full h-full object-cover" />
                             </div>
-                          )}
-                        </div>
-                      </button>
-                    ))}
+                            <div className="px-1.5 py-1 flex items-center justify-between text-[9.5px] font-mono text-zinc-300">
+                              <span>v{slotVersions.length - i}</span>
+                              {activeUrl === ver.url && <span className="text-[#F04B5B]">Active</span>}
+                            </div>
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSeed(Math.floor(Math.random() * 900000) + 100000);
+                            void handleGenerateActiveSlot();
+                          }}
+                          disabled={generating}
+                          className="w-24 h-[72px] shrink-0 rounded-lg bg-[#0B0B0E] hover:bg-[#1A1A22] border border-dashed border-[#34343E] hover:border-[#F04B5B]/60 flex flex-col items-center justify-center gap-1 text-[10px] text-zinc-400 hover:text-white cursor-pointer disabled:opacity-40"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>Add Variation</span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>

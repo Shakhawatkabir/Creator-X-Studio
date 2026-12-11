@@ -243,7 +243,7 @@ export function AICopilotDrawer({
       </div>
 
       {/* Active Studio Selection Context Strip */}
-      <div className="px-3 py-1 border-b border-white/[0.05] bg-white/[0.02] flex items-center justify-between gap-2 text-[10px] text-zinc-400 shrink-0">
+      <div className="px-3 py-1.5 border-b border-white/[0.05] bg-white/[0.02] flex items-center justify-between gap-2 text-[10px] text-zinc-400 shrink-0">
         <span className="truncate">
           Target:{' '}
           <strong className="text-zinc-200">
@@ -255,6 +255,80 @@ export function AICopilotDrawer({
         </span>
         <span className="font-mono text-[9px] text-zinc-500 uppercase shrink-0">{specialist.department}</span>
       </div>
+
+      {/* Background Agents Status & Reactive Waveform Card */}
+      {tab === 'agent' && (
+        <div className="px-3 pt-2.5 shrink-0 space-y-1.5">
+          <div className="text-[10px] font-medium text-zinc-400">Background Agents</div>
+          <div className="p-2.5 rounded-xl bg-[#16161B] border border-[#2C2C34] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-6 h-6 rounded-md bg-[#F04B5B]/15 border border-[#F04B5B]/35 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-white truncate">{agentTitle}</div>
+                  <div className="text-[9.5px] text-zinc-400">
+                    {!agentEnabled ? 'Paused' : isBusy ? 'Processing' : 'Active'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={agentEnabled}
+                onClick={() => toggleAgentEnabled(specialist.agentId, !agentEnabled)}
+                className={`relative w-8 h-4.5 rounded-full transition-colors cursor-pointer shrink-0 ${
+                  agentEnabled ? 'bg-[#F04B5B]' : 'bg-zinc-700'
+                }`}
+                title={agentEnabled ? `Turn ${agentTitle} Off` : `Turn ${agentTitle} On`}
+              >
+                <span
+                  className={`absolute top-0.5 w-3.5 h-3.5 rounded-full bg-white transition-transform ${
+                    agentEnabled ? 'left-4' : 'left-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+            <div className="text-[10.5px] text-zinc-300 leading-snug">
+              {aiControlStatus.currentStep ||
+                (activePage === 'brainstorm'
+                  ? `Project "${project.title}": ${project.characters.length} cast, ${project.scenes.length} shots mapped.`
+                  : activePage === 'characters' && activeChar
+                    ? `${activeChar.name} v${activeChar.version ?? 1} (${activeChar.lockLevel ?? 'hard'} lock) tracked across scenes.`
+                    : activeScene
+                      ? `Monitoring SH-${String(activeScene.order).padStart(2, '0')} (${activeScene.shotType}) continuity & assets.`
+                      : 'Ready to assist across your active stage.')}
+            </div>
+            {/* Reactive telemetry waveform bar */}
+            <div className="h-3 flex items-center gap-[2px] overflow-hidden opacity-85" aria-hidden="true">
+              {[25, 55, 35, 80, 45, 95, 60, 30, 75, 50, 90, 40, 65, 35, 85, 50, 40, 70, 30, 60, 45, 80, 35, 50].map(
+                (h, idx) => (
+                  <span
+                    key={idx}
+                    style={{ height: `${isBusy ? Math.max(25, (h + 20) % 100) : Math.max(18, Math.round(h * 0.55))}%` }}
+                    className={`flex-1 rounded-full transition-all ${
+                      isBusy
+                        ? 'bg-[#F04B5B] animate-pulse'
+                        : agentEnabled
+                          ? 'bg-zinc-500/70'
+                          : 'bg-zinc-700/50'
+                    }`}
+                  />
+                )
+              )}
+            </div>
+            {activeJobs.length > 0 && (
+              <div className="pt-1 border-t border-white/[0.06] flex items-center justify-between text-[10px] text-zinc-400">
+                <span className="truncate">{activeJobs[0].label}</span>
+                <span className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10 font-mono text-[9px] text-zinc-300">
+                  Queued
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Live Execution Visibility Box */}
       {(aiControlStatus.busy || aiControlStatus.executedActions.length > 0) && (

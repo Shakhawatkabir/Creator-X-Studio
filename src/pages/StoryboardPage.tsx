@@ -21,6 +21,7 @@ import {
   List,
   Loader2,
   Maximize2,
+  MoreVertical,
   PanelLeft,
   PanelRight,
   Plus,
@@ -142,9 +143,10 @@ export function StoryboardPage() {
   } = useStudioStore();
 
   const [leftOpen, setLeftOpen] = useState(false);
-  const [rightOpen, setRightOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
-  );
+  const [rightOpen, setRightOpen] = useState(false);
+  const [stripMenuShotId, setStripMenuShotId] = useState<string | null>(null);
+  const [showInspectorRuleOfThirds, setShowInspectorRuleOfThirds] = useState(true);
+  const [stripInspectorOpen, setStripInspectorOpen] = useState(true);
   const [leftWidth, setLeftWidth] = useState(256);
   const [rightWidth, setRightWidth] = useState(320);
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
@@ -155,7 +157,7 @@ export function StoryboardPage() {
   const [coverageNote, setCoverageNote] = useState<string | null>(null);
   const [coverageBusy, setCoverageBusy] = useState(false);
 
-  const [viewMode, setViewMode] = useState<ViewMode>('accordion');
+  const [viewMode, setViewMode] = useState<ViewMode>('strip');
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
   const [search, setSearch] = useState('');
@@ -803,15 +805,77 @@ export function StoryboardPage() {
         )}
 
         {/* MAIN CANVAS */}
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#101012] overflow-hidden">
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0D0D10] overflow-hidden">
+          {/* Mockup #3 BOARD Sequencer Sub-Header */}
+          <div className="shrink-0 border-b border-white/[0.06] bg-[#101012] px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                <span className="text-[#F04B5B] font-semibold">BOARD</span>
+                <span>— Storyboard &amp; Shot Sequencer</span>
+              </div>
+              <div className="text-[14px] font-semibold text-white truncate">
+                {project.title || 'Active Sequence'} <span className="text-zinc-400 font-mono text-[11px] ml-1.5">// {filteredScenes.length} Shots in Sequence</span>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  addScene({ title: `Shot ${project.scenes.length + 1}` });
+                  flash('Added new shot to sequence.');
+                }}
+                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Add Shot</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!selectedScene) return;
+                  const idx = project.scenes.findIndex((s) => s.id === selectedScene.id);
+                  if (idx > 0) {
+                    reorderScenes(idx, idx - 1);
+                    flash(`Moved ${shotGraphId(selectedScene)} earlier in sequence.`);
+                  } else if (idx === 0 && project.scenes.length > 1) {
+                    reorderScenes(0, 1);
+                    flash(`Moved ${shotGraphId(selectedScene)} forward in sequence.`);
+                  }
+                }}
+                disabled={project.scenes.length < 2}
+                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              >
+                <Rows3 className="w-3 h-3" />
+                <span>Reorder Sequence</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleGenerateMissingFrames()}
+                disabled={batchGenerating}
+                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              >
+                <Sparkles className="w-3 h-3 text-[#F04B5B]" />
+                <span>Generate Shot Layout</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleApproveStoryboard}
+                className="h-7 px-3 rounded-lg bg-[#18181D] hover:bg-[#F04B5B] border border-[#2E2E36] hover:border-[#F04B5B] text-[11px] font-medium text-white inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <span>Push All to Image Page</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+
           {/* View Mode Bar */}
           <div className="h-10 shrink-0 border-b border-[#303036] bg-[#101012] px-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-1">
               {(
                 [
+                  { id: 'strip', label: 'Filmstrip', icon: Rows3 },
                   { id: 'accordion', label: 'Scene Sections', icon: Layers },
                   { id: 'grid', label: 'Grid View', icon: LayoutGrid },
-                  { id: 'strip', label: 'Shot Strip', icon: Rows3 },
                   { id: 'list', label: 'List View', icon: List },
                   { id: 'presentation', label: 'Presentation', icon: Presentation },
                 ] as { id: ViewMode; label: string; icon: typeof LayoutGrid }[]
@@ -1597,69 +1661,294 @@ export function StoryboardPage() {
                 })}
               </div>
             ) : viewMode === 'strip' ? (
-              <div className="flex items-start gap-4 overflow-x-auto pb-4 h-full">
-                {filteredScenes.map((scene) => {
-                  const active = selectedScene?.id === scene.id;
-                  const badge = getStatusBadge(scene.approvalStatus);
-                  return (
-                    <div
-                      key={scene.id}
-                      onClick={() => setSelectedSceneId(scene.id)}
-                      className={`w-80 shrink-0 rounded bg-[#1C1C1C] border overflow-hidden cursor-pointer ${
-                        active ? 'border-[#F04B5B]' : 'border-[#292929]'
-                      }`}
-                    >
-                      <div className="aspect-video bg-[#121212] border-b border-[#292929] relative">
-                        {scene.startFrame.imageUrl ? (
-                          <>
-                            <img
-                              src={scene.startFrame.imageUrl}
-                              alt={scene.title}
-                              onDoubleClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedSceneId(scene.id);
-                                setLightboxOpen(true);
-                              }}
-                              className="w-full h-full object-cover"
-                            />
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedSceneId(scene.id);
-                                setLightboxOpen(true);
-                              }}
-                              title="Full-Screen Zoom & Review"
-                              className="absolute bottom-2 right-2 p-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white hover:bg-black/80 cursor-pointer"
-                            >
-                              <Maximize2 className="w-3.5 h-3.5" />
-                            </button>
-                          </>
+              <div className="flex flex-col gap-4 h-full min-h-0">
+                {/* Perforated Filmstrip Sequencer Rail */}
+                <div className="rounded-xl bg-[#09090C] border border-[#27272E] overflow-hidden shrink-0">
+                  {/* Top Sprocket Perforations */}
+                  <div className="h-4 px-2 bg-[#121216] border-b border-white/[0.06] flex items-center gap-3 overflow-hidden" aria-hidden="true">
+                    {Array.from({ length: 48 }).map((_, idx) => (
+                      <span key={idx} className="w-2.5 h-1.5 rounded-[2px] bg-[#24242C] shrink-0" />
+                    ))}
+                  </div>
+
+                  {/* Horizontal Shot Cards Strip */}
+                  <div className="flex items-stretch gap-3 overflow-x-auto p-3">
+                    {filteredScenes.map((scene) => {
+                      const active = selectedScene?.id === scene.id;
+                      const busy = Boolean(generatingIds[scene.id]);
+                      const menuOpen = stripMenuShotId === scene.id;
+                      const castNames = project.characters
+                        .filter((c) => scene.characterIds.includes(c.id))
+                        .map((c) => `${c.name} (v${c.version ?? 1})`);
+
+                      return (
+                        <div
+                          key={scene.id}
+                          onClick={() => {
+                            setSelectedSceneId(scene.id);
+                            setStripInspectorOpen(true);
+                          }}
+                          className={`relative w-[248px] shrink-0 rounded-xl border transition-all cursor-pointer flex flex-col justify-between p-2.5 space-y-2 ${
+                            active
+                              ? 'bg-[#171316] border-[#F04B5B] shadow-[0_0_0_1px_rgba(240,75,91,0.22)]'
+                              : 'bg-[#131317] border-[#26262E] hover:border-[#3A3A44]'
+                          }`}
+                        >
+                          <div className="space-y-2">
+                            {/* Card Header: SH-XX + Context Menu */}
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[11px] font-semibold text-white">
+                                {shotGraphId(scene)}
+                              </span>
+                              <div className="relative">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setStripMenuShotId(menuOpen ? null : scene.id);
+                                  }}
+                                  className="w-6 h-6 rounded hover:bg-white/10 text-zinc-400 hover:text-white flex items-center justify-center cursor-pointer"
+                                  title="Shot actions"
+                                >
+                                  <MoreVertical className="w-3.5 h-3.5" />
+                                </button>
+                                {menuOpen && (
+                                  <div
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="absolute right-0 top-7 z-30 w-44 p-1 rounded-lg bg-[#1A1A20] border border-[#34343E] shadow-2xl text-[11px] space-y-0.5"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        updateScene(scene.id, {
+                                          approvalStatus: scene.approvalStatus === 'approved' ? 'draft' : 'approved',
+                                        });
+                                        setStripMenuShotId(null);
+                                      }}
+                                      className="w-full px-2 py-1.5 rounded hover:bg-white/[0.08] text-left text-emerald-300 flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                      <span>{scene.approvalStatus === 'approved' ? 'Mark Draft' : 'Approved'}</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedSceneId(scene.id);
+                                        setStripInspectorOpen(true);
+                                        setStripMenuShotId(null);
+                                      }}
+                                      className="w-full px-2 py-1.5 rounded hover:bg-white/[0.08] text-left text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                      <span>Edit Prompt</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setStripMenuShotId(null);
+                                        void handleGenerateFrame(scene);
+                                      }}
+                                      className="w-full px-2 py-1.5 rounded hover:bg-white/[0.08] text-left text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                      <RefreshCw className="w-3.5 h-3.5" />
+                                      <span>Regenerate Frame</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedSceneId(scene.id);
+                                        setStripMenuShotId(null);
+                                        handoffToPage('images', `Pushed ${shotGraphId(scene)} to Image Keyframes.`);
+                                      }}
+                                      className="w-full px-2 py-1.5 rounded hover:bg-white/[0.08] text-left text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                      <ArrowRight className="w-3.5 h-3.5 text-[#F04B5B]" />
+                                      <span>Send to Image Keyframes</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Frame Thumbnail */}
+                            <div className="aspect-video rounded-lg bg-[#09090B] border border-white/[0.08] overflow-hidden relative flex items-center justify-center">
+                              {scene.startFrame.imageUrl ? (
+                                <img
+                                  src={scene.startFrame.imageUrl}
+                                  alt={scene.title}
+                                  onDoubleClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedSceneId(scene.id);
+                                    setLightboxOpen(true);
+                                  }}
+                                  className="w-full h-full object-cover cursor-zoom-in"
+                                />
+                              ) : (
+                                <ImageIcon className="w-6 h-6 text-zinc-600" />
+                              )}
+                              {busy && (
+                                <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
+                                  <Loader2 className="w-5 h-5 animate-spin text-[#F04B5B]" />
+                                </div>
+                              )}
+                              <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 border border-white/10 font-mono text-[9px] text-zinc-200">
+                                {project.aspectRatio}
+                              </span>
+                            </div>
+
+                            {/* Shot Details */}
+                            <div>
+                              <div className="text-[12.5px] font-semibold text-white truncate">{scene.title}</div>
+                              <p className="text-[10.5px] text-zinc-400 line-clamp-2 mt-0.5 leading-snug">
+                                {scene.description || scene.subjectAction || 'Planned storyboard frame'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="pt-1.5 border-t border-white/[0.06] space-y-1 text-[10px] text-zinc-400">
+                            <div className="truncate">
+                              <span className="text-zinc-500">Camera:</span>{' '}
+                              <span className="text-zinc-200">{scene.shotType || 'Medium'} · {scene.cameraMove}</span>
+                            </div>
+                            <div className="truncate">
+                              <span className="text-zinc-500">Cast:</span>{' '}
+                              <span className="text-zinc-200">{castNames.join(' + ') || 'Unassigned'}</span>
+                            </div>
+                            <div className="flex items-center justify-between pt-0.5">
+                              <span className="text-[9.5px] text-zinc-500 font-mono">
+                                {scene.sourceScenePlanId ? 'Idea' : 'Board'} · {scene.durationSec}s
+                              </span>
+                              <span
+                                className={`text-[9.5px] font-mono ${
+                                  scene.approvalStatus === 'approved' ? 'text-emerald-400' : 'text-zinc-500'
+                                }`}
+                              >
+                                {scene.approvalStatus === 'approved' ? 'Approved' : 'Draft'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Bottom Sprocket Perforations */}
+                  <div className="h-4 px-2 bg-[#121216] border-t border-white/[0.06] flex items-center gap-3 overflow-hidden" aria-hidden="true">
+                    {Array.from({ length: 48 }).map((_, idx) => (
+                      <span key={idx} className="w-2.5 h-1.5 rounded-[2px] bg-[#24242C] shrink-0" />
+                    ))}
+                  </div>
+                </div>
+
+                {/* Bottom Docked Selected Shot Inspector (Mockup #3) */}
+                {selectedScene && stripInspectorOpen && (
+                  <section className="rounded-xl bg-[#131317] border border-[#27272E] p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[12.5px] font-semibold text-white">
+                          Selected Shot Inspector {shotGraphId(selectedScene)}
+                        </span>
+                        <ShotSyncBadge shot={selectedScene} />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setStripInspectorOpen(false)}
+                        className="text-[11px] text-zinc-400 hover:text-white cursor-pointer"
+                      >
+                        Hide
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr_240px] gap-3.5 items-center">
+                      {/* Large Preview with Rule-of-Thirds Overlay */}
+                      <div className="aspect-video rounded-lg bg-[#09090B] border border-white/10 overflow-hidden relative flex items-center justify-center">
+                        {selectedScene.startFrame.imageUrl ? (
+                          <img
+                            src={selectedScene.startFrame.imageUrl}
+                            alt={selectedScene.title}
+                            onDoubleClick={() => setLightboxOpen(true)}
+                            className="w-full h-full object-cover cursor-zoom-in"
+                          />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[#A1A1AA]/40">
-                            <ImageIcon className="w-6 h-6" />
+                          <ImageIcon className="w-6 h-6 text-zinc-600" />
+                        )}
+                        {showInspectorRuleOfThirds && (
+                          <div className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
+                            {Array.from({ length: 9 }).map((_, idx) => (
+                              <div key={idx} className="border border-white/10" />
+                            ))}
                           </div>
                         )}
-                        <span className="absolute top-2 left-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#121212]/85 border border-[#292929]">
-                          S{String(scene.order).padStart(2, '0')} · {scene.durationSec}s
-                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowInspectorRuleOfThirds((v) => !v)}
+                          className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 border border-white/15 text-[9px] text-zinc-200 cursor-pointer"
+                        >
+                          Grid
+                        </button>
                       </div>
-                      <div className="p-3 space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[13px] font-semibold truncate">{scene.title}</span>
-                          <span className={`text-[10px] px-1.5 py-0.5 rounded border ${badge.cls}`}>
-                            {badge.label}
+
+                      {/* Prompt Editor & Live Metadata */}
+                      <div className="space-y-2 min-w-0">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-semibold text-zinc-200">Prompt Editor</span>
+                          <span className="text-[10px] font-mono text-zinc-500">
+                            {selectedScene.promptRevisions?.length ?? 0} saved revisions
                           </span>
                         </div>
-                        <p className="text-[12px] text-[#A1A1AA] line-clamp-3">
-                          {scene.description}
-                        </p>
-                        <p className="text-[11px] text-[#A1A1AA]/80 font-mono pt-1">
-                          {scene.cameraMove}
-                        </p>
+                        <textarea
+                          value={selectedScene.visualPrompt || selectedScene.description}
+                          onChange={(e) => updateScene(selectedScene.id, { visualPrompt: e.target.value })}
+                          rows={3}
+                          placeholder="Edit shot visual prompt, framing, lighting, and character action..."
+                          className="w-full p-2.5 rounded-lg bg-[#0B0B0E] border border-white/10 text-[11.5px] leading-relaxed text-zinc-100 focus:outline-none focus:border-[#F04B5B] select-text"
+                        />
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10.5px] text-zinc-400">
+                          <span>
+                            Camera: <strong className="text-zinc-200">{selectedScene.shotType || 'Medium'} · {selectedScene.cameraMove}</strong>
+                          </span>
+                          <span>
+                            Duration: <strong className="text-zinc-200">{selectedScene.durationSec}s</strong>
+                          </span>
+                          <span>
+                            Continuity:{' '}
+                            <strong className={selectedScene.continuityNotes ? 'text-emerald-400' : 'text-zinc-300'}>
+                              {selectedScene.continuityNotes ? 'Tracked' : 'Standard'}
+                            </strong>
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Right Push & Generate CTAs */}
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedSceneId(selectedScene.id);
+                            handoffToPage('images', `Pushed ${shotGraphId(selectedScene)} (${selectedScene.title}) to Keyframe Studio.`);
+                          }}
+                          className="w-full h-10 px-3 rounded-lg bg-[#1A1A20] hover:bg-[#F04B5B] border border-[#2E2E36] hover:border-[#F04B5B] text-[11.5px] font-medium text-white inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          <span>Push Selected to Image / Keyframe Page</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleGenerateFrame(selectedScene)}
+                          disabled={Boolean(generatingIds[selectedScene.id])}
+                          className="w-full h-9 px-3 rounded-lg bg-[#141418] hover:bg-[#1E1E24] border border-[#282830] text-[11.5px] font-medium text-zinc-200 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {generatingIds[selectedScene.id] ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F04B5B]" />
+                          ) : (
+                            <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />
+                          )}
+                          <span>Generate First &amp; Last Frame</span>
+                        </button>
                       </div>
                     </div>
-                  );
-                })}
+                  </section>
+                )}
               </div>
             ) : viewMode === 'list' ? (
               <div className="rounded bg-white/[0.03] border border-white/[0.07] overflow-hidden">

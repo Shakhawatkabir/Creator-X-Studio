@@ -54,6 +54,7 @@ import { IdeaLabWorkspace } from '../components/idea/IdeaLabWorkspace';
 import { BreakdownWorkspace } from '../components/idea/BreakdownWorkspace';
 import { ScreenplayEditor } from '../components/idea/ScreenplayEditor';
 import { DirectorsVisionWorkspace } from '../components/idea/DirectorsVisionWorkspace';
+import { IdeaStudioCockpit } from '../components/idea/IdeaStudioCockpit';
 import type {
   CreativeBrief,
   IdeaAssetDocument,
@@ -63,7 +64,7 @@ import type {
   StudioProject,
 } from '../types/studio';
 
-type MainTab = 'idea' | 'board' | 'blueprint' | 'brief' | 'story' | 'script' | 'vision' | 'breakdown' | 'outline';
+type MainTab = 'studio' | 'idea' | 'board' | 'blueprint' | 'brief' | 'story' | 'script' | 'vision' | 'breakdown' | 'outline';
 type TemplateCategory = 'All' | 'Cinema' | 'Creator' | 'Commercial';
 
 const GENRE_OPTIONS = [
@@ -332,7 +333,7 @@ export function BrainstormPage() {
   const [leftPanelMode, setLeftPanelMode] = useState<'assets' | 'templates'>('templates');
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<MainTab>('idea');
+  const [activeTab, setActiveTab] = useState<MainTab>('studio');
   const [navSearch, setNavSearch] = useState('');
   const [templateCategory, setTemplateCategory] = useState<TemplateCategory>('All');
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
@@ -1197,7 +1198,8 @@ export function BrainstormPage() {
             <div className="flex flex-wrap items-center gap-1">
               {(
                 [
-                  { id: 'idea', label: 'Idea', icon: Lightbulb },
+                  { id: 'studio', label: 'Studio', icon: Sparkles },
+                  { id: 'idea', label: 'Idea Lab', icon: Lightbulb },
                   {
                     id: 'board',
                     label: `Idea Board (${(project.ideaBoard ?? []).length})`,
@@ -1277,7 +1279,16 @@ export function BrainstormPage() {
           )}
 
           {/* Tab Content Area */}
-          {activeTab === 'idea' ? (
+          {activeTab === 'studio' ? (
+            <div className="flex-1 min-h-0 overflow-hidden select-text">
+              <IdeaStudioCockpit
+                buildingPipeline={buildingPipeline}
+                onGenerateFullPipeline={() => handleGenerateScriptAndScenes()}
+                onOpenTab={(t) => setActiveTab(t)}
+                onNotify={flashNotice}
+              />
+            </div>
+          ) : activeTab === 'idea' ? (
             <div className="flex-1 min-h-0 overflow-hidden select-text">
               <IdeaLabWorkspace onNotify={flashNotice} />
             </div>

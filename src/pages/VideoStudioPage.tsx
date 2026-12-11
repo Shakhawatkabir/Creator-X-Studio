@@ -160,9 +160,8 @@ export function VideoStudioPage() {
   } = useStudioStore();
 
   const [leftOpen, setLeftOpen] = useState(false);
-  const [rightOpen, setRightOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
-  );
+  const [rightOpen, setRightOpen] = useState(false);
+  const [clipActionsMenuOpen, setClipActionsMenuOpen] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [videoTimeSec, setVideoTimeSec] = useState(0);
   const [videoDurationSec, setVideoDurationSec] = useState(0);
@@ -1264,7 +1263,76 @@ export function VideoStudioPage() {
         )}
 
         {/* CENTER STAGE 05 WORKSPACE */}
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#121212] overflow-y-auto p-4 gap-4">
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0D0D10] overflow-y-auto p-4 gap-3.5">
+          {/* Mockup #4 VIDEO Studio Sub-Header */}
+          <div className="max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/[0.06]">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                <span className="text-[#F04B5B] font-semibold">VIDEO</span>
+                <span>Motion Generation Studio</span>
+              </div>
+              <div className="text-[14px] font-semibold text-white truncate">
+                Video Studio — Motion Generation &amp; Extension{' '}
+                {selectedScene && (
+                  <span className="text-zinc-400 font-mono text-[11px] ml-1">
+                    // SH-{String(selectedScene.order).padStart(2, '0')}: {selectedScene.title}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handleGenerateClip()}
+                disabled={!selectedScene || rendering}
+                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Generate Motion</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleExtendClip(4)}
+                disabled={!selectedScene || rendering}
+                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              >
+                <RefreshCw className="w-3 h-3 text-cyan-300" />
+                <span>Extend Clip +4s</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleUpscaleVideoFramesAndRender()}
+                disabled={!selectedScene || rendering || upscalingVideo || !selectedScene?.startFrame.imageUrl}
+                className="h-7 px-2.5 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              >
+                <Sparkles className="w-3 h-3 text-amber-300" />
+                <span>Upscale 4K</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowEditHandoff((v) => !v)}
+                className="h-7 px-3 rounded-lg bg-[#18181D] hover:bg-[#F04B5B] border border-[#2E2E36] hover:border-[#F04B5B] text-[11px] font-medium text-white inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <span>Send to Edit Timeline</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+
+          {selectedScene && stageSection === 'video' && (
+            <div className="max-w-6xl w-full mx-auto px-3 py-1.5 rounded-lg bg-[#131317] border border-[#27272E] flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono text-zinc-300">
+              <span>
+                Shot {String(selectedScene.order).padStart(2, '0')}: {selectedScene.title}{' '}
+                <span className="text-zinc-500">//</span> Target Duration: {selectedScene.durationSec}s ({Math.round(selectedScene.durationSec * outputFps)} Frames){' '}
+                <span className="text-zinc-500">//</span> {outputFps} FPS{' '}
+                <span className="text-zinc-500">//</span> Motion Style: {motionIntensity}{' '}
+                <span className="text-zinc-500">//</span> Camera: {selectedScene.cameraMove}
+              </span>
+              <span className={selectedScene.videoUrl ? 'text-emerald-400' : 'text-zinc-500'}>
+                {selectedScene.videoUrl ? 'Clip Ready' : 'Awaiting Render'}
+              </span>
+            </div>
+          )}
           {generationError && (
             <GenerationErrorBanner
               error={generationError}
@@ -2192,58 +2260,239 @@ export function VideoStudioPage() {
                 </div>
               </section>
 
-              {/* Non-Destructive Clip Version Switcher */}
-              <section className="p-3 rounded bg-[#1C1C1C] border border-[#292929] space-y-2">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-semibold uppercase tracking-wider text-[#A1A1AA] flex items-center gap-1.5">
-                    <History className="w-3.5 h-3.5" />
-                    Clip Takes / Version History ({clipVersions.length})
-                  </span>
-                  <span className="text-[#A1A1AA]">Non-destructive — prior takes preserved</span>
+              {/* Frame-Indexed Scrubber Strip + Quick Clip Actions (Mockup #4) */}
+              <section className="rounded-xl bg-[#131317] border border-[#27272E] p-2.5 space-y-2 relative">
+                <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-zinc-400">
+                  <span>Frame-Indexed Scrub Strip ({Math.round((videoDurationSec || selectedScene.durationSec) * outputFps)} Frames)</span>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setClipActionsMenuOpen((v) => !v)}
+                      className="px-2 py-0.5 rounded bg-[#1C1C23] hover:bg-[#262630] border border-white/10 text-zinc-200 cursor-pointer"
+                    >
+                      Clip Actions ▾
+                    </button>
+                    {clipActionsMenuOpen && (
+                      <div className="absolute right-0 bottom-7 z-30 w-48 p-1 rounded-lg bg-[#1A1A20] border border-[#34343E] shadow-2xl text-[11px] font-sans space-y-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateScene(selectedScene.id, {
+                              approvalStatus: selectedScene.approvalStatus === 'approved' ? 'draft' : 'approved',
+                            });
+                            setClipActionsMenuOpen(false);
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded hover:bg-white/[0.08] text-left text-emerald-300 flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{selectedScene.approvalStatus === 'approved' ? 'Mark Draft' : 'Approve Clip'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setClipActionsMenuOpen(false);
+                            void handleGenerateClip();
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded hover:bg-white/[0.08] text-left text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Regenerate Motion</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setClipActionsMenuOpen(false);
+                            void handleExtendClip(4);
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded hover:bg-white/[0.08] text-left text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <ArrowRight className="w-3.5 h-3.5 text-cyan-300" />
+                          <span>Extend Video (+4.0s)</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
-                {clipVersions.length === 0 ? (
-                  <p className="text-[11px] text-[#A1A1AA]/75">
-                    Generate or upload a motion clip to record versioned takes for this shot.
-                  </p>
-                ) : (
-                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                    {clipVersions.map((ver, i) => (
+                <div className="grid grid-cols-6 gap-1.5">
+                  {[0, 0.2, 0.4, 0.6, 0.8, 1].map((frac, idx) => {
+                    const totalFrames = Math.max(24, Math.round((videoDurationSec || selectedScene.durationSec) * outputFps));
+                    const frameNo = Math.round(totalFrames * frac);
+                    const thumbUrl =
+                      frac > 0.5
+                        ? selectedScene.endFrame.imageUrl || selectedScene.startFrame.imageUrl
+                        : selectedScene.startFrame.imageUrl || selectedScene.endFrame.imageUrl;
+                    return (
                       <button
-                        key={ver.id}
-                        onClick={() => handleRestoreVideoVersion(ver)}
-                        disabled={!ver.url}
-                        className={`px-3 py-2 rounded bg-[#222222] border text-left shrink-0 transition-colors disabled:opacity-40 ${
-                          selectedScene.videoUrl === ver.url
-                            ? 'border-[#F04B5B]'
-                            : 'border-[#292929] hover:border-[#A1A1AA]/60'
-                        }`}
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          const targetT = (videoDurationSec || selectedScene.durationSec) * frac;
+                          setVideoTimeSec(targetT);
+                          if (videoRef.current) videoRef.current.currentTime = targetT;
+                        }}
+                        className="relative aspect-video rounded-md bg-[#08080A] border border-white/10 hover:border-[#F04B5B] overflow-hidden cursor-pointer group"
+                        title={`Seek to frame ${frameNo}`}
                       >
-                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#F4F4F5]">
-                          <span>
-                            Take v{clipVersions.length - i} · {ver.durationSec}s
-                          </span>
-                          <span
-                            className={`text-[9px] px-1 rounded ${
-                              ver.generationKind === 'ai'
-                                ? 'bg-[#34D399]/15 text-[#34D399]'
-                                : 'bg-[#E7A33E]/15 text-[#E7A33E]'
-                            }`}
-                          >
-                            {ver.generationKind === 'ai' ? 'AI' : 'Animatic'}
-                          </span>
-                        </div>
-                        <div className="text-[10px] text-[#A1A1AA] truncate max-w-[180px]">
-                          {ver.model}
-                        </div>
-                        {ver.seed && (
-                          <div className="text-[9px] font-mono text-[#A1A1AA]/80">
-                            Seed {ver.seed} · {ver.fps ?? outputFps}fps
+                        {thumbUrl ? (
+                          <img src={thumbUrl} alt={`Frame ${frameNo}`} className="w-full h-full object-cover opacity-85 group-hover:opacity-100" />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[9px] text-zinc-600">
+                            {frameNo}f
                           </div>
                         )}
+                        <span className="absolute bottom-1 right-1 px-1 rounded bg-black/75 font-mono text-[9px] text-zinc-200">
+                          {frameNo}
+                        </span>
                       </button>
-                    ))}
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Bottom 2-Column Dock: MOTION PARAMETERS & VERSION CONTROL | Clip Versions */}
+              <section className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+                <div className="lg:col-span-7 rounded-xl bg-[#131317] border border-[#27272E] p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-mono uppercase tracking-wider font-semibold text-white">
+                      MOTION PARAMETERS &amp; VERSION CONTROL
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setRightOpen((v) => !v)}
+                      className="text-[10.5px] text-[#FCA5A5] hover:underline cursor-pointer"
+                    >
+                      {rightOpen ? 'Hide Full Drawer' : 'Full Parameters'}
+                    </button>
                   </div>
-                )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px]">
+                    <div className="space-y-1">
+                      <span className="text-[10px] text-zinc-400 block">Motion Model</span>
+                      <select
+                        value={videoModel}
+                        onChange={(e) => setVideoModel(e.target.value)}
+                        className="w-full h-7 px-2 rounded bg-[#0B0B0E] border border-white/10 text-zinc-100 text-[11px]"
+                      >
+                        {availableVideoModels.map((m) => (
+                          <option key={m} value={m}>{m}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <span className="text-[10px] text-zinc-400 block">Motion Intensity</span>
+                      <div className="grid grid-cols-3 gap-1">
+                        {(['low', 'balanced', 'high'] as MotionIntensity[]).map((lvl) => (
+                          <button
+                            key={lvl}
+                            type="button"
+                            onClick={() => setMotionIntensity(lvl)}
+                            className={`h-7 rounded text-[10.5px] capitalize border cursor-pointer ${
+                              motionIntensity === lvl
+                                ? 'bg-[#F04B5B]/20 border-[#F04B5B]/60 text-white'
+                                : 'bg-[#0B0B0E] border-white/10 text-zinc-400 hover:text-white'
+                            }`}
+                          >
+                            {lvl}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <span className="text-[10px] text-zinc-400 block">Generation Flow</span>
+                      <div className="grid grid-cols-3 gap-1">
+                        {(
+                          [
+                            ['i2v', 'I2V'],
+                            ['first-last', 'First+Last'],
+                            ['t2v', 'T2V'],
+                          ] as [VideoMode, string][]
+                        ).map(([m, label]) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => setGenMode(m)}
+                            className={`h-7 rounded text-[10.5px] border cursor-pointer ${
+                              genMode === m
+                                ? 'bg-[#F04B5B]/20 border-[#F04B5B]/60 text-white'
+                                : 'bg-[#0B0B0E] border-white/10 text-zinc-400 hover:text-white'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <span className="text-[10px] text-zinc-400 block">Camera &amp; Enhancements</span>
+                      <div className="h-7 px-2 rounded bg-[#0B0B0E] border border-white/10 flex items-center justify-between text-zinc-300 truncate">
+                        <span className="truncate">{selectedScene.cameraMove}</span>
+                        <span className="font-mono text-[9.5px] text-zinc-500">Seed {seed}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right: Clip Versions Radio List */}
+                <div className="lg:col-span-5 rounded-xl bg-[#131317] border border-[#27272E] p-3.5 flex flex-col justify-between gap-2.5">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12px] font-semibold text-white">Clip Versions ({clipVersions.length})</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSeed(Math.floor(Math.random() * 900000) + 100000);
+                          void handleGenerateClip();
+                        }}
+                        disabled={rendering}
+                        className="text-[10.5px] text-zinc-300 hover:text-white inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Generate Variation</span>
+                      </button>
+                    </div>
+                    {clipVersions.length === 0 ? (
+                      <p className="text-[11px] text-zinc-500">
+                        Generate or upload a motion clip to record versioned takes here.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
+                        {clipVersions.map((ver, i) => {
+                          const isActive = selectedScene.videoUrl === ver.url;
+                          return (
+                            <button
+                              key={ver.id}
+                              type="button"
+                              onClick={() => handleRestoreVideoVersion(ver)}
+                              disabled={!ver.url}
+                              className={`w-full px-2.5 py-1.5 rounded-lg border text-left flex items-center justify-between gap-2 cursor-pointer disabled:opacity-40 ${
+                                isActive
+                                  ? 'bg-[#1A1316] border-[#F04B5B]/60 text-white'
+                                  : 'bg-[#0B0B0E] border-white/10 text-zinc-300 hover:border-white/25'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 text-[11px] font-mono truncate">
+                                <span className={`w-2.5 h-2.5 rounded-full border ${isActive ? 'bg-[#F04B5B] border-[#F04B5B]' : 'border-zinc-500'}`} />
+                                <span>v{clipVersions.length - i}.0 ({ver.generationKind === 'ai' ? 'AI' : 'Animatic'}) · {ver.durationSec}s</span>
+                              </span>
+                              {isActive && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#F04B5B] text-[9.5px] font-semibold text-white shrink-0">
+                                  Active
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowEditHandoff(true)}
+                    className="w-full h-8 px-3 rounded-lg bg-[#1A1A20] hover:bg-[#F04B5B] border border-[#2E2E36] hover:border-[#F04B5B] text-[11.5px] font-medium text-white inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <span>Send Approved Clip to Edit Page</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </section>
             </div>
           )}

@@ -110,9 +110,8 @@ export function CharacterPage() {
   } = useStudioStore();
 
   const [leftOpen, setLeftOpen] = useState(false);
-  const [rightOpen, setRightOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
-  );
+  const [rightOpen, setRightOpen] = useState(false);
+  const [showAllTurnarounds, setShowAllTurnarounds] = useState(false);
   const [compareLookVersion, setCompareLookVersion] = useState<number | null>(null);
   const [leftWidth, setLeftWidth] = useState(256);
   const [rightWidth, setRightWidth] = useState(332);
@@ -947,9 +946,52 @@ export function CharacterPage() {
         )}
 
         {/* CENTER CHARACTER STUDIO + STAGE 02 CAST/APPEARANCE/OUTFIT/ENV TABS */}
-        <main className="flex-1 overflow-y-auto p-5 bg-[#101012] min-w-0">
+        <main className="flex-1 overflow-y-auto p-4 bg-[#0D0D10] min-w-0 space-y-4">
+          {/* Mockup #2 Cast Studio Sub-Header */}
+          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2.5 pb-2 border-b border-white/[0.06]">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                <span className="text-[#F04B5B] font-semibold">&quot;CAST&quot;</span>
+                <span>Character Consistency &amp; Wardrobe Bible</span>
+              </div>
+              <h2 className="text-[15px] font-semibold text-white truncate mt-0.5">
+                Cast Studio — {project.scenes[0] ? `SCN-${String(project.scenes[0].order).padStart(2, '0')}: ` : ''}Character Consistency &amp; Wardrobe Bible
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => addCharacter()}
+                className="h-8 px-3 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11.5px] font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>New Character</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  uploadTargetRef.current = 'primary';
+                  fileInputRef.current?.click();
+                }}
+                className="h-8 px-3 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11.5px] font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Import Reference</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleSyncCastFromBlueprint}
+                className="h-8 px-3 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11.5px] font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-[#F04B5B]" />
+                <span>Sync to Board</span>
+              </button>
+            </div>
+          </div>
+
           {/* Requirements Bar from Stage 01 Idea + Segmented Tabs */}
-          <div className="max-w-5xl mx-auto mb-5 rounded-[8px] bg-[#151518] border border-[#303036] p-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="max-w-6xl mx-auto rounded-[8px] bg-[#151518] border border-[#303036] p-2 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-1 p-1 rounded-[6px] bg-[#09090B] border border-[#303036]">
               <button
                 onClick={() => setCastTab('cast')}
@@ -1248,584 +1290,421 @@ export function CharacterPage() {
             </div>
           ) : (
             <div className="max-w-6xl mx-auto space-y-5">
-              {/* Modular Character & Asset Cards + Pinned Synced Requirements Side Panel */}
-              {castTab === 'cast' && (
-                <section className="grid grid-cols-1 2xl:grid-cols-[1fr_270px] gap-4 items-start">
-                  {/* Modular Cast Cards (4 Angles: Front, Side, Back, Close-Up + Wardrobe + Visual Lock) */}
-                  <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-[12.5px] text-white">
-                          Modular Cast &amp; Visual Lock Cards ({project.characters.length})
-                        </span>
-                        {(project.syncMeta?.outdatedStages ?? []).includes('characters') && (
-                          <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-medium inline-flex items-center gap-1">
-                            <AlertTriangle className="w-3 h-3" />
-                            Outdated · Sync Available
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        onClick={() => addCharacter()}
-                        className="h-7 px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Plus className="w-3 h-3 text-[#F04B5B]" />
-                        <span>Add Cast</span>
-                      </button>
-                    </div>
+              {castTab === 'cast' && (() => {
+                const locks = resolveTraitLocks(selectedChar);
+                const lockedCount = Object.values(locks).filter(Boolean).length;
+                const primaryTurnarounds: {
+                  slot: TurnaroundSlot | 'primary';
+                  label: string;
+                  url?: string;
+                }[] = [
+                  {
+                    slot: 'front',
+                    label: 'Front View',
+                    url: selectedChar.turnaround?.front || selectedChar.upscaledImageUrl || selectedChar.referenceImageUrl,
+                  },
+                  {
+                    slot: 'side',
+                    label: 'Side View',
+                    url: selectedChar.turnaround?.side,
+                  },
+                  {
+                    slot: 'back',
+                    label: 'Back View',
+                    url: selectedChar.turnaround?.back,
+                  },
+                  {
+                    slot: 'expressions',
+                    label: 'Close-up Portrait',
+                    url: selectedChar.turnaround?.expressions || selectedChar.turnaround?.threeQuarter || selectedChar.referenceImageUrl,
+                  },
+                ];
 
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                      {project.characters.map((ch) => {
-                        const activeCard = selectedChar?.id === ch.id;
-                        const isHardLocked = ch.lockLevel === 'hard';
-                        const angles: { label: string; url?: string }[] = [
-                          { label: 'Front', url: ch.turnaround?.front || ch.upscaledImageUrl || ch.referenceImageUrl },
-                          { label: 'Side', url: ch.turnaround?.side },
-                          { label: 'Back', url: ch.turnaround?.back },
-                          { label: '3/4', url: ch.turnaround?.threeQuarter },
-                        ];
-                        return (
-                          <div
-                            key={ch.id}
-                            onClick={() => setSelectedCharacterId(ch.id)}
-                            className={`p-3 rounded-xl border transition-all cursor-pointer space-y-2.5 ${
-                              activeCard
-                                ? 'border-[#F04B5B]/75 bg-[#F04B5B]/[0.06]'
-                                : 'border-white/[0.08] bg-black/35 hover:border-white/25'
-                            }`}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10 font-mono text-[9.5px] text-zinc-300 shrink-0">
-                                    {characterGraphId(project, ch.id)} · v{ch.version ?? 1}
-                                  </span>
-                                  <span className="font-semibold text-[12.5px] text-white truncate">{ch.name}</span>
-                                </div>
-                                <div className="text-[10.5px] text-zinc-400 truncate">
-                                  {ch.role} · Seed #{ch.seed}
-                                </div>
-                              </div>
+                return (
+                  <div className="grid grid-cols-1 lg:grid-cols-[270px_1fr] gap-4 items-start">
+                    {/* LEFT COLUMN: Character Roster + Visual Consistency Lock Status */}
+                    <div className="space-y-3">
+                      <section className="rounded-xl bg-[#131317] border border-[#27272E] p-3 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[12.5px] font-semibold text-white">Character Roster</span>
+                          <span className="text-[10px] font-mono text-zinc-400">{project.characters.length}</span>
+                        </div>
+                        <div className="relative">
+                          <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                          <input
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Filter cast..."
+                            className="w-full h-7 pl-7 pr-2 rounded-md bg-[#0B0B0E] border border-white/[0.08] text-[11px] text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:border-[#F04B5B]"
+                          />
+                        </div>
+                        <div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-0.5">
+                          {filteredCharacters.map((ch) => {
+                            const active = selectedChar.id === ch.id;
+                            const isHardLocked = (ch.lockLevel ?? 'hard') === 'hard';
+                            return (
                               <button
                                 type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  updateCharacter(ch.id, {
-                                    lockLevel: isHardLocked ? 'soft' : 'hard',
-                                  });
-                                }}
-                                title={isHardLocked ? 'Visual Identity Hard Locked — Click to unlock' : 'Visual Identity Soft — Click to Hard Lock'}
-                                className={`h-7 px-2 rounded-md border text-[10px] font-medium inline-flex items-center gap-1 shrink-0 cursor-pointer ${
-                                  isHardLocked
-                                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                                    : 'bg-white/[0.05] border-white/15 text-zinc-400 hover:text-white'
+                                key={ch.id}
+                                onClick={() => setSelectedCharacterId(ch.id)}
+                                className={`w-full text-left p-2.5 rounded-xl border transition-colors flex items-center gap-2.5 cursor-pointer ${
+                                  active
+                                    ? 'bg-[#181316] border-[#F04B5B] shadow-[0_0_0_1px_rgba(240,75,91,0.2)]'
+                                    : 'bg-[#0E0E12] border-[#26262E] hover:border-[#3A3A44]'
                                 }`}
                               >
-                                {isHardLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-                                <span>{isHardLocked ? 'Locked' : 'Lock'}</span>
-                              </button>
-                            </div>
-
-                            {/* 4 Character Angles Strip */}
-                            <div className="grid grid-cols-4 gap-1.5">
-                              {angles.map((ang) => (
-                                <div key={ang.label} className="space-y-0.5">
-                                  <div className="aspect-square rounded bg-[#121214] border border-white/[0.08] overflow-hidden flex items-center justify-center">
-                                    {ang.url ? (
-                                      <img src={ang.url} alt={`${ch.name} ${ang.label}`} className="w-full h-full object-cover" />
-                                    ) : (
-                                      <User className="w-3.5 h-3.5 text-zinc-600" />
-                                    )}
-                                  </div>
-                                  <div className="text-[9px] font-mono text-center text-zinc-400">{ang.label}</div>
+                                <div className="w-11 h-11 rounded-lg bg-[#1A1A20] border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
+                                  {ch.upscaledImageUrl || ch.referenceImageUrl ? (
+                                    <img
+                                      src={ch.upscaledImageUrl || ch.referenceImageUrl}
+                                      alt={ch.name}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    <User className="w-4 h-4 text-zinc-500" />
+                                  )}
                                 </div>
-                              ))}
-                            </div>
-
-                            {/* Wardrobe & Usage Badges */}
-                            <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-white/[0.06] text-[10px]">
-                              <span className="inline-flex items-center gap-1 text-zinc-300 truncate max-w-[200px]">
-                                <Shirt className="w-3 h-3 text-[#FCA5A5] shrink-0" />
-                                <span className="truncate">{ch.outfit || 'Standard Wardrobe'}</span>
-                              </span>
-                              <span className="font-mono text-zinc-400 shrink-0">
-                                {sceneUsageMap[ch.id] ?? 0} shots
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Pinned "Synced Requirements" Side Panel (From Idea Lab) */}
-                  <aside className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-3 xl:sticky xl:top-0">
-                    <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2">
-                      <span className="font-semibold text-[12px] text-white flex items-center gap-1.5">
-                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                        Synced Requirements
-                      </span>
-                      <button
-                        onClick={handleSyncCastFromBlueprint}
-                        className="text-[10.5px] text-[#FCA5A5] hover:underline cursor-pointer"
-                      >
-                        Sync Now
-                      </button>
-                    </div>
-
-                    <div className="space-y-2 text-[11px]">
-                      <div>
-                        <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">
-                          Global Look &amp; Format
-                        </span>
-                        <span className="text-zinc-200">
-                          {project.genre} · {project.aspectRatio} · {project.creativeBrief?.styleRef || 'Cinematic film look'}
-                        </span>
-                      </div>
-
-                      <div>
-                        <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">
-                          Idea Roster ({project.productionBlueprint?.characterRequirements.length ?? project.characters.length})
-                        </span>
-                        <div className="flex flex-wrap gap-1 mt-1">
-                          {(project.productionBlueprint?.characterRequirements ?? []).length > 0 ? (
-                            project.productionBlueprint!.characterRequirements.map((cr) => (
-                              <span
-                                key={cr.id}
-                                className="px-1.5 py-0.5 rounded bg-black/40 border border-white/10 text-[10px] text-zinc-300"
-                              >
-                                {cr.name} ({cr.role})
-                              </span>
-                            ))
-                          ) : (
-                            <span className="text-zinc-400 text-[10.5px]">
-                              Build a Blueprint in Idea Lab to auto-extract cast &amp; prop rosters.
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div>
-                        <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">
-                          Pinned Sets &amp; Props ({project.scenes.length} Shots)
-                        </span>
-                        <div className="space-y-1 mt-1 max-h-36 overflow-y-auto">
-                          {project.scenes.slice(0, 6).map((sc) => (
-                            <div
-                              key={sc.id}
-                              className="px-2 py-1 rounded bg-black/35 border border-white/[0.06] text-[10px] text-zinc-300 truncate"
-                            >
-                              <span className="font-mono text-zinc-500 mr-1">S{sc.order}:</span>
-                              {sc.location || sc.title}
-                              {sc.props ? ` · ${sc.props}` : ''}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </aside>
-                </section>
-              )}
-
-              {castTab === 'cast' && (
-                <>
-              {/* Primary Portrait + Summary Card */}
-              <section className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08] grid grid-cols-1 md:grid-cols-[280px_1fr] gap-5">
-                <div className="space-y-2.5">
-                  <div className="aspect-square w-full rounded-lg bg-[#121212] border border-[#292929] overflow-hidden relative flex items-center justify-center">
-                    {selectedChar.upscaledImageUrl || selectedChar.referenceImageUrl ? (
-                      <>
-                        <img
-                          src={selectedChar.upscaledImageUrl || selectedChar.referenceImageUrl}
-                          alt={selectedChar.name}
-                          onDoubleClick={() => setLightboxOpen(true)}
-                          className="w-full h-full object-cover cursor-zoom-in"
-                        />
-                        <button
-                          onClick={() => setLightboxOpen(true)}
-                          title="Full-Screen Zoom & Review"
-                          className="absolute bottom-2 right-2 px-2 py-1 rounded-md bg-black/75 backdrop-blur-md border border-white/15 text-white hover:bg-black/90 text-[10.5px] inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Maximize2 className="w-3.5 h-3.5" />
-                          <span>Zoom</span>
-                        </button>
-                      </>
-                    ) : (
-                      <div className="text-center text-[#A1A1AA]/50 space-y-1">
-                        <User className="w-8 h-8 mx-auto" />
-                        <span className="text-[11px] block">Primary Portrait</span>
-                      </div>
-                    )}
-                    {selectedChar.upscaledImageUrl && (
-                      <span className="absolute top-2 right-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#121212]/90 border border-[#34D399]/50 text-[#34D399]">
-                        4x HD
-                      </span>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      onClick={() => handleGenerateImage('primary')}
-                      disabled={busySlot !== null}
-                      className="h-8 rounded-lg bg-[#F04B5B] hover:bg-[#DC2626] text-[11px] font-medium text-white inline-flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
-                    >
-                      {busySlot === 'primary' ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : selectedChar.referenceImageUrl ? (
-                        <RefreshCw className="w-3.5 h-3.5" />
-                      ) : (
-                        <Sparkles className="w-3.5 h-3.5" />
-                      )}
-                      <span>{selectedChar.referenceImageUrl ? 'Regenerate' : 'Generate'}</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        uploadTargetRef.current = 'primary';
-                        fileInputRef.current?.click();
-                      }}
-                      className="h-8 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[11px] text-[#F4F4F5] inline-flex items-center justify-center gap-1"
-                    >
-                      <Upload className="w-3 h-3 text-[#A1A1AA]" />
-                      <span>Upload</span>
-                    </button>
-                  </div>
-                  <button
-                    onClick={handleUpscalePrimary}
-                    disabled={!selectedChar.referenceImageUrl || busySlot !== null}
-                    className="w-full h-7 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
-                  >
-                    {busySlot === 'upscale' ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <Wand2 className="w-3 h-3" />
-                    )}
-                    <span>Upscale Portrait 4x</span>
-                  </button>
-                </div>
-
-                <div className="flex flex-col justify-between space-y-3">
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="px-2 py-0.5 rounded bg-[#F04B5B]/15 border border-[#F04B5B]/35 font-mono text-[10.5px] text-[#FCA5A5]">
-                            {characterGraphId(project, selectedChar.id)} · v{selectedChar.version ?? 1}
-                          </span>
-                          <h2 className="text-[18px] font-semibold text-[#F4F4F5]">
-                            {selectedChar.name}
-                          </h2>
-                        </div>
-                        <p className="text-[12px] text-[#A1A1AA]">
-                          {selectedChar.role} · Age {selectedChar.age} · Seed #{selectedChar.seed}
-                        </p>
-                      </div>
-                      <span
-                        className={`text-[11px] px-2 py-0.5 rounded border inline-flex items-center gap-1 ${
-                          (selectedChar.lockLevel ?? 'hard') === 'hard'
-                            ? 'border-[#34D399]/40 bg-[#34D399]/10 text-[#34D399]'
-                            : 'border-[#E7A33E]/40 bg-[#E7A33E]/10 text-[#E7A33E]'
-                        }`}
-                      >
-                        {(selectedChar.lockLevel ?? 'hard') === 'hard' ? (
-                          <Lock className="w-3 h-3" />
-                        ) : (
-                          <Unlock className="w-3 h-3" />
-                        )}
-                        {(selectedChar.lockLevel ?? 'hard') === 'hard'
-                          ? 'Hard Identity Lock'
-                          : 'Soft Preference'}
-                      </span>
-                    </div>
-                    <p className="mt-3 text-[12px] text-[#F4F4F5]/90 leading-relaxed select-text">
-                      {selectedChar.appearance || 'Describe facial features and silhouette in the right inspector.'}
-                    </p>
-                    <p className="mt-1.5 text-[12px] text-[#A1A1AA] select-text">
-                      <strong className="text-[#F4F4F5]">Primary Wardrobe:</strong>{' '}
-                      {selectedChar.outfit || 'Not set'}
-                    </p>
-                  </div>
-
-                  {/* Look Version History (v1 -> v2 snapshots + Side-by-Side Diff Compare) */}
-                  {(selectedChar.lookHistory ?? []).length > 0 && (
-                    <div className="p-2.5 rounded-lg bg-[#121215] border border-white/[0.08] space-y-2">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-medium text-zinc-200 inline-flex items-center gap-1.5">
-                          <History className="w-3.5 h-3.5 text-[#F04B5B]" />
-                          Look Version History ({(selectedChar.lookHistory ?? []).length} saved)
-                        </span>
-                        <span className="text-[10px] font-mono text-zinc-400">
-                          Current: v{selectedChar.version ?? 1}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {(selectedChar.lookHistory ?? []).map((snap) => (
-                          <div
-                            key={snap.version}
-                            className="inline-flex items-center rounded bg-[#09090B] border border-white/[0.1] overflow-hidden"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => setCompareLookVersion(snap.version)}
-                              title={`Compare v${snap.version} side-by-side with current look v${selectedChar.version ?? 1}`}
-                              className="px-2 py-1 text-[10.5px] text-cyan-300 hover:bg-white/[0.08] cursor-pointer"
-                            >
-                              Diff v{snap.version}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                updateCharacter(selectedChar.id, {
-                                  appearance: snap.appearance,
-                                  outfit: snap.outfit,
-                                  visualPrompt: snap.visualPrompt,
-                                  facialTraits: snap.facialTraits,
-                                  hairstyle: snap.hairstyle,
-                                  referenceImageUrl: snap.referenceImageUrl,
-                                  referenceMediaId: snap.referenceMediaId,
-                                });
-                                flash(`Restored ${characterGraphId(project, selectedChar.id)} look from v${snap.version} (current look archived).`);
-                              }}
-                              title={`Restore v${snap.version}: ${snap.outfit || snap.appearance}`}
-                              className="px-2 py-1 border-l border-white/[0.08] hover:bg-white/[0.08] text-[10.5px] text-zinc-300 inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <RotateCcw className="w-3 h-3 text-[#F04B5B]" />
-                              <span>Restore</span>
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Scene Wardrobe & Identity Continuity Alerts */}
-                  {(() => {
-                    const castScenes = project.scenes.filter((sc) =>
-                      sc.characterIds.includes(selectedChar.id)
-                    );
-                    if (castScenes.length === 0) return null;
-                    const locks = resolveTraitLocks(selectedChar);
-                    const outdatedShots = castScenes.filter((sc) =>
-                      getShotSyncStatus(project, sc).outdated.some(
-                        (o) => o.characterId === selectedChar.id
-                      )
-                    );
-                    const assignedSceneIds = new Set(
-                      (selectedChar.outfitVariants ?? []).flatMap((ov) => ov.sceneIds ?? [])
-                    );
-                    const unassignedLocations = castScenes.filter(
-                      (sc) => sc.location && !assignedSceneIds.has(sc.id)
-                    );
-                    if (outdatedShots.length === 0 && unassignedLocations.length === 0) return null;
-                    return (
-                      <div className="p-2.5 rounded-lg bg-amber-500/[0.08] border border-amber-400/35 space-y-1.5 text-[11px]">
-                        <div className="flex items-center justify-between gap-2 text-amber-200 font-medium">
-                          <span className="inline-flex items-center gap-1.5">
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                            <span>Scene Wardrobe &amp; Continuity Alerts ({castScenes.length} shots)</span>
-                          </span>
-                          <span className="text-[9.5px] font-mono text-amber-300/80">
-                            {locks.wardrobeLock ? 'Wardrobe Locked' : 'Scene Outfits Permitted'}
-                          </span>
-                        </div>
-                        {outdatedShots.map((sc) => (
-                          <div
-                            key={sc.id}
-                            className="flex items-center justify-between gap-2 text-[10.5px] text-zinc-300 bg-black/30 px-2 py-1 rounded"
-                          >
-                            <span className="truncate">
-                              {sceneGraphId(project, sc)} · {shotGraphId(sc)} rendered with outdated Cast look
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                resyncShotCharacters(sc.id);
-                                flash(`Flagged ${shotGraphId(sc)} for regeneration with v${selectedChar.version ?? 1}.`);
-                              }}
-                              className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-100 text-[10px] shrink-0 cursor-pointer"
-                            >
-                              Flag Re-Sync
-                            </button>
-                          </div>
-                        ))}
-                        {unassignedLocations.length > 0 && (
-                          <div className="flex items-center justify-between gap-2 text-[10.5px] text-zinc-400">
-                            <span>
-                              {unassignedLocations.length} scene location(s) using default wardrobe (
-                              {locks.wardrobeLock ? 'locked to primary outfit' : 'consider assigning variant'}).
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setCastTab('outfits')}
-                              className="text-amber-300 hover:underline shrink-0 cursor-pointer"
-                            >
-                              Manage Outfits
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-
-                  {/* Continuity Banner */}
-                  <div className="p-3 rounded bg-[#222222] border border-[#292929] text-[11px] text-[#A1A1AA] flex items-start gap-2">
-                    <ShieldCheck className="w-4 h-4 text-[#FCA5A5] shrink-0 mt-0.5" />
-                    <div>
-                      <strong className="text-[#F4F4F5]">Master Profile Protection:</strong> Scene-level
-                      prompts inherit this character&apos;s identity without silently overwriting the master
-                      profile.
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              {/* Full-Body + 5-Angle Turnaround Reference Gallery */}
-              <section className="p-4 rounded-2xl bg-[#171717]/90 border border-white/[0.08] space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-[13px] font-semibold text-[#F4F4F5]">
-                      Full-Body &amp; 5-Angle Turnaround Sheet
-                    </h3>
-                    <p className="text-[11px] text-[#A1A1AA]">
-                      Consistent full-body, front, side, 3/4, back &amp; expressions used by BOARD, IMAGE &amp; VIDEO (non-destructive history kept below).
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleGenerateAllAngles}
-                    disabled={busySlot !== null}
-                    className="h-8 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />
-                    <span>Generate All 6 Views</span>
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                  {TURNAROUND_SLOTS.map((slot) => {
-                    const img = selectedChar.turnaround?.[slot.key];
-                    const busy = busySlot === slot.key;
-                    return (
-                      <div
-                        key={slot.key}
-                        className="rounded-xl bg-[#222222] border border-[#292929] overflow-hidden flex flex-col"
-                      >
-                        <div className="aspect-video bg-[#121212] relative flex items-center justify-center border-b border-[#292929]">
-                          {img ? (
-                            <>
-                              <img
-                                src={img}
-                                alt={slot.label}
-                                onDoubleClick={() =>
-                                  setSlotLightbox({ kind: 'turnaround', slot: slot.key, label: slot.label, url: img })
-                                }
-                                className="w-full h-full object-cover cursor-zoom-in"
-                              />
-                              <button
-                                onClick={() =>
-                                  setSlotLightbox({ kind: 'turnaround', slot: slot.key, label: slot.label, url: img })
-                                }
-                                title={`Fullscreen & Zoom ${slot.label}`}
-                                className="absolute bottom-2 right-2 px-2 py-1 rounded-md bg-black/75 border border-white/15 text-white hover:bg-black/90 text-[10px] inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                <Maximize2 className="w-3 h-3" />
-                                <span>Zoom</span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-[12px] font-semibold text-white truncate">{ch.name}</div>
+                                  <div className="text-[10.5px] text-zinc-400 truncate">{ch.role || 'Cast'}</div>
+                                  <div className="flex flex-wrap items-center gap-1 mt-1">
+                                    <span className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10 text-[9.5px] text-zinc-300">
+                                      {ch.role?.split(' ')[0] || 'Lead'}
+                                    </span>
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded border text-[9.5px] font-mono ${
+                                        isHardLocked
+                                          ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-300'
+                                          : 'bg-white/[0.04] border-white/10 text-zinc-400'
+                                      }`}
+                                    >
+                                      v{ch.version ?? 1}.0 {isHardLocked ? 'Locked' : 'Draft'}
+                                    </span>
+                                  </div>
+                                </div>
                               </button>
-                            </>
-                          ) : (
-                            <span className="text-[11px] text-[#A1A1AA]/50">{slot.label}</span>
-                          )}
+                            );
+                          })}
                         </div>
-                        <div className="p-2.5 flex items-center justify-between gap-2">
-                          <span className="text-[11.5px] font-medium text-[#F4F4F5] truncate">
-                            {slot.label}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              onClick={() => handleGenerateImage(slot.key)}
-                              disabled={busySlot !== null}
-                              title={img ? `Regenerate ${slot.label}` : `Generate ${slot.label}`}
-                              className="px-2 py-1 rounded-md bg-white/[0.04] border border-white/[0.09] text-[10.5px] text-[#F4F4F5] hover:border-[#F04B5B] inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
-                            >
-                              {busy ? (
-                                <Loader2 className="w-3 h-3 animate-spin" />
-                              ) : img ? (
-                                <RefreshCw className="w-3 h-3 text-[#F04B5B]" />
-                              ) : (
-                                <Sparkles className="w-3 h-3 text-[#F04B5B]" />
-                              )}
-                              <span>{img ? 'Regenerate' : 'Generate'}</span>
-                            </button>
-                            <button
-                              onClick={() => {
-                                uploadTargetRef.current = slot.key;
-                                fileInputRef.current?.click();
-                              }}
-                              title={`Upload ${slot.label}`}
-                              className="p-1.5 rounded-md bg-white/[0.03] border border-white/[0.07] text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
-                            >
-                              <Upload className="w-3 h-3" />
-                            </button>
+                      </section>
+
+                      {/* Visual Consistency Lock Status Card */}
+                      <section className="rounded-xl bg-[#131317] border border-[#27272E] p-3 space-y-2.5">
+                        <div>
+                          <div className="text-[12px] font-semibold text-white">Visual Consistency Lock Status:</div>
+                          <div className="text-[11px] text-emerald-400 font-medium flex items-center gap-1.5 mt-0.5">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>{lockedCount}/7 Anchors Synchronized</span>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-                {/* Non-Destructive Reference Version History */}
-                {(selectedChar.referenceVersions ?? []).length > 0 && (
-                  <div className="pt-3 border-t border-white/10 space-y-2">
-                    <div className="flex items-center justify-between text-[11px] text-[#A1A1AA]">
-                      <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider">
-                        <History className="w-3.5 h-3.5 text-[#FCA5A5]" />
-                        Saved Reference Version History ({(selectedChar.referenceVersions ?? []).length})
-                      </span>
-                      <span className="text-[10px]">Approved references are never overwritten silently</span>
+                        <div className="space-y-1.5 pt-1 border-t border-white/[0.06]">
+                          {TRAIT_LOCK_ITEMS.map((item) => {
+                            const checked = locks[item.key];
+                            return (
+                              <div key={item.key} className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="text-zinc-300 truncate" title={item.hint}>
+                                  {item.label} Lock
+                                </span>
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={checked}
+                                  onClick={() =>
+                                    updateCharacter(selectedChar.id, {
+                                      traitLocks: {
+                                        ...locks,
+                                        [item.key]: !checked,
+                                      },
+                                    })
+                                  }
+                                  className={`relative w-8 h-4.5 rounded-full transition-colors cursor-pointer shrink-0 ${
+                                    checked ? 'bg-[#F04B5B]' : 'bg-zinc-700'
+                                  }`}
+                                >
+                                  <span
+                                    className={`absolute top-0.5 w-3.5 h-3.5 rounded-full bg-white transition-transform ${
+                                      checked ? 'left-4' : 'left-0.5'
+                                    }`}
+                                  />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </section>
                     </div>
-                    <div className="flex gap-2 overflow-x-auto pb-1">
-                      {(selectedChar.referenceVersions ?? []).map((rv) => (
-                        <div
-                          key={rv.id}
-                          className="w-28 shrink-0 rounded-lg bg-[#222222] border border-white/10 p-1.5 space-y-1 text-[10px]"
-                        >
-                          <div className="aspect-square rounded bg-[#121212] overflow-hidden">
-                            {rv.url && (
-                              <img src={rv.url} alt={rv.slot} className="w-full h-full object-cover" />
-                            )}
+
+                    {/* RIGHT MAIN CHARACTER BIBLE CARD */}
+                    <section className="rounded-xl bg-[#131317] border border-[#27272E] p-4 space-y-4">
+                      {/* Character Identity Header */}
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-[18px] font-bold text-white">{selectedChar.name}</h3>
+                            <span className="px-2 py-0.5 rounded bg-[#F04B5B]/15 border border-[#F04B5B]/35 font-mono text-[10px] text-[#FCA5A5]">
+                              {characterGraphId(project, selectedChar.id)} · v{selectedChar.version ?? 1}.0
+                            </span>
+                            <span
+                              className={`text-[10px] px-2 py-0.5 rounded border inline-flex items-center gap-1 ${
+                                (selectedChar.lockLevel ?? 'hard') === 'hard'
+                                  ? 'border-[#34D399]/40 bg-[#34D399]/10 text-[#34D399]'
+                                  : 'border-amber-400/40 bg-amber-400/10 text-amber-300'
+                              }`}
+                            >
+                              {(selectedChar.lockLevel ?? 'hard') === 'hard' ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                              {(selectedChar.lockLevel ?? 'hard') === 'hard' ? 'Locked' : 'Soft'}
+                            </span>
                           </div>
-                          <div className="truncate font-mono text-[#A1A1AA]">
-                            {rv.slot} · #{rv.seed}
+                          <div className="text-[11.5px] text-zinc-400">
+                            {selectedChar.role} · Age {selectedChar.age} · Seed #{selectedChar.seed}
                           </div>
+                          <p className="text-[12px] text-zinc-300 leading-relaxed pt-1 select-text">
+                            {selectedChar.appearance || 'Describe appearance, wardrobe, and physical traits in the Inspector.'}
+                          </p>
+                          <div className="text-[11px] text-zinc-400">
+                            <strong className="text-zinc-200">Wardrobe:</strong> {selectedChar.outfit || 'Not set'}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                           <button
-                            onClick={() => {
-                              if (rv.slot === 'primary') {
-                                updateCharacter(selectedChar.id, {
-                                  referenceImageUrl: rv.url,
-                                  referenceMediaId: rv.mediaId,
-                                });
-                              } else {
-                                const mf = `${rv.slot}MediaId` as const;
-                                updateCharacter(selectedChar.id, {
-                                  turnaround: {
-                                    ...(selectedChar.turnaround ?? {}),
-                                    [rv.slot]: rv.url,
-                                    [mf]: rv.mediaId,
-                                  },
-                                });
-                              }
-                              flash(`Restored ${rv.slot} reference (Seed #${rv.seed}).`);
-                            }}
-                            className="w-full h-5 rounded bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center gap-1 cursor-pointer"
+                            type="button"
+                            onClick={() => handleUpscalePrimary()}
+                            disabled={!selectedChar.referenceImageUrl || busySlot !== null}
+                            className="h-7 px-2.5 rounded-lg bg-[#1A1A20] hover:bg-[#23232B] border border-[#2E2E36] text-[11px] text-zinc-200 inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
                           >
-                            <RotateCcw className="w-2.5 h-2.5" />
-                            Restore
+                            {busySlot === 'upscale' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
+                            <span>4x HD</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRightOpen((v) => !v)}
+                            className={`h-7 px-2.5 rounded-lg border text-[11px] inline-flex items-center gap-1 cursor-pointer ${
+                              rightOpen
+                                ? 'bg-[#F04B5B]/20 border-[#F04B5B]/50 text-white'
+                                : 'bg-[#1A1A20] hover:bg-[#23232B] border-[#2E2E36] text-zinc-200'
+                            }`}
+                          >
+                            <PanelRight className="w-3 h-3" />
+                            <span>Edit Details</span>
                           </button>
                         </div>
-                      ))}
-                    </div>
+                      </div>
+
+                      {/* 4-Panel Turnaround Showcase Grid (Mockup #2) */}
+                      <div className="space-y-2.5">
+                        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                          {primaryTurnarounds.map((panel) => {
+                            const busy = busySlot === panel.slot;
+                            return (
+                              <div key={panel.label} className="space-y-1.5">
+                                <div className="aspect-[3/4] rounded-xl bg-[#0B0B0E] border border-[#2B2B33] overflow-hidden relative group flex items-center justify-center">
+                                  {panel.url ? (
+                                    <>
+                                      <img
+                                        src={panel.url}
+                                        alt={`${selectedChar.name} ${panel.label}`}
+                                        onDoubleClick={() =>
+                                          setSlotLightbox({
+                                            kind: 'turnaround',
+                                            slot: panel.slot === 'primary' ? 'front' : panel.slot,
+                                            label: panel.label,
+                                            url: panel.url!,
+                                          })
+                                        }
+                                        className="w-full h-full object-cover cursor-zoom-in"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setSlotLightbox({
+                                            kind: 'turnaround',
+                                            slot: panel.slot === 'primary' ? 'front' : panel.slot,
+                                            label: panel.label,
+                                            url: panel.url!,
+                                          })
+                                        }
+                                        className="absolute top-2 right-2 p-1.5 rounded-md bg-black/75 border border-white/15 text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                                        title={`Zoom ${panel.label}`}
+                                      >
+                                        <Maximize2 className="w-3 h-3" />
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <div className="text-center text-zinc-500 p-3 space-y-1">
+                                      <User className="w-7 h-7 mx-auto opacity-50" />
+                                      <div className="text-[10.5px]">{panel.label}</div>
+                                    </div>
+                                  )}
+                                  <div className="absolute inset-x-1.5 bottom-1.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleGenerateImage(panel.slot)}
+                                      disabled={busySlot !== null}
+                                      className="flex-1 h-6 rounded bg-black/80 hover:bg-[#F04B5B] border border-white/15 text-[10px] text-white inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                                    >
+                                      {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                                      <span>{panel.url ? 'Regen' : 'Generate'}</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        uploadTargetRef.current = panel.slot;
+                                        fileInputRef.current?.click();
+                                      }}
+                                      className="h-6 px-2 rounded bg-black/80 hover:bg-white/20 border border-white/15 text-[10px] text-white cursor-pointer"
+                                      title={`Upload ${panel.label}`}
+                                    >
+                                      <Upload className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                </div>
+                                <div className="text-center text-[11px] text-zinc-300 font-medium">{panel.label}</div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Expandable Full 6-Slot Turnaround Sheet (preserves Full-Body & 3/4 slots) */}
+                        <div className="flex items-center justify-between pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setShowAllTurnarounds((v) => !v)}
+                            className="text-[11px] text-zinc-400 hover:text-white cursor-pointer"
+                          >
+                            {showAllTurnarounds ? 'Hide Full 6-Angle Sheet ▲' : 'Show All 6 Turnaround Angles (Full-Body, 3/4, Back View) ▼'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleGenerateAllAngles}
+                            disabled={busySlot !== null}
+                            className="text-[11px] text-[#FCA5A5] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <Sparkles className="w-3 h-3" />
+                            <span>Generate All 6 Views</span>
+                          </button>
+                        </div>
+
+                        {showAllTurnarounds && (
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2">
+                            {TURNAROUND_SLOTS.map((slot) => {
+                              const img = selectedChar.turnaround?.[slot.key];
+                              const busy = busySlot === slot.key;
+                              return (
+                                <div key={slot.key} className="rounded-lg bg-[#0E0E12] border border-[#27272E] overflow-hidden">
+                                  <div className="aspect-video bg-[#08080A] relative flex items-center justify-center">
+                                    {img ? (
+                                      <img src={img} alt={slot.label} className="w-full h-full object-cover" />
+                                    ) : (
+                                      <span className="text-[10.5px] text-zinc-500">{slot.label}</span>
+                                    )}
+                                  </div>
+                                  <div className="p-2 flex items-center justify-between gap-1.5">
+                                    <span className="text-[10.5px] text-zinc-200 truncate">{slot.label}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleGenerateImage(slot.key)}
+                                      disabled={busySlot !== null}
+                                      className="h-6 px-2 rounded bg-white/[0.06] hover:bg-[#F04B5B] text-[10px] text-white cursor-pointer disabled:opacity-50"
+                                    >
+                                      {busy ? '...' : img ? 'Regen' : 'Gen'}
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Version History Strip */}
+                      <div className="p-3 rounded-xl bg-[#0E0E12] border border-[#27272E] space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[12px] font-semibold text-white">Version History</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const firstHist = (selectedChar.lookHistory ?? [])[0];
+                              if (firstHist) {
+                                setCompareLookVersion(firstHist.version);
+                              } else {
+                                flash('Save a look revision in Version History to compare looks.');
+                              }
+                            }}
+                            className="h-7 px-2.5 rounded-lg bg-[#1A1A20] hover:bg-[#23232B] border border-[#2E2E36] text-[11px] text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <History className="w-3.5 h-3.5 text-zinc-400" />
+                            <span>Version Compare</span>
+                          </button>
+                        </div>
+
+                        <div className="text-[11.5px] text-zinc-200 font-medium">
+                          v1.0 (Draft) <ArrowRight className="inline w-3 h-3 mx-1 text-zinc-500" />{' '}
+                          <span className="text-white">
+                            v{selectedChar.version ?? 1}.0 (Active, {(selectedChar.lockLevel ?? 'hard') === 'hard' ? 'Locked' : 'Draft'})
+                          </span>{' '}
+                          <span className="text-zinc-400 font-normal">
+                            · Updated {new Date(selectedChar.updatedAt).toLocaleDateString()}
+                          </span>
+                        </div>
+
+                        {(selectedChar.lookHistory ?? []).length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {(selectedChar.lookHistory ?? []).map((snap) => (
+                              <button
+                                key={snap.version}
+                                type="button"
+                                onClick={() => setCompareLookVersion(snap.version)}
+                                className="px-2 py-1 rounded bg-[#18181D] hover:bg-white/[0.08] border border-white/10 text-[10px] text-cyan-300 cursor-pointer"
+                              >
+                                Compare Look v{snap.version}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Bottom Action Bar */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextHard = (selectedChar.lockLevel ?? 'hard') !== 'hard';
+                            updateCharacter(selectedChar.id, { lockLevel: nextHard ? 'hard' : 'soft' });
+                            flash(nextHard ? `Locked consistency anchors for ${selectedChar.name}.` : `Unlocked ${selectedChar.name} to soft lock.`);
+                          }}
+                          className="h-9 px-3 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11.5px] font-medium text-zinc-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Lock className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Lock Consistency Anchors</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStageApproval('characters', true, `${selectedChar.name} consistency anchors synced to Board.`);
+                            handoffToPage('storyboard', `Synced ${selectedChar.name} (${characterGraphId(project, selectedChar.id)} v${selectedChar.version ?? 1}) to Storyboard.`, {
+                              characterId: selectedChar.id,
+                            });
+                          }}
+                          className="h-9 px-3 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11.5px] font-medium text-zinc-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5 text-[#F04B5B]" />
+                          <span>Sync &amp; Push to Storyboard</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleGenerateAllAngles}
+                          disabled={busySlot !== null}
+                          className="h-9 px-3 rounded-lg bg-[#18181D] hover:bg-[#222229] border border-[#2E2E36] text-[11.5px] font-medium text-zinc-200 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${busySlot ? 'animate-spin' : ''}`} />
+                          <span>Regenerate Turnaround (Seed: {selectedChar.seed})</span>
+                        </button>
+                      </div>
+                    </section>
                   </div>
-                )}
-              </section>
-                </>
-              )}
+                );
+              })()}
 
               {castTab === 'outfits' && (
               /* Outfit Variants Manager with Generated Look Previews */

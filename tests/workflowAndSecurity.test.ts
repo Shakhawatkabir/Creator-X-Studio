@@ -3013,3 +3013,36 @@ test('41. Phase 2: Screenplay CRUD, Director\'s Vision / Lookbook, Shot List Edi
   useStudioStore.getState().deleteLookbookItem(lookCard.id);
   assert.equal(useStudioStore.getState().project.directorsVision?.lookbookItems.length, 0);
 });
+
+test('42. Next-Gen 5-Page Studio Redesign: Idea Cockpit, Cast Bible, Board Filmstrip, Image Keyframe Pipeline & Video Motion Studio', async () => {
+  const cockpitSrc = await fs.readFile(path.join(process.cwd(), 'src/components/idea/IdeaStudioCockpit.tsx'), 'utf8');
+  assert.ok(cockpitSrc.includes('Core Story &amp; Script Prompt'));
+  assert.ok(cockpitSrc.includes('Generate Full Storyboard &amp; Shot Breakdown'));
+  assert.ok(cockpitSrc.includes('Approve &amp; Send All to Board'));
+
+  const brainstormSrc = await fs.readFile(path.join(process.cwd(), 'src/pages/BrainstormPage.tsx'), 'utf8');
+  assert.ok(brainstormSrc.includes('IdeaStudioCockpit'));
+
+  const castSrc = await fs.readFile(path.join(process.cwd(), 'src/pages/CharacterPage.tsx'), 'utf8');
+  assert.ok(castSrc.includes('Visual Consistency Lock Status:'));
+  assert.ok(castSrc.includes('Lock Consistency Anchors'));
+  assert.ok(castSrc.includes('Sync &amp; Push to Storyboard'));
+
+  const boardSrc = await fs.readFile(path.join(process.cwd(), 'src/pages/StoryboardPage.tsx'), 'utf8');
+  assert.ok(boardSrc.includes('Storyboard &amp; Shot Sequencer'));
+  assert.ok(boardSrc.includes('Selected Shot Inspector'));
+  assert.ok(boardSrc.includes('Push Selected to Image / Keyframe Page'));
+
+  const imageSrc = await fs.readFile(path.join(process.cwd(), 'src/pages/ImageStudioPage.tsx'), 'utf8');
+  assert.ok(imageSrc.includes('First Frame (Start State)'));
+  assert.ok(imageSrc.includes('Last Frame (End State / Target)'));
+  assert.ok(imageSrc.includes('PARAMETER &amp; PROMPT PANEL (INTELLIGENT UI)'));
+
+  const videoSrc = await fs.readFile(path.join(process.cwd(), 'src/pages/VideoStudioPage.tsx'), 'utf8');
+  assert.ok(videoSrc.includes('Frame-Indexed Scrub Strip'));
+  assert.ok(videoSrc.includes('MOTION PARAMETERS &amp; VERSION CONTROL'));
+  assert.ok(videoSrc.includes('Send Approved Clip to Edit Page'));
+
+  const drawerSrc = await fs.readFile(path.join(process.cwd(), 'src/components/layout/AICopilotDrawer.tsx'), 'utf8');
+  assert.ok(drawerSrc.includes('Background Agents'));
+});
