@@ -1141,9 +1141,9 @@ export function EditPage() {
   const PRESET_ZOOMS = [25, 50, 75, 100, 150, 200, 300, 400];
 
   return (
-    <div className="h-full flex bg-[#121212] overflow-hidden select-none">
+    <div className="h-full flex bg-[#101012] overflow-hidden select-none">
       {/* LEFT VERTICAL STUDIO SIDEBAR RAIL (Media Pool | Effects | Index | Sound | Keyframes · Dual | Export | Mixer | Meta | Inspector) */}
-      <aside className="w-11 shrink-0 bg-[#141518] border-r border-white/[0.08] py-1.5 flex flex-col items-center justify-between gap-1.5 z-30 relative overflow-y-auto overflow-x-hidden">
+      <aside className="w-11 shrink-0 bg-[#151518] border-r border-[#303036] py-1.5 flex flex-col items-center justify-between gap-1.5 z-30 relative overflow-y-auto overflow-x-hidden">
         <div className="flex flex-col items-center gap-1 w-full px-1">
           {(
             [
@@ -1156,6 +1156,7 @@ export function EditPage() {
             const active = showLeft && leftTab === id;
             return (
               <button
+                type="button"
                 key={id}
                 onClick={() => {
                   if (showLeft && leftTab === id) setShowLeft(false);
@@ -1165,10 +1166,10 @@ export function EditPage() {
                   }
                 }}
                 title={label}
-                className={`relative w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+                className={`relative w-8 h-8 rounded-[6px] flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
                   active
-                    ? 'bg-[#F04B5B]/18 text-white border border-[#F04B5B]/50'
-                    : 'text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-transparent'
+                    ? 'bg-[#1C1C20] text-[#F4F4F5] border border-[#F04B5B]'
+                    : 'text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1C1C20] border border-transparent'
                 }`}
               >
                 <Icon className="w-4 h-4" />

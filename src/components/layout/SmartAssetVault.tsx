@@ -13,8 +13,10 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  History,
   Image as ImageIcon,
   Lightbulb,
+  LocateFixed,
   Music,
   PackageCheck,
   RefreshCw,
@@ -483,7 +485,7 @@ export function SmartAssetVault({ open, width, onToggle }: SmartAssetVaultProps)
     const items: StudioContextMenuItem[] = [
       {
         id: 'inspect',
-        label: 'Inspect Metadata',
+        label: 'Open / Inspect Metadata',
         icon: <Search className="w-3 h-3" />,
         onSelect: () => {
           setInspectMediaId(asset.id);
@@ -491,9 +493,44 @@ export function SmartAssetVault({ open, width, onToggle }: SmartAssetVaultProps)
         },
       },
       {
+        id: 'versions',
+        label: 'View Version History',
+        icon: <History className="w-3 h-3" />,
+        onSelect: () => {
+          setInspectMediaId(asset.id);
+          setRenamingAsset(false);
+        },
+      },
+      {
+        id: 'copy-ref',
+        label: 'Copy Reference',
+        icon: <Copy className="w-3 h-3" />,
+        onSelect: () => {
+          const refText = `[Asset: ${asset.name} (${asset.id})]`;
+          if (typeof navigator !== 'undefined' && navigator.clipboard) {
+            void navigator.clipboard.writeText(refText).catch(() => {});
+          }
+        },
+      },
+      {
+        id: 'reveal',
+        label: 'Reveal in Project',
+        icon: <LocateFixed className="w-3 h-3" />,
+        onSelect: () => {
+          if (asset.sceneId) setSelectedSceneId(asset.sceneId);
+          if (asset.characterId) setSelectedCharacterId(asset.characterId);
+          if (asset.characterId) setActivePage('characters');
+          else if (asset.kind === 'video') setActivePage('video');
+          else if (asset.kind === 'audio') setActivePage('audio');
+          else if (asset.frameType === 'first' || asset.frameType === 'last') setActivePage('images');
+          else setActivePage('storyboard');
+        },
+      },
+      {
         id: 'rename',
-        label: 'Rename Asset',
+        label: 'Rename',
         icon: <Edit3 className="w-3 h-3" />,
+        dividerBefore: true,
         onSelect: () => {
           setInspectMediaId(asset.id);
           setRenamingAsset(true);
@@ -502,7 +539,7 @@ export function SmartAssetVault({ open, width, onToggle }: SmartAssetVaultProps)
       },
       {
         id: 'duplicate',
-        label: 'Duplicate Copy',
+        label: 'Duplicate',
         icon: <Copy className="w-3 h-3" />,
         onSelect: () => {
           const copyId = duplicateMediaAsset(asset.id, folder);
@@ -512,14 +549,14 @@ export function SmartAssetVault({ open, width, onToggle }: SmartAssetVaultProps)
       {
         id: 'toggle-approved',
         label: isApproved ? 'Mark Draft' : 'Mark Approved',
-        icon: <Check className="w-3 h-3 text-emerald-300" />,
+        icon: <Check className="w-3 h-3 text-[#22C55E]" />,
         onSelect: () =>
           updateMediaAsset(asset.id, { status: isApproved ? 'draft' : 'approved' }),
       },
       {
         id: 'move-final',
         label: 'Move to 07_Final_Exports/Final',
-        icon: <PackageCheck className="w-3 h-3 text-cyan-300" />,
+        icon: <PackageCheck className="w-3 h-3 text-[#A1A1AA]" />,
         dividerBefore: true,
         onSelect: () => {
           updateMediaAsset(asset.id, { vaultFolder: '07_Final_Exports/Final' });
@@ -528,7 +565,7 @@ export function SmartAssetVault({ open, width, onToggle }: SmartAssetVaultProps)
       },
       {
         id: 'delete',
-        label: 'Remove from Vault',
+        label: 'Delete',
         icon: <Trash2 className="w-3 h-3" />,
         danger: true,
         dividerBefore: true,
@@ -591,17 +628,17 @@ export function SmartAssetVault({ open, width, onToggle }: SmartAssetVaultProps)
 
   if (!open) {
     return (
-      <div className="shrink-0 w-9 bg-[#111115] border-r border-white/[0.06] flex flex-col items-center py-2.5 gap-2">
+      <div className="shrink-0 w-10 bg-[#101012] border-r border-[#303036] flex flex-col items-center py-2.5 gap-2">
         <button
           type="button"
           onClick={onToggle}
           title="Open Smart Asset Vault"
-          className="w-7 h-7 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] flex items-center justify-center text-zinc-300 hover:text-white cursor-pointer"
+          className="w-7 h-7 rounded-[6px] bg-[#151518] hover:bg-[#1C1C20] border border-[#303036] flex items-center justify-center text-[#F4F4F5] cursor-pointer"
         >
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
         <span
-          className="text-[9px] font-mono uppercase tracking-widest text-zinc-500 mt-2"
+          className="text-[9.5px] font-mono uppercase tracking-widest text-[#71717A] mt-2"
           style={{ writingMode: 'vertical-rl' }}
         >
           Asset Vault
@@ -744,12 +781,12 @@ export function SmartAssetVault({ open, width, onToggle }: SmartAssetVaultProps)
           void handleFiles(e.dataTransfer.files, uploadTargetFolder);
         }
       }}
-      className={`shrink-0 bg-[#111115] border-r flex flex-col h-full min-h-0 overflow-hidden select-none min-w-[220px] max-w-[360px] transition-colors ${
-        dragActive ? 'border-[#F04B5B] bg-[#F04B5B]/[0.04]' : 'border-white/[0.06]'
+      className={`shrink-0 bg-[#101012] border-r flex flex-col h-full min-h-0 overflow-hidden select-none min-w-[240px] max-w-[340px] transition-colors ${
+        dragActive ? 'border-[#F04B5B] bg-[#F04B5B]/[0.04]' : 'border-[#303036]'
       }`}
     >
       {/* Header */}
-      <div className="px-3 py-2.5 border-b border-white/[0.06] flex items-center justify-between gap-2 shrink-0">
+      <div className="px-3 py-2.5 bg-[#151518] border-b border-[#303036] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <FolderOpen className="w-4 h-4 text-[#F04B5B] shrink-0" />
           <span className="text-[12px] font-semibold text-zinc-100 truncate">

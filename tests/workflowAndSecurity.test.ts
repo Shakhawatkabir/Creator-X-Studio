@@ -45,7 +45,10 @@ import {
   migrateProjectToV42Pipeline,
 } from '../src/services/approvalEngine';
 import {
+  analyzeShotCoverageGaps,
+  buildDefaultDirectorsVision,
   buildSceneAppearancesFromBlueprint,
+  computeShotCode,
   detectIdeaLanguage,
   generateFullFlowPipeline,
   refineRawIdeaText,
@@ -2831,4 +2834,182 @@ test('39. Phase 14: End-to-End 9-Studio Acceptance Suite (AT-01..AT-07), Reload 
     useStudioStore.getState().toggleAgentEnabled('story-architect', true);
     useStudioStore.getState().importProjectJson(beforeProject);
   }
+});
+
+test('40. Master UI/UX Redesign: Matte Charcoal Design Tokens, Unified Primitives, Vault Context Menu & AI Rail', async () => {
+  const tokensCss = await fs.readFile(path.join(process.cwd(), 'src/design/tokens.css'), 'utf8');
+  assert.ok(tokensCss.includes('--cx-bg-primary: #09090b'));
+  assert.ok(tokensCss.includes('--cx-bg-workspace: #101012'));
+  assert.ok(tokensCss.includes('--cx-bg-surface: #151518'));
+  assert.ok(tokensCss.includes('--cx-bg-elevated: #1c1c20'));
+  assert.ok(tokensCss.includes('--cx-border-panel: #303036'));
+  assert.ok(tokensCss.includes('--cx-accent: #f04b5b'));
+  assert.ok(tokensCss.includes('--cx-accent-hover: #e63850'));
+
+  const designExports = await import('../src/design');
+  for (const name of [
+    'StudioPageHeader',
+    'StudioSectionHeader',
+    'StudioEmptyState',
+    'StudioCard',
+    'StudioButton',
+    'StudioModal',
+  ] as const) {
+    assert.ok(name in designExports, `Missing design export: ${name}`);
+  }
+
+  const appSrc = await fs.readFile(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.equal(appSrc.includes('className="orb"'), false, 'Decorative glowing orbs must be removed from App.tsx');
+  assert.ok(appSrc.includes('Expand AI Agent Panel'));
+
+  const vaultSrc = await fs.readFile(path.join(process.cwd(), 'src/components/layout/SmartAssetVault.tsx'), 'utf8');
+  assert.ok(vaultSrc.includes('View Version History'));
+  assert.ok(vaultSrc.includes('Copy Reference'));
+  assert.ok(vaultSrc.includes('Reveal in Project'));
+
+  const drawerSrc = await fs.readFile(path.join(process.cwd(), 'src/components/layout/AICopilotDrawer.tsx'), 'utf8');
+  assert.ok(drawerSrc.includes('Attach active Scene / Cast context'));
+
+  for (const pageFile of [
+    'BrainstormPage.tsx',
+    'CharacterPage.tsx',
+    'StoryboardPage.tsx',
+    'ImageStudioPage.tsx',
+    'VideoStudioPage.tsx',
+    'ColorPage.tsx',
+    'AudioPage.tsx',
+    'DeliverPage.tsx',
+  ]) {
+    const pageSrc = await fs.readFile(path.join(process.cwd(), 'src/pages', pageFile), 'utf8');
+    assert.equal(pageSrc.includes('backdrop-blur-2xl'), false, `${pageFile} must not use frosted blur-2xl headers`);
+    assert.equal(pageSrc.includes('cx-hero-title'), false, `${pageFile} must use crisp solid #F4F4F5 title instead of gradient text`);
+  }
+});
+
+test('41. Phase 2: Screenplay CRUD, Director\'s Vision / Lookbook, Shot List Editor & Coverage Intelligence', async () => {
+  const store = useStudioStore.getState();
+  const createdProj = store.createProject({
+    title: 'Phase 2 Vision Test',
+    genre: 'Sci-Fi Noir',
+    aspectRatio: '2.39:1',
+  });
+  assert.ok(createdProj.id);
+
+  // 1. Screenplay CRUD & revision roundtrip
+  const scr = useStudioStore.getState().createScreenplay('Pilot Script');
+  assert.equal(scr.title, 'Pilot Script');
+  useStudioStore.getState().saveScreenplayRevision(scr.id, 'White Draft', 'Initial beat sheet');
+  assert.equal(useStudioStore.getState().project.scriptRevisions?.length, 1);
+  const dup = useStudioStore.getState().duplicateScreenplay(scr.id);
+  assert.ok(dup && dup.title.includes('(Copy)'));
+
+  // 2. Director's Vision & Lookbook & Scene Direction
+  const defaultVision = buildDefaultDirectorsVision(useStudioStore.getState().project);
+  assert.ok(defaultVision.colorPalette.length >= 4);
+  useStudioStore.getState().updateDirectorsVision({
+    treatment: 'Anamorphic rain-slicked silhouettes with motivated tungsten practicals.',
+    lightingPhilosophy: '4:1 key-to-fill contrast with cool sodium shadows',
+    provenance: 'user_provided',
+  });
+  const lookCard = useStudioStore.getState().addLookbookItem({
+    title: 'Neon Wet Asphalt',
+    category: 'lighting',
+    description: 'Reflective street key light with deep blue shadow fill',
+    moodKeywords: ['noir', 'anamorphic'],
+    linkedSceneIds: [],
+    provenance: 'user_provided',
+  });
+  assert.equal(useStudioStore.getState().project.directorsVision?.lookbookItems.length, 1);
+
+  // 3. Build pipeline blueprint & test Shot List Editor + Coverage Intelligence
+  const flow = await generateFullFlowPipeline(
+    {
+      idea: 'A courier finds an encrypted cassette in a flooded metro station',
+      sceneCount: 2,
+      targetDurationSec: 20,
+      stylePreset: 'Sci-Fi Noir',
+      aspectRatio: '2.39:1',
+      tone: 'Tense',
+    },
+    useStudioStore.getState().engineSettings
+  );
+  useStudioStore.getState().applyGeneratedPipeline({
+    title: flow.title,
+    logline: flow.logline,
+    genre: flow.genre,
+    aspectRatio: '2.39:1',
+    ideaNotes: flow.productionBlueprint.refinedIdea,
+    storyScript: flow.storyScript,
+    characters: flow.characters,
+    scenes: flow.scenes,
+    audioClips: flow.audioClips,
+    productionBlueprint: flow.productionBlueprint,
+    sceneAppearances: flow.sceneAppearances,
+  });
+
+  const bpBefore = useStudioStore.getState().project.productionBlueprint!;
+  assert.equal(computeShotCode(1, 0), '1A');
+  assert.equal(computeShotCode(2, 1), '2B');
+
+  const firstScene = bpBefore.scenePlans[0];
+  useStudioStore.getState().upsertSceneDirection(firstScene.id, {
+    blockingNotes: 'Courier enters frame left toward flickering payphone',
+    cameraIntent: 'Slow creeping dread',
+  });
+  assert.equal(
+    useStudioStore.getState().project.directorsVision?.sceneDirections[firstScene.id]?.screenDirection,
+    'Left-to-Right (Primary Axis)'
+  );
+
+  // Add a Close-Up shot and verify shotCode + sync to Board scenes
+  const addedShot = useStudioStore.getState().addBlueprintShotPlan({
+    scenePlanId: firstScene.id,
+    shotType: 'Close-Up',
+    cameraAngle: 'Eye-Level',
+    lens: '85mm Portrait Tele',
+    focalPerspective: 'Shallow isolation',
+    cameraMovement: 'Static / Locked',
+    characterBlocking: 'Tight reaction on courier',
+    subjectAction: 'Courier notices cracked cassette seal',
+    composition: 'Centered eyes',
+    durationSec: 3,
+    transition: 'cut',
+    plannedCutType: 'Hard Cut',
+    dialogue: '',
+    voiceoverCue: '',
+    musicCue: 'Low pulse',
+    sfxCue: 'Tape click',
+    visualContinuityRefs: ['Wet coat'],
+    characterIds: [],
+    continuityRequirements: 'Rain droplets on collar',
+  });
+  assert.ok(addedShot);
+  const bpAfterAdd = useStudioStore.getState().project.productionBlueprint!;
+  assert.equal(bpAfterAdd.shotPlans.length, bpBefore.shotPlans.length + 1);
+
+  const syncRes = useStudioStore.getState().syncShotPlansToScenes();
+  assert.equal(syncRes.added, 1);
+  assert.equal(useStudioStore.getState().project.scenes.length, bpAfterAdd.shotPlans.length);
+
+  // Reorder and update shot -> verifies SceneItem stays synced
+  useStudioStore.getState().updateBlueprintShotPlan(addedShot.id, { durationSec: 5 });
+  const syncedScene = useStudioStore.getState().project.scenes.find((s) => s.sourceShotPlanId === addedShot.id);
+  assert.equal(syncedScene?.durationSec, 5);
+
+  // Coverage Intelligence detects empty scene when all shots of a scene are deleted
+  const secondScene = bpAfterAdd.scenePlans[1];
+  const secondSceneShots = bpAfterAdd.shotPlans.filter((sh) => sh.scenePlanId === secondScene.id);
+  for (const sh of secondSceneShots) {
+    useStudioStore.getState().deleteBlueprintShotPlan(sh.id);
+  }
+  const gapReport = analyzeShotCoverageGaps(useStudioStore.getState().project.productionBlueprint!);
+  assert.ok(gapReport.gaps.some((g) => g.scenePlanId === secondScene.id && g.kind === 'no_shots'));
+
+  const validation = evaluateStageValidation(useStudioStore.getState().project, 'brainstorm');
+  assert.ok(validation.warnings.some((w) => w.id === 'bs_scene_coverage_gap'));
+  assert.ok(validation.passedChecks.some((c) => c.includes("Director's Vision documented")));
+
+  // Cleanup lookbook item
+  useStudioStore.getState().deleteLookbookItem(lookCard.id);
+  assert.equal(useStudioStore.getState().project.directorsVision?.lookbookItems.length, 0);
 });

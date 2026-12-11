@@ -538,26 +538,29 @@ export function StoryboardPage() {
 
   return (
     <div className="flex flex-col h-full w-full bg-transparent text-[#F4F4F5] overflow-hidden select-none">
-      {/* SUB-HEADER (Responsive Wrap, Larger Icons, Crisp Corners) */}
-      <header className="min-h-[50px] py-1.5 shrink-0 border-b border-white/[0.06] bg-[#121212]/40 backdrop-blur-2xl px-4 flex flex-wrap items-center justify-between gap-2.5">
+      {/* STUDIO HEADER — Matte Charcoal + Restrained Crimson */}
+      <header className="min-h-[52px] py-2 shrink-0 border-b border-[#303036] bg-[#101012] px-4 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <button
+            type="button"
             onClick={() => setLeftOpen((v) => !v)}
             title="Toggle Scene Navigator"
-            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+            className={`p-1.5 rounded-[6px] border transition-colors cursor-pointer ${
               leftOpen
-                ? 'border-[#292929] bg-[#222222] text-[#F4F4F5]'
-                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
+                ? 'border-[#303036] bg-[#1C1C20] text-[#F4F4F5]'
+                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1C1C20]'
             }`}
           >
-            <PanelLeft className="w-[18px] h-[18px]" />
+            <PanelLeft className="w-4 h-4" />
           </button>
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-md bg-[#F04B5B]/15 border border-[#F04B5B]/35 text-[#FCA5A5] shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-[6px] bg-[#1C1C20] border border-[#303036] text-[#F04B5B] shrink-0">
               03
             </span>
-            <h1 className="text-[15px] font-semibold cx-hero-title truncate">Board</h1>
-            <span className="text-white/25">/</span>
+            <h1 className="text-[20px] leading-tight font-semibold tracking-tight text-[#F4F4F5] truncate">
+              Storyboard — Shot Sequencer
+            </h1>
+            <span className="text-[#303036]">/</span>
             <span className="text-[12px] text-[#A1A1AA] truncate max-w-[180px]">{project.title}</span>
           </div>
           <span
@@ -577,17 +580,19 @@ export function StoryboardPage() {
             </span>
           )}
           <button
+            type="button"
             onClick={() => exportStoryboardCsv(project)}
-            className="h-8 px-3 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-3 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-4 h-4 text-[#A1A1AA]" />
             <span>CSV</span>
           </button>
           <button
+            type="button"
             onClick={handleGenerateMissingFrames}
             disabled={batchGenerating}
             title="Auto-generate the storyboard frame-by-frame from the story + Idea camera angles"
-            className="h-8 px-3 rounded-lg border border-[#FCA5A5]/40 bg-[#F04B5B]/15 hover:bg-[#F04B5B]/25 text-[12px] font-medium text-[#FCA5A5] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            className="h-8 px-3 rounded-[6px] border border-[#F04B5B]/60 bg-[#F04B5B]/15 hover:bg-[#F04B5B]/25 text-[12px] font-medium text-[#F4F4F5] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
           >
             {batchGenerating ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -630,12 +635,13 @@ export function StoryboardPage() {
             <ArrowRight className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={() => setRightOpen((v) => !v)}
             title="Toggle Shot Inspector"
-            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+            className={`p-1.5 rounded-[6px] border transition-colors cursor-pointer ${
               rightOpen
-                ? 'border-[#292929] bg-[#222222] text-[#F4F4F5]'
-                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
+                ? 'border-[#303036] bg-[#1C1C20] text-[#F4F4F5]'
+                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1C1C20]'
             }`}
           >
             <PanelRight className="w-[18px] h-[18px]" />
@@ -650,7 +656,7 @@ export function StoryboardPage() {
           <>
             <aside
               style={{ width: leftWidth }}
-              className="shrink-0 bg-[#1C1C1C]/55 border-r border-white/[0.06] backdrop-blur-xl flex flex-col min-h-0 overflow-hidden"
+              className="shrink-0 bg-[#151518] border-r border-[#303036] flex flex-col min-h-0 overflow-hidden"
             >
               <div className="p-3 border-b border-[#292929] space-y-2">
                 <div className="relative">
@@ -797,9 +803,9 @@ export function StoryboardPage() {
         )}
 
         {/* MAIN CANVAS */}
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#121212] overflow-hidden">
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#101012] overflow-hidden">
           {/* View Mode Bar */}
-          <div className="h-10 shrink-0 border-b border-white/[0.06] bg-[#121212]/35 backdrop-blur-xl px-4 flex items-center justify-between gap-3">
+          <div className="h-10 shrink-0 border-b border-[#303036] bg-[#101012] px-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-1">
               {(
                 [
@@ -1793,9 +1799,9 @@ export function StoryboardPage() {
             />
             <aside
               style={{ width: rightWidth }}
-              className="shrink-0 bg-[#1C1C1C]/55 border-l border-white/[0.06] backdrop-blur-xl flex flex-col min-h-0 overflow-hidden"
+              className="shrink-0 bg-[#151518] border-l border-[#303036] flex flex-col min-h-0 overflow-hidden"
             >
-              <div className="h-10 shrink-0 px-3 border-b border-[#292929] flex items-center justify-between">
+              <div className="h-10 shrink-0 px-3 border-b border-[#303036] flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
                   Shot Inspector · S{String(selectedScene.order).padStart(2, '0')}
                 </span>
@@ -2382,7 +2388,7 @@ export function StoryboardPage() {
       </div>
 
       {/* CONTEXTUAL FOOTER */}
-      <footer className="h-11 shrink-0 border-t border-white/[0.06] bg-[#121212]/45 backdrop-blur-xl px-4 flex items-center justify-between gap-3">
+      <footer className="h-10 shrink-0 border-t border-[#303036] bg-[#101012] px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 text-[11px] text-[#A1A1AA]">
           <span className="inline-flex items-center gap-1 font-mono text-[#F4F4F5]">
             <Clock className="w-3.5 h-3.5 text-[#A1A1AA]" />

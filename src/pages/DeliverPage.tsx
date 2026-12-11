@@ -18,7 +18,6 @@ import {
   Plus,
   Repeat,
   RotateCcw,
-  Settings2,
   SkipBack,
   SkipForward,
   Square,
@@ -724,20 +723,23 @@ export function DeliverPage() {
 
   return (
     <div className="h-full flex flex-col bg-[#121212] overflow-hidden select-none">
-      {/* RESOLVE 21 DELIVER SUB-HEADER */}
-      <div className="min-h-9 resolve-subbar px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
-        <div className="flex items-center gap-2">
-          <span className="btn-studio btn-ghost-active px-2.5 py-1 text-[11px]">
-            <Settings2 className="w-3.5 h-3.5" /> Render Settings
+      {/* STUDIO 09 HEADER — Matte Charcoal + Restrained Crimson */}
+      <header className="min-h-[52px] py-2 border-b border-[#303036] bg-[#101012] px-4 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-[6px] bg-[#1C1C20] border border-[#303036] text-[#F04B5B] shrink-0">
+            09
           </span>
-          <span className="text-[10px] text-zinc-400">
-            Engine: {localBridgeOnline ? 'Local FFmpeg GPU' : 'Built-in Web Video Renderer'}
+          <h1 className="text-[20px] leading-tight font-semibold tracking-tight text-[#F4F4F5] truncate">
+            Deliver Studio — Final Render &amp; Export
+          </h1>
+          <span className="hidden md:inline-block px-2 py-0.5 rounded-[6px] bg-[#151518] border border-[#303036] text-[11px] text-[#A1A1AA]">
+            Engine: {localBridgeOnline ? 'Local FFmpeg GPU' : 'Web Video Renderer'}
           </span>
         </div>
-        <span className="flex items-center gap-1.5 text-zinc-200 font-medium px-2">
-          <ListChecks className="w-3.5 h-3.5 text-[#FCA5A5]" /> Render Queue ({queue.length})
+        <span className="flex items-center gap-1.5 text-[#F4F4F5] font-medium text-[12px] px-2.5 py-1 rounded-[6px] bg-[#151518] border border-[#303036]">
+          <ListChecks className="w-3.5 h-3.5 text-[#F04B5B]" /> Render Queue ({queue.length})
         </span>
-      </div>
+      </header>
 
       {/* UPPER RESIZABLE 3-PANE WORKSPACE */}
       <div className="flex-1 flex min-h-0 overflow-hidden">

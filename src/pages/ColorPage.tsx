@@ -520,10 +520,17 @@ export function ColorPage() {
 
   return (
     <div className="h-full flex flex-col bg-[#121212] overflow-hidden select-none">
-      {/* RESOLVE 21 COLOR SUB-HEADER */}
-      <div className="min-h-9 resolve-subbar px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
-        <div className="flex flex-wrap items-center gap-1">
+      {/* STUDIO 07 HEADER — Matte Charcoal + Restrained Crimson */}
+      <header className="min-h-[52px] py-2 shrink-0 border-b border-[#303036] bg-[#101012] px-4 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-[6px] bg-[#1C1C20] border border-[#303036] text-[#F04B5B] shrink-0">
+            07
+          </span>
+          <h1 className="text-[20px] leading-tight font-semibold tracking-tight text-[#F4F4F5] truncate mr-2">
+            Color Studio — Grading &amp; LUT Engine
+          </h1>
           <button
+            type="button"
             onClick={() => {
               if (showLeft && leftTab === 'gallery') setShowLeft(false);
               else { setLeftTab('gallery'); setShowLeft(true); }
@@ -533,6 +540,7 @@ export function ColorPage() {
             <Grid2x2 className="w-3.5 h-3.5" /> Gallery
           </button>
           <button
+            type="button"
             onClick={() => {
               if (showLeft && leftTab === 'luts') setShowLeft(false);
               else { setLeftTab('luts'); setShowLeft(true); }
@@ -542,6 +550,7 @@ export function ColorPage() {
             <Layers className="w-3.5 h-3.5" /> LUTs
           </button>
           <button
+            type="button"
             onClick={() => setShowClips((v) => !v)}
             className={`btn-studio px-2.5 py-1 text-[11px] ${showClips ? 'btn-ghost-active' : 'btn-ghost'}`}
           >
@@ -551,20 +560,22 @@ export function ColorPage() {
 
         <div className="flex flex-wrap items-center gap-1.5">
           {/* Resolve Clip vs Timeline Grade Switcher */}
-          <div className="flex items-center bg-[#171717] border border-[#323232] rounded-full p-0.5 text-[10px]">
+          <div className="flex items-center bg-[#09090B] border border-[#303036] rounded-[6px] p-0.5 text-[10.5px]">
             <button
+              type="button"
               onClick={() => setGradeScope('timeline')}
-              className={`px-2.5 py-0.5 rounded-full cursor-pointer transition-colors ${
-                gradeScope === 'timeline' ? 'bg-[#F87171] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
+              className={`px-2.5 py-0.5 rounded-[5px] cursor-pointer transition-colors ${
+                gradeScope === 'timeline' ? 'bg-[#F04B5B] text-white font-semibold' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
               }`}
               title="Grade entire Timeline across all scenes"
             >
               Timeline
             </button>
             <button
+              type="button"
               onClick={() => setGradeScope('clip')}
-              className={`px-2.5 py-0.5 rounded-full cursor-pointer transition-colors ${
-                gradeScope === 'clip' ? 'bg-cyan-500 text-zinc-950 font-semibold' : 'text-zinc-400 hover:text-zinc-200'
+              className={`px-2.5 py-0.5 rounded-[5px] cursor-pointer transition-colors ${
+                gradeScope === 'clip' ? 'bg-[#F04B5B] text-white font-semibold' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
               }`}
               title="Grade only the currently selected Clip independently"
             >
@@ -576,7 +587,7 @@ export function ColorPage() {
             <button
               type="button"
               onClick={() => copyClipGradeToAll(activeScene.id)}
-              className="btn-studio btn-secondary btn-pill px-2.5 py-1 text-[10px] !text-cyan-300"
+              className="btn-studio btn-secondary px-2.5 py-1 text-[11px]"
               title="Copy this clip's grade to the whole timeline"
             >
               Apply to All
@@ -739,7 +750,7 @@ export function ColorPage() {
             <LayoutGrid className="w-3.5 h-3.5" /> Lightbox
           </button>
         </div>
-      </div>
+      </header>
 
       {/* LIGHTBOX FULL-WORKSPACE MULTI-CLIP COLOR COMPARISON WALL */}
       {lightboxOpen ? (

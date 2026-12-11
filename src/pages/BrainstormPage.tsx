@@ -52,6 +52,8 @@ import { IdeaBoardGallery } from '../components/idea/IdeaBoardGallery';
 import { IdeaAssetExplorer } from '../components/idea/IdeaAssetExplorer';
 import { IdeaLabWorkspace } from '../components/idea/IdeaLabWorkspace';
 import { BreakdownWorkspace } from '../components/idea/BreakdownWorkspace';
+import { ScreenplayEditor } from '../components/idea/ScreenplayEditor';
+import { DirectorsVisionWorkspace } from '../components/idea/DirectorsVisionWorkspace';
 import type {
   CreativeBrief,
   IdeaAssetDocument,
@@ -61,7 +63,7 @@ import type {
   StudioProject,
 } from '../types/studio';
 
-type MainTab = 'idea' | 'board' | 'blueprint' | 'brief' | 'story' | 'script' | 'breakdown' | 'outline';
+type MainTab = 'idea' | 'board' | 'blueprint' | 'brief' | 'story' | 'script' | 'vision' | 'breakdown' | 'outline';
 type TemplateCategory = 'All' | 'Cinema' | 'Creator' | 'Commercial';
 
 const GENRE_OPTIONS = [
@@ -312,6 +314,10 @@ export function BrainstormPage() {
     saveIdeaPromptVersion,
     lockProjectScript,
     unlockProjectScriptAsNewDraft,
+    createScreenplay,
+    setActiveScreenplay,
+    activeScreenplayId,
+    screenplayDocuments,
   } = useStudioStore();
 
   const brief: CreativeBrief = useMemo(
@@ -356,6 +362,19 @@ export function BrainstormPage() {
   useEffect(() => {
     setConfirmDeleteSceneId(null);
   }, [project.id]);
+
+  // Auto-create screenplay when Script tab is first accessed
+  useEffect(() => {
+    if (activeTab === 'script' && (!screenplayDocuments || screenplayDocuments.length === 0)) {
+      const newScr = createScreenplay(`${project.title} Screenplay`);
+      setActiveScreenplay(newScr.id);
+    } else if (activeTab === 'script' && activeScreenplayId && screenplayDocuments) {
+      const exists = screenplayDocuments.some((s) => s.id === activeScreenplayId);
+      if (!exists && screenplayDocuments.length > 0) {
+        setActiveScreenplay(screenplayDocuments[0].id);
+      }
+    }
+  }, [activeTab, screenplayDocuments, activeScreenplayId, createScreenplay, setActiveScreenplay, project.title]);
 
   const updateBrief = (patch: Partial<CreativeBrief>) => {
     updateProjectMeta({ creativeBrief: { ...brief, ...patch } });
@@ -795,26 +814,28 @@ export function BrainstormPage() {
 
   return (
     <div className="flex flex-col h-full w-full bg-transparent text-[#F4F4F5] overflow-hidden select-none">
-      {/* SUB-HEADER — Responsive Frosted Glass Shell (Zero Clipping) */}
-      <header className="min-h-[50px] py-1.5 shrink-0 border-b border-white/[0.06] bg-[#121212]/40 backdrop-blur-2xl px-4 flex flex-wrap items-center justify-between gap-2.5">
+      {/* STUDIO HEADER — Matte Charcoal + Restrained Crimson */}
+      <header className="min-h-[52px] py-2 shrink-0 border-b border-[#303036] bg-[#101012] px-4 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => setLeftOpen((v) => !v)}
             title="Toggle Templates & Idea Docs Drawer"
-            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+            className={`p-1.5 rounded-[6px] border transition-colors cursor-pointer ${
               leftOpen
-                ? 'border-white/15 bg-white/[0.08] text-[#F4F4F5]'
-                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
+                ? 'border-[#303036] bg-[#1C1C20] text-[#F4F4F5]'
+                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1C1C20]'
             }`}
           >
-            <PanelLeft className="w-[18px] h-[18px]" />
+            <PanelLeft className="w-4 h-4" />
           </button>
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#F04B5B]/15 border border-[#F04B5B]/35 text-[#FCA5A5] shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-[6px] bg-[#1C1C20] border border-[#303036] text-[#F04B5B] shrink-0">
               01
             </span>
-            <h1 className="text-[15px] font-semibold cx-hero-title truncate">Idea Lab</h1>
+            <h1 className="text-[20px] leading-tight font-semibold tracking-tight text-[#F4F4F5] truncate">
+              Idea Studio — Concept &amp; Script
+            </h1>
           </div>
           {/* Live Validation Pill */}
           <span
@@ -862,15 +883,16 @@ export function BrainstormPage() {
           )}
           <div className="relative">
             <button
+              type="button"
               onClick={() => setExportMenuOpen((v) => !v)}
-              className="h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
               title="Export Markdown/Text, Save to Idea Board, or Reset"
             >
               <Download className="w-3.5 h-3.5 text-[#A1A1AA]" />
               <span>Actions &amp; Export</span>
             </button>
             {exportMenuOpen && (
-              <div className="absolute right-0 top-10 z-50 w-56 p-1.5 rounded-xl bg-[#18191E] border border-white/15 shadow-2xl space-y-1 text-[11.5px]">
+              <div className="absolute right-0 top-10 z-50 w-56 p-1.5 rounded-[8px] bg-[#151518] border border-[#303036] shadow-2xl space-y-1 text-[11.5px]">
                 <button
                   onClick={() => {
                     handleSaveCurrentToBoard();
@@ -915,7 +937,7 @@ export function BrainstormPage() {
               </div>
             )}
             {resetConfirmOpen && (
-              <div className="absolute right-0 top-10 z-50 w-64 p-3 rounded-xl bg-[#18191E] border border-white/15 shadow-2xl space-y-2 text-[11px]">
+              <div className="absolute right-0 top-10 z-50 w-64 p-3 rounded-[8px] bg-[#151518] border border-[#303036] shadow-2xl space-y-2 text-[11px]">
                 <p className="font-semibold text-white">Reset Idea Workspace?</p>
                 <p className="text-[#A1A1AA]">
                   A snapshot backup is saved automatically in Version History.
@@ -952,19 +974,21 @@ export function BrainstormPage() {
             )}
           </div>
           <button
+            type="button"
             onClick={handleApproveAndOpenCast}
-            className="cx-btn-primary h-8 px-3.5 text-[12px] inline-flex items-center gap-1.5"
+            className="btn-studio btn-primary h-8 px-3.5 text-[12px]"
           >
             <span>Approve Idea &amp; Open Cast</span>
             <ArrowRight className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={() => setRightOpen((v) => !v)}
             title="Toggle Brief Inspector"
-            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+            className={`p-1.5 rounded-[6px] border transition-colors cursor-pointer ${
               rightOpen
-                ? 'border-white/[0.08] bg-[#09090B] text-[#F4F4F5]'
-                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
+                ? 'border-[#303036] bg-[#1C1C20] text-[#F4F4F5]'
+                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1C1C20]'
             }`}
           >
             <PanelRight className="w-[18px] h-[18px]" />
@@ -979,7 +1003,7 @@ export function BrainstormPage() {
           <>
             <aside
               style={{ width: leftWidth }}
-              className="shrink-0 bg-[#141418]/90 border-r border-white/[0.07] backdrop-blur-xl flex flex-col min-h-0 overflow-hidden"
+              className="shrink-0 bg-[#151518] border-r border-[#303036] flex flex-col min-h-0 overflow-hidden"
             >
               <div className="px-2 pt-2 pb-1.5 border-b border-white/[0.06] grid grid-cols-2 gap-1 shrink-0">
                 <button
@@ -1167,10 +1191,9 @@ export function BrainstormPage() {
           </>
         )}
 
-        {/* MAIN CANVAS: 6 Spec Tabs (Idea Input | Production Blueprint | Brief | Story | Script | Cuts) */}
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#121212] overflow-hidden">
-          {/* Simplified Clean Icon Tab Bar */}
-          <div className="min-h-[44px] py-1 shrink-0 border-b border-white/[0.06] bg-[#121212]/35 backdrop-blur-xl px-3 flex flex-wrap items-center justify-between gap-2">
+        {/* MAIN CANVAS: Spec Tabs */}
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#101012] overflow-hidden">
+          <div className="min-h-[42px] py-1 shrink-0 border-b border-[#303036] bg-[#101012] px-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1">
               {(
                 [
@@ -1183,6 +1206,11 @@ export function BrainstormPage() {
                   { id: 'brief', label: 'Brief', icon: ClipboardList },
                   { id: 'story', label: 'Story', icon: BookOpen },
                   { id: 'script', label: 'Script', icon: FileText },
+                  {
+                    id: 'vision',
+                    label: `Vision & Shots (${project.productionBlueprint?.shotPlans.length ?? project.scenes.length})`,
+                    icon: Clapperboard,
+                  },
                   {
                     id: 'breakdown',
                     label: `Breakdown (${(project.productionElements ?? []).length})`,
@@ -1648,114 +1676,16 @@ export function BrainstormPage() {
             )}
 
             {activeTab === 'script' && (
-              <div className="max-w-4xl mx-auto space-y-3">
-                <div className="p-3 rounded-lg bg-[#18181D] border border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] font-semibold text-white">
-                      Draft Lifecycle:
-                    </span>
-                    <select
-                      value={project.scriptDraftStatus || 'concept_draft'}
-                      disabled={Boolean(project.scriptLocked)}
-                      onChange={(e) =>
-                        updateProjectMeta({
-                          scriptDraftStatus: e.target.value as ScriptDraftStatus,
-                        })
-                      }
-                      className="h-7 px-2 rounded bg-[#09090B] border border-white/15 text-[11px] text-zinc-200 disabled:opacity-50"
-                    >
-                      <option value="concept_draft">Concept Draft</option>
-                      <option value="treatment_outline">Treatment / Outline</option>
-                      <option value="first_draft">First Draft</option>
-                      <option value="revision_polish">Revision / Polish</option>
-                      <option value="director_notes">Director / Producer Notes</option>
-                      <option value="shooting_draft">Shooting Draft</option>
-                      <option value="locked_production">Locked Production Draft</option>
-                    </select>
-                    <input
-                      value={project.scriptRevisionColor || 'White'}
-                      disabled={Boolean(project.scriptLocked)}
-                      onChange={(e) =>
-                        updateProjectMeta({ scriptRevisionColor: e.target.value })
-                      }
-                      placeholder="Revision Color (metadata)"
-                      className="h-7 w-28 px-2 rounded bg-[#09090B] border border-white/15 text-[10.5px] text-zinc-300 disabled:opacity-50"
-                      title="Configurable revision print color metadata"
-                    />
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span
-                      className="h-7 px-2 rounded-lg bg-[#09090B] border border-white/[0.08] text-[10.5px] font-mono text-zinc-400 inline-flex items-center"
-                      title="Rough heuristic: ~55 lines per page, ~1 page per minute"
-                    >
-                      ~{Math.max(1, Math.round(((project.storyScript || '').split('\n').length || 1) / 55))} pages · ~
-                      {Math.max(1, Math.round(((project.storyScript || '').split('\n').length || 1) / 55))} min heuristic
-                    </span>
-                    <button
-                      onClick={() => handleDistinctStageGenerate('script')}
-                      disabled={stageGenerating !== null || Boolean(project.scriptLocked)}
-                      className="h-7 px-2.5 rounded-lg bg-[#F04B5B] hover:bg-[#DC2626] text-[11px] font-medium text-white disabled:opacity-45 inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Sparkles className="w-3 h-3" />
-                      <span>{stageGenerating === 'script' ? 'Writing...' : 'Generate Script from Story'}</span>
-                    </button>
-                    <button
-                      onClick={() => handleRewriteText('expand')}
-                      disabled={rewriting !== null || Boolean(project.scriptLocked)}
-                      className="h-7 px-2.5 rounded bg-[#09090B] border border-white/[0.08] hover:bg-white/[0.06] text-[11px] text-[#F4F4F5] disabled:opacity-45 cursor-pointer"
-                    >
-                      {rewriting === 'expand' ? 'Expanding...' : 'Expand Script'}
-                    </button>
-                    <button
-                      onClick={() => handleRewriteText('shorten')}
-                      disabled={rewriting !== null || Boolean(project.scriptLocked)}
-                      className="h-7 px-2.5 rounded bg-[#09090B] border border-white/[0.08] hover:bg-white/[0.06] text-[11px] text-[#F4F4F5] disabled:opacity-45 cursor-pointer"
-                    >
-                      {rewriting === 'shorten' ? 'Tightening...' : 'Shorten Script'}
-                    </button>
-                    {project.scriptLocked ? (
-                      <button
-                        onClick={() => {
-                          unlockProjectScriptAsNewDraft();
-                          flashNotice('Branched a new editable revision draft (locked snapshot preserved).');
-                        }}
-                        className="h-7 px-2.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-[11px] font-medium text-amber-200 inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Lock className="w-3 h-3" />
-                        <span>Branch New Draft</span>
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => {
-                          lockProjectScript('Locked Production Draft', project.scriptRevisionColor || 'White');
-                          flashNotice('Script locked as immutable production snapshot.');
-                        }}
-                        className="h-7 px-2.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-[11px] font-medium text-emerald-200 inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Lock className="w-3 h-3" />
-                        <span>Lock Script</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {project.scriptLocked && (
-                  <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/35 text-[11px] text-emerald-200 flex items-center justify-between gap-2">
-                    <span>
-                      <strong>Locked Production Script:</strong> Immutable to protect scene &amp; breakdown traceability. Click <em>Branch New Draft</em> to revise.
-                    </span>
-                  </div>
-                )}
-
-                <textarea
-                  value={project.storyScript}
+              <div className="flex-1 min-h-0">
+                <ScreenplayEditor
+                  onNotify={flashNotice}
                   readOnly={Boolean(project.scriptLocked)}
-                  onChange={(e) => updateProjectMeta({ storyScript: e.target.value })}
-                  rows={18}
-                  placeholder="INT. STUDIO - NIGHT&#10;&#10;Write or generate your full scene-by-scene script here..."
-                  className="w-full p-4 rounded bg-[#121215] border border-white/[0.08] font-mono text-[13px] leading-relaxed text-[#F4F4F5] placeholder:text-[#A1A1AA]/50 focus:outline-none focus:border-[#F04B5B] read-only:opacity-80"
                 />
               </div>
+            )}
+
+            {activeTab === 'vision' && (
+              <DirectorsVisionWorkspace onNotify={flashNotice} />
             )}
 
             {activeTab === 'breakdown' && (
@@ -2031,9 +1961,9 @@ export function BrainstormPage() {
             />
             <aside
               style={{ width: rightWidth }}
-              className="shrink-0 bg-[#121215]/55 border-l border-white/[0.06] backdrop-blur-xl flex flex-col min-h-0 overflow-hidden"
+              className="shrink-0 bg-[#151518] border-l border-[#303036] flex flex-col min-h-0 overflow-hidden"
             >
-              <div className="h-10 shrink-0 px-3 border-b border-white/[0.06] flex items-center justify-between">
+              <div className="h-10 shrink-0 px-3 border-b border-[#303036] flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
                   Brief Inspector
                 </span>

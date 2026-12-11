@@ -34,7 +34,7 @@ export function GenerationErrorBanner({
   return (
     <div
       role="alert"
-      className={`rounded-xl border p-3.5 text-xs backdrop-blur-xl shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+      className={`rounded-[8px] border p-3.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
         isRateLimit
           ? 'bg-amber-500/12 border-amber-400/45 text-amber-100'
           : 'bg-[#F04B5B]/12 border-[#F04B5B]/45 text-rose-100'

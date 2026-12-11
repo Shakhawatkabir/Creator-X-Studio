@@ -954,33 +954,36 @@ export function VideoStudioPage() {
 
   return (
     <div className="flex flex-col h-full w-full bg-transparent text-[#F4F4F5] overflow-hidden select-none">
-      {/* SUB-HEADER (Responsive Flex-Wrap — All 5 Tabs Never Disappear or Overlap) */}
-      <header className="min-h-[50px] py-1.5 shrink-0 border-b border-[#292929] bg-[#1C1C1C] px-4 flex flex-wrap items-center justify-between gap-2.5">
+      {/* STUDIO HEADER — Matte Charcoal + Restrained Crimson */}
+      <header className="min-h-[52px] py-2 shrink-0 border-b border-[#303036] bg-[#101012] px-4 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <button
+            type="button"
             onClick={() => setLeftOpen((v) => !v)}
             title="Toggle Source Panel"
-            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+            className={`p-1.5 rounded-[6px] border transition-colors cursor-pointer ${
               leftOpen
-                ? 'border-[#292929] bg-[#222222] text-[#F4F4F5]'
-                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
+                ? 'border-[#303036] bg-[#1C1C20] text-[#F4F4F5]'
+                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1C1C20]'
             }`}
           >
-            <PanelLeft className="w-[18px] h-[18px]" />
+            <PanelLeft className="w-4 h-4" />
           </button>
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-md bg-[#222222] border border-[#292929] text-[#A1A1AA] shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-[6px] bg-[#1C1C20] border border-[#303036] text-[#F04B5B] shrink-0">
               05
             </span>
-            <h1 className="text-[15px] font-semibold text-[#F4F4F5] truncate">Video &amp; Sound</h1>
-            <span className="text-[#323232]">/</span>
+            <h1 className="text-[20px] leading-tight font-semibold tracking-tight text-[#F4F4F5] truncate">
+              Video Studio — Motion &amp; Audio
+            </h1>
+            <span className="text-[#303036]">/</span>
             <span className="text-[12px] text-[#A1A1AA] truncate max-w-[160px]">
               {project.title}
             </span>
           </div>
 
-          {/* Stage 05 Contextual Sections (Always Visible, Wrapped Cleanly on Narrow Screens) */}
-          <div className="flex flex-wrap items-center gap-1 bg-[#171717] border border-[#292929] rounded-lg p-1">
+          {/* Stage 05 Contextual Sections */}
+          <div className="flex flex-wrap items-center gap-1 bg-[#09090B] border border-[#303036] rounded-[6px] p-1">
             {(
               [
                 ['video', 'Video'],
@@ -991,12 +994,13 @@ export function VideoStudioPage() {
               ] as [Stage05Section, string][]
             ).map(([id, label]) => (
               <button
+                type="button"
                 key={id}
                 onClick={() => setStageSection(id)}
-                className={`h-7 px-3 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                className={`h-7 px-3 rounded-[5px] text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   stageSection === id
                     ? 'bg-[#F04B5B] text-white'
-                    : 'text-[#A1A1AA] hover:text-white'
+                    : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                 }`}
               >
                 {label}
@@ -1020,22 +1024,24 @@ export function VideoStudioPage() {
             </span>
           )}
           <button
+            type="button"
             onClick={() => setShowEditHandoff((v) => !v)}
-            className="h-8 px-3.5 rounded-lg bg-[#F04B5B] hover:bg-[#DC2626] text-[12px] font-medium text-white inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-3.5 rounded-[6px] bg-[#F04B5B] hover:bg-[#E63850] text-[12px] font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
           >
             <span>Send Approved Clips to Edit</span>
             <ArrowRight className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={() => setRightOpen((v) => !v)}
             title="Toggle Video Settings"
-            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+            className={`p-1.5 rounded-[6px] border transition-colors cursor-pointer ${
               rightOpen
-                ? 'border-[#292929] bg-[#222222] text-[#F4F4F5]'
-                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
+                ? 'border-[#303036] bg-[#1C1C20] text-[#F4F4F5]'
+                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1C1C20]'
             }`}
           >
-            <PanelRight className="w-[18px] h-[18px]" />
+            <PanelRight className="w-4 h-4" />
           </button>
         </div>
       </header>
@@ -2578,7 +2584,7 @@ export function VideoStudioPage() {
       </div>
 
       {/* CONTEXTUAL FOOTER: Ordered Clip Strip (Spec 9.5) */}
-      <footer className="h-12 shrink-0 border-t border-[#292929] bg-[#1C1C1C] px-4 flex items-center justify-between gap-3">
+      <footer className="h-11 shrink-0 border-t border-[#303036] bg-[#101012] px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-1.5 overflow-x-auto py-1 min-w-0">
           <span className="text-[11px] font-medium text-[#A1A1AA] shrink-0 mr-1">
             Clip Strip ({readyClips.length}/{project.scenes.length}):
@@ -2588,14 +2594,15 @@ export function VideoStudioPage() {
             const ready = Boolean(sc.videoUrl);
             return (
               <button
+                type="button"
                 key={sc.id}
                 onClick={() => setSelectedSceneId(sc.id)}
-                className={`h-7 px-2 rounded text-[11px] font-mono border shrink-0 inline-flex items-center gap-1.5 transition-colors ${
+                className={`h-7 px-2 rounded-[6px] text-[11px] font-mono border shrink-0 inline-flex items-center gap-1.5 transition-colors ${
                   active
                     ? 'border-[#F04B5B] bg-[#F04B5B]/15 text-[#F4F4F5]'
                     : ready
-                    ? 'border-[#34D399]/40 bg-[#34D399]/10 text-[#34D399]'
-                    : 'border-[#292929] bg-[#222222] text-[#A1A1AA]'
+                    ? 'border-[#22C55E]/40 bg-[#22C55E]/10 text-[#22C55E]'
+                    : 'border-[#303036] bg-[#151518] text-[#A1A1AA]'
                 }`}
               >
                 <span>S{String(sc.order).padStart(2, '0')}</span>
@@ -2606,8 +2613,9 @@ export function VideoStudioPage() {
         </div>
 
         <button
+          type="button"
           onClick={() => setShowEditHandoff(true)}
-          className="h-7 px-3 rounded bg-[#F04B5B] hover:bg-[#DC2626] text-[12px] font-medium text-white shrink-0 inline-flex items-center gap-1.5"
+          className="h-7 px-3 rounded-[6px] bg-[#F04B5B] hover:bg-[#E63850] text-[12px] font-semibold text-white shrink-0 inline-flex items-center gap-1.5"
         >
           <span>Open in Edit</span>
           <ArrowRight className="w-3.5 h-3.5" />

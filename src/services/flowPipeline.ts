@@ -8,10 +8,13 @@ import type {
   BlueprintShotPlan,
   CharacterProfile,
   CreativeBrief,
+  DirectorsVisionState,
   EngineSettings,
   ProductionBlueprint,
   SceneAppearancePlan,
   SceneItem,
+  ShotCoverageGap,
+  ShotCoverageReport,
   StudioProject,
 } from '../types/studio';
 
@@ -72,6 +75,15 @@ export interface FlowPipelineOutput {
 
 const uid = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
 const nowIso = () => new Date().toISOString();
+
+export function computeShotCode(sceneOrder: number, indexInScene: number): string {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const letter =
+    indexInScene < letters.length
+      ? letters[indexInScene]
+      : `${letters[Math.floor(indexInScene / letters.length) - 1] ?? 'A'}${letters[indexInScene % letters.length]}`;
+  return `${Math.max(1, sceneOrder)}${letter}`;
+}
 
 export function detectIdeaLanguage(text: string): string {
   const hasBangla = /[\u0980-\u09FF]/.test(text);
@@ -388,6 +400,7 @@ function buildSmartFallback(req: FlowGenerationRequest): FlowPipelineOutput {
         id: shId,
         scenePlanId: spId,
         shotOrder: globalShotIdx + 1,
+        shotCode: computeShotCode(sIdx + 1, k),
         shotType: tpl.shotType,
         cameraAngle: tpl.cameraAngle,
         lens: tpl.lens,
@@ -410,6 +423,8 @@ function buildSmartFallback(req: FlowGenerationRequest): FlowPipelineOutput {
         sfxCue: k === 0 ? `${loc.name} ambient stereo bed` : 'Subtle tactile movement & cinematic transition air',
         visualContinuityRefs: [loc.name, loc.time, characters[0]?.name || 'Lead'],
         characterIds: characters.slice(0, sIdx === 0 && k === 0 ? 1 : characters.length).map((c) => c.id),
+        coverageStatus: 'planned',
+        priority: k === 0 ? 'essential' : 'coverage',
       });
     }
 
@@ -1012,7 +1027,7 @@ ${castDirective}`;
       const rawShots = Array.isArray(sp.shots) && sp.shots.length > 0 ? (sp.shots as Record<string, unknown>[]) : [sp];
       const shotIds: string[] = [];
 
-      rawShots.forEach((sh) => {
+      rawShots.forEach((sh, shIdx) => {
         globalShotCounter += 1;
         const shId = `sh_${globalShotCounter}_${uid('st')}`;
         shotIds.push(shId);
@@ -1037,6 +1052,7 @@ ${castDirective}`;
           id: shId,
           scenePlanId: spId,
           shotOrder: globalShotCounter,
+          shotCode: computeShotCode(sIdx + 1, shIdx),
           shotType: String(sh.shotType || SHOT_TEMPLATES[(globalShotCounter - 1) % SHOT_TEMPLATES.length].shotType),
           cameraAngle: String(sh.cameraAngle || SHOT_TEMPLATES[(globalShotCounter - 1) % SHOT_TEMPLATES.length].cameraAngle),
           lens: String(sh.lens || '35mm Anamorphic'),
@@ -1056,6 +1072,8 @@ ${castDirective}`;
           sfxCue: String(sh.sfxCue || ''),
           visualContinuityRefs: [String(sp.location || ''), String(sp.timeOfDay || '')].filter(Boolean),
           characterIds: charIds,
+          coverageStatus: 'planned',
+          priority: shIdx === 0 ? 'essential' : 'coverage',
         });
       });
 
@@ -1370,6 +1388,7 @@ export function synthesizeBlueprintFromLegacyProject(project: StudioProject): Pr
       id: shId,
       scenePlanId: spId,
       shotOrder: idx + 1,
+      shotCode: computeShotCode(idx + 1, 0),
       shotType: sc.shotType || (idx === 0 ? 'Establishing Wide' : 'Medium Shot'),
       cameraAngle: sc.cameraAngle || 'Eye-Level',
       lens: sc.lensComposition || '35mm Anamorphic',
@@ -1388,6 +1407,9 @@ export function synthesizeBlueprintFromLegacyProject(project: StudioProject): Pr
       visualContinuityRefs: [sc.location || '', sc.timeOfDay || ''].filter(Boolean),
       characterIds: sc.characterIds,
       visualPrompt: sc.visualPrompt,
+      continuityRequirements: sc.continuityNotes,
+      coverageStatus: 'planned',
+      priority: idx === 0 ? 'essential' : 'coverage',
     };
     scenePlans.push(sp);
     shotPlans.push(sh);
@@ -1499,5 +1521,121 @@ export function synthesizeBlueprintFromLegacyProject(project: StudioProject): Pr
       status: project.stageApprovals?.brainstorm?.approved ? 'approved' : 'draft',
       approvedAt: project.stageApprovals?.brainstorm?.approvedAt,
     },
+  };
+}
+
+export function buildDefaultDirectorsVision(project: StudioProject): DirectorsVisionState {
+  const bp = project.productionBlueprint;
+  return {
+    treatment:
+      project.directorsVision?.treatment ||
+      bp?.creativeDirection.visualStyle ||
+      project.creativeBrief?.styleRef ||
+      '',
+    visualApproach:
+      project.directorsVision?.visualApproach ||
+      (bp
+        ? `${bp.creativeDirection.aspectRatio} framing · ${bp.creativeDirection.tone} tone${bp.creativeDirection.cinematicRefs ? ` · Refs: ${bp.creativeDirection.cinematicRefs}` : ''}`
+        : `${project.aspectRatio} cinematic visual discipline`),
+    lightingPhilosophy:
+      project.directorsVision?.lightingPhilosophy ||
+      bp?.creativeDirection.colorMood ||
+      'Motivated practical key light with controlled shadow separation',
+    colorPalette:
+      project.directorsVision?.colorPalette?.length
+        ? project.directorsVision.colorPalette
+        : [
+            { id: 'sw_shadow', name: 'Key Shadow', hex: '#141821', role: 'Deep ambient base' },
+            { id: 'sw_warm', name: 'Practical Tungsten', hex: '#E89B4B', role: 'Motivated warm key' },
+            { id: 'sw_accent', name: 'Hero Accent', hex: '#F04B5B', role: 'Dramatic focal highlight' },
+            { id: 'sw_neutral', name: 'Atmosphere Mid', hex: '#64748B', role: 'Cool fill / haze' },
+          ],
+    lookbookItems: project.directorsVision?.lookbookItems ?? [],
+    sceneDirections: project.directorsVision?.sceneDirections ?? {},
+    provenance: project.directorsVision?.provenance ?? 'derived',
+    updatedAt: nowIso(),
+  };
+}
+
+/**
+ * Evaluates scene-by-scene shot coverage completeness and runtime alignment
+ * for the Shot List Editor & Stage 01 validation.
+ */
+export function analyzeShotCoverageGaps(blueprint: ProductionBlueprint): ShotCoverageReport {
+  const gaps: ShotCoverageGap[] = [];
+  let coveredScenes = 0;
+
+  for (const sp of blueprint.scenePlans) {
+    const shots = blueprint.shotPlans.filter((sh) => sh.scenePlanId === sp.id);
+    if (shots.length === 0) {
+      gaps.push({
+        scenePlanId: sp.id,
+        sceneTitle: sp.title,
+        sceneOrder: sp.order,
+        kind: 'no_shots',
+        severity: 'critical',
+        message: `Scene ${sp.order} ("${sp.title}") has 0 shots planned.`,
+      });
+      continue;
+    }
+
+    coveredScenes += 1;
+
+    const hasEstablishing = shots.some((sh) =>
+      /\b(establishing|wide|ews|ws|master|full)\b/i.test(`${sh.shotType} ${sh.framingSize || ''}`)
+    );
+    if (!hasEstablishing) {
+      gaps.push({
+        scenePlanId: sp.id,
+        sceneTitle: sp.title,
+        sceneOrder: sp.order,
+        kind: 'missing_establishing',
+        severity: 'warning',
+        message: `Scene ${sp.order} ("${sp.title}") lacks a Wide/Establishing shot to anchor geography.`,
+      });
+    }
+
+    const hasCloseCoverage = shots.some((sh) =>
+      /\b(close|cu|ecu|mcu|insert|detail|reaction|over-the-shoulder|ots)\b/i.test(
+        `${sh.shotType} ${sh.framingSize || ''}`
+      )
+    );
+    if (shots.length >= 2 && !hasCloseCoverage) {
+      gaps.push({
+        scenePlanId: sp.id,
+        sceneTitle: sp.title,
+        sceneOrder: sp.order,
+        kind: 'missing_closeup',
+        severity: 'info',
+        message: `Scene ${sp.order} ("${sp.title}") has no Close-Up / Insert coverage for emotional beats.`,
+      });
+    }
+
+    const hasContinuity =
+      Boolean(sp.continuityRequirements?.trim()) ||
+      shots.some((sh) => Boolean(sh.continuityRequirements?.trim()) || sh.visualContinuityRefs.length > 0);
+    if (!hasContinuity) {
+      gaps.push({
+        scenePlanId: sp.id,
+        sceneTitle: sp.title,
+        sceneOrder: sp.order,
+        kind: 'missing_continuity',
+        severity: 'info',
+        message: `Scene ${sp.order} ("${sp.title}") has no continuity notes or visual refs.`,
+      });
+    }
+  }
+
+  const totalDurationSec = blueprint.shotPlans.reduce((acc, sh) => acc + Math.max(0, sh.durationSec), 0);
+  const targetDurationSec = blueprint.creativeDirection.targetDurationSec || totalDurationSec || 30;
+
+  return {
+    totalScenes: blueprint.scenePlans.length,
+    coveredScenes,
+    totalShots: blueprint.shotPlans.length,
+    totalDurationSec,
+    targetDurationSec,
+    runtimeDriftSec: totalDurationSec - targetDurationSec,
+    gaps,
   };
 }

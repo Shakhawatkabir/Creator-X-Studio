@@ -1,101 +1,114 @@
 /* ============================================================================
- * Creator X Studio — Liquid Glass Dark Design Tokens
- * Exact DaVinci Resolve Studio 21 Neutral Graphite + Crimson + Frosted Glass
+ * Creator X Studio — Hollywood Production Workspace Design Tokens
+ * Strict Dark Neutral Palette + Restrained Crimson Accent (#F04B5B)
  * ============================================================================ */
 
 :root {
-  /* Core True-Neutral DaVinci Graphite & Matte Black (zero blue channel shift) */
-  --lg-bg-void: #111113;
-  --lg-bg-canvas: #151518;
-  --lg-bg-elevated: #1e1e22;
+  /* Core Neutral Charcoal & Obsidian Scale (Section 2 Color System) */
+  --cx-bg-primary: #09090b;
+  --cx-bg-workspace: #101012;
+  --cx-bg-surface: #151518;
+  --cx-bg-elevated: #1c1c20;
+  --cx-border-panel: #303036;
+  --cx-border-strong: #3f3f46;
 
-  /* Smoked Frosted Graphite Glass Surfaces */
-  --lg-glass-1: rgba(33, 33, 37, 0.78);
-  --lg-glass-2: rgba(41, 41, 46, 0.74);
-  --lg-glass-3: rgba(52, 52, 58, 0.70);
-  --lg-glass-capsule: rgba(26, 26, 30, 0.84);
-  --lg-glass-active: rgba(255, 255, 255, 0.13);
-  --lg-glass-hover: rgba(255, 255, 255, 0.08);
+  /* Typography Ink Hierarchy */
+  --cx-text-primary: #f4f4f5;
+  --cx-text-secondary: #a1a1aa;
+  --cx-text-muted: #71717a;
 
-  /* Specular Rim & Carved Optical Borders */
-  --lg-border-subtle: rgba(255, 255, 255, 0.085);
-  --lg-border-glass: rgba(255, 255, 255, 0.13);
-  --lg-border-specular: rgba(255, 255, 255, 0.24);
-  --lg-inset-top: rgba(255, 255, 255, 0.18);
-  --lg-inset-bottom: rgba(0, 0, 0, 0.28);
+  /* Restrained Crimson Accent & Semantic Status */
+  --cx-accent: #f04b5b;
+  --cx-accent-hover: #e63850;
+  --cx-success: #22c55e;
+  --cx-warning: #f59e0b;
+  --cx-error: #ef4444;
 
-  /* Neutral Graphite Typography & Silver Ink */
-  --lg-text-primary: #f4f4f5;
-  --lg-text-secondary: #a1a1aa;
-  --lg-text-muted: #71717a;
+  /* Typography Scale */
+  --cx-text-page: 20px;
+  --cx-text-section: 15px;
+  --cx-text-card: 13px;
+  --cx-text-body: 13px;
+  --cx-text-label: 11.5px;
+  --cx-text-meta: 11px;
 
-  /* DaVinci Resolve Studio Semantic Accents */
-  --lg-accent-crimson: #ef4444;
-  --lg-accent-coral: #f04b5b;
-  --lg-accent-red: #ef4444;
-  --lg-accent-green: #22c55e;
-  --lg-accent-amber: #f59e0b;
-
-  /* Subtle Technical Squircles & Sharp Pro-Studio Corners */
+  /* Compact Radii (6–10px) & Minimal Shadows */
   --lg-radius-pill: 8px;
   --lg-radius-xl: 10px;
   --lg-radius-lg: 8px;
   --lg-radius-md: 6px;
-  --lg-radius-sm: 5px;
+  --lg-radius-sm: 6px;
+  --cx-shadow-panel: 0 12px 32px -12px rgba(0, 0, 0, 0.72);
+  --lg-shadow-float: 0 12px 28px -10px rgba(0, 0, 0, 0.78);
+  --lg-shadow-bubble: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 
-  /* Frosted Blur & Carved Optical Shadows */
-  --lg-blur-heavy: blur(28px) saturate(140%);
-  --lg-blur-medium: blur(20px) saturate(135%);
-  --lg-blur-light: blur(14px) saturate(125%);
-  --lg-shadow-float: 0 22px 54px -16px rgba(0, 0, 0, 0.9), 0 8px 22px -8px rgba(0, 0, 0, 0.72);
-  --lg-shadow-bubble:
-    inset 0 1px 1px rgba(255, 255, 255, 0.26),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
-    0 8px 20px -6px rgba(0, 0, 0, 0.75);
+  /* Compatibility Aliases Across Studio Modules */
+  --lg-bg-void: #09090b;
+  --lg-bg-canvas: #101012;
+  --lg-bg-elevated: #1c1c20;
+  --lg-glass-1: #151518;
+  --lg-glass-2: #1c1c20;
+  --lg-glass-3: #232329;
+  --lg-glass-capsule: #09090b;
+  --lg-glass-active: rgba(240, 75, 91, 0.14);
+  --lg-glass-hover: rgba(255, 255, 255, 0.05);
+  --lg-border-subtle: #303036;
+  --lg-border-glass: #303036;
+  --lg-border-specular: #3f3f46;
+  --lg-inset-top: rgba(255, 255, 255, 0.04);
+  --lg-inset-bottom: rgba(0, 0, 0, 0.35);
+  --lg-text-primary: #f4f4f5;
+  --lg-text-secondary: #a1a1aa;
+  --lg-text-muted: #71717a;
+  --lg-accent-crimson: #f04b5b;
+  --lg-accent-coral: #f04b5b;
+  --lg-accent-red: #ef4444;
+  --lg-accent-green: #22c55e;
+  --lg-accent-amber: #f59e0b;
+  --lg-blur-heavy: none;
+  --lg-blur-medium: none;
+  --lg-blur-light: none;
+  --lg-spring-pop: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --lg-ease-smooth: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  /* Pop-Pop Tactile Spring Curves */
-  --lg-spring-pop: cubic-bezier(0.22, 1.4, 0.36, 1);
-  --lg-ease-smooth: cubic-bezier(0.2, 0.75, 0.25, 1);
-
-  /* Shared Resolve & Studio CSS variable compatibility */
-  --cx-bg: #111113;
-  --cx-bg-2: #161619;
-  --cx-surface: rgba(33, 33, 37, 0.80);
-  --cx-surface-2: rgba(43, 43, 48, 0.76);
-  --cx-border: rgba(255, 255, 255, 0.10);
-  --cx-border-strong: rgba(255, 255, 255, 0.20);
+  --cx-bg: #09090b;
+  --cx-bg-2: #101012;
+  --cx-surface: #151518;
+  --cx-surface-2: #1c1c20;
+  --cx-border: #303036;
+  --cx-border-strong: #3f3f46;
   --cx-text: #f4f4f5;
   --cx-muted: #a1a1aa;
-  --cx-primary: #ef4444;
-  --cx-primary-2: #f87171;
-  --cx-cyan: #d4d4d8;
+  --cx-primary: #f04b5b;
+  --cx-primary-2: #e63850;
+  --cx-cyan: #a1a1aa;
   --cx-success: #22c55e;
   --cx-danger: #ef4444;
   --cx-amber: #f59e0b;
 
-  --resolve-bg: #111113;
-  --resolve-panel: #212125;
-  --resolve-panel-alt: #26262b;
-  --resolve-header: #19191c;
-  --resolve-surface: #2c2c32;
-  --resolve-menu: #1d1d21;
-  --resolve-input: #141417;
-  --resolve-border: rgba(255, 255, 255, 0.10);
-  --resolve-border-strong: rgba(255, 255, 255, 0.20);
-  --resolve-red: #ef4444;
-  --resolve-red-hi: #f87171;
+  --resolve-bg: #09090b;
+  --resolve-panel: #151518;
+  --resolve-panel-alt: #1c1c20;
+  --resolve-header: #101012;
+  --resolve-surface: #1c1c20;
+  --resolve-menu: #151518;
+  --resolve-input: #09090b;
+  --resolve-border: #303036;
+  --resolve-border-strong: #3f3f46;
+  --resolve-red: #f04b5b;
+  --resolve-red-hi: #e63850;
   --resolve-amber: #f59e0b;
-  --resolve-cyan: #d4d4d8;
+  --resolve-cyan: #a1a1aa;
 
   /* Standardized Workflow Semantic Status Tokens */
-  --cx-status-draft-bg: rgba(255, 255, 255, 0.06);
+  --cx-status-draft-bg: rgba(113, 113, 122, 0.14);
   --cx-status-draft-fg: #a1a1aa;
-  --cx-status-processing-bg: rgba(240, 75, 91, 0.16);
-  --cx-status-processing-fg: #fca5a5;
-  --cx-status-warning-bg: rgba(245, 158, 11, 0.15);
-  --cx-status-warning-fg: #fcd34d;
-  --cx-status-approved-bg: rgba(34, 197, 94, 0.15);
-  --cx-status-approved-fg: #4ade80;
-  --cx-status-error-bg: rgba(239, 68, 68, 0.16);
-  --cx-status-error-fg: #f87171;
+  --cx-status-processing-bg: rgba(240, 75, 91, 0.14);
+  --cx-status-processing-fg: #f04b5b;
+  --cx-status-warning-bg: rgba(245, 158, 11, 0.14);
+  --cx-status-warning-fg: #f59e0b;
+  --cx-status-approved-bg: rgba(34, 197, 94, 0.14);
+  --cx-status-approved-fg: #22c55e;
+  --cx-status-error-bg: rgba(239, 68, 68, 0.14);
+  --cx-status-error-fg: #ef4444;
 }

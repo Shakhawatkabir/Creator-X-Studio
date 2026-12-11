@@ -199,31 +199,34 @@ export function GlobalSyncVersionBar({
   return (
     <>
       {/* Unified Studio Control, Timecode & Pipeline Sync Bar */}
-      <div className="h-9 shrink-0 border-b border-white/[0.08] lg-glass-soft px-3 flex items-center justify-between gap-2 text-xs select-none z-30">
+      <div className="h-9 shrink-0 border-b border-[#303036] bg-[#101012] px-3 flex items-center justify-between gap-2 text-xs select-none z-30">
         {/* LEFT: Undo/Redo, Projects, Project Setup & Editable Title */}
         <div className="flex items-center gap-1.5 min-w-0">
           <button
+            type="button"
             onClick={undo}
             disabled={past.length === 0}
-            className="lg-circle-btn w-6 h-6 text-white/80 hover:text-white disabled:opacity-30 cursor-pointer shrink-0"
+            className="w-6 h-6 rounded-[6px] bg-[#1C1C20] hover:bg-[#25252B] border border-[#303036] text-[#F4F4F5] disabled:opacity-30 cursor-pointer flex items-center justify-center shrink-0"
             title={`Undo (Ctrl+Z) — ${past.length}`}
           >
             <Undo2 className="w-3 h-3" />
           </button>
           <button
+            type="button"
             onClick={redo}
             disabled={future.length === 0}
-            className="lg-circle-btn w-6 h-6 text-white/80 hover:text-white disabled:opacity-30 cursor-pointer shrink-0"
+            className="w-6 h-6 rounded-[6px] bg-[#1C1C20] hover:bg-[#25252B] border border-[#303036] text-[#F4F4F5] disabled:opacity-30 cursor-pointer flex items-center justify-center shrink-0"
             title={`Redo (Ctrl+Y) — ${future.length}`}
           >
             <Redo2 className="w-3 h-3" />
           </button>
 
-          <span className="h-4 w-px bg-white/10 mx-0.5 shrink-0" />
+          <span className="h-4 w-px bg-[#303036] mx-0.5 shrink-0" />
 
           <button
+            type="button"
             onClick={onOpenProjects}
-            className="h-6 px-2 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[10.5px] font-medium text-zinc-200 hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0"
+            className="h-6 px-2 rounded-[6px] bg-[#1C1C20] hover:bg-[#25252B] border border-[#303036] text-[10.5px] font-medium text-[#F4F4F5] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0"
             title="Projects / Home Manager"
           >
             <FolderKanban className="w-3 h-3 text-[#F04B5B]" />
@@ -231,18 +234,19 @@ export function GlobalSyncVersionBar({
           </button>
 
           <button
+            type="button"
             onClick={onOpenProjectSettings}
-            className="hidden xl:inline-flex items-center gap-1 h-6 px-2 rounded-md bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[10.5px] text-zinc-300 hover:text-white whitespace-nowrap cursor-pointer shrink-0"
+            className="hidden xl:inline-flex items-center gap-1 h-6 px-2 rounded-[6px] bg-[#1C1C20] hover:bg-[#25252B] border border-[#303036] text-[10.5px] text-[#A1A1AA] hover:text-[#F4F4F5] whitespace-nowrap cursor-pointer shrink-0"
             title="Video Project Settings (Format, Frame Rate, Color & Audio)"
           >
-            <SlidersHorizontal className="w-3 h-3 text-zinc-400" />
+            <SlidersHorizontal className="w-3 h-3" />
             <span>Project Setup</span>
           </button>
 
           <input
             value={project.title}
             onChange={(e) => updateProjectMeta({ title: e.target.value })}
-            className="bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.08] text-[11.5px] font-semibold text-white/95 focus:outline-none px-2 h-6 rounded-md border border-white/[0.08] focus:border-[#F04B5B]/60 w-28 sm:w-36 xl:w-44 truncate transition-all"
+            className="bg-[#09090B] text-[11.5px] font-semibold text-[#F4F4F5] focus:outline-none px-2 h-6 rounded-[6px] border border-[#303036] focus:border-[#F04B5B] w-28 sm:w-36 xl:w-44 truncate transition-colors"
             title="Click to rename active project"
           />
         </div>
@@ -250,38 +254,38 @@ export function GlobalSyncVersionBar({
         {/* CENTER: Active Scene/Shot Selector + Live Synced Timecode + Format Badge + Engine Mode */}
         <div className="hidden lg:flex items-center gap-2 min-w-0 shrink-0">
           {orderedScenes.length > 0 && (
-            <div className="flex items-center gap-1.5 bg-white/[0.04] border border-white/10 rounded-md px-2 h-6 max-w-[240px]">
+            <div className="flex items-center gap-1.5 bg-[#09090B] border border-[#303036] rounded-[6px] px-2 h-6 max-w-[240px]">
               <Clapperboard className="w-3 h-3 text-[#F04B5B] shrink-0" />
               <select
                 aria-label="Active Scene and Shot"
                 value={selectedSceneId || orderedScenes[0]?.id || ''}
                 onChange={(e) => setSelectedSceneId(e.target.value)}
-                className="bg-transparent text-[10.5px] font-medium text-zinc-100 focus:outline-none truncate max-w-[205px] cursor-pointer"
+                className="bg-transparent text-[10.5px] font-medium text-[#F4F4F5] focus:outline-none truncate max-w-[205px] cursor-pointer"
                 title="Switch active Scene / Shot across all synced studios"
               >
                 {orderedScenes.map((sc) => (
-                  <option key={sc.id} value={sc.id} className="bg-[#16161B] text-zinc-100">
+                  <option key={sc.id} value={sc.id} className="bg-[#151518] text-[#F4F4F5]">
                     {sceneGraphId(project, sc)} · {shotGraphId(sc)} — {sc.title}
                   </option>
                 ))}
               </select>
             </div>
           )}
-          <div className="hidden xl:flex items-center gap-2 bg-white/[0.05] border border-white/12 rounded-md px-2.5 py-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] shrink-0">
-            <span className="resolve-timecode text-[10.5px] font-semibold text-white">
+          <div className="hidden xl:flex items-center gap-2 bg-[#151518] border border-[#303036] rounded-[6px] px-2.5 py-0.5 shrink-0">
+            <span className="resolve-timecode text-[10.5px] font-semibold text-[#F4F4F5]">
               {formatTimecode(playheadSec, project.fps)}
             </span>
-            <span className="h-2.5 w-px bg-white/15" />
+            <span className="h-2.5 w-px bg-[#303036]" />
             <button
               type="button"
               onClick={onOpenProjectSettings}
-              className="text-[10.5px] text-white/75 hover:text-white whitespace-nowrap cursor-pointer"
+              className="text-[10.5px] text-[#A1A1AA] hover:text-[#F4F4F5] whitespace-nowrap cursor-pointer"
               title="Change Aspect Ratio or FPS"
             >
               {project.aspectRatio} • {project.fps}p
             </button>
-            <span className="h-2.5 w-px bg-white/15" />
-            <span className="text-[9.5px] font-mono uppercase text-emerald-300/85">
+            <span className="h-2.5 w-px bg-[#303036]" />
+            <span className="text-[9.5px] font-mono uppercase text-[#22C55E]">
               {engineSettings.mode}
             </span>
           </div>
@@ -424,8 +428,8 @@ export function GlobalSyncVersionBar({
             </button>
 
             {notifOpen && (
-              <div className="absolute right-0 top-7 w-80 rounded-lg bg-[#16161B] border border-white/15 shadow-2xl p-2 space-y-1.5 z-50">
-                <div className="flex items-center justify-between px-1.5 py-1 border-b border-white/[0.08]">
+              <div className="absolute right-0 top-7 w-80 rounded-[8px] bg-[#151518] border border-[#303036] shadow-2xl p-2 space-y-1.5 z-50">
+                <div className="flex items-center justify-between px-1.5 py-1 border-b border-[#303036]">
                   <span className="font-semibold text-white text-[11px]">
                     Notifications ({notifications.length})
                   </span>

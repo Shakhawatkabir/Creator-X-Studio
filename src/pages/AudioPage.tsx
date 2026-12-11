@@ -761,16 +761,20 @@ export function AudioPage() {
 
   return (
     <div className="h-full flex flex-col bg-[#121212] overflow-hidden select-none">
-      {/* Unified Resolve 21 Fairlight Sub-Header */}
-      <div className="min-h-9 resolve-subbar px-3 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="font-semibold text-zinc-200 truncate">
-            8. Fairlight Sound Studio — Mic Rec • WAV TTS • SFX Synth • Waveforms • Console
+      {/* STUDIO 08 HEADER — Matte Charcoal + Restrained Crimson */}
+      <header className="min-h-[52px] py-2 px-4 border-b border-[#303036] bg-[#101012] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-[6px] bg-[#1C1C20] border border-[#303036] text-[#F04B5B] shrink-0">
+            08
           </span>
-          {statusMsg && <span className="text-[10px] text-cyan-300 truncate">{statusMsg}</span>}
+          <h1 className="text-[20px] leading-tight font-semibold tracking-tight text-[#F4F4F5] truncate">
+            Fairlight Audio — Sound Design &amp; Mixing
+          </h1>
+          {statusMsg && <span className="text-[11px] text-[#F04B5B] truncate">{statusMsg}</span>}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <button
+            type="button"
             onClick={handleToggleMicRecord}
             className={`btn-studio btn-pill px-3 py-0.5 text-[10px] ${
               recording ? 'btn-primary animate-pulse' : 'btn-secondary'
@@ -876,7 +880,7 @@ export function AudioPage() {
             48 kHz • {project.audioClips.length} Ch
           </span>
         </div>
-      </div>
+      </header>
 
       {/* Resizable Split Workspace */}
       <div className="flex-1 flex min-h-0 overflow-hidden">

@@ -1,5 +1,6 @@
 import { validatePromptRequest } from './promptDoctor';
 import {
+  analyzeShotCoverageGaps,
   buildSceneAppearancesFromBlueprint,
   synthesizeBlueprintFromLegacyProject,
 } from './flowPipeline';
@@ -405,7 +406,33 @@ export function evaluateStageValidation(
         } else {
           passedChecks.push('Camera & lens plan defined across all shots');
         }
+
+        const coverageReport = analyzeShotCoverageGaps(bp);
+        const uncoveredScenes = coverageReport.gaps.filter((g) => g.kind === 'no_shots');
+        if (uncoveredScenes.length > 0) {
+          warnings.push(
+            makeWarning(project.id, stage, {
+              id: 'bs_scene_coverage_gap',
+              severity: 'warning',
+              title: `${uncoveredScenes.length} scene(s) have zero shots planned`,
+              description: uncoveredScenes.map((g) => g.message).join(' '),
+              possibleCause: 'Shot list does not yet cover every scene in Scene Structure.',
+              recommendedAction: 'Add coverage shots in Vision & Shots → Shot List Editor.',
+            })
+          );
+        } else if (coverageReport.totalScenes > 0) {
+          passedChecks.push(`All ${coverageReport.totalScenes} scene(s) have planned shot coverage`);
+        }
       }
+    }
+
+    if (
+      project.directorsVision?.treatment?.trim() ||
+      (project.directorsVision?.lookbookItems?.length ?? 0) > 0
+    ) {
+      passedChecks.push(
+        `Director's Vision documented (${project.directorsVision?.lookbookItems?.length ?? 0} lookbook refs)`
+      );
     }
 
     const pendingChangeReqs = (project.blueprintChangeRequests ?? []).filter((r) => r.status === 'pending');

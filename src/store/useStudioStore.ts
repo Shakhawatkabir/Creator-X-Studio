@@ -18,6 +18,8 @@ import type {
   AudioClipItem,
   AudioVersionItem,
   BlueprintChangeRequest,
+  BlueprintScenePlan,
+  BlueprintShotPlan,
   BreakdownCategoryConfig,
   CharacterProfile,
   CharacterLookSnapshot,
@@ -28,6 +30,7 @@ import type {
   CustomAgentConfig,
   CustomExportPreset,
   CustomLutItem,
+  DirectorsVisionState,
   EngineSettings,
   ExportAssetItem,
   FrameVersionItem,
@@ -36,6 +39,7 @@ import type {
   IdeaAssetFolder,
   IdeaLabWorkspaceState,
   IdeaPromptVersion,
+  LookbookItem,
   MediaAssetItem,
   PersistedRenderJob,
   VaultFolderItem,
@@ -49,8 +53,11 @@ import type {
   ProductionMode,
   ProjectSyncMeta,
   SceneAppearancePlan,
+  SceneDirectionNote,
   SceneItem,
   ScriptDraftStatus,
+  ScriptRevision,
+  ScreenplayDocument,
   ShotPromptRevision,
   StageApprovalRecord,
   StoryVersionItem,
@@ -69,6 +76,86 @@ import type {
 
 const nowIso = () => new Date().toISOString();
 const uid = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
+
+function createEmptyScreenplay(projectId: string, title: string): ScreenplayDocument {
+  return {
+    id: uid('scr'),
+    projectId,
+    title,
+    draftStatus: 'concept_draft',
+    elements: [
+      { id: uid('el'), type: 'scene_heading', content: 'INT. OPENING LOCATION - DAY', order: 0, provenance: 'user_provided', createdAt: nowIso(), updatedAt: nowIso() },
+      { id: uid('el'), type: 'action', content: 'Write your opening action here...', order: 1, provenance: 'user_provided', createdAt: nowIso(), updatedAt: nowIso() },
+    ],
+    sceneMap: {},
+    locked: false,
+    version: 1,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  };
+}
+
+function ensureDirectorsVisionState(project: StudioProject): DirectorsVisionState {
+  if (project.directorsVision) return project.directorsVision;
+  const bp = project.productionBlueprint;
+  return {
+    treatment: bp?.creativeDirection.visualStyle || project.creativeBrief?.styleRef || '',
+    visualApproach: bp
+      ? `${bp.creativeDirection.aspectRatio} framing · ${bp.creativeDirection.tone} tone`
+      : `${project.aspectRatio} cinematic visual discipline`,
+    lightingPhilosophy:
+      bp?.creativeDirection.colorMood || 'Motivated practical key light with controlled shadow separation',
+    colorPalette: [
+      { id: 'sw_shadow', name: 'Key Shadow', hex: '#141821', role: 'Deep ambient base' },
+      { id: 'sw_warm', name: 'Practical Tungsten', hex: '#E89B4B', role: 'Motivated warm key' },
+      { id: 'sw_accent', name: 'Hero Accent', hex: '#F04B5B', role: 'Dramatic focal highlight' },
+      { id: 'sw_neutral', name: 'Atmosphere Mid', hex: '#64748B', role: 'Cool fill / haze' },
+    ],
+    lookbookItems: [],
+    sceneDirections: {},
+    provenance: 'derived',
+    updatedAt: nowIso(),
+  };
+}
+
+function computeStoreShotCode(sceneOrder: number, idxInScene: number): string {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const suffix =
+    idxInScene < letters.length
+      ? letters[idxInScene]
+      : `${letters[Math.floor(idxInScene / letters.length) - 1] ?? 'A'}${letters[idxInScene % letters.length]}`;
+  return `${Math.max(1, sceneOrder)}${suffix}`;
+}
+
+function normalizeBlueprintShots(
+  scenePlans: BlueprintScenePlan[],
+  shotPlans: BlueprintShotPlan[]
+): { scenePlans: BlueprintScenePlan[]; shotPlans: BlueprintShotPlan[] } {
+  const sceneOrderById = new Map(scenePlans.map((sp) => [sp.id, sp.order]));
+  const perSceneCount = new Map<string, number>();
+
+  const nextShots = shotPlans.map((sh, idx) => {
+    const spOrder = sceneOrderById.get(sh.scenePlanId) ?? 1;
+    const withinIdx = perSceneCount.get(sh.scenePlanId) ?? 0;
+    perSceneCount.set(sh.scenePlanId, withinIdx + 1);
+    return {
+      ...sh,
+      shotOrder: idx + 1,
+      shotCode: sh.shotCode?.trim() || computeStoreShotCode(spOrder, withinIdx),
+    };
+  });
+
+  const nextScenes = scenePlans.map((sp) => ({
+    ...sp,
+    shotIds: nextShots.filter((sh) => sh.scenePlanId === sp.id).map((sh) => sh.id),
+    durationSec:
+      nextShots
+        .filter((sh) => sh.scenePlanId === sp.id)
+        .reduce((acc, sh) => acc + Math.max(1, sh.durationSec), 0) || sp.durationSec,
+  }));
+
+  return { scenePlans: nextScenes, shotPlans: nextShots };
+}
 
 export const defaultColorGrade: ColorGradeSettings = {
   preset: 'Neutral',
@@ -778,6 +865,8 @@ interface StudioState {
   engineSettings: EngineSettings;
   systemPreferences: SystemPreferences;
   uiPreferences: UIPreferences;
+  activeScreenplayId?: string;
+  screenplayDocuments?: ScreenplayDocument[];
 
   setActivePage: (page: StudioPageId) => void;
   setSelectedSceneId: (id: string | null) => void;
@@ -937,6 +1026,33 @@ interface StudioState {
   setProductionMode: (mode: ProductionMode) => void;
   lockProjectScript: (revisionLabel?: string, revisionColor?: string) => void;
   unlockProjectScriptAsNewDraft: () => void;
+
+  // Screenplay Management
+  createScreenplay: (title?: string) => ScreenplayDocument;
+  setActiveScreenplay: (id: string) => void;
+  updateScreenplay: (id: string, patch: Partial<ScreenplayDocument>) => void;
+  deleteScreenplay: (id: string) => void;
+  duplicateScreenplay: (id: string) => ScreenplayDocument | null;
+  saveScreenplayRevision: (screenplayId: string, label?: string, changeSummary?: string) => void;
+  restoreScreenplayRevision: (revisionId: string) => void;
+
+  // Director's Vision, Lookbook & Shot List Editor
+  updateDirectorsVision: (patch: Partial<DirectorsVisionState>) => void;
+  addLookbookItem: (item: Omit<LookbookItem, 'id' | 'createdAt' | 'updatedAt'>) => LookbookItem;
+  updateLookbookItem: (id: string, patch: Partial<LookbookItem>) => void;
+  deleteLookbookItem: (id: string) => void;
+  upsertSceneDirection: (
+    scenePlanId: string,
+    patch: Partial<Omit<SceneDirectionNote, 'scenePlanId' | 'updatedAt'>>
+  ) => void;
+  addBlueprintShotPlan: (
+    shot: Omit<BlueprintShotPlan, 'id' | 'shotOrder'>
+  ) => BlueprintShotPlan | null;
+  updateBlueprintShotPlan: (shotId: string, patch: Partial<BlueprintShotPlan>) => void;
+  deleteBlueprintShotPlan: (shotId: string) => void;
+  reorderBlueprintShotPlan: (shotId: string, direction: 'up' | 'down') => void;
+  syncShotPlansToScenes: () => { added: number; updated: number };
+
   ensureDefaultBreakdownCategories: () => BreakdownCategoryConfig[];
   addBreakdownCategory: (name: string) => BreakdownCategoryConfig;
   renameBreakdownCategory: (id: string, name: string) => void;
@@ -2074,6 +2190,8 @@ export const useStudioStore = create<StudioState>()(
             future: [],
             project: updated,
             projects: syncProjectList(state.projects, updated),
+            screenplayDocuments: updated.screenplayDocuments,
+            activeScreenplayId: updated.activeScreenplayId,
           };
         }),
 
@@ -4166,6 +4284,570 @@ export const useStudioStore = create<StudioState>()(
             projects: syncProjectList(state.projects, updated),
           };
         }),
+
+      createScreenplay: (title) => {
+        const proj = get().project;
+        const screenplay = createEmptyScreenplay(proj.id, title || `${proj.title} Screenplay`);
+        set((state) => {
+          const docs = [screenplay, ...(state.project.screenplayDocuments ?? [])];
+          const updated: StudioProject = {
+            ...state.project,
+            screenplayDocuments: docs,
+            activeScreenplayId: screenplay.id,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+            screenplayDocuments: docs,
+            activeScreenplayId: screenplay.id,
+          };
+        });
+        return screenplay;
+      },
+
+      setActiveScreenplay: (id) =>
+        set((state) => {
+          const updated = { ...state.project, activeScreenplayId: id, updatedAt: nowIso() };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+            activeScreenplayId: id,
+            screenplayDocuments: updated.screenplayDocuments,
+          };
+        }),
+
+      updateScreenplay: (id, patch) =>
+        set((state) => {
+          const docs = state.project.screenplayDocuments?.map((s) =>
+            s.id === id ? { ...s, ...patch, updatedAt: nowIso() } : s
+          );
+          const updated: StudioProject = {
+            ...state.project,
+            screenplayDocuments: docs,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+            screenplayDocuments: docs,
+          };
+        }),
+
+      deleteScreenplay: (id) =>
+        set((state) => {
+          const docs = state.project.screenplayDocuments?.filter((s) => s.id !== id) ?? [];
+          const activeId = state.project.activeScreenplayId === id ? docs[0]?.id : state.project.activeScreenplayId;
+          const updated: StudioProject = {
+            ...state.project,
+            screenplayDocuments: docs,
+            activeScreenplayId: activeId,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+            screenplayDocuments: docs,
+            activeScreenplayId: activeId,
+          };
+        }),
+
+      duplicateScreenplay: (id) => {
+        const screenplay = get().project.screenplayDocuments?.find((s) => s.id === id);
+        if (!screenplay) return null;
+        const copy: ScreenplayDocument = {
+          ...screenplay,
+          id: uid('scr'),
+          title: `${screenplay.title} (Copy)`,
+          version: 1,
+          locked: false,
+          lockedAt: undefined,
+          lockedBy: undefined,
+          createdAt: nowIso(),
+          updatedAt: nowIso(),
+        };
+        set((state) => {
+          const docs = [copy, ...(state.project.screenplayDocuments ?? [])];
+          const updated: StudioProject = {
+            ...state.project,
+            screenplayDocuments: docs,
+            activeScreenplayId: copy.id,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+            screenplayDocuments: docs,
+            activeScreenplayId: copy.id,
+          };
+        });
+        return copy;
+      },
+
+      saveScreenplayRevision: (screenplayId, label, changeSummary) =>
+        set((state) => {
+          const screenplay = state.project.screenplayDocuments?.find((s) => s.id === screenplayId);
+          if (!screenplay) return state;
+          const revision: ScriptRevision = {
+            id: uid('rev'),
+            screenplayId,
+            version: screenplay.version,
+            label: label || `Revision ${screenplay.version}`,
+            color: state.project.scriptRevisionColor || 'White',
+            elementsSnapshot: screenplay.elements,
+            changeSummary: changeSummary || 'Manual save',
+            author: 'user',
+            createdAt: nowIso(),
+          };
+          const docs = state.project.screenplayDocuments?.map((s) =>
+            s.id === screenplayId ? { ...s, version: s.version + 1, updatedAt: nowIso() } : s
+          );
+          const updated: StudioProject = {
+            ...state.project,
+            scriptRevisions: [revision, ...(state.project.scriptRevisions ?? [])].slice(0, 50),
+            screenplayDocuments: docs,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+            screenplayDocuments: docs,
+          };
+        }),
+
+      restoreScreenplayRevision: (revisionId) =>
+        set((state) => {
+          const revision = state.project.scriptRevisions?.find((r) => r.id === revisionId);
+          if (!revision) return state;
+          const docs = state.project.screenplayDocuments?.map((s) =>
+            s.id === revision.screenplayId ? { ...s, elements: revision.elementsSnapshot, version: s.version + 1, updatedAt: nowIso() } : s
+          );
+          const updated: StudioProject = {
+            ...state.project,
+            screenplayDocuments: docs,
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+            screenplayDocuments: docs,
+          };
+        }),
+
+      updateDirectorsVision: (patch) =>
+        set((state) => {
+          const current = ensureDirectorsVisionState(state.project);
+          const nextVision: DirectorsVisionState = {
+            ...current,
+            ...patch,
+            updatedAt: nowIso(),
+          };
+          let nextBp = state.project.productionBlueprint;
+          if (nextBp && (patch.treatment !== undefined || patch.lightingPhilosophy !== undefined)) {
+            nextBp = {
+              ...nextBp,
+              creativeDirection: {
+                ...nextBp.creativeDirection,
+                visualStyle: patch.treatment ?? nextBp.creativeDirection.visualStyle,
+                colorMood: patch.lightingPhilosophy ?? nextBp.creativeDirection.colorMood,
+              },
+              updatedAt: nowIso(),
+            };
+          }
+          const updated: StudioProject = {
+            ...state.project,
+            directorsVision: nextVision,
+            productionBlueprint: nextBp,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      addLookbookItem: (item) => {
+        const created: LookbookItem = {
+          ...item,
+          id: uid('look'),
+          createdAt: nowIso(),
+          updatedAt: nowIso(),
+        };
+        set((state) => {
+          const current = ensureDirectorsVisionState(state.project);
+          const updated: StudioProject = {
+            ...state.project,
+            directorsVision: {
+              ...current,
+              lookbookItems: [created, ...current.lookbookItems],
+              updatedAt: nowIso(),
+            },
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return created;
+      },
+
+      updateLookbookItem: (id, patch) =>
+        set((state) => {
+          const current = ensureDirectorsVisionState(state.project);
+          const updated: StudioProject = {
+            ...state.project,
+            directorsVision: {
+              ...current,
+              lookbookItems: current.lookbookItems.map((it) =>
+                it.id === id ? { ...it, ...patch, updatedAt: nowIso() } : it
+              ),
+              updatedAt: nowIso(),
+            },
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      deleteLookbookItem: (id) =>
+        set((state) => {
+          const current = ensureDirectorsVisionState(state.project);
+          const updated: StudioProject = {
+            ...state.project,
+            directorsVision: {
+              ...current,
+              lookbookItems: current.lookbookItems.filter((it) => it.id !== id),
+              updatedAt: nowIso(),
+            },
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      upsertSceneDirection: (scenePlanId, patch) =>
+        set((state) => {
+          const current = ensureDirectorsVisionState(state.project);
+          const existing: SceneDirectionNote = current.sceneDirections[scenePlanId] ?? {
+            scenePlanId,
+            blockingNotes: '',
+            cameraIntent: '',
+            screenDirection: 'Left-to-Right (Primary Axis)',
+            pacingNotes: '',
+            continuityChecklist: [],
+            updatedAt: nowIso(),
+          };
+          const nextNote: SceneDirectionNote = {
+            ...existing,
+            ...patch,
+            scenePlanId,
+            updatedAt: nowIso(),
+          };
+          const updated: StudioProject = {
+            ...state.project,
+            directorsVision: {
+              ...current,
+              sceneDirections: {
+                ...current.sceneDirections,
+                [scenePlanId]: nextNote,
+              },
+              updatedAt: nowIso(),
+            },
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      addBlueprintShotPlan: (shot) => {
+        const bp = get().project.productionBlueprint;
+        if (!bp) return null;
+        const scenePlan = bp.scenePlans.find((sp) => sp.id === shot.scenePlanId) ?? bp.scenePlans[0];
+        if (!scenePlan) return null;
+
+        const existingInScene = bp.shotPlans.filter((sh) => sh.scenePlanId === scenePlan.id).length;
+        const created: BlueprintShotPlan = {
+          ...shot,
+          id: uid('sh'),
+          scenePlanId: scenePlan.id,
+          shotOrder: bp.shotPlans.length + 1,
+          shotCode: shot.shotCode?.trim() || computeStoreShotCode(scenePlan.order, existingInScene),
+          coverageStatus: shot.coverageStatus ?? 'planned',
+          priority: shot.priority ?? 'coverage',
+        };
+
+        set((state) => {
+          const currentBp = state.project.productionBlueprint;
+          if (!currentBp) return state;
+          const normalized = normalizeBlueprintShots(currentBp.scenePlans, [...currentBp.shotPlans, created]);
+          const totalSum = normalized.shotPlans.reduce((a, s) => a + s.durationSec, 0);
+          const patchedBp: ProductionBlueprint = {
+            ...currentBp,
+            scenePlans: normalized.scenePlans,
+            shotPlans: normalized.shotPlans,
+            technicalSettings: {
+              ...currentBp.technicalSettings,
+              expectedEditorialCuts: normalized.shotPlans.length,
+              shotDurationSumSec: totalSum,
+            },
+            updatedAt: nowIso(),
+          };
+          const updated: StudioProject = {
+            ...state.project,
+            productionBlueprint: patchedBp,
+            stageApprovals: markDownstreamStagesStale(
+              state.project.stageApprovals,
+              'brainstorm',
+              'Shot List updated — review Board.'
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return created;
+      },
+
+      updateBlueprintShotPlan: (shotId, patch) =>
+        set((state) => {
+          const currentBp = state.project.productionBlueprint;
+          if (!currentBp) return state;
+          const nextShotPlans = currentBp.shotPlans.map((sh) =>
+            sh.id === shotId ? { ...sh, ...patch } : sh
+          );
+          const normalized = normalizeBlueprintShots(currentBp.scenePlans, nextShotPlans);
+          const totalSum = normalized.shotPlans.reduce((a, s) => a + s.durationSec, 0);
+          const patchedBp: ProductionBlueprint = {
+            ...currentBp,
+            scenePlans: normalized.scenePlans,
+            shotPlans: normalized.shotPlans,
+            technicalSettings: {
+              ...currentBp.technicalSettings,
+              expectedEditorialCuts: normalized.shotPlans.length,
+              shotDurationSumSec: totalSum,
+            },
+            updatedAt: nowIso(),
+          };
+          const nextScenes = state.project.scenes.map((sc) => {
+            if (sc.id !== shotId && sc.sourceShotPlanId !== shotId) return sc;
+            return {
+              ...sc,
+              shotType: patch.shotType ?? sc.shotType,
+              cameraAngle: patch.cameraAngle ?? sc.cameraAngle,
+              cameraMove: patch.cameraMovement ?? sc.cameraMove,
+              durationSec: patch.durationSec ?? sc.durationSec,
+              subjectAction: patch.subjectAction ?? sc.subjectAction,
+              characterBlocking: patch.characterBlocking ?? sc.characterBlocking,
+              dialogue: patch.dialogue ?? sc.dialogue,
+              voiceoverText: patch.voiceoverCue ?? sc.voiceoverText,
+              sfxCues: patch.sfxCue ?? sc.sfxCues,
+              musicMood: patch.musicCue ?? sc.musicMood,
+              continuityNotes: patch.continuityRequirements ?? sc.continuityNotes,
+              visualPrompt: patch.visualPrompt ?? sc.visualPrompt,
+            };
+          });
+          const updated: StudioProject = {
+            ...state.project,
+            productionBlueprint: patchedBp,
+            scenes: nextScenes,
+            updatedAt: nowIso(),
+          };
+          return {
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      deleteBlueprintShotPlan: (shotId) =>
+        set((state) => {
+          const currentBp = state.project.productionBlueprint;
+          if (!currentBp) return state;
+          const remaining = currentBp.shotPlans.filter((sh) => sh.id !== shotId);
+          const normalized = normalizeBlueprintShots(currentBp.scenePlans, remaining);
+          const totalSum = normalized.shotPlans.reduce((a, s) => a + s.durationSec, 0);
+          const patchedBp: ProductionBlueprint = {
+            ...currentBp,
+            scenePlans: normalized.scenePlans,
+            shotPlans: normalized.shotPlans,
+            technicalSettings: {
+              ...currentBp.technicalSettings,
+              expectedEditorialCuts: normalized.shotPlans.length,
+              shotDurationSumSec: totalSum,
+            },
+            updatedAt: nowIso(),
+          };
+          const updated: StudioProject = {
+            ...state.project,
+            productionBlueprint: patchedBp,
+            stageApprovals: markDownstreamStagesStale(
+              state.project.stageApprovals,
+              'brainstorm',
+              'Shot removed from Shot List — review Board.'
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      reorderBlueprintShotPlan: (shotId, direction) =>
+        set((state) => {
+          const currentBp = state.project.productionBlueprint;
+          if (!currentBp) return state;
+          const idx = currentBp.shotPlans.findIndex((sh) => sh.id === shotId);
+          if (idx === -1) return state;
+          const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+          if (swapIdx < 0 || swapIdx >= currentBp.shotPlans.length) return state;
+          const reordered = [...currentBp.shotPlans];
+          const [moved] = reordered.splice(idx, 1);
+          reordered.splice(swapIdx, 0, moved);
+          const normalized = normalizeBlueprintShots(currentBp.scenePlans, reordered);
+          const patchedBp: ProductionBlueprint = {
+            ...currentBp,
+            scenePlans: normalized.scenePlans,
+            shotPlans: normalized.shotPlans,
+            updatedAt: nowIso(),
+          };
+          const updated: StudioProject = {
+            ...state.project,
+            productionBlueprint: patchedBp,
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        }),
+
+      syncShotPlansToScenes: () => {
+        let added = 0;
+        let updatedCount = 0;
+        set((state) => {
+          const bp = state.project.productionBlueprint;
+          if (!bp) return state;
+          const spById = new Map(bp.scenePlans.map((sp) => [sp.id, sp]));
+          const existingById = new Map<string, SceneItem>();
+          state.project.scenes.forEach((sc) => {
+            existingById.set(sc.sourceShotPlanId || sc.id, sc);
+          });
+
+          const nextScenes: SceneItem[] = bp.shotPlans.map((sh, idx) => {
+            const sp = spById.get(sh.scenePlanId);
+            const prev = existingById.get(sh.id);
+            if (prev) {
+              updatedCount += 1;
+              return {
+                ...prev,
+                order: idx + 1,
+                title: sp ? `S${sp.order}.${sh.shotCode || sh.shotOrder} ${sp.title} · ${sh.shotType}` : prev.title,
+                shotType: sh.shotType,
+                cameraAngle: sh.cameraAngle,
+                lensComposition: `${sh.lens} — ${sh.composition}`,
+                focalPerspective: sh.focalPerspective,
+                cameraMove: sh.cameraMovement,
+                characterBlocking: sh.characterBlocking,
+                subjectAction: sh.subjectAction || prev.subjectAction,
+                durationSec: sh.durationSec,
+                transition: sh.transition,
+                dialogue: sh.dialogue,
+                voiceoverText: sh.voiceoverCue,
+                musicMood: sh.musicCue,
+                sfxCues: sh.sfxCue,
+                continuityNotes: sh.continuityRequirements || sp?.continuityRequirements || prev.continuityNotes,
+                sourceScenePlanId: sp?.id,
+                sourceShotPlanId: sh.id,
+              };
+            }
+            added += 1;
+            return {
+              id: sh.id,
+              order: idx + 1,
+              title: sp ? `S${sp.order}.${sh.shotCode || sh.shotOrder} ${sp.title} · ${sh.shotType}` : `Shot ${idx + 1} · ${sh.shotType}`,
+              description: sh.subjectAction || sp?.description || '',
+              narrativePurpose: sp?.narrativePurpose,
+              shotType: sh.shotType,
+              cameraAngle: sh.cameraAngle,
+              lensComposition: `${sh.lens} — ${sh.composition}`,
+              focalPerspective: sh.focalPerspective,
+              cameraMove: sh.cameraMovement,
+              characterBlocking: sh.characterBlocking,
+              subjectAction: sh.subjectAction,
+              location: sp?.location || 'Primary Set',
+              timeOfDay: sp?.timeOfDay || 'Night',
+              environmentDetails: sp?.environment,
+              props: sp?.props.join(', '),
+              atmosphere: bp.creativeDirection.tone,
+              lighting: sp?.lighting || 'Cinematic natural contrast',
+              visualPrompt:
+                sh.visualPrompt ||
+                `${bp.creativeDirection.visualStyle}. ${sh.shotType}, ${sh.cameraAngle}, ${sh.lens}. ${sh.subjectAction}`.trim(),
+              durationSec: sh.durationSec,
+              characterIds: sh.characterIds.length > 0 ? sh.characterIds : sp?.requiredCharacterIds ?? [],
+              sourceScenePlanId: sp?.id,
+              sourceShotPlanId: sh.id,
+              continuityNotes: sh.continuityRequirements || sp?.continuityRequirements,
+              dialogue: sh.dialogue,
+              voiceoverText: sh.voiceoverCue,
+              sfxCues: sh.sfxCue,
+              musicMood: sh.musicCue,
+              startFrame: {
+                prompt: `Start frame [${sh.shotType} · ${sh.cameraAngle} · ${sh.lens}]: ${sh.subjectAction}`.trim(),
+                status: 'idle',
+              },
+              endFrame: {
+                prompt: `End frame [${sh.shotType} · ${sh.cameraMovement}]: ${sh.characterBlocking}`.trim(),
+                status: 'idle',
+              },
+              videoStatus: 'idle',
+              transition: sh.transition,
+              trimStartSec: 0,
+              trimEndSec: sh.durationSec,
+              approvalStatus: 'draft',
+            };
+          });
+
+          const updated: StudioProject = {
+            ...state.project,
+            scenes: nextScenes,
+            stageApprovals: markDownstreamStagesStale(
+              state.project.stageApprovals,
+              'brainstorm',
+              'Shot List synced to Board scenes.'
+            ),
+            updatedAt: nowIso(),
+          };
+          return {
+            past: pushHistory(state.past, state.project),
+            future: [],
+            project: updated,
+            projects: syncProjectList(state.projects, updated),
+          };
+        });
+        return { added, updated: updatedCount };
+      },
 
       ensureDefaultBreakdownCategories: () => {
         const existing = get().project.breakdownCategories ?? [];

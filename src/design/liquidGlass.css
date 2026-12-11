@@ -1,144 +1,90 @@
 /* ============================================================================
- * Creator X Studio — DaVinci Resolve Neutral Graphite Frosted Glass Primitives
+ * Creator X Studio — Matte Dark Charcoal Studio Surface Primitives
+ * Zero decorative glow, zero heavy blur-everywhere, hairline #303036 borders
  * ============================================================================ */
 
-/* Pure Neutral Matte Resolve Charcoal Backdrop (ZERO blue/purple haze) */
+/* Primary Workspace Backdrop (#09090B -> #101012) */
 .app-aurora,
 .lg-backdrop {
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background:
-    radial-gradient(56rem 36rem at 18% -10%, rgba(255, 255, 255, 0.035), transparent 64%),
-    radial-gradient(46rem 32rem at 86% -4%, rgba(239, 68, 68, 0.04), transparent 62%),
-    linear-gradient(180deg, #111113 0%, #151518 55%, #18181b 100%);
-}
-
-.app-aurora::after,
-.lg-backdrop::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.025) 0%, transparent 65%);
-  opacity: 0.75;
+  background-color: var(--cx-bg-primary);
 }
 
 .app-aurora > .orb {
-  position: absolute;
-  border-radius: 9999px;
-  filter: blur(120px);
-  opacity: 0.22;
+  display: none;
 }
 
-/* Smoked Neutral Graphite Liquid Glass Surfaces */
+/* Matte Studio Floating Panels & Overlays */
 .lg-glass {
-  background: linear-gradient(180deg, rgba(38, 38, 43, 0.80) 0%, rgba(24, 24, 28, 0.86) 100%);
-  border: 1px solid var(--lg-border-glass);
-  box-shadow:
-    inset 0 1px 0 var(--lg-inset-top),
-    inset 0 -1px 0 var(--lg-inset-bottom),
-    0 18px 44px -18px rgba(0, 0, 0, 0.88);
-  backdrop-filter: var(--lg-blur-medium);
-  -webkit-backdrop-filter: var(--lg-blur-medium);
+  background-color: var(--cx-bg-surface);
+  border: 1px solid var(--cx-border-panel);
+  box-shadow: var(--cx-shadow-panel);
 }
 
 .lg-glass-soft {
-  background: linear-gradient(180deg, rgba(30, 30, 34, 0.76) 0%, rgba(20, 20, 23, 0.82) 100%);
-  border: 1px solid var(--lg-border-subtle);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
-  backdrop-filter: var(--lg-blur-light);
-  -webkit-backdrop-filter: var(--lg-blur-light);
+  background-color: var(--cx-bg-workspace);
+  border: 1px solid var(--cx-border-panel);
 }
 
-/* Floating Smoked Graphite Dock & Command Capsule */
+/* Bottom Workflow Dock & Top Utility Shell */
 .lg-dock-capsule {
-  background: linear-gradient(180deg, rgba(34, 34, 39, 0.84) 0%, rgba(20, 20, 23, 0.90) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: var(--lg-radius-pill);
-  box-shadow:
-    inset 0 1.25px 0 rgba(255, 255, 255, 0.20),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
-    var(--lg-shadow-float);
-  backdrop-filter: var(--lg-blur-heavy);
-  -webkit-backdrop-filter: var(--lg-blur-heavy);
+  background-color: var(--cx-bg-primary);
+  border-top: 1px solid var(--cx-border-panel);
+  border-radius: 0;
 }
 
-/* Active Translucent Glass Lens Bubble + Crimson Hairline Accent */
+/* Active Selected Pill */
 .lg-glass-pill-active {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.06) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: var(--lg-radius-pill);
-  box-shadow:
-    var(--lg-shadow-bubble),
-    0 4px 16px -6px rgba(239, 68, 68, 0.38);
-  backdrop-filter: blur(18px) saturate(135%);
-  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  background-color: var(--cx-bg-elevated);
+  border: 1px solid var(--cx-accent);
+  border-radius: var(--lg-radius-md);
 }
 
-/* Soft-Square Carved Specular Icon Button */
+/* Compact Tool & Header Icon Buttons */
 .lg-circle-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  background: linear-gradient(180deg, rgba(48, 48, 54, 0.78) 0%, rgba(29, 29, 34, 0.84) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
-    0 8px 20px -10px rgba(0, 0, 0, 0.8);
-  backdrop-filter: var(--lg-blur-medium);
-  -webkit-backdrop-filter: var(--lg-blur-medium);
-  color: var(--lg-text-primary);
+  border-radius: 6px;
+  background-color: var(--cx-bg-elevated);
+  border: 1px solid var(--cx-border-panel);
+  color: var(--cx-text-primary);
   cursor: pointer;
 }
 
 .lg-circle-btn:hover:not(:disabled) {
-  background: linear-gradient(180deg, rgba(64, 64, 72, 0.86) 0%, rgba(38, 38, 44, 0.88) 100%);
-  border-color: rgba(255, 255, 255, 0.26);
+  background-color: #242429;
+  border-color: var(--cx-border-strong);
 }
 
-/* Carved Frosted Card */
+/* Elevated Matte Card */
 .lg-card {
-  background: linear-gradient(180deg, rgba(35, 35, 40, 0.78) 0%, rgba(23, 23, 27, 0.84) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: var(--lg-radius-xl);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.3),
-    0 18px 40px -22px rgba(0, 0, 0, 0.88);
-  backdrop-filter: var(--lg-blur-medium);
-  -webkit-backdrop-filter: var(--lg-blur-medium);
+  background-color: var(--cx-bg-surface);
+  border: 1px solid var(--cx-border-panel);
+  border-radius: 8px;
 }
 
-/* Pop-Pop Tactile Button Spring Physics across ALL controls */
+/* Subtle Responsive Tactile Interactions (no jittery jumps) */
 .lg-pop,
 button:not([data-no-pop]),
 [role="tab"]:not([data-no-pop]) {
   transition:
-    transform 240ms var(--lg-spring-pop),
-    background-color 170ms ease,
-    border-color 170ms ease,
-    color 170ms ease,
-    box-shadow 210ms ease,
-    filter 170ms ease;
-}
-
-.lg-pop:hover:not(:disabled):not([aria-disabled="true"]),
-button:not(:disabled):not([aria-disabled="true"]):not([data-no-pop]):hover,
-[role="tab"]:not([aria-disabled="true"]):not([data-no-pop]):hover {
-  transform: translateY(-0.5px);
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease;
 }
 
 .lg-pop:active:not(:disabled):not([aria-disabled="true"]),
 button:not(:disabled):not([aria-disabled="true"]):not([data-no-pop]):active,
 [role="tab"]:not([aria-disabled="true"]):not([data-no-pop]):active {
-  transform: scale(0.935) translateY(0.5px);
-  transition-duration: 90ms;
+  opacity: 0.9;
 }
 
-/* Seamless Smooth Scrolling & Carved Graphite Glass Scrollbars */
+/* Clean Studio Scrollbars */
 html,
 body,
 main,
@@ -153,7 +99,7 @@ section,
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  scrollbar-color: #303036 transparent;
 }
 
 *::-webkit-scrollbar {
@@ -166,32 +112,23 @@ section,
 }
 
 *::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
+  background: #303036;
   border-radius: 9999px;
-  border: 1px solid rgba(0, 0, 0, 0.5);
-  transition: background 180ms ease;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.34);
+  background: #46464f;
 }
 
-/* Seamless Drag Affordance */
 [draggable="true"] {
   cursor: grab;
-  transition: transform 200ms var(--lg-spring-pop), box-shadow 200ms ease, border-color 180ms ease;
-}
-
-[draggable="true"]:hover {
-  box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 [draggable="true"]:active {
   cursor: grabbing;
-  transform: scale(0.985);
 }
 
-/* Tactile Glass Range Sliders (DaVinci Neutral Track + Frosted Thumb) */
+/* Tactile Matte Range Sliders */
 input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
@@ -200,109 +137,83 @@ input[type="range"] {
 }
 
 input[type="range"]::-webkit-slider-runnable-track {
-  height: 5px;
+  height: 4px;
   border-radius: 9999px;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.12));
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.72);
+  background-color: #303036;
 }
 
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 15px;
-  height: 15px;
+  width: 12px;
+  height: 12px;
   border-radius: 9999px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(224, 224, 228, 0.92) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  box-shadow:
-    0 2px 10px rgba(0, 0, 0, 0.7),
-    0 0 0 1px rgba(255, 255, 255, 0.18),
-    inset 0 1px 0 #ffffff;
-  margin-top: -5px;
-  transition: transform 180ms var(--lg-spring-pop), box-shadow 180ms ease;
+  background-color: #f4f4f5;
+  border: 1px solid #303036;
+  margin-top: -4px;
 }
 
 input[type="range"]:hover::-webkit-slider-thumb {
-  transform: scale(1.16);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.8), 0 0 0 4px rgba(239, 68, 68, 0.22);
+  background-color: #ffffff;
+  border-color: var(--cx-accent);
 }
 
-input[type="range"]:active::-webkit-slider-thumb {
-  transform: scale(1.24);
-  background: rgba(255, 255, 255, 0.85);
-}
-
-/* Studio / Resolve Shared Classes Remapped to Neutral Graphite + Frosted Glass */
+/* Studio Panel & Surface Primitives */
 .studio-canvas {
-  background: transparent;
+  background-color: var(--cx-bg-workspace);
 }
 
 .studio-panel,
 .studio-surface,
 .cx-card {
-  background: linear-gradient(180deg, rgba(35, 35, 40, 0.78) 0%, rgba(23, 23, 27, 0.84) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 10px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.11),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.3),
-    0 18px 40px -22px rgba(0, 0, 0, 0.88);
-  backdrop-filter: blur(20px) saturate(135%);
-  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  background-color: var(--cx-bg-surface);
+  border: 1px solid var(--cx-border-panel);
+  border-radius: 8px;
 }
 
 .cx-glass,
 .resolve-panel-header,
 .resolve-subbar {
-  background: linear-gradient(180deg, rgba(32, 32, 36, 0.86) 0%, rgba(22, 22, 26, 0.90) 100%);
-  border-color: rgba(255, 255, 255, 0.09);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  background-color: var(--cx-bg-surface);
+  border-color: var(--cx-border-panel);
 }
 
 .resolve-menu-dropdown {
-  background: linear-gradient(180deg, rgba(36, 36, 41, 0.95) 0%, rgba(22, 22, 26, 0.98) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 9px;
-  box-shadow:
-    0 28px 64px -14px rgba(0, 0, 0, 0.94),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(28px) saturate(150%);
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  background-color: var(--cx-bg-elevated);
+  border: 1px solid var(--cx-border-strong);
+  border-radius: 8px;
+  box-shadow: var(--cx-shadow-panel);
 }
 
 .studio-input,
 .cx-input {
-  background-color: rgba(16, 16, 19, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  border-radius: 7px;
-  color: #f4f4f5;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
-  transition: border-color 160ms ease, box-shadow 180ms ease, background-color 160ms ease;
+  background-color: var(--cx-bg-primary);
+  border: 1px solid var(--cx-border-panel);
+  border-radius: 6px;
+  color: var(--cx-text-primary);
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
 
 .studio-input:hover,
 .cx-input:hover {
-  border-color: rgba(255, 255, 255, 0.22);
+  border-color: var(--cx-border-strong);
 }
 
 .studio-input:focus,
 .cx-input:focus {
   outline: none;
-  border-color: rgba(239, 68, 68, 0.75);
-  background-color: rgba(20, 20, 24, 0.95);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 0 3px rgba(239, 68, 68, 0.16);
+  border-color: var(--cx-accent);
+  background-color: var(--cx-bg-primary);
 }
 
-/* Carved Frosted Action Buttons */
+/* Restrained Professional Action Buttons */
 .btn-studio {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.45rem;
+  gap: 0.4rem;
   font-weight: 500;
-  border-radius: 7px;
+  border-radius: 6px;
   cursor: pointer;
   white-space: nowrap;
   user-select: none;
@@ -310,85 +221,75 @@ input[type="range"]:active::-webkit-slider-thumb {
 
 .btn-secondary,
 .cx-btn-ghost {
-  background: linear-gradient(180deg, rgba(48, 48, 54, 0.72) 0%, rgba(30, 30, 35, 0.78) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  color: #e4e4e7;
-  border-radius: 7px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 12px -6px rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(14px) saturate(130%);
+  background-color: var(--cx-bg-elevated);
+  border: 1px solid var(--cx-border-panel);
+  color: var(--cx-text-primary);
+  border-radius: 6px;
 }
 
 .btn-secondary:hover:not(:disabled),
 .cx-btn-ghost:hover:not(:disabled) {
-  background: linear-gradient(180deg, rgba(64, 64, 72, 0.84) 0%, rgba(38, 38, 44, 0.88) 100%);
-  border-color: rgba(255, 255, 255, 0.24);
+  background-color: #25252b;
+  border-color: var(--cx-border-strong);
   color: #ffffff;
 }
 
 .btn-primary,
 .btn-resolve-save,
 .cx-btn-primary {
-  background: linear-gradient(180deg, #f04b5b 0%, #dc2626 100%);
-  border: 1px solid rgba(255, 195, 200, 0.36);
+  background-color: var(--cx-accent);
+  border: 1px solid var(--cx-accent);
   color: #ffffff;
   font-weight: 600;
-  border-radius: 7px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.30),
-    0 10px 24px -8px rgba(239, 68, 68, 0.75);
+  border-radius: 6px;
 }
 
 .btn-primary:hover:not(:disabled),
 .btn-resolve-save:hover:not(:disabled),
 .cx-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.07);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.38),
-    0 14px 30px -8px rgba(239, 68, 68, 0.9);
+  background-color: var(--cx-accent-hover);
+  border-color: var(--cx-accent-hover);
 }
 
 .btn-ai {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.20);
-  color: #ffffff;
-  font-weight: 600;
-  border-radius: 7px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 18px -6px rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(18px) saturate(135%);
+  background-color: var(--cx-bg-elevated);
+  border: 1px solid var(--cx-border-strong);
+  color: var(--cx-text-primary);
+  font-weight: 500;
+  border-radius: 6px;
 }
 
 .btn-ai:hover:not(:disabled) {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.21) 0%, rgba(255, 255, 255, 0.09) 100%);
-  border-color: rgba(255, 255, 255, 0.34);
+  background-color: #26262c;
+  border-color: var(--cx-accent);
 }
 
 .btn-ghost {
   background: transparent;
   border: 1px solid transparent;
-  color: #a1a1aa;
-  border-radius: 7px;
+  color: var(--cx-text-secondary);
+  border-radius: 6px;
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.11);
-  color: #ffffff;
+  background-color: var(--cx-bg-elevated);
+  border-color: var(--cx-border-panel);
+  color: var(--cx-text-primary);
 }
 
 .btn-ghost-active {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.06) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  color: #ffffff;
-  border-radius: 7px;
-  box-shadow: var(--lg-shadow-bubble);
+  background-color: rgba(240, 75, 91, 0.14);
+  border: 1px solid rgba(240, 75, 91, 0.65);
+  color: var(--cx-text-primary);
+  border-radius: 6px;
 }
 
 .btn-pill {
-  border-radius: 7px;
+  border-radius: 6px;
 }
 
 .resolve-timecode {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   font-variant-numeric: tabular-nums;
 }

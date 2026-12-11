@@ -618,26 +618,29 @@ export function ImageStudioPage() {
 
   return (
     <div className="flex flex-col h-full w-full bg-transparent text-[#F4F4F5] overflow-hidden select-none">
-      {/* SUB-HEADER (Responsive Wrap, Larger Icons, Crisp Corners) */}
-      <header className="min-h-[50px] py-1.5 shrink-0 border-b border-[#292929] bg-[#1C1C1C] px-4 flex flex-wrap items-center justify-between gap-2.5">
+      {/* STUDIO HEADER — Matte Charcoal + Restrained Crimson */}
+      <header className="min-h-[52px] py-2 shrink-0 border-b border-[#303036] bg-[#101012] px-4 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <button
+            type="button"
             onClick={() => setLeftOpen((v) => !v)}
             title="Toggle Asset Library"
-            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+            className={`p-1.5 rounded-[6px] border transition-colors cursor-pointer ${
               leftOpen
-                ? 'border-[#292929] bg-[#222222] text-[#F4F4F5]'
-                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
+                ? 'border-[#303036] bg-[#1C1C20] text-[#F4F4F5]'
+                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1C1C20]'
             }`}
           >
-            <PanelLeft className="w-[18px] h-[18px]" />
+            <PanelLeft className="w-4 h-4" />
           </button>
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-md bg-[#222222] border border-[#292929] text-[#A1A1AA] shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-[6px] bg-[#1C1C20] border border-[#303036] text-[#F04B5B] shrink-0">
               04
             </span>
-            <h1 className="text-[15px] font-semibold text-[#F4F4F5] truncate">Image</h1>
-            <span className="text-[#323232]">/</span>
+            <h1 className="text-[20px] leading-tight font-semibold tracking-tight text-[#F4F4F5] truncate">
+              Image Studio — Keyframes
+            </h1>
+            <span className="text-[#303036]">/</span>
             <span className="text-[12px] text-[#A1A1AA] truncate max-w-[180px]">
               {project.title}
             </span>
@@ -659,14 +662,16 @@ export function ImageStudioPage() {
             </span>
           )}
           <button
+            type="button"
             onClick={() => void handleBatchRenderMissing()}
             disabled={batchBusy || generating}
-            className="h-8 px-3 rounded-lg border border-[#292929] bg-[#222222] hover:bg-[#292929] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+            className="h-8 px-3 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
           >
             {batchBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 text-[#F04B5B]" />}
             <span>{batchBusy ? 'Batching...' : 'Batch Missing'}</span>
           </button>
           <button
+            type="button"
             onClick={() => {
               const report = evaluateStageValidation(project, 'images');
               if (report.signal === 'RED') {
@@ -681,21 +686,22 @@ export function ImageStudioPage() {
                   : 'Approved keyframes unlocked in Video & Sound'
               );
             }}
-            className="h-8 px-3.5 rounded-lg bg-[#F04B5B] hover:bg-[#DC2626] text-[12px] font-medium text-white inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-3.5 rounded-[6px] bg-[#F04B5B] hover:bg-[#E63850] text-[12px] font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
           >
             <span>Approve &amp; Open Video</span>
             <ArrowRight className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={() => setRightOpen((v) => !v)}
             title="Toggle Generation Panel"
-            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+            className={`p-1.5 rounded-[6px] border transition-colors cursor-pointer ${
               rightOpen
-                ? 'border-[#292929] bg-[#222222] text-[#F4F4F5]'
-                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
+                ? 'border-[#303036] bg-[#1C1C20] text-[#F4F4F5]'
+                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1C1C20]'
             }`}
           >
-            <PanelRight className="w-[18px] h-[18px]" />
+            <PanelRight className="w-4 h-4" />
           </button>
         </div>
       </header>
@@ -2008,7 +2014,7 @@ export function ImageStudioPage() {
       </div>
 
       {/* CONTEXTUAL FOOTER: Live Queue Bar (Spec 8.5) */}
-      <footer className="h-11 shrink-0 border-t border-[#292929] bg-[#1C1C1C] px-4 flex items-center justify-between gap-3">
+      <footer className="h-10 shrink-0 border-t border-[#303036] bg-[#101012] px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 text-[11px] font-mono">
           <span className="text-[#A1A1AA]">Queue:</span>
           <span className="text-[#A1A1AA]">Waiting {queueStats.waiting}</span>
@@ -2022,8 +2028,9 @@ export function ImageStudioPage() {
         <div className="flex items-center gap-2">
           {(queueStats.completed > 0 || queueStats.failed > 0) && (
             <button
+              type="button"
               onClick={clearCompletedTasks}
-              className="h-7 px-2.5 rounded bg-[#222222] hover:bg-[#292929] border border-[#292929] text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] inline-flex items-center gap-1"
+              className="h-7 px-2.5 rounded-[6px] bg-[#1C1C20] hover:bg-[#25252B] border border-[#303036] text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] inline-flex items-center gap-1"
             >
               <Trash2 className="w-3 h-3" />
               Clear Finished

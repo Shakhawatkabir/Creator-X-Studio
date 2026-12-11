@@ -175,16 +175,17 @@ export function ProductionBlueprintWorkspace({
 
   if (!bp) {
     return (
-      <div className="p-8 rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] text-center space-y-3">
+      <div className="p-8 rounded-[8px] bg-[#151518] border border-dashed border-[#303036] text-center space-y-3">
         <Layers className="w-7 h-7 text-[#F04B5B] mx-auto" />
         <h3 className="text-[14px] font-semibold text-[#F4F4F5]">No Production Blueprint Yet</h3>
         <p className="text-[12px] text-[#A1A1AA] max-w-md mx-auto">
           Write your idea in any language first, optionally refine it, and generate your structured Scene, Shot, Camera &amp; Cast blueprint.
         </p>
         <button
+          type="button"
           onClick={() => void onBuildBlueprint()}
           disabled={buildingPipeline}
-          className="h-9 px-4 rounded-full bg-[#F04B5B] hover:bg-[#DC2626] text-[12px] font-medium text-white inline-flex items-center gap-2 cursor-pointer"
+          className="h-9 px-4 rounded-[6px] bg-[#F04B5B] hover:bg-[#E63850] text-[12px] font-semibold text-white inline-flex items-center gap-2 cursor-pointer"
         >
           {buildingPipeline ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
           <span>Generate Complete Blueprint</span>
@@ -202,7 +203,7 @@ export function ProductionBlueprintWorkspace({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[224px_1fr] gap-4 min-h-0">
       {/* Left 12-Section Navigator */}
-      <div className="rounded-xl bg-[#171717]/90 border border-white/[0.08] p-2 space-y-1 self-start">
+      <div className="rounded-[8px] bg-[#151518] border border-[#303036] p-2 space-y-1 self-start">
         <div className="px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
           Blueprint v{bp.version} Sections
         </div>
@@ -236,7 +237,7 @@ export function ProductionBlueprintWorkspace({
       </div>
 
       {/* Main Editable Blueprint Section Canvas */}
-      <div className="rounded-2xl bg-[#171717]/90 backdrop-blur-xl border border-white/[0.08] p-4 space-y-4">
+      <div className="rounded-[8px] bg-[#151518] border border-[#303036] p-4 space-y-4">
         {/* Section Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
           <div>

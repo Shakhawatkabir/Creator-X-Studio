@@ -304,12 +304,13 @@ export function BottomDock({
   };
 
   return (
-    <footer className="shrink-0 z-20 select-none border-t border-white/[0.08] lg-glass-soft">
+    <footer className="shrink-0 z-20 select-none border-t border-[#303036] bg-[#09090B]">
       <div className="w-full h-[42px] px-3 flex items-center justify-between gap-2">
         {/* Far Left: Compact Studio Emblem + Brand */}
         <button
+          type="button"
           onClick={onOpenProjects}
-          className="hidden xl:inline-flex items-center gap-2 px-2 py-1 rounded-md hover:bg-white/[0.07] text-zinc-200 hover:text-white transition-all cursor-pointer shrink-0"
+          className="hidden xl:inline-flex items-center gap-2 px-2 py-1 rounded-[6px] hover:bg-[#1C1C20] text-[#F4F4F5] transition-colors cursor-pointer shrink-0"
           title="Creator X Studio — Switch or Manage Projects"
         >
           <BrandWordmark
@@ -336,6 +337,7 @@ export function BottomDock({
             return (
               <button
                 key={page.id}
+                type="button"
                 role="tab"
                 aria-selected={isActive}
                 aria-label={`${page.label} — ${traffic.statusLabel}: ${traffic.reason}`}
@@ -354,58 +356,52 @@ export function BottomDock({
                 title={`${page.step}. ${page.fullTitle} (Alt+${page.step}) · [${traffic.statusLabel}] ${traffic.reason}${
                   count ? ` — ${count.tooltip}` : ''
                 }`}
-                className={`relative h-full min-w-[52px] sm:min-w-[60px] px-1.5 rounded-t-md flex flex-col items-center justify-center gap-0.5 transition-all focus:outline-none focus-visible:ring-1 focus-visible:ring-[#EF4444]/60 shrink-0 cursor-pointer ${
+                className={`relative h-full min-w-[54px] sm:min-w-[64px] px-2 rounded-t-[6px] flex flex-col items-center justify-center gap-0.5 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F04B5B] shrink-0 cursor-pointer ${
                   isActive
-                    ? 'bg-[#09090B]/95 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.10)]'
-                    : 'text-zinc-400 hover:text-white hover:bg-white/[0.06]'
+                    ? 'bg-[#151518] text-[#F4F4F5]'
+                    : 'text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#151518]/60'
                 }`}
               >
                 {/* Compact 3-Light Traffic Signal Capsule */}
                 <span
                   aria-hidden="true"
-                  className="absolute top-1 right-1.5 flex flex-col items-center gap-[1.5px] px-[2px] py-[2px] rounded-full bg-[#09090B]/95 border border-white/[0.12]"
+                  className="absolute top-1 right-1.5 flex flex-col items-center gap-[1.5px] px-[2px] py-[2px] rounded-full bg-[#101012] border border-[#303036]"
                 >
                   <span
-                    className={`w-[3.5px] h-[3.5px] rounded-full transition-all ${
-                      isRed
-                        ? 'bg-[#EF4444] shadow-[0_0_5px_rgba(239,68,68,0.95)]'
-                        : 'bg-[#EF4444]/20'
+                    className={`w-[3.5px] h-[3.5px] rounded-full ${
+                      isRed ? 'bg-[#EF4444]' : 'bg-[#EF4444]/20'
                     }`}
                   />
                   <span
-                    className={`w-[3.5px] h-[3.5px] rounded-full transition-all ${
-                      isYellow
-                        ? 'bg-[#F59E0B] shadow-[0_0_5px_rgba(245,158,11,0.95)]'
-                        : 'bg-[#F59E0B]/20'
+                    className={`w-[3.5px] h-[3.5px] rounded-full ${
+                      isYellow ? 'bg-[#F59E0B]' : 'bg-[#F59E0B]/20'
                     }`}
                   />
                   <span
-                    className={`w-[3.5px] h-[3.5px] rounded-full transition-all ${
-                      isGreen
-                        ? 'bg-[#22C55E] shadow-[0_0_5px_rgba(34,197,94,0.95)]'
-                        : 'bg-[#22C55E]/20'
+                    className={`w-[3.5px] h-[3.5px] rounded-full ${
+                      isGreen ? 'bg-[#22C55E]' : 'bg-[#22C55E]/20'
                     }`}
                   />
                 </span>
 
                 <div className="relative flex items-center justify-center">
                   <Icon
-                    className={`w-[15px] h-[15px] transition-transform ${
-                      isActive ? 'text-[#F04B5B] scale-105' : 'text-zinc-300'
+                    className={`w-[15px] h-[15px] transition-colors ${
+                      isActive ? 'text-[#F04B5B]' : 'text-[#A1A1AA]'
                     }`}
                   />
                 </div>
                 <div className="flex items-center justify-center leading-none">
                   <span
                     className={`text-[10px] font-medium tracking-wide whitespace-nowrap ${
-                      isActive ? 'text-white font-semibold' : 'text-zinc-300'
+                      isActive ? 'text-[#F4F4F5] font-semibold' : 'text-[#A1A1AA]'
                     }`}
                   >
                     {page.label}
                   </span>
                 </div>
                 {isActive && (
-                  <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#EF4444] shadow-[0_0_8px_rgba(239,68,68,0.85)]" />
+                  <span className="absolute bottom-0 left-1 right-1 h-[2px] bg-[#F04B5B]" />
                 )}
               </button>
             );
@@ -415,21 +411,23 @@ export function BottomDock({
         {/* Far Right: AI Panel, Agents, Command Palette, Local Bridge, Import/Export, Home & Studio Settings */}
         <div className="flex items-center gap-1 shrink-0">
           <button
+            type="button"
             onClick={onToggleAiChat}
-            className={`px-2 h-7 rounded-md text-[10.5px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer ${
+            className={`px-2.5 h-7 rounded-[6px] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
               aiChatOpen
-                ? 'bg-gradient-to-b from-[#F04B5B] to-[#DC2626] text-white border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]'
-                : 'lg-glass-soft text-white/90 hover:text-white'
+                ? 'bg-[#F04B5B] hover:bg-[#E63850] text-white border border-[#E63850]'
+                : 'bg-[#1C1C20] hover:bg-[#25252B] text-[#F4F4F5] border border-[#303036]'
             }`}
             title="Toggle AI Director Panel (Ctrl+J)"
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#FCA5A5]" />
+            <Sparkles className={`w-3.5 h-3.5 ${aiChatOpen ? 'text-white' : 'text-[#F04B5B]'}`} />
             <span className="hidden xl:inline font-semibold">AI Panel</span>
           </button>
 
           <button
+            type="button"
             onClick={() => setWorkforceOpen(true)}
-            className="h-7 px-2 rounded-md bg-[#F04B5B]/15 hover:bg-[#F04B5B]/25 border border-[#F04B5B]/45 text-white text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0"
+            className="h-7 px-2 rounded-[6px] bg-[#1C1C20] hover:bg-[#25252B] border border-[#303036] hover:border-[#F04B5B] text-[#F4F4F5] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0"
             title="Open Agent Control Center — AI Production Workforce OS"
           >
             <Bot className="w-3.5 h-3.5 text-[#F04B5B]" />
@@ -442,11 +440,12 @@ export function BottomDock({
           </button>
 
           <button
+            type="button"
             onClick={onOpenCommand}
-            className="hidden 2xl:inline-flex items-center gap-1 h-7 px-2 rounded-md lg-glass-soft text-[10.5px] text-white/80 hover:text-white cursor-pointer"
+            className="hidden 2xl:inline-flex items-center gap-1 h-7 px-2 rounded-[6px] bg-[#1C1C20] hover:bg-[#25252B] border border-[#303036] text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
             title="Command Palette (Ctrl+K)"
           >
-            <Command className="w-3.5 h-3.5 text-white/70" />
+            <Command className="w-3.5 h-3.5" />
             <span>⌘K</span>
           </button>
 

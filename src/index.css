@@ -18,10 +18,12 @@
   }
 
   body {
-    background-color: var(--lg-bg-void);
-    color: var(--lg-text-primary);
-    font-family: "Inter", "SF Pro Display", "Segoe UI", -apple-system, BlinkMacSystemFont,
+    background-color: var(--cx-bg-primary);
+    color: var(--cx-text-primary);
+    font-family: "Inter", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI",
       system-ui, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -42,28 +44,25 @@
   input[type="checkbox"].resolve-check {
     -webkit-appearance: none;
     appearance: none;
-    width: 17px;
-    height: 17px;
+    width: 16px;
+    height: 16px;
     border-radius: 4px;
-    background-color: rgba(30, 30, 34, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.20);
+    background-color: #1c1c20;
+    border: 1px solid #303036;
     display: inline-grid;
     place-content: center;
     cursor: pointer;
     flex-shrink: 0;
-    transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease,
-      transform 200ms var(--lg-spring-pop);
+    transition: border-color 140ms ease, background-color 140ms ease;
   }
 
   input[type="checkbox"].resolve-check:hover {
-    border-color: rgba(255, 255, 255, 0.42);
-    transform: scale(1.06);
+    border-color: #52525b;
   }
 
   input[type="checkbox"].resolve-check:checked {
-    background: linear-gradient(180deg, #f04b5b 0%, #dc2626 100%);
-    border-color: rgba(255, 200, 205, 0.8);
-    box-shadow: 0 0 12px rgba(239, 68, 68, 0.45);
+    background-color: #f04b5b;
+    border-color: #f04b5b;
   }
 
   input[type="checkbox"].resolve-check:checked::before {
@@ -77,46 +76,39 @@
 
 /* ── Studio Cards, Tabs & Animations ─────────────────────────────────────── */
 .cx-card-hover {
-  transition:
-    transform 240ms var(--lg-spring-pop),
-    border-color 180ms ease,
-    box-shadow 220ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
 
 .cx-card-hover:hover {
-  transform: translateY(-2px);
-  border-color: rgba(255, 255, 255, 0.22);
-  box-shadow:
-    0 24px 52px -22px rgba(0, 0, 0, 0.92),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  border-color: #46464f;
+  background-color: #1c1c20;
 }
 
 .cx-tab {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  height: 32px;
-  padding: 0 0.85rem;
-  border-radius: 7px;
+  height: 30px;
+  padding: 0 0.75rem;
+  border-radius: 6px;
   font-size: 12px;
   font-weight: 500;
   color: #a1a1aa;
   border: 1px solid transparent;
-  transition: all 200ms var(--lg-spring-pop);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .cx-tab:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.08);
+  color: #f4f4f5;
+  background: #1c1c20;
 }
 
 .cx-tab-active {
-  color: #ffffff;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.07) 100%);
-  border-color: rgba(255, 255, 255, 0.22);
-  box-shadow: var(--lg-shadow-bubble);
+  color: #f4f4f5;
+  background: #1c1c20;
+  border-color: #f04b5b;
 }
 
 .cx-chip {
@@ -218,7 +210,7 @@ select option {
   background: linear-gradient(180deg, #1b1c20 0%, #202126 100%) !important;
 }
 
-/* ── Global DaVinci Neutral Graphite + Frosted Glass Utility Remap ───────── */
+/* ── Global Neutral Charcoal Palette Remap (Strict Section 2 Tokens) ────── */
 @layer utilities {
   .bg-\[\#05070F\],
   .bg-\[\#070B18\],
@@ -229,8 +221,9 @@ select option {
   .bg-\[\#0A0D15\],
   .bg-\[\#0A1124\],
   .bg-\[\#0B0E15\],
-  .bg-\[\#0B1226\] {
-    background-color: rgba(17, 17, 19, 0.88);
+  .bg-\[\#0B1226\],
+  .bg-\[\#121212\] {
+    background-color: #09090b;
   }
 
   .bg-\[\#0D1019\],
@@ -247,9 +240,9 @@ select option {
   .bg-\[\#101622\],
   .bg-\[\#111317\],
   .bg-\[\#111623\],
-  .bg-\[\#111724\] {
-    background-color: rgba(24, 24, 27, 0.84);
-    backdrop-filter: blur(14px) saturate(130%);
+  .bg-\[\#111724\],
+  .bg-\[\#171717\] {
+    background-color: #101012;
   }
 
   .bg-\[\#121724\],
@@ -264,9 +257,9 @@ select option {
   .bg-\[\#15171C\],
   .bg-\[\#161D2D\],
   .bg-\[\#161D2E\],
-  .bg-\[\#171E2F\] {
-    background-color: rgba(31, 31, 35, 0.80);
-    backdrop-filter: blur(18px) saturate(135%);
+  .bg-\[\#171E2F\],
+  .bg-\[\#1C1C1C\] {
+    background-color: #151518;
   }
 
   .bg-\[\#182031\],
@@ -286,9 +279,9 @@ select option {
   .bg-\[\#222C45\],
   .bg-\[\#223052\],
   .bg-\[\#283552\],
+  .bg-\[\#292929\],
   .bg-\[\#2B3A60\] {
-    background-color: rgba(39, 39, 44, 0.78);
-    backdrop-filter: blur(16px) saturate(135%);
+    background-color: #1c1c20;
   }
 
   .border-\[\#1B2544\],
@@ -314,31 +307,31 @@ select option {
   .border-\[\#26324E\],
   .border-\[\#263252\],
   .border-\[\#283552\],
+  .border-\[\#292929\],
   .border-\[\#293552\],
   .border-\[\#2B3A60\],
   .border-\[\#2C3958\],
   .border-\[\#2C3959\] {
-    border-color: rgba(255, 255, 255, 0.10);
+    border-color: #303036;
   }
 
   .bg-\[\#4F8CFF\],
   .bg-\[\#3B76E8\],
   .bg-\[\#0A84FF\],
   .bg-\[\#3B82F6\] {
-    background-image: linear-gradient(180deg, #f04b5b 0%, #dc2626 100%);
     background-color: #f04b5b;
   }
 
   .text-\[\#4F8CFF\],
   .text-\[\#7FB2FF\],
   .text-\[\#3B82F6\] {
-    color: #f87171;
+    color: #f04b5b;
   }
 
   .border-\[\#4F8CFF\],
   .border-\[\#3B82F6\],
   .border-\[\#0A84FF\] {
-    border-color: rgba(239, 68, 68, 0.58);
+    border-color: #f04b5b;
   }
 }
 

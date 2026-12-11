@@ -153,20 +153,20 @@ export function StudioButton({
 }) {
   const sizeCls =
     size === 'xs'
-      ? 'h-6 px-2 text-[10.5px] rounded'
+      ? 'h-7 px-2.5 text-[11px] rounded-[6px]'
       : size === 'md'
-        ? 'h-8 px-3.5 text-[12px] rounded-lg'
-        : 'h-7 px-2.5 text-[11px] rounded-md';
+        ? 'h-9 px-4 text-[13px] rounded-[8px]'
+        : 'h-8 px-3 text-[12px] rounded-[6px]';
   const variantCls =
     variant === 'primary'
-      ? 'bg-[#F04B5B] hover:bg-[#DC2626] text-white border border-white/20 font-semibold'
+      ? 'bg-[#F04B5B] hover:bg-[#E63850] text-white border border-[#E63850] font-semibold'
       : variant === 'danger'
-        ? 'bg-rose-600/20 hover:bg-rose-600/35 text-rose-200 border border-rose-500/45 font-medium'
+        ? 'bg-[#EF4444]/15 hover:bg-[#EF4444]/25 text-[#FCA5A5] border border-[#EF4444]/45 font-medium'
         : variant === 'success'
-          ? 'bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-200 border border-emerald-500/45 font-medium'
+          ? 'bg-[#22C55E]/15 hover:bg-[#22C55E]/25 text-[#4ADE80] border border-[#22C55E]/45 font-medium'
           : variant === 'ghost'
-            ? 'bg-transparent hover:bg-white/[0.07] text-zinc-300 hover:text-white border border-transparent'
-            : 'bg-white/[0.05] hover:bg-white/[0.1] text-zinc-200 hover:text-white border border-white/[0.1]';
+            ? 'bg-transparent hover:bg-[#1C1C20] text-[#A1A1AA] hover:text-[#F4F4F5] border border-transparent'
+            : 'bg-[#1C1C20] hover:bg-[#25252B] text-[#F4F4F5] border border-[#303036]';
 
   return (
     <button
@@ -185,7 +185,7 @@ export function StudioInput({
 }: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
-      className={`studio-input h-8 px-2.5 text-[11.5px] text-zinc-100 placeholder:text-zinc-500 ${className}`}
+      className={`studio-input h-8 px-2.5 text-[13px] text-[#F4F4F5] placeholder:text-[#71717A] ${className}`}
       {...rest}
     />
   );
@@ -197,7 +197,7 @@ export function StudioTextarea({
 }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
     <textarea
-      className={`studio-input p-2.5 text-[11.5px] text-zinc-100 placeholder:text-zinc-500 ${className}`}
+      className={`studio-input p-2.5 text-[13px] text-[#F4F4F5] placeholder:text-[#71717A] ${className}`}
       {...rest}
     />
   );
@@ -212,7 +212,7 @@ export function StudioPanel({
 }) {
   return (
     <div
-      className={`bg-[#111115] border border-white/[0.08] rounded-lg overflow-hidden ${className}`}
+      className={`bg-[#151518] border border-[#303036] rounded-[8px] overflow-hidden ${className}`}
     >
       {children}
     </div>
@@ -232,15 +232,141 @@ export function StudioPanelHeader({
 }) {
   return (
     <div
-      className={`px-3 py-2 border-b border-white/[0.06] bg-[#16161B] flex items-center justify-between gap-2 ${className}`}
+      className={`px-3 py-2 border-b border-[#303036] bg-[#151518] flex items-center justify-between gap-2 ${className}`}
     >
       <div className="min-w-0">
-        <div className="text-[11.5px] font-semibold text-zinc-100 truncate">{title}</div>
-        {subtitle && <div className="text-[10px] text-zinc-400 truncate">{subtitle}</div>}
+        <div className="text-[13px] font-semibold text-[#F4F4F5] truncate">{title}</div>
+        {subtitle && <div className="text-[11px] text-[#A1A1AA] truncate">{subtitle}</div>}
       </div>
       {actions && <div className="flex items-center gap-1.5 shrink-0">{actions}</div>}
     </div>
   );
+}
+
+export function StudioPageHeader({
+  title,
+  subtitle,
+  contextBadge,
+  actions,
+  className = '',
+}: {
+  title: string;
+  subtitle?: string;
+  contextBadge?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <header
+      className={`px-4 py-2.5 bg-[#101012] border-b border-[#303036] flex flex-wrap items-center justify-between gap-3 shrink-0 ${className}`}
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-[20px] leading-tight font-semibold tracking-tight text-[#F4F4F5] truncate">
+              {title}
+            </h1>
+            {contextBadge}
+          </div>
+          {subtitle && (
+            <p className="text-[12px] text-[#A1A1AA] mt-0.5 truncate">{subtitle}</p>
+          )}
+        </div>
+      </div>
+      {actions && <div className="flex items-center flex-wrap gap-2 shrink-0">{actions}</div>}
+    </header>
+  );
+}
+
+export function StudioSectionHeader({
+  title,
+  count,
+  actions,
+  className = '',
+}: {
+  title: string;
+  count?: number | string;
+  actions?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`flex items-center justify-between gap-2 ${className}`}>
+      <div className="flex items-center gap-2 min-w-0">
+        <h2 className="text-[15px] font-semibold text-[#F4F4F5] truncate">{title}</h2>
+        {count !== undefined && (
+          <span className="px-1.5 py-0.5 rounded bg-[#1C1C20] border border-[#303036] text-[11px] font-mono text-[#A1A1AA]">
+            {count}
+          </span>
+        )}
+      </div>
+      {actions && <div className="flex items-center gap-1.5 shrink-0">{actions}</div>}
+    </div>
+  );
+}
+
+export function StudioEmptyState({
+  icon,
+  title,
+  description,
+  actionLabel,
+  onAction,
+  className = '',
+}: {
+  icon?: ReactNode;
+  title: string;
+  description: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`p-6 rounded-[8px] bg-[#151518] border border-dashed border-[#303036] flex flex-col items-center justify-center text-center gap-2 ${className}`}
+    >
+      {icon && (
+        <div className="w-9 h-9 rounded-[8px] bg-[#1C1C20] border border-[#303036] flex items-center justify-center text-[#A1A1AA]">
+          {icon}
+        </div>
+      )}
+      <div className="text-[13px] font-semibold text-[#F4F4F5]">{title}</div>
+      <p className="text-[12px] text-[#71717A] max-w-md">{description}</p>
+      {actionLabel && onAction && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="mt-1 h-8 px-3.5 rounded-[6px] bg-[#F04B5B] hover:bg-[#E63850] text-white text-[12px] font-semibold cursor-pointer transition-colors"
+        >
+          {actionLabel}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function StudioCard({
+  selected = false,
+  onClick,
+  children,
+  className = '',
+}: {
+  selected?: boolean;
+  onClick?: () => void;
+  children: ReactNode;
+  className?: string;
+}) {
+  const baseCls = `rounded-[8px] border transition-colors ${
+    selected
+      ? 'bg-[#1C1C20] border-[#F04B5B]'
+      : 'bg-[#151518] border-[#303036] hover:border-[#3F3F46]'
+  } ${className}`;
+  if (onClick) {
+    return (
+      <div role="button" tabIndex={0} onClick={onClick} onKeyDown={(e) => e.key === 'Enter' && onClick()} className={`${baseCls} cursor-pointer`}>
+        {children}
+      </div>
+    );
+  }
+  return <div className={baseCls}>{children}</div>;
 }
 
 export interface StudioTabItem<T extends string = string> {
@@ -398,22 +524,22 @@ export function StudioModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${maxWidthClass} bg-[#141418] border border-white/[0.14] rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]`}
+        className={`w-full ${maxWidthClass} bg-[#151518] border border-[#303036] rounded-[10px] shadow-2xl overflow-hidden flex flex-col max-h-[88vh]`}
       >
-        <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
-          <div className="text-[13px] font-semibold text-white truncate">{title}</div>
+        <div className="px-4 py-3 border-b border-[#303036] flex items-center justify-between gap-2 shrink-0">
+          <div className="text-[13px] font-semibold text-[#F4F4F5] truncate">{title}</div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="w-7 h-7 rounded-md bg-white/[0.05] hover:bg-white/[0.12] flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
+            className="w-7 h-7 rounded-[6px] bg-[#1C1C20] hover:bg-[#25252B] border border-[#303036] flex items-center justify-center text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
         <div className="flex-1 overflow-y-auto p-4">{children}</div>
         {footer && (
-          <div className="px-4 py-2.5 border-t border-white/[0.08] bg-[#101014] flex items-center justify-end gap-2 shrink-0">
+          <div className="px-4 py-2.5 border-t border-[#303036] bg-[#101012] flex items-center justify-end gap-2 shrink-0">
             {footer}
           </div>
         )}
@@ -506,7 +632,7 @@ export function StudioContextMenu({
     <div
       style={{ left: `${left}px`, top: `${top}px` }}
       onPointerDown={(e) => e.stopPropagation()}
-      className="fixed z-[130] w-52 rounded-lg bg-[#16161B] border border-white/[0.15] shadow-2xl py-1 text-[11px] text-zinc-200 select-none"
+      className="fixed z-[130] w-52 rounded-[8px] bg-[#1C1C20] border border-[#303036] shadow-2xl py-1 text-[11.5px] text-[#F4F4F5] select-none"
     >
       {items.map((item) => (
         <div key={item.id}>

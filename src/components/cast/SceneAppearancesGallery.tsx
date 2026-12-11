@@ -168,7 +168,7 @@ export function SceneAppearancesGallery({
   return (
     <div className="max-w-5xl mx-auto space-y-4">
       {/* Toolbar */}
-      <div className="p-3.5 rounded-xl bg-[#171717]/90 backdrop-blur-xl border border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+      <div className="p-3.5 rounded-[8px] bg-[#151518] border border-[#303036] flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-[13px] font-semibold text-[#F4F4F5] flex items-center gap-2">
             <Shirt className="w-4 h-4 text-[#FCA5A5]" />

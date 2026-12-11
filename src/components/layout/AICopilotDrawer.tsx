@@ -9,6 +9,7 @@ import {
   ListTodo,
   Loader2,
   MessageSquare,
+  Paperclip,
   Pause,
   Play,
   Power,
@@ -118,10 +119,10 @@ export function AICopilotDrawer({
   return (
     <aside
       style={{ width: `${width}px` }}
-      className="shrink-0 bg-[#111115] border-l border-white/[0.06] flex flex-col h-full min-h-0 overflow-hidden z-20 min-w-[260px] max-w-[420px]"
+      className="shrink-0 bg-[#101012] border-l border-[#303036] flex flex-col h-full min-h-0 overflow-hidden z-20 min-w-[290px] max-w-[440px]"
     >
       {/* Header */}
-      <div className="px-3 py-2.5 border-b border-white/[0.06] flex items-center justify-between gap-2 shrink-0">
+      <div className="px-3 py-2.5 bg-[#151518] border-b border-[#303036] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-7 h-7 rounded-lg bg-[#F04B5B]/15 border border-[#F04B5B]/35 flex items-center justify-center shrink-0">
             <Sparkles className="w-3.5 h-3.5 text-[#F04B5B]" />
@@ -558,7 +559,7 @@ export function AICopilotDrawer({
       )}
 
       {/* Click-First Dropdown + Quick Chips + Input (always accessible at bottom of Agent Panel) */}
-      <div className="p-3 border-t border-white/[0.08] bg-black/45 backdrop-blur-xl space-y-2.5 shrink-0">
+      <div className="p-3 border-t border-[#303036] bg-[#151518] space-y-2.5 shrink-0">
         <select
           aria-label="Run Quick AI Action from Drawer"
           value=""
@@ -566,9 +567,9 @@ export function AICopilotDrawer({
           onChange={(e) => {
             if (e.target.value) void handleSend(e.target.value);
           }}
-          className="w-full h-9 px-2.5 rounded-lg bg-white/[0.08] border border-white/15 text-xs text-zinc-100 focus:outline-none focus:border-[#F04B5B] cursor-pointer"
+          className="w-full h-8 px-2.5 rounded-[6px] studio-input text-xs text-[#F4F4F5] cursor-pointer"
         >
-          <option value="">⚡ Select Task for AI to Execute Now...</option>
+          <option value="">Select Quick AI Action...</option>
           {AI_CONTROL_GROUPS.map((grp) => (
             <optgroup key={grp.group} label={grp.group}>
               {grp.options.map((opt) => (
@@ -587,30 +588,45 @@ export function AICopilotDrawer({
               key={chip}
               onClick={() => void handleSend(chip)}
               disabled={isBusy}
-              className="btn-studio btn-secondary px-2.5 py-1.5 text-[11px]"
+              className="btn-studio btn-secondary px-2 py-1 text-[11px]"
             >
-              <Wand2 className="w-3.5 h-3.5 text-[#F04B5B]" />
+              <Wand2 className="w-3 h-3 text-[#F04B5B]" />
               {chip}
             </button>
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              const tag = activeScene
+                ? `[Ref: SCN-${String(activeScene.order).padStart(2, '0')} "${activeScene.title}"] `
+                : activeChar
+                  ? `[Ref: Cast "${activeChar.name}"] `
+                  : `[Ref: "${project.title}"] `;
+              setInput((prev) => (prev.includes(tag.trim()) ? prev : `${tag}${prev}`));
+            }}
+            title="Attach active Scene / Cast context to message"
+            className="w-8 h-8 rounded-[6px] bg-[#1C1C20] hover:bg-[#25252B] border border-[#303036] flex items-center justify-center text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer shrink-0"
+          >
+            <Paperclip className="w-3.5 h-3.5" />
+          </button>
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void handleSend()}
             placeholder={`Ask ${agentTitle}...`}
-            className="flex-1 h-9 studio-input rounded-lg px-3 text-xs text-zinc-100"
+            className="flex-1 h-8 studio-input rounded-[6px] px-2.5 text-xs text-[#F4F4F5]"
           />
           <button
             type="button"
             onClick={() => void handleSend()}
             disabled={isBusy || !input.trim()}
-            className="lg-circle-btn w-9 h-9 !bg-gradient-to-b from-[#F04B5B] to-[#DC2626] !border-white/25 text-white disabled:opacity-35 cursor-pointer shrink-0"
-            title="Send"
+            className="w-8 h-8 rounded-[6px] bg-[#F04B5B] hover:bg-[#E63850] border border-[#E63850] flex items-center justify-center text-white disabled:opacity-35 cursor-pointer shrink-0"
+            title="Send message"
           >
-            <Send className="w-4 h-4" />
+            <Send className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>

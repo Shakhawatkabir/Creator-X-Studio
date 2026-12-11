@@ -701,26 +701,29 @@ export function CharacterPage() {
 
   return (
     <div className="flex flex-col h-full w-full bg-transparent text-[#F4F4F5] overflow-hidden select-none">
-      {/* SUB-HEADER (Responsive Wrap, Larger Icons, Crisp Corners) */}
-      <header className="min-h-[50px] py-1.5 shrink-0 border-b border-white/[0.06] bg-[#121212]/40 backdrop-blur-2xl px-4 flex flex-wrap items-center justify-between gap-2.5">
+      {/* STUDIO HEADER — Matte Charcoal + Restrained Crimson */}
+      <header className="min-h-[52px] py-2 shrink-0 border-b border-[#303036] bg-[#101012] px-4 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <button
+            type="button"
             onClick={() => setLeftOpen((v) => !v)}
             title="Toggle Character Library"
-            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+            className={`p-1.5 rounded-[6px] border transition-colors cursor-pointer ${
               leftOpen
-                ? 'border-[#292929] bg-[#222222] text-[#F4F4F5]'
-                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5]'
+                ? 'border-[#303036] bg-[#1C1C20] text-[#F4F4F5]'
+                : 'border-transparent text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1C1C20]'
             }`}
           >
-            <PanelLeft className="w-[18px] h-[18px]" />
+            <PanelLeft className="w-4 h-4" />
           </button>
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-md bg-[#F04B5B]/15 border border-[#F04B5B]/35 text-[#FCA5A5] shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded-[6px] bg-[#1C1C20] border border-[#303036] text-[#F04B5B] shrink-0">
               02
             </span>
-            <h1 className="text-[15px] font-semibold cx-hero-title truncate">Cast Studio</h1>
-            <span className="text-white/25">/</span>
+            <h1 className="text-[20px] leading-tight font-semibold tracking-tight text-[#F4F4F5] truncate">
+              Cast Studio — Character Bible
+            </h1>
+            <span className="text-[#303036]">/</span>
             <span className="text-[12px] text-[#A1A1AA] truncate max-w-[180px]">
               {project.title}
             </span>
@@ -755,8 +758,9 @@ export function CharacterPage() {
             </span>
           )}
           <button
+            type="button"
             onClick={() => exportCharacterBibleJson(project)}
-            className="h-8 px-3 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/[0.1] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-3 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[12px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-4 h-4 text-[#A1A1AA]" />
             <span>Bible JSON</span>
@@ -829,7 +833,7 @@ export function CharacterPage() {
           <>
             <aside
               style={{ width: leftWidth }}
-              className="shrink-0 bg-[#1C1C1C]/55 border-r border-white/[0.06] backdrop-blur-xl flex flex-col min-h-0 overflow-hidden"
+              className="shrink-0 bg-[#151518] border-r border-[#303036] flex flex-col min-h-0 overflow-hidden"
             >
               <div className="p-3 border-b border-[#292929] space-y-2">
                 <div className="relative">
@@ -943,10 +947,10 @@ export function CharacterPage() {
         )}
 
         {/* CENTER CHARACTER STUDIO + STAGE 02 CAST/APPEARANCE/OUTFIT/ENV TABS */}
-        <main className="flex-1 overflow-y-auto p-5 bg-[#121212] min-w-0">
+        <main className="flex-1 overflow-y-auto p-5 bg-[#101012] min-w-0">
           {/* Requirements Bar from Stage 01 Idea + Segmented Tabs */}
-          <div className="max-w-5xl mx-auto mb-5 rounded-2xl bg-[#171717]/88 backdrop-blur-xl border border-white/[0.08] p-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#121212] border border-white/10">
+          <div className="max-w-5xl mx-auto mb-5 rounded-[8px] bg-[#151518] border border-[#303036] p-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1 p-1 rounded-[6px] bg-[#09090B] border border-[#303036]">
               <button
                 onClick={() => setCastTab('cast')}
                 className={`h-7 px-3 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
@@ -1965,9 +1969,9 @@ export function CharacterPage() {
             />
             <aside
               style={{ width: rightWidth }}
-              className="shrink-0 bg-[#1C1C1C]/55 border-l border-white/[0.06] backdrop-blur-xl flex flex-col min-h-0 overflow-hidden"
+              className="shrink-0 bg-[#151518] border-l border-[#303036] flex flex-col min-h-0 overflow-hidden"
             >
-              <div className="h-10 shrink-0 px-3 border-b border-[#292929] flex items-center justify-between">
+              <div className="h-10 shrink-0 px-3 border-b border-[#303036] flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
                   Identity Inspector
                 </span>
@@ -2412,7 +2416,7 @@ export function CharacterPage() {
       </div>
 
       {/* CONTEXTUAL FOOTER */}
-      <footer className="h-11 shrink-0 border-t border-white/[0.08] bg-[#171717]/85 backdrop-blur-xl px-4 flex items-center justify-between gap-3">
+      <footer className="h-10 shrink-0 border-t border-[#303036] bg-[#101012] px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 text-[11px] text-[#A1A1AA]">
           <span>{project.characters.length} Cast Members</span>
           {selectedChar && (

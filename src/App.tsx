@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Download, Loader2, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, Bot, Download, Loader2, RefreshCw, X } from 'lucide-react';
 import { TopBar } from './components/layout/TopBar';
 import { BottomDock } from './components/layout/BottomDock';
 import { SettingsModal } from './components/layout/SettingsModal';
@@ -100,11 +100,11 @@ export function App() {
   const [aiChatOpen, setAiChatOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
   );
-  const [aiDrawerWidth, setAiDrawerWidth] = useState(300);
+  const [aiDrawerWidth, setAiDrawerWidth] = useState(332);
   const [vaultOpen, setVaultOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
-  const [vaultWidth, setVaultWidth] = useState(260);
+  const [vaultWidth, setVaultWidth] = useState(268);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const handleToggleAiPanel = () => {
@@ -125,8 +125,8 @@ export function App() {
   };
 
   const resetLayout = () => {
-    setAiDrawerWidth(300);
-    setVaultWidth(260);
+    setAiDrawerWidth(332);
+    setVaultWidth(268);
   };
 
   // Auto-collapse global drawers when crossing below narrow viewport breakpoints
@@ -516,38 +516,7 @@ export function App() {
         } ${uiPreferences.grayUiBackground ? 'cx-gray-ui' : ''}`}
         spellCheck={uiPreferences.autoSpellCheck}
       >
-        <div className="app-aurora" aria-hidden="true">
-          <span
-            className="orb"
-            style={{
-              width: 620,
-              height: 620,
-              left: '-8%',
-              top: '-18%',
-              background: 'radial-gradient(circle, rgba(255,255,255,0.08), transparent 68%)',
-            }}
-          />
-          <span
-            className="orb"
-            style={{
-              width: 520,
-              height: 520,
-              right: '-6%',
-              top: '-6%',
-              background: 'radial-gradient(circle, rgba(240,75,91,0.08), transparent 68%)',
-            }}
-          />
-          <span
-            className="orb"
-            style={{
-              width: 700,
-              height: 700,
-              left: '32%',
-              bottom: '-42%',
-              background: 'radial-gradient(circle, rgba(255,255,255,0.05), transparent 68%)',
-            }}
-          />
-        </div>
+        <div className="app-aurora" aria-hidden="true" />
 
         <div className="relative z-10 flex flex-col flex-1 min-h-0">
           <TopBar
@@ -575,20 +544,23 @@ export function App() {
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button
+                  type="button"
                   onClick={retrySaveProject}
-                  className="h-8 px-3 rounded-lg bg-[#292929] hover:bg-[#323232] border border-[#323232] text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-8 px-3 rounded-md bg-[#1C1C20] hover:bg-[#25252B] border border-[#303036] text-xs inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <RefreshCw className="w-4 h-4" />
                   Retry Save
                 </button>
                 <button
+                  type="button"
                   onClick={() => exportOrganizedProjectBundle(project)}
-                  className="h-8 px-3 rounded-lg bg-[#F04B5B] hover:bg-[#DC2626] text-xs font-medium text-white inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-8 px-3 rounded-md bg-[#F04B5B] hover:bg-[#E63850] text-xs font-medium text-white inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
                   Export Backup
                 </button>
                 <button
+                  type="button"
                   onClick={dismissSaveError}
                   aria-label="Dismiss storage error"
                   className="p-1.5 text-[#A1A1AA] hover:text-white cursor-pointer"
@@ -616,13 +588,13 @@ export function App() {
               <ResizeHandle
                 direction="horizontal"
                 onDelta={(dx) =>
-                  setVaultWidth((w) => Math.max(220, Math.min(360, w + dx)))
+                  setVaultWidth((w) => Math.max(240, Math.min(340, w + dx)))
                 }
-                onReset={() => setVaultWidth(260)}
+                onReset={() => setVaultWidth(268)}
               />
             )}
 
-            <main className="flex-1 min-w-0 min-h-0 overflow-hidden">
+            <main className="flex-1 min-w-0 min-h-0 overflow-hidden bg-[#101012]">
               <StudioErrorBoundary>
                 <Suspense
                   fallback={
@@ -637,14 +609,14 @@ export function App() {
               </StudioErrorBoundary>
             </main>
 
-            {aiChatOpen && (
+            {aiChatOpen ? (
               <>
                 <ResizeHandle
                   direction="horizontal"
                   onDelta={(dx) =>
-                    setAiDrawerWidth((w) => Math.max(260, Math.min(420, w - dx)))
+                    setAiDrawerWidth((w) => Math.max(290, Math.min(440, w - dx)))
                   }
-                  onReset={() => setAiDrawerWidth(300)}
+                  onReset={() => setAiDrawerWidth(332)}
                 />
                 <AICopilotDrawer
                   open={aiChatOpen}
@@ -652,6 +624,24 @@ export function App() {
                   onClose={() => setAiChatOpen(false)}
                 />
               </>
+            ) : (
+              <div className="shrink-0 w-10 bg-[#101012] border-l border-[#303036] flex flex-col items-center py-2.5 gap-2.5 select-none">
+                <button
+                  type="button"
+                  onClick={() => setAiChatOpen(true)}
+                  title="Expand AI Agent Panel (Ctrl+J)"
+                  className="relative w-7 h-7 rounded-[6px] bg-[#151518] hover:bg-[#1C1C20] border border-[#303036] hover:border-[#F04B5B] flex items-center justify-center text-[#F4F4F5] cursor-pointer"
+                >
+                  <Bot className="w-3.5 h-3.5 text-[#F04B5B]" />
+                  <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#22C55E] border border-[#101012]" />
+                </button>
+                <span
+                  className="text-[9.5px] font-mono uppercase tracking-widest text-[#71717A]"
+                  style={{ writingMode: 'vertical-rl' }}
+                >
+                  AI Agent
+                </span>
+              </div>
             )}
           </div>
 
@@ -671,7 +661,7 @@ export function App() {
             />
 
             {toastMsg && (
-              <div className="fixed top-14 right-4 z-[110] px-4 py-2.5 rounded-lg lg-glass text-xs text-zinc-100 border-l-2 border-l-[#F04B5B] shadow-2xl cx-fade-up">
+              <div className="fixed top-14 right-4 z-[110] px-4 py-2 rounded-[8px] bg-[#151518] border border-[#303036] border-l-2 border-l-[#F04B5B] text-xs text-[#F4F4F5] shadow-xl">
                 {toastMsg}
               </div>
             )}

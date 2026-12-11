@@ -294,6 +294,11 @@ export interface BlueprintShotPlan {
   visualContinuityRefs: string[];
   characterIds: string[];
   visualPrompt?: string;
+  shotCode?: string;
+  framingSize?: string;
+  continuityRequirements?: string;
+  coverageStatus?: 'planned' | 'covered' | 'missing';
+  priority?: 'essential' | 'coverage' | 'insert';
 }
 
 export interface BlueprintScenePlan {
@@ -1280,6 +1285,14 @@ export interface StudioProject {
   customExportPresets?: CustomExportPreset[];
   archived?: boolean;
   updatedAt: string;
+
+  // Screenplay system
+  screenplayDocuments?: ScreenplayDocument[];
+  activeScreenplayId?: string;
+  scriptRevisions?: ScriptRevision[];
+
+  // Director's Vision / Lookbook
+  directorsVision?: DirectorsVisionState;
 }
 
 export type ProductionMode = 'ai' | 'live-action' | 'hybrid';
@@ -1300,6 +1313,65 @@ export type ScriptDraftStatus =
   | 'director_notes'
   | 'shooting_draft'
   | 'locked_production';
+
+export type ScreenplayElementType =
+  | 'scene_heading'
+  | 'action'
+  | 'character'
+  | 'dialogue'
+  | 'parenthetical'
+  | 'transition'
+  | 'shot'
+  | 'note';
+
+export interface ScreenplayElement {
+  id: string;
+  type: ScreenplayElementType;
+  content: string;
+  metadata?: {
+    sceneNumber?: number;
+    sceneHeading?: string;
+    characterName?: string;
+    timeOfDay?: string;
+    location?: string;
+    isVO?: boolean;
+    isOS?: boolean;
+    isCONT?: boolean;
+  };
+  order: number;
+  provenance: ValueProvenance;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ScreenplayDocument {
+  id: string;
+  projectId: string;
+  title: string;
+  draftStatus: ScriptDraftStatus;
+  revisionLabel?: string;
+  revisionColor?: string;
+  elements: ScreenplayElement[];
+  sceneMap: Record<string, { elementIds: string[]; pageStart?: number; pageEnd?: number }>;
+  locked: boolean;
+  lockedAt?: string;
+  lockedBy?: string;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ScriptRevision {
+  id: string;
+  screenplayId: string;
+  version: number;
+  label: string;
+  color?: string;
+  elementsSnapshot: ScreenplayElement[];
+  changeSummary: string;
+  author: 'user' | 'agent';
+  createdAt: string;
+}
 
 export interface BreakdownCategoryConfig {
   id: string;
@@ -1476,4 +1548,74 @@ export interface AiControlStatus {
   steps?: AiControlStep[];
   canUndo: boolean;
   updatedAt: number;
+}
+
+export type LookbookCategory =
+  | 'lighting'
+  | 'framing'
+  | 'palette'
+  | 'texture'
+  | 'reference'
+  | 'wardrobe';
+
+export interface ColorSwatch {
+  id: string;
+  name: string;
+  hex: string;
+  role: string;
+}
+
+export interface LookbookItem {
+  id: string;
+  title: string;
+  category: LookbookCategory;
+  description: string;
+  moodKeywords: string[];
+  filmReference?: string;
+  imageUrl?: string;
+  mediaId?: string;
+  linkedSceneIds: string[];
+  provenance: ValueProvenance;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SceneDirectionNote {
+  scenePlanId: string;
+  blockingNotes: string;
+  cameraIntent: string;
+  screenDirection: string;
+  pacingNotes: string;
+  continuityChecklist: string[];
+  updatedAt: string;
+}
+
+export interface DirectorsVisionState {
+  treatment: string;
+  visualApproach: string;
+  lightingPhilosophy: string;
+  colorPalette: ColorSwatch[];
+  lookbookItems: LookbookItem[];
+  sceneDirections: Record<string, SceneDirectionNote>;
+  provenance: ValueProvenance;
+  updatedAt: string;
+}
+
+export interface ShotCoverageGap {
+  scenePlanId: string;
+  sceneTitle: string;
+  sceneOrder: number;
+  kind: 'no_shots' | 'missing_establishing' | 'missing_closeup' | 'missing_continuity';
+  severity: 'critical' | 'warning' | 'info';
+  message: string;
+}
+
+export interface ShotCoverageReport {
+  totalScenes: number;
+  coveredScenes: number;
+  totalShots: number;
+  totalDurationSec: number;
+  targetDurationSec: number;
+  runtimeDriftSec: number;
+  gaps: ShotCoverageGap[];
 }
