@@ -7,7 +7,6 @@ import {
   ChevronRight,
   Download,
   Film,
-  History,
   Image as ImageIcon,
   Link2,
   Loader2,

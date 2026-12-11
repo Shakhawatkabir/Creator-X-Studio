@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -20,7 +20,6 @@ import {
   LayoutGrid,
   Lightbulb,
   Loader2,
-  Lock,
   Megaphone,
   Mic,
   Music,
@@ -60,7 +59,6 @@ import type {
   IdeaAssetDocument,
   IdeaBoardItem,
   IdeaLabWorkspaceState,
-  ScriptDraftStatus,
   StudioProject,
 } from '../types/studio';
 
@@ -294,7 +292,6 @@ export function BrainstormPage() {
   const {
     project,
     engineSettings,
-    saveState,
     updateProjectMeta,
     addScene,
     updateScene,
@@ -312,9 +309,6 @@ export function BrainstormPage() {
     setStageApproval,
     handoffToPage,
     updateIdeaLab,
-    saveIdeaPromptVersion,
-    lockProjectScript,
-    unlockProjectScriptAsNewDraft,
     createScreenplay,
     setActiveScreenplay,
     activeScreenplayId,

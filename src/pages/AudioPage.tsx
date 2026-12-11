@@ -3,7 +3,6 @@ import {
   Activity,
   Download,
   Film,
-  History,
   Loader2,
   Mic,
   Minus,

@@ -98,8 +98,6 @@ export function SettingsModal({
     setSettingsOpen,
     engineSettings,
     updateEngineSettings,
-    systemPreferences,
-    uiPreferences,
     replaceAllPreferences,
     setLocalBridgeOnline,
     agentRunLogs,

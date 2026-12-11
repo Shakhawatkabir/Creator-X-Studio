@@ -1664,6 +1664,50 @@ export function CharacterPage() {
                         )}
                       </div>
 
+                      {/* Scene Wardrobe & Identity Continuity Alerts */}
+                      {(() => {
+                        const castScenes = project.scenes.filter((sc) =>
+                          sc.characterIds.includes(selectedChar.id)
+                        );
+                        if (castScenes.length === 0) return null;
+                        const outdatedShots = castScenes.filter((sc) =>
+                          getShotSyncStatus(project, sc).outdated.some(
+                            (o) => o.characterId === selectedChar.id
+                          )
+                        );
+                        if (outdatedShots.length === 0) return null;
+                        return (
+                          <div className="p-2.5 rounded-lg bg-amber-500/[0.08] border border-amber-400/35 space-y-1.5 text-[11px]">
+                            <div className="flex items-center justify-between gap-2 text-amber-200 font-medium">
+                              <span className="inline-flex items-center gap-1.5">
+                                <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                <span>Outdated Look in {outdatedShots.length} Shot(s)</span>
+                              </span>
+                            </div>
+                            {outdatedShots.map((sc) => (
+                              <div
+                                key={sc.id}
+                                className="flex items-center justify-between gap-2 text-[10.5px] text-zinc-300 bg-black/30 px-2 py-1 rounded"
+                              >
+                                <span className="truncate">
+                                  {sceneGraphId(project, sc)} · {shotGraphId(sc)} rendered with older Cast look
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    resyncShotCharacters(sc.id);
+                                    flash(`Flagged ${shotGraphId(sc)} for regeneration with v${selectedChar.version ?? 1}.`);
+                                  }}
+                                  className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-100 text-[10px] shrink-0 cursor-pointer"
+                                >
+                                  Flag Re-Sync
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
+
                       {/* Bottom Action Bar */}
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
                         <button

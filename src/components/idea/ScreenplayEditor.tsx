@@ -9,12 +9,9 @@ import {
   Loader2,
   Lock,
   MoreHorizontal,
-  Plus,
-  RotateCcw,
   Save,
   Scissors,
   Search,
-  ShieldCheck,
   Sparkles,
   Trash2,
   Type,
@@ -22,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { runStudioAgent } from '../../services/agentOrchestrator';
-import type { ScreenplayDocument, ScreenplayElement, ScreenplayElementType, ScriptDraftStatus, ScriptRevision } from '../../types/studio';
+import type { ScreenplayDocument, ScreenplayElement, ScreenplayElementType, ScriptRevision } from '../../types/studio';
 
 const SCREENPLAY_ELEMENT_TYPES: { type: ScreenplayElementType; label: string; shortcut: string; icon: typeof Film }[] = [
   { type: 'scene_heading', label: 'Scene Heading', shortcut: '⌘1', icon: Film },
@@ -674,7 +671,6 @@ function ScreenplayElementRow({
   const style = ELEMENT_STYLES[element.type];
   const ref = useRef<HTMLTextAreaElement>(null);
   const [showMenu, setShowMenu] = useState(false);
-  const [showTypePicker, setShowTypePicker] = useState(false);
 
   // Register ref
   useEffect(() => {
