@@ -807,7 +807,7 @@ export interface IdeaReferenceAttachment {
   mediaId?: string;
   /** Optional thumbnail URL for quick preview */
   thumbnailUrl?: string;
-  ** User note/comment about this attachment if needed */
+  /** User note/comment about this attachment if needed */
   note?: string;
   /** Extracted text content from document/note attachments (if applicable) */
   textContent?: string;
@@ -841,7 +841,7 @@ export interface CreativeBrief {
   styleRef: string;
   /* Additional cinematic references if applicable */
   cinematicRefs?: string;
-  ** Guidelines for voiceover narrator tone and cadence */
+  /** Guidelines for voiceover narrator tone and cadence */
   narrationDirection?: string;
   /** Direction notes for music selection or original score */
   musicDirection?: string;
