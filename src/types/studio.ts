@@ -1,482 +1,191 @@
 export type StudioPageId =
-/** ID for the video production studio pages/sections. */
-| 'brainstorm'
-/** Pre-production idea generation page. */
-| 'storyboard'
-/** Character design and development page. */
-| 'characters'
-/** Image generation gallery page. */
-| 'images'
-/** AI video generation page. */
-| 'video'
-/** Non-linear editing workspace. */
-| 'edit'
-/** Color grading studio. */
-| 'color'
-/** Audio mixing and sound design page. */
-| 'audio'
-/** Final review and delivery page. */
-| 'deliver';
+  | 'brainstorm'
+  | 'storyboard'
+  | 'characters'
+  | 'images'
+  | 'video'
+  | 'edit'
+  | 'color'
+  | 'audio'
+  | 'deliver';
 
-/**
- * Defines the computational execution mode for the studio.
- * - web-free: Cloud-only execution without local GPU usage
- * - local: Uses local GPU/TPU resources when available
- * - hybrid: Dynamic routing between cloud and local resources
- */
 export type EngineMode = 'web-free' | 'local' | 'hybrid';
 
-/**
- * Represents stages in the pre-production phase of video creation.
- * These stages must be completed before moving to production and post-production.
- */
 export type PreProdStageId = 'brainstorm' | 'storyboard' | 'characters' | 'images' | 'video';
 
-/**
- * Defines the computational power tier for agents.
- * - eco: Basic performance with limited resources
- * - balanced: Standard performance for most tasks
- * - ultra: Maximum performance for complex operations
- */
 export type AgentPowerTier = 'eco' | 'balanced' | 'ultra';
 
-/**
- * Represents the lifecycle state of a production stage.
- * States flow naturally through the production pipeline with optional human review points.
- */
 export type StageLifecycleState =
-/** Locked: User cannot proceed until unlocked */
-| 'LOCKED'
-/** Ready to start or receive content */
-| 'READY'
-/** Queued for processing by agents */
-| 'QUEUED'
-/** Currently being generated/processed */
-| 'GENERATING'
-/** Validating quality and correctness */
-| 'VALIDATING'
-/** Blocked due to errors or missing dependencies */
-| 'BLOCKED'
-/** Needs human review before proceeding */
-| 'NEEDS_REVIEW'
-/** Ready for approval/sign-off */
-| 'READY_FOR_APPROVAL'
-/** Approved and can proceed */
-| 'APPROVED'
-/** Rejected - needs fixes */
-| 'REJECTED'
-/** Failed due to error */
-| 'FAILED';
+  | 'LOCKED'
+  | 'READY'
+  | 'QUEUED'
+  | 'GENERATING'
+  | 'VALIDATING'
+  | 'BLOCKED'
+  | 'NEEDS_REVIEW'
+  | 'READY_FOR_APPROVAL'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'FAILED';
 
-/**
- * Color-coded status indicators for pipeline health.
- * - RED: Critical issues, blockers present
- * - AMBER: Warnings, potential issues
- * - GREEN: Operating normally
- * - APPROVED: Explicitly approved by workflow (highest success state)
- */
 export type SignalColor = 'RED' | 'AMBER' | 'GREEN' | 'APPROVED';
 
-/**
- * Signal color constants for readability.
- */
-export const SIGNAL_COLORS = {
-  RED: 'RED',
-  AMBER: 'AMBER',
-  GREEN: 'GREEN',
-  APPROVED: 'APPROVED',
-} as const;
-
-/**
- * Built-in studio agents with specific roles in the production pipeline.
- * Each agent handles distinct AI-assisted tasks from creative direction to quality assurance.
- */
 export type BuiltinStudioAgentId =
-/** Overseeing creative vision, setting tone and style */
-| 'master-creative-director'
-/** Defining story structure and narrative arc */
-| 'story-architect'
-/** Writing scripts and dialogues */
-| 'screenplay-writer'
-/** Directing shot composition and camera work */
-| 'director-shot'
-/** Designing character appearances and personalities */
-| 'character-designer'
-/** Establishing voice profiles and characteristics */
-| 'voice-identity-director'
-/** Generating visual prompt text for AI image models */
-| 'visual-prompt'
-/** Inspecting and validating image quality */
-| 'image-quality-inspector'
-/** Producing motion graphics and background audio */
-| 'motion-audio'
-/** Creating and editing video clips */
-| 'video-specialist'
-/** Recording and processing voiceover content */
-| 'voiceover-specialist'
-/** Composing original music tracks */
-| 'music-composer'
-/** Designing SFX and ambient soundscapes */
-| 'sfx-designer'
-/** Ensuring visual continuity across shots/scenes */
-| 'av-continuity-inspector'
-/** Improving and validating prompt quality */
-| 'prompt-doctor'
-/** Organizing project assets and metadata */
-| 'project-organizer'
-/** Running automated QA checks */
-| 'production-qa'
-/** Resolving blockers and complex issues */
-| 'master-problem-solver'
-/** Providing quick suggestions and assists */
-| 'quick-assist';
+  | 'master-creative-director'
+  | 'story-architect'
+  | 'screenplay-writer'
+  | 'director-shot'
+  | 'character-designer'
+  | 'voice-identity-director'
+  | 'visual-prompt'
+  | 'image-quality-inspector'
+  | 'motion-audio'
+  | 'video-specialist'
+  | 'voiceover-specialist'
+  | 'music-composer'
+  | 'sfx-designer'
+  | 'av-continuity-inspector'
+  | 'prompt-doctor'
+  | 'project-organizer'
+  | 'production-qa'
+  | 'master-problem-solver'
+  | 'quick-assist';
 
-/** Union of built-in agent IDs with custom agents. */
 export type StudioAgentId = BuiltinStudioAgentId | `custom-${string}`;
 
-/**
- * Record of approval/rejection for a single stage in the production pipeline.
- * Used to track which stages have been reviewed and can proceed, or need fixes.
- */
 export interface StageApprovalRecord {
-  /** Whether this record represents an approved state */
   approved: boolean;
-
-  /** The current status value (approved, rejected, stale). May be omitted for historical records. */
   status?: 'approved' | 'rejected' | 'stale';
-
-  /** Timestamp when approval was given/rejected. Omitted for historical or pending records. */
   approvedAt?: string;
-
-  /** Snapshot of the content version when this approval record was created. */
   versionSnapshot?: string;
-
-  /** Flag for stale approvals that may need re-approval */
   stale?: boolean;
-
-  /** Reason why approval is considered stale. Omitted if not stale. */
   staleReason?: string;
-
-  /** Optional note from the reviewer explaining their decision. */
   note?: string;
-
-  /** IDs of items affected by this approval/rejection decision. */
   affectedItemIds?: string[];
 }
 
-/**
- * Represents a warning or error detected during production validation.
- * Severity levels range from critical (must fix) to info (general guidance).
- */
 export interface ProductionWarning {
-  /** Unique identifier for this warning/error */
   id: string;
-
-  /** One of: 'critical' (must fix), 'warning' (should address), 'info' (general note) */
   severity: 'critical' | 'warning' | 'info';
-
-  /** The project this warning is associated with */
   projectId: string;
-
-  /** The stage where the issue was detected, if applicable */
   stageId: PreProdStageId;
-
-  /** Scene identifier, if the issue is scene-specific */
   sceneId?: string;
-
-  /** Asset identifier, if the issue is asset-specific */
   assetId?: string;
-
-  /** Human-readable title for the warning */
   title: string;
-
-  /** Detailed description of the issue */
   description: string;
-
-  /** Suggested reason why this occurred (if known) */
   possibleCause: string;
-
-  /** Recommended steps to resolve the issue */
   recommendedAction: string;
-
-  /** Which page should be targeted for resolution, if known */
   targetPage?: StudioPageId;
-
-  /** Current status of the warning */
   status: 'open' | 'resolved' | 'ignored';
 }
 
-/**
- * Report containing validation results for a production stage.
- * Includes lifecycle state, quality score, and lists of any blockers or warnings.
- */
 export interface StageValidationReport {
-  /** ID of the validated stage */
   stageId: PreProdStageId;
-
-  /** Current lifecycle state from StageLifecycleState union */
   state: StageLifecycleState;
-
-  /** Signal color indicator (see SignalColor type) */
   signal: SignalColor;
-
-  /** Quality score between 0 and 1 (1 being perfect) */
   score: number;
-
-  /** Critical blockers that prevent progression */
   blockers: ProductionWarning[];
-
-  /** Non-blocking warnings or info messages */
   warnings: ProductionWarning[];
-
-  /** List of checks that passed without issues */
   passedChecks: string[];
-
-  /** Timestamp when validation was completed */
   evaluatedAt: string;
 }
 
-/**
- * Record tracking when an optional audio/visual asset was skipped from generation.
- * Used for assets that can be omitted or added later (music, SFX, voiceover, end frames).
- */
 export interface OptionalAssetSkipRecord {
-  /** Type of asset being skipped (voiceover, music, sfx, or video end frame) */
   assetKind: 'voiceover' | 'music' | 'sfx' | 'endFrame';
-
-  /** Whether this optional asset was actually skipped */
   skipped: boolean;
-
-  /** Reason for skipping the asset (e.g., user choice, budget constraint, etc.) */
   reason: string;
-
-  /** Timestamp when the skip decision was recorded */
   updatedAt: string;
 }
 
-/**
- * Configuration for a custom studio agent that extends built-in functionality.
- * Custom agents are created by the master problem solver or advanced users.
- */
 export interface CustomAgentConfig {
-  /** Unique identifier for the custom agent (must start with 'custom-') */
   id: `custom-${string}`;
-
-  /** Display name of the custom agent */
   name: string;
-
-  /** Description of what this custom agent does */
   description: string;
-
-  /** List of task capabilities/skills this agent possesses */
   skills: string[];
-
-  /** Default computational tier to use (eco, balanced, or ultra) */
   defaultPower: AgentPowerTier;
-
-  /** Primary category of tasks this agent handles */
   taskKind: 'story' | 'storyboard' | 'visual' | 'reasoning' | 'chat';
-
-  /** System prompt that defines the agent's behavior and style */
   systemPrompt: string;
-
-  /** Whether this custom agent is currently active/enabled */
   enabled: boolean;
-
-  /** Who created this custom agent (either master-problem-solver admin or regular user) */
   createdBy: 'master-problem-solver' | 'user';
-
-  /** Unix timestamp when this custom agent was created */
   createdAt: string;
 }
 
-/**
- * Log entry for an issue resolved by the master problem solver agent.
- * Tracks problems, root causes, resolution steps, and which agents handled them.
- */
 export interface ProblemSolverLog {
-  /** Unique identifier for this problem-solving session */
   id: string;
-
-  /** Brief summary of the issue that was detected */
   issueSummary: string;
-
-  /** Analysis of why this issue occurred (root cause) */
   rootCause: string;
-
-  /** Steps taken to resolve the issue */
   resolution: string;
-
-  /** ID of the agent that handled this problem (see StudioAgentId) */
   assignedAgentId: StudioAgentId;
-
-  /** ID of any additional agent spawned to help with resolution, if applicable */
   spawnedAgentId?: string;
-
-  /** Unix timestamp when this issue was logged for resolution */
   createdAt: string;
 }
 
-/**
- * Represents a single version/item in an audio asset collection.
- * Contains metadata about AI-generated or uploaded audio content.
- */
 export interface AudioVersionItem {
-  /** Unique identifier for this audio version/variation */
   id: string;
-
-  /** URL to the audio file (if hosted externally) */
   url?: string;
-
-  /** Media provider asset ID (if applicable) */
   mediaId?: string;
-
-  /** Prompt or text that generated/transcribed this audio content */
   promptOrText: string;
-
-  /** Name of the AI model used for generation */
   model: string;
-
-  /** Duration of the audio in seconds */
   durationSec: number;
-
-  /** Unix timestamp when this audio version was created */
   createdAt: string;
-
-  /** Whether human or automated review approved this version (optional) */
   approved?: boolean;
 }
 
-/**
- * Log entry tracking an agent's execution run.
- * Records performance metrics, status, and any errors encountered.
- */
 export interface AgentRunLog {
-  /** Unique identifier for this agent run */
   id: string;
-
-  /** ID of the agent that executed (see StudioAgentId) */
   agentId: StudioAgentId;
-
-  /** Display name of the executing agent */
   agentName: string;
-
-  /** Skill or task performed during this run */
   skill: string;
-
-  /** Computational tier used (eco, balanced, ultra) */
   tier: AgentPowerTier;
-
-  /** Name of the AI model that powered this execution */
   model: string;
-
-  /** Cloud provider used, if not local execution */
   provider?: string;
-
-  /** Number of tokens consumed for reasoning, if applicable */
   reasoningTokens?: number;
-
-  /** Current status of the agent run */
   status: 'running' | 'completed' | 'failed';
-
-  /** Duration in milliseconds (populated on completion or failure) */
   durationMs?: number;
-
-  /** Unix timestamp when this agent run started */
   createdAt: string;
-
-  /** Error message if the run failed, omitted on success */
   error?: string;
 }
 
-/**
- * Juggernaut's visual classification tags for video clips. Clips receive a single color to rapidly organize and categorize content during edit assembly (e.g., B-roll, performance, interview).
- */
-export type ClipColorTag = 
-  /** Default: standard B-roll or ambient shots with no special tag */
-  'default' | 
-  /** Cyan: primary action or hero sequences */
-  'cyan' | 
-  /** Emerald: lush environment or nature footage */
-  'emerald' | 
-  /** Amber: transitional or atmospheric filler material */
-  'amber' | 
-  /** Rose: interview, testimonial, or character close-up shots */
-  'rose' | 
-  /** Violet: stylized or artistic experimental content */
-  'violet';
+export type ClipColorTag = 'default' | 'cyan' | 'emerald' | 'amber' | 'rose' | 'violet';
 
-/** Chat message from the agent system, user, or workflow automation. The `content` field may contain plain text, markdown, embedded media references, or structured payloads for action events. */
 export interface ChatMessage {
-  /** Unique identifier for this chat message instance */
   id: string;
-  /** Role defining who sent this message (user input or agent/System response) */
   role: 'user' | 'assistant' | 'system';
-  /** Message body, may include text, markdown, or structured operation payloads */
   content: string;
-  /** ISO timestamp when message was created in the conversation */
   timestamp: string;
-  /** Optional action triggered by this message (e.g., storyboard generation that linked back to the prompt). */
   linkedAction?: 'generated-storyboard' | 'generated-characters' | 'prompt-pack';
 }
 
-/** Turnaround views of a character model from different camera angles for quick visual comparison and selection. */
 export interface CharacterTurnaround {
-  /** Frontal view image URL (primary pose) */
   fullBody?: string;
-  /** Internal media catalog ID for the full-body frontal view */
   fullBodyMediaId?: string;
-  /* Front-facing view (slight angle, not head-on) */
   front?: string;
-  /** Media catalog reference for front-facing view */
   frontMediaId?: string;
-  /* Profile/side view image showing lateral silhouette */
   side?: string;
-  /* Camera reference ID for the side perspective */
   sideMediaId?: string;
-  /* Three-quarter view (approx. 45 degrees from frontal) */
   threeQuarter?: string;
-  /** Media catalog reference for three-quarter view */
   threeQuarterMediaId?: string;
-  /* Back-facing view image showing character's rear profile */
   back?: string;
-  /** Media catalog reference for back view */
   backMediaId?: string;
-  /* Close-up facial expressions (smile, frown, shocked) */
   expressions?: string;
-  /** Media catalog reference for expression shots */
   expressionsMediaId?: string;
 }
 
-/** Lock configuration for preserving character generation parameters during variations (e.g., keep face but change hair). */
 export interface CharacterTraitLocks {
-  /** Whether the character's facial features remain fixed across generations */
   faceLock: boolean;
-  /** Whether hairstyle stays consistent when regenerating */
   hairLock: boolean;
-  /** Wardrobe selection preserved or regenerated each time */
   wardrobeLock: boolean;
-  /** Color palette (e.g. monochrome, pastel) locked during variations */
   paletteLock: boolean;
-  /** Body proportions (height/build ratio) fixed or variable */
   proportionLock: boolean;
-  /* Whether accessories remain the same when regenerating character */
   accessoriesLock: boolean;
-  /** Overall facial feature shape and identity consistency flag */
   featureLock: boolean;
 }
 
-/** A specific version of a character's reference image used in their generation pipeline. Each view (full body, face, etc.) has its own version tracking. */
 export interface CharacterReferenceVersionItem {
-  /** Unique identifier for this version instance */
   id: string;
-  /* Slot corresponding to turnaround position or primary ref slot */
   slot: 'primary' | 'fullBody' | 'front' | 'side' | 'threeQuarter' | 'back' | 'expressions';
-  /** Image URL (publicly accessible) for this version */
   url?: string;
-  /** Internal media catalog reference ID for asset management */
   mediaId?: string;
-  /* Prompt used to generate this specific reference variation */
   prompt: string;
   seed: number;
   model: string;
@@ -485,10 +194,7 @@ export interface CharacterReferenceVersionItem {
   source?: 'generated' | 'uploaded' | 'upscaled';
 }
 
-/** Alternative clothing and styling options for a character, linked to specific scenes where they appear. */
-/** Alternative clothing and styling options for a character, linked to specific scenes where they appear. */
 export interface CharacterOutfitVariant {
-  /** Unique identifier for this outfit variant */
   id: string;
   name: string;
   description: string;
@@ -499,9 +205,7 @@ export interface CharacterOutfitVariant {
   accessories?: string;
 }
 
-/** Complete character profile including visual attributes, personality, voice style, and reference materials. Supports versioning through look snapshots for identity continuity across production changes. */
 export interface CharacterProfile {
-  /** Unique identifier for this character profile instance */
   id: string;
   name: string;
   role: string;
@@ -518,7 +222,6 @@ export interface CharacterProfile {
   upscaledMediaId?: string;
   turnaround?: CharacterTurnaround;
   referenceVersions?: CharacterReferenceVersionItem[];
-  /** Lock level determines flexibility of regenerating character features */
   lockLevel?: 'unlocked' | 'soft' | 'hard';
   traitLocks?: CharacterTraitLocks;
   continuityRules?: string;
@@ -531,14 +234,13 @@ export interface CharacterProfile {
   outfitVariants?: CharacterOutfitVariant[];
   stale?: boolean;
   staleReason?: string;
-  /* Look/identity version (CHAR-01 v1 -> v2). Bumped whenever identity fields change. */
+  /** Look/identity version (CHAR-01 v1 -> v2). Bumped whenever identity fields change. */
   version?: number;
   /** Immutable snapshots of previous looks so any page can pin or roll back to them. */
   lookHistory?: CharacterLookSnapshot[];
   updatedAt: string;
 }
 
-/** Immutabe snapshot capturing a specific look/identity state for later reference or rollback when appearance fields change. */
 export interface CharacterLookSnapshot {
   version: number;
   appearance: string;
@@ -551,17 +253,12 @@ export interface CharacterLookSnapshot {
   createdAt: string;
 }
 
-/** Correction report identifying detected errors, suggested improvements, and ambiguities in an idea or prompt. */
 export interface IdeaCorrectionReport {
-  /** List of corrections or issues automatically detected */
   detectedCorrections: string[];
-  /* Suggested improvements to prompt or idea */
   suggestedImprovements: string[];
-  /* Ambiguous phrases or terms that need clarification */
   ambiguities: string[];
 }
 
-/** Character requirements extracted from a production blueprint, defining the role, appearance summary, and scene needs. */
 export interface BlueprintCharacterRequirement {
   id: string;
   name: string;
@@ -575,7 +272,6 @@ export interface BlueprintCharacterRequirement {
   sceneIds: string[];
 }
 
-/** Production plan for individual shots within a scene. Defines camera angles, character blocking, dialogue timing, and transition details for each shot in the sequence. */
 export interface BlueprintShotPlan {
   id: string;
   scenePlanId: string;
@@ -725,287 +421,157 @@ export interface ProductionBlueprint {
   };
 }
 
-/** Appearance appearance specification for a scene shot in production. Links character state to a specific shot */
 export interface SceneAppearancePlan {
-  /** Unique identifier for this appearance plan instance */
   id: string;
-  /** Parent scene identifier to maintain linkage */
   sceneId: string;
-  /** Optional shot identifier for finer-grained control */
   shotId?: string;
-  /** Character entity applying this appearance */
   characterId: string;
-  /** Text description of the outfit/clothes being worn */
   outfit: string;
-  /** Materials, textures, and fabric descriptions (e.g., 'silk gown with gold embroidery') */
   clothingColorsAndMaterials: string;
-  /** Accessories like jewelry, weapons, or wearable items */
   accessories: string;
-  /** Current state of hair */
   hairState: string;
-  /** Makeup details including face paint, lipstick, etc. */
   makeupDetails: string;
-  /** Weather effects (rain-slicked) or character damage states (bruised) */
   weatherOrDamageState: string;
-  /** Emotional facial expression and mood conveyed */
   emotionalExpression: string;
-  /** Character body posture/stance */
   bodyPosture: string;
-  /** Props the character is holding or interacting with */
   props: string;
-  /** Where in the shot frame the character appears */
   characterPosition: string;
-  /** How the character interacts with their environment */
   environmentInteraction: string;
-  /** Notes for carry-over continuity between shots */
   continuityCarryOverNote?: string;
-  /** URL preview of this appearance */
   previewUrl?: string;
-  /** Media ID for preview image if stored separately */
   previewMediaId?: string;
-  /** Current approval status in production pipeline */
   approvalStatus?: 'draft' | 'approved';
-  /** Flag to indicate the scene item is outdated and needs re-evaluation */
   stale?: boolean;
-  /** Note explaining why this appearance plan is stale if flagged */
   staleReason?: string;
 }
 
-/** Request to modify an approved blueprint element (character, shot, etc.). Tracks approval workflow and maintains audit trail. */
 export interface BlueprintChangeRequest {
-  /** Unique request identifier */
   id: string;
-  /** Stage where the change originates (characters page or storyboard page) */
   fromStage: 'characters' | 'storyboard';
-  /* Optional scene ID if modifying scene-level data */
   sceneId?: string;
-  /* Optional shot ID if modifying shot-level data */
   shotId?: string;
-  /** Field path to modify with dot notation (e.g., characterOutfit.color) */
   targetField: string;
-  /** New value proposed for approval review */
   requestedValue: string;
-  /** Reason/justification for the requested change */
   reason: string;
-  /** Current request status in approval workflow */
   status: 'pending' | 'accepted' | 'dismissed';
-  /** Timestamp when the change request was created */
   createdAt: string;
 }
 
-/** Media attachments to support an idea. Can be images, videos, audio files, documents, or handwritten notes uploaded for reference. */
 export interface IdeaReferenceAttachment {
-  /** Unique identifier for this attachment */
   id: string;
-  /** Human-readable name of the file/attachment */
   name: string;
-  /** Type of media being attached */
   kind: 'image' | 'video' | 'audio' | 'document' | 'note';
-  /** URL to access the original file */
   url?: string;
-  /** Internal media ID for storage/retrieval in asset system */
   mediaId?: string;
-  /** Optional thumbnail URL for quick preview */
   thumbnailUrl?: string;
-  /** User note/comment about this attachment if needed */
   note?: string;
-  /** Extracted text content from document/note attachments (if applicable) */
   textContent?: string;
-  /** Duration in seconds for video/audio files */
   durationSec?: number;
-  /** Image dimensions (e.g., '1920x1080') */
   dimensions?: string;
-  /** Dominant color palette extracted from the media */
   palette?: string[];
-  /** Lighting hints or notes about lighting conditions */
   lightingHint?: string;
 }
 
-/** Comprehensive brief defining video project goals, constraints, and creative direction. */
 export interface CreativeBrief {
-  /** Project goal or objective (e.g., 'educational series on renewable energy') */
   goal: string;
-  /* Subgenre to provide more specific classification */
   subgenre?: string;
-  /** Target audience demographic (e.g., teens, professionals) */
   audience: string;
-  /** Distribution platform target (e.g., YouTube, Netflix, TikTok) */
   platform: string;
-  /* Primary language for the project content */
   language: string;
-  /** Tone tags describing desired mood (e.g., ['inspirational', 'dark']) */
   toneTags: string[];
-  /** Desired final video length in seconds */
   targetDurationSec: number;
-  /** Style reference (directors, film references, aesthetic inspirations) */
   styleRef: string;
-  /* Additional cinematic references if applicable */
   cinematicRefs?: string;
-  /** Guidelines for voiceover narrator tone and cadence */
   narrationDirection?: string;
-  /** Direction notes for music selection or original score */
   musicDirection?: string;
-  /** Notes about sound effects design and audio landscape */
   soundDesignDirection?: string;
-  /* Expected narrative structure approach */
   narrativeStructure?: 'three-act' | 'heros-journey' | 'commercial-hook' | 'documentary-arc';
-  /* Creativity level: constrained (low), balanced, or experimental */
   creativity: 'low' | 'balanced' | 'experimental';
 }
 
-/** A specific version of a story item as it exists at a point in production workflow. */
 export interface StoryVersionItem {
-  /** Unique identifier for this story version */
   id: string;
-  /** Version number (incremented immutably with each change) */
   versionNo: number;
-  /** Human-readable label like 'v1 initial idea' or 'v2 refined concept' */
   label: string;
-  /* Notes and brainstorming ideas for this version */
   ideaNotes: string;
-  /* The logline or one-sentence premise for this story version */
   logline: string;
-  /** Full story script or treatment text */
   storyScript: string;
-  /** Brief defining project goals, audience, creativity level when relevant */
   creativeBrief?: CreativeBrief;
-  /** Point-in-time snapshot of the complete production blueprint if available */
   blueprintSnapshot?: ProductionBlueprint;
-  /** Timestamp when this story version was created */
   createdAt: string;
-  /** Current status of this story version in production pipeline */
   status: 'draft' | 'approved';
 }
 
-/** A versioned frame with generation metadata for production assets. Tracks which AI model generated this version and its parameters. */
 export interface FrameVersionItem {
-  /** Unique identifier for this frame version */
   id: string;
-  /** Which end-frame slot does this occupy (start or end of shot) */
   slot: 'startFrame' | 'endFrame';
-  /* URL to access the generated/processed image file */
   url: string;
-  /** Internal media ID if the frame is stored in asset catalog */
   mediaId?: string;
-  /** Text prompt used to generate or reference this frame */
   prompt: string;
-  /* AI model name/version used for generation (e.g., 'diffusion-v5') */
   model: string;
-  /** Random seed for reproducibility if applicable */
   seed?: number;
-  /** Timestamp when this frame version was created */
   createdAt: string;
-  /** Whether this frame version has been approved for production use */
   approved?: boolean;
-  /** Source of frame: AI-generated, user-uploaded, or upscaled from lower res */
   source?: 'generated' | 'uploaded' | 'upscaled';
 }
 
-/** A versioned video asset with generation metadata for production tracking. */
 export interface VideoVersionItem {
-  /** Unique identifier for this video version */
   id: string;
-  /* URL stream for the video file or preview */
   url?: string;
-  /** Internal media ID if stored in asset catalog */
   mediaId?: string;
-  /** Text prompt used to generate or create this video */
   prompt: string;
-  /** AI model name/version used for generation */
   model: string;
-  /* Video duration in seconds */
   durationSec: number;
-  /** Frames per second if applicable (optional, often inherited from project settings) */
   fps?: number;
-  /** Random seed for reproducibility if the video is AI-generated */
   seed?: number;
-  /** How this video version was created: AI generation or animatic assembly */
   generationKind?: 'ai' | 'animatic';
-  /** Timestamp when this video version was created */
   createdAt: string;
-  /** Whether this version has been approved for production use */
   approved?: boolean;
-  /* Source URL for the beginning of the clip (trim point) */
   sourceStartUrl?: string;
-  /** Internal media ID for the start trim point */
   sourceStartMediaId?: string;
-  /** Source URL for the ending of the clip (end trim point) */
   sourceEndUrl?: string;
-  /** Internal media ID for the end trim point */
   sourceEndMediaId?: string;
 }
 
-/** Represents an AI generation task being executed for any production workspace (brainstorm, storyboard, characters, images, video). */
 export interface GenerationTaskItem {
-  /** Unique identifier for this generation task */
   id: string;
-  /** Which production workspace this task belongs to */
   workspace: 'brainstorm' | 'storyboard' | 'characters' | 'images' | 'video';
-  /** Human-readable label for easy identification (e.g., 'hero character design v1') */
   label: string;
-  /** Current status of the generation task in its execution queue */
   status: 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled';
-  /** AI model used for this generation task */
   model: string;
-  /* Snapshot of the prompt/parameters at time of submission (for reproducibility) */
   promptSnapshot: string;
-  /** Timestamp when the generation task was submitted to queue */
   createdAt: string;
-  /** Error message if generation failed and status is 'failed' */
   error?: string;
 }
 
-/** Keyframe on a video clip for visual transformation tracking (zoom, pan, rotation). */
 export interface ClipKeyframe {
-  /** Unique identifier for this keyframe */
   id: string;
-  /** Time position in seconds where this keyframe applies */
   timeSec: number;
-  /* Zoom scale factor (1.0 = normal, >1 = zoom in) */
   zoom?: number;
-  /** Horizontal camera position (-1 to 1 offset from center) */
   posX?: number;
-  /** Vertical camera position (-1 to 1 offset from center) */
   posY?: number;
-  /** Camera rotation angle in degrees when applicable */
   rotation?: number;
-  /** Visual opacity (useful for fade-ins/outs or layer blends) */
   opacity?: number;
 }
 
-/** Keyframe for volume control on audio tracks or ambient levels. */
 export interface VolumeKeyframe {
-  /** Time position in seconds where this volume change applies */
   timeSec: number;
-  /** Absolute volume level at this frame (0 = silent, 100 = full volume) */
   value: number; // 0..100
 }
 
-/** A timed subtitle or caption cue for video output. */
 export interface SubtitleCue {
-  /** Unique identifier for this subtitle cue */
   id: string;
-  /* When this subtitle text appears in the video timeline (seconds) */
   startTimeSec: number;
-  /** How long this subtitle is displayed */
   durationSec: number;
-  /** The actual text displayed on screen */
   text: string;
-  /** Speaker name or identifier if attribution needed */
   speaker?: string;
 }
 
-/** Visual style configuration for subtitle rendering in video output. */
 export interface SubtitleStyle {
-  /** Preset name determining overall aesthetic and font choice */
   preset: 'cinema' | 'reels-pop' | 'netflix-bold' | 'cyber-glow';
-  /** Font size for displayed subtitles (pixel scale) */
   fontSize: number;
-  /* Primary text color as CSS hex or named */
   color: string;
-  /** Accent/outline color for readability against complex backgrounds */
   accentColor: string;
-  /** Vertical position on screen as percentage from bottom edge (5% to 45%) */
   posY: number; // percentage from bottom (5..45)
 }
 
@@ -1057,14 +623,7 @@ export interface SceneAudioFxSettings {
   eqBands?: [number, number, number, number]; // 62Hz, 250Hz, 1K, 4K (-24 to +24 dB)
 }
 
-/**
- * Represents a scene item in the production timeline with comprehensive metadata.
- * Each scene contains visual prompts, camera instructions, dialogue, and media assets.
- */
 export interface SceneItem {
-/** 
- * Unique identifier for this scene item within the project database
- */
   id: string;
   order: number;
   title: string;
@@ -1507,9 +1066,6 @@ export interface AudioClipItem {
   };
 }
 
-/**
- * System-level settings for hardware resources, storage, I/O, plugins, and panel configuration
- */
 export interface SystemPreferences {
   // Memory and GPU (Screenshot 1)
   systemMemoryGb: number;
@@ -1558,9 +1114,6 @@ export interface SystemPreferences {
   strictLoopbackBridge: boolean;
 }
 
-/**
- * User interface and workspace customization preferences including layout, fonts, colors, scaling, and view settings
- */
 export interface UIPreferences {
   // Workspace UI Settings (Screenshot 2)
   language: 'English' | 'Bengali' | 'Banglish';
@@ -1618,9 +1171,6 @@ export interface UIPreferences {
   metadataCameraPreset: string;
 }
 
-/**
- * AI/ML engine configuration for local and remote model endpoints, API keys, and override settings
- */
 export interface EngineSettings {
   mode: EngineMode;
   localBridgeUrl: string;
@@ -1658,9 +1208,6 @@ export interface EngineSettings {
   huggingfaceToken: string;
 }
 
-/**
- * Single concept/idea submitted to the studio, typically as a Spark document with development status tracking
- */
 export interface IdeaBoardItem {
   id: string;
   title: string;
@@ -1676,9 +1223,6 @@ export interface IdeaBoardItem {
   updatedAt: string;
 }
 
-/**
- * Complete creative project containing all screenplay, production, and post-production elements organized for Director's workflow
- */
 export interface StudioProject {
   id: string;
   pipelineSchemaVersion?: number;
@@ -1771,14 +1315,14 @@ export type ScriptDraftStatus =
   | 'locked_production';
 
 export type ScreenplayElementType =
-  | 'scene_heading' // Standard screenplay heading (e.g., INT. COFFEE SHOP - DAY)
-  | 'action' // Action lines describing setting and movement
-  | 'character' // Character name preceding dialogue or VO
-  | 'dialogue' // Spoken lines
-  | 'parenthetical' // Direction in parentheses within character speech
-  | 'transition' // Scene transition (CUT TO:, FADE IN:, etc.)
-  | 'shot' // Shot callouts/references in production mode
-  | 'note' // Director notes or meta-information; not part of screenplay output
+  | 'scene_heading'
+  | 'action'
+  | 'character'
+  | 'dialogue'
+  | 'parenthetical'
+  | 'transition'
+  | 'shot'
+  | 'note';
 
 export interface ScreenplayElement {
   id: string;
@@ -1800,9 +1344,6 @@ export interface ScreenplayElement {
   updatedAt: string;
 }
 
-/**
- * Dynamic screenplay document built from AI suggestions, tracking revision history and approval states
- */
 export interface ScreenplayDocument {
   id: string;
   projectId: string;
@@ -1820,9 +1361,6 @@ export interface ScreenplayDocument {
   updatedAt: string;
 }
 
-/**
- * Snapshot of screenplay elements at a particular version, with AI attribution for change tracking
- */
 export interface ScriptRevision {
   id: string;
   screenplayId: string;
@@ -1835,9 +1373,6 @@ export interface ScriptRevision {
   createdAt: string;
 }
 
-/**
- * Configurable category for production element breakdowns (e.g., actors, props, vehicles)
- */
 export interface BreakdownCategoryConfig {
   id: string;
   name: string;
@@ -1846,9 +1381,6 @@ export interface BreakdownCategoryConfig {
   custom?: boolean;
 }
 
-/**
- * Individual production element (actor, prop, location, etc.) with status tracking and scene associations
- */
 export interface ProductionElementItem {
   id: string;
   categoryId: string;
@@ -1863,13 +1395,6 @@ export interface ProductionElementItem {
 
 export type IdeaOutputCategory = 'video' | 'image' | 'audio';
 
-/**
- * Field capturing requirement information categorized by output modality (video/image/audio)
- */
-
-/**
- * Captured requirement field with provenance tracking for structured creative briefs and prompts
- */
 export interface IdeaRequirementField {
   id: string;
   key: string;
@@ -1880,9 +1405,6 @@ export interface IdeaRequirementField {
   provenance?: ValueProvenance;
 }
 
-/**
- * AI-refined creative concept with structured requirements and directional guidance for production
- */
 export interface RefinedIdeaDraft {
   projectTitle: string;
   creativeConcept: string;
@@ -1895,9 +1417,6 @@ export interface RefinedIdeaDraft {
   importantRequirements: string;
 }
 
-/**
- * Structured sections of master prompts for generating coherent, well-formed outputs across media types
- */
 export interface MasterPromptSections {
   mainObjective: string;
   creativeContext: string;
@@ -1911,9 +1430,6 @@ export interface MasterPromptSections {
   outputExpectations: string;
 }
 
-/**
- * Versioned prompt in IdeaLab workspace with categorized sections and iteration tracking
- */
 export interface IdeaPromptVersion {
   id: string;
   versionLabel: string;
@@ -1925,9 +1441,6 @@ export interface IdeaPromptVersion {
   note?: string;
 }
 
-/**
- * Analysis results identifying language, requirements, gaps for idea refinement and brief generation
- */
 export interface IdeaAnalysisSummary {
   languageDetected: string;
   creativeObjective: string;
@@ -1939,9 +1452,6 @@ export interface IdeaAnalysisSummary {
   analyzedAt: string;
 }
 
-/**
- * Organized folder within IdeaLab for prompts, ideas, or references with system-based categorization
- */
 export interface IdeaAssetFolder {
   id: string;
   name: string;
@@ -1959,9 +1469,6 @@ export interface IdeaAssetFolder {
   createdAt: string;
 }
 
-/**
- * Document within an IdeaLab folder, containing actual prompt/idea text or references to attached media assets
- */
 export interface IdeaAssetDocument {
   id: string;
   folderId: string;
@@ -1976,9 +1483,6 @@ export interface IdeaAssetDocument {
   updatedAt: string;
 }
 
-/**
- * Current state snapshot of an active IdeaLab session, capturing the refined idea and prompt iteration history
- */
 export interface IdeaLabWorkspaceState {
   selectedOutputType: IdeaOutputCategory;
   originalIdea: string;
@@ -1993,9 +1497,6 @@ export interface IdeaLabWorkspaceState {
   updatedAt: string;
 }
 
-/**
- * Snapshot of data at a specific project state for syncing between Director and Producer workspaces, identifying outdated stages
- */
 export interface ProjectSyncMeta {
   ideaVersion: number;
   castVersion: number;
@@ -2007,9 +1508,6 @@ export interface ProjectSyncMeta {
   lastChangeNote?: string;
 }
 
-/**
- * Point-in-time snapshot capturing project data at a particular stage of the creative pipeline for version control and comparison
- */
 export interface PipelineSnapshot {
   id: string;
   versionLabel: string;
@@ -2031,9 +1529,6 @@ export interface PipelineSnapshot {
   };
 }
 
-/**
- * Represents an individual step in AI orchestration, tracking status and detailed operation messages
- */
 export interface AiControlStep {
   id: string;
   label: string;
@@ -2041,9 +1536,6 @@ export interface AiControlStep {
   detail?: string;
 }
 
-/**
- * Current state of AI orchestration system including active task, running agent, progress metrics, and executed actions history
- */
 export interface AiControlStatus {
   busy: boolean;
   activeTask: string | null;
@@ -2058,20 +1550,14 @@ export interface AiControlStatus {
   updatedAt: number;
 }
 
-/**
- * Visual reference collection categories for mood boards, style guides, or cinematic inspiration organized by production domain
- */
 export type LookbookCategory =
-  | 'lighting' // Lighting setup and techniques from scene references
-  | 'framing' // Composition and camera angles
-  | 'palette' // Dominant colors and color scheme examples
-  | 'texture' // Surface details and material appearance
-  | 'reference' // General visual references (IMDB, Pinterest sources)
-  | 'wardrobe' // Character clothing and costume styles;
+  | 'lighting'
+  | 'framing'
+  | 'palette'
+  | 'texture'
+  | 'reference'
+  | 'wardrobe';
 
-/**
- * Single color sample with semantic role in the visual language (primary, secondary, accent, etc.)
- */
 export interface ColorSwatch {
   id: string;
   name: string;
@@ -2079,9 +1565,6 @@ export interface ColorSwatch {
   role: string;
 }
 
-/**
- * Curated collection of visual references (e.g., from IMDB or Pinterest) organized by cinematography/production category
- */
 export interface LookbookItem {
   id: string;
   title: string;
@@ -2097,9 +1580,6 @@ export interface LookbookItem {
   updatedAt: string;
 }
 
-/**
- * Scene-level direction information capturing blocking, camera intent, pacing guidance, and continuity checks for Director's workflow
- */
 export interface SceneDirectionNote {
   scenePlanId: string;
   blockingNotes: string;
@@ -2110,9 +1590,6 @@ export interface SceneDirectionNote {
   updatedAt: string;
 }
 
-/**
- * Director's vision compilation combining treatment, visual approach, lighting philosophy, color palette, lookbook references, and scene-specific directions with provenance tracking
- */
 export interface DirectorsVisionState {
   treatment: string;
   visualApproach: string;
@@ -2124,9 +1601,6 @@ export interface DirectorsVisionState {
   updatedAt: string;
 }
 
-/**
- * Missing shot/coverage alert for a scene, classified by type (no shots at all, missing establishing/closeup/continuity) with severity level and diagnostic message
- */
 export interface ShotCoverageGap {
   scenePlanId: string;
   sceneTitle: string;
@@ -2136,9 +1610,6 @@ export interface ShotCoverageGap {
   message: string;
 }
 
-/**
- * Summary of coverage analysis across all scenes, identifying gaps and tracking overall production metrics like runtime and shot count vs. targets
- */
 export interface ShotCoverageReport {
   totalScenes: number;
   coveredScenes: number;
