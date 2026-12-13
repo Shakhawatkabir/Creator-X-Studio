@@ -91,6 +91,8 @@ export default async function handler(req, res) {
       : '') || (process.env.OPENROUTER_API_KEY || '').trim();
   const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
   const groqKey = (process.env.GROQ_API_KEY || '').trim();
+  const ollamaKey = (process.env.OLLAMA_API_KEY || '').trim();
+  const freemodelKey = (process.env.FREEMODEL_API_KEY || '').trim();
 
   let openrouterNotice = '';
 
@@ -138,6 +140,91 @@ export default async function handler(req, res) {
           openrouterNotice = msg.slice(0, 140);
           break;
         }
+      }
+    }
+  }
+
+  // 1b. Server-managed Ollama Cloud fallback (nemotron-3-super / glm-5.4)
+  if (ollamaKey) {
+    for (const olModel of ['nemotron-3-super', 'glm-5.4']) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 25000);
+        const olRes = await fetch('https://ollama.com/api/chat', {
+          method: 'POST',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${ollamaKey}`,
+          },
+          body: JSON.stringify({
+            model: olModel,
+            stream: false,
+            messages: [
+              { role: 'system', content: system },
+              { role: 'user', content: prompt },
+            ],
+          }),
+        });
+        clearTimeout(timer);
+        if (olRes.ok) {
+          const olData = await olRes.json();
+          const text = olData?.message?.content;
+          if (typeof text === 'string' && text.trim()) {
+            return res.status(200).json({
+              ok: true,
+              text: text.trim(),
+              reasoningTokens: 0,
+              provider: 'ollama-cloud',
+              modelUsed: olModel,
+              openrouterNotice,
+            });
+          }
+        }
+      } catch {
+        // continue
+      }
+    }
+  }
+
+  // 1c. Server-managed Freemodel fallback (gpt-6.3-astra / gpt-6.2-sol)
+  if (freemodelKey) {
+    for (const fmModel of ['gpt-6.3-astra', 'gpt-6.2-sol']) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 22000);
+        const fmRes = await fetch('https://api.freemodel.dev/v1/chat/completions', {
+          method: 'POST',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${freemodelKey}`,
+          },
+          body: JSON.stringify({
+            model: fmModel,
+            messages: [
+              { role: 'system', content: system },
+              { role: 'user', content: prompt },
+            ],
+          }),
+        });
+        clearTimeout(timer);
+        if (fmRes.ok) {
+          const fmData = await fmRes.json();
+          const text = fmData?.choices?.[0]?.message?.content;
+          if (typeof text === 'string' && text.trim()) {
+            return res.status(200).json({
+              ok: true,
+              text: text.trim(),
+              reasoningTokens: 0,
+              provider: 'freemodel',
+              modelUsed: fmModel,
+              openrouterNotice,
+            });
+          }
+        }
+      } catch {
+        // continue
       }
     }
   }

@@ -6,6 +6,8 @@ export default async function handler(req, res) {
   const hasGemini = Boolean((process.env.GEMINI_API_KEY || '').trim());
   const hasGroq = Boolean((process.env.GROQ_API_KEY || '').trim());
   const hasHf = Boolean((process.env.HUGGINGFACE_TOKEN || '').trim());
+  const hasOllamaCloud = Boolean((process.env.OLLAMA_API_KEY || '').trim());
+  const hasFreemodel = Boolean((process.env.FREEMODEL_API_KEY || '').trim());
 
   let openrouterQuota = null;
   if (orKey) {
@@ -45,6 +47,8 @@ export default async function handler(req, res) {
     ok: true,
     providers: {
       openrouter: Boolean(orKey),
+      ollamaCloud: hasOllamaCloud,
+      freemodel: hasFreemodel,
       gemini: hasGemini,
       groq: hasGroq,
       huggingface: hasHf,
