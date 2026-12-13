@@ -23,8 +23,8 @@ import type {
 } from '../types/studio';
 
 export const PAGE_AI_CHIPS: Record<StudioPageId, string[]> = {
-  brainstorm: ['Auto-refine current idea', 'Build full production blueprint', 'Approve Idea & open Cast'],
-  characters: ['Add a new lead hero character', 'Add a new villain character', 'Approve Cast & open Board'],
+  brainstorm: ['Refine core story', 'Build Story Blueprint', 'Approve & Open Cast'],
+  characters: ['Sync Cast from Script', 'Add a new lead character', 'Lock Cast & Open Board'],
   storyboard: ['Add new action scene', 'Set camera to Low Angle', 'Approve Board & open Image'],
   images: ['Generate start frame', 'Generate end frame', 'Approve Image & open Video'],
   video: ['Set transition to whip-pan', 'Set clip to 6 seconds', 'Approve Video & open Edit'],

@@ -1278,6 +1278,11 @@ export interface StudioProject {
   blueprintChangeRequests?: BlueprintChangeRequest[];
   conceptVariations?: { id: string; title: string; logline: string; pitch: string }[];
   storyVersions?: StoryVersionItem[];
+  productionDNA?: ProductionDNA;
+  sceneBeats?: SceneBeat[];
+  worldLocations?: WorldLocation[];
+  heroProps?: HeroProp[];
+  castMembers?: CastMember[];
   ideaApprovals?: {
     story: 'draft' | 'pending' | 'approved' | 'revision';
     script: 'draft' | 'pending' | 'approved' | 'revision';
@@ -1315,6 +1320,81 @@ export interface StudioProject {
 
   // Director's Vision / Lookbook
   directorsVision?: DirectorsVisionState;
+}
+
+export interface ProductionDNA {
+  format: 'short_film' | 'feature' | 'commercial' | 'reel';
+  aspectRatio: '2.39:1' | '16:9' | '9:16' | '4:3';
+  visualStyle: string;
+  genre: string;
+  toneArc: string;
+  targetRuntimeSec: number;
+}
+
+export interface SceneBeat {
+  id: string;
+  order: number;
+  slugline: string;
+  summary: string;
+  emotionalShift: string;
+  characterIds: string[];
+  locationId: string;
+  propIds: string[];
+  estimatedShots: number;
+}
+
+export interface WorldLocation {
+  id: string;
+  name: string;
+  intExt: 'INT' | 'EXT' | 'INT/EXT';
+  lighting: string;
+  atmosphere: string;
+  sceneIds: string[];
+}
+
+export interface HeroProp {
+  id: string;
+  name: string;
+  linkedCharacterId?: string;
+  significance: string;
+  sceneIds: string[];
+}
+
+export interface ContinuityState {
+  id: string;
+  label: string;
+  visualNotes: string;
+  wardrobe: string;
+  linkedSceneIds: string[];
+  heroImageUrl?: string;
+  turnaroundUrls?: {
+    front?: string;
+    threeQuarter?: string;
+    side?: string;
+    fullBody?: string;
+    back?: string;
+    expressions?: string;
+  };
+}
+
+export interface CastMember {
+  id: string;
+  name: string;
+  age: string;
+  role: 'lead' | 'supporting' | 'minor';
+  archetype: string;
+  physicalDNA: string;
+  heightCm?: number;
+  linkedPropIds: string[];
+  continuityStates: ContinuityState[];
+  activeStateId: string;
+  voiceProfile: {
+    tone: string;
+    accent: string;
+    pacing: string;
+    sampleLine: string;
+  };
+  isLocked: boolean;
 }
 
 export type ProductionMode = 'ai' | 'live-action' | 'hybrid';

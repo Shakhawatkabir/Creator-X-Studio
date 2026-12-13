@@ -306,10 +306,53 @@ export function SmartAssetVault({ open, width, onToggle }: SmartAssetVaultProps)
     const matchMediaStatus = (m: MediaAssetItem) =>
       statusFilter === 'all' || (m.status ?? 'draft') === statusFilter;
 
-    const ideaDocs = (project.ideaAssetDocuments ?? []).filter(
+    const rawIdeaDocs = [...(project.ideaAssetDocuments ?? [])];
+    if (rawIdeaDocs.length === 0 && (project.ideaNotes.trim() || (project.sceneBeats?.length ?? 0) > 0)) {
+      rawIdeaDocs.push({
+        id: 'live-concept',
+        folderId: '01_Ideas',
+        title: project.title || 'Active Concept',
+        docType: 'idea',
+        category: 'video',
+        content: project.ideaNotes || '',
+        createdAt: project.updatedAt,
+        updatedAt: project.updatedAt,
+      });
+    }
+    const ideaDocs = rawIdeaDocs.filter(
       (d) => !q || d.title.toLowerCase().includes(q)
     );
-    const cast = project.characters.filter(
+
+    const castMap = new Map(project.characters.map((c) => [c.id, { ...c }]));
+    for (const m of project.castMembers ?? []) {
+      const existing = castMap.get(m.id);
+      const st = m.continuityStates.find((s) => s.id === m.activeStateId) || m.continuityStates[0];
+      const img = st?.heroImageUrl || st?.turnaroundUrls?.front;
+      if (existing) {
+        existing.name = m.name || existing.name;
+        existing.role = m.archetype || existing.role;
+        existing.approvalStatus = m.isLocked ? 'approved' : existing.approvalStatus;
+        if (img && !existing.referenceImageUrl) existing.referenceImageUrl = img;
+      } else {
+        castMap.set(m.id, {
+          id: m.id,
+          name: m.name,
+          role: m.archetype,
+          age: m.age,
+          appearance: m.physicalDNA,
+          outfit: st?.wardrobe || '',
+          personality: m.archetype,
+          voiceStyle: m.voiceProfile.tone,
+          visualPrompt: '',
+          seed: 104200,
+          referenceImageUrl: img,
+          approvalStatus: m.isLocked ? 'approved' : 'draft',
+          updatedAt: project.updatedAt,
+        });
+      }
+    }
+
+    const cast = Array.from(castMap.values()).filter(
       (c) =>
         (!q || c.name.toLowerCase().includes(q) || c.role.toLowerCase().includes(q)) &&
         (statusFilter === 'all' ||

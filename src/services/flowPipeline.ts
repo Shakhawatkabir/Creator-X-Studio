@@ -1,4 +1,5 @@
 import { runStudioAgent } from './agentOrchestrator';
+import { extractNamedCharactersFromText } from './entityExtractor';
 import type {
   AudioClipItem,
   BlueprintCharacterRequirement,
@@ -329,20 +330,26 @@ function buildSmartFallback(req: FlowGenerationRequest): FlowPipelineOutput {
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ');
 
+  const extractedNames = extractNamedCharactersFromText(req.idea);
+
   const archetypes: { role: string; personality: string; age: string }[] = [
-    { role: 'Lead Protagonist', personality: 'Focused, resourceful, emotionally grounded under pressure', age: '27' },
-    { role: 'Key Ally / Counterpart', personality: 'Observant, warm, raises stakes through contrast', age: '29' },
-    { role: 'Antagonist / Obstacle', personality: 'Calculated, composed, drives narrative tension', age: '38' },
+    { role: 'Lead', personality: 'Focused, resourceful, emotionally grounded under pressure', age: '27' },
+    { role: 'Co-Lead / Ally', personality: 'Observant, warm, raises stakes through contrast', age: '29' },
+    { role: 'Counterpart / Obstacle', personality: 'Calculated, composed, drives narrative tension', age: '38' },
     { role: 'Mentor / Witness', personality: 'Measured, perceptive, anchors the story theme', age: '52' },
   ];
 
   const characters: CharacterProfile[] = Array.from({ length: charCount }, (_, i) => {
     const arch = archetypes[i % archetypes.length];
+    const extracted = extractedNames[i];
+    const resolvedName = extracted?.name || (i === 0 ? 'Central Traveler' : `Ensemble Member ${i + 1}`);
+    const resolvedAge = extracted?.age || arch.age;
+    const resolvedRole = extracted?.archetype || arch.role;
     return {
       id: uid('char'),
-      name: i === 0 ? 'Lead Protagonist' : `${arch.role.split('/')[0].trim()}`,
-      role: arch.role,
-      age: arch.age,
+      name: resolvedName,
+      role: resolvedRole,
+      age: resolvedAge,
       appearance: `Expressive features and realistic silhouette crafted for ${req.stylePreset}`,
       facialTraits: i === 0 ? 'Defined jawline, intense observant eyes, realistic skin texture' : 'Warm expressive eyes, clean natural facial structure',
       hairstyle: i === 0 ? 'Textured practical short-medium dark hair' : 'Tailored shoulder-length / neat cut',
@@ -360,10 +367,10 @@ function buildSmartFallback(req: FlowGenerationRequest): FlowPipelineOutput {
         },
       ],
       lockLevel: 'hard',
-      continuityRules: 'Preserve facial structure, hairstyle, and signature outerwear silhouette across all cuts.',
+      continuityRules: `Preserve ${resolvedName}'s facial structure, hairstyle, and signature outerwear silhouette across all cuts.`,
       personality: `${req.tone}; ${arch.personality}`,
       voiceStyle: `Natural, controlled cadence matching a ${req.tone} mood`,
-      visualPrompt: `${req.stylePreset} portrait of ${i === 0 ? 'Lead Protagonist' : arch.role}, realistic lighting, 85mm cinema prime, detailed character sheet`,
+      visualPrompt: `${req.stylePreset} portrait of ${resolvedName} (${resolvedAge}), realistic lighting, 85mm cinema prime, detailed character sheet`,
       seed: Math.floor(Math.random() * 899999) + 100000,
       approvalStatus: 'draft',
       updatedAt: nowIso(),
