@@ -475,6 +475,18 @@ export interface IdeaReferenceAttachment {
 export interface CreativeBrief {
   goal: string;
   subgenre?: string;
+  secondaryGenres?: string[];
+  pace?: 'Slow' | 'Moderate' | 'Fast-paced' | 'Dynamic' | 'Mixed';
+  visualStyle?: string;
+  dialogueStyle?: 'Natural' | 'Cinematic' | 'Minimal' | 'Emotional' | 'Realistic' | 'Dialogue-Heavy';
+  narrationStyle?: 'No Narration' | 'First Person' | 'Third Person' | 'Voiceover' | 'Custom';
+  storyComplexity?: 'simple' | 'balanced' | 'detailed';
+  sceneDensity?: 'fewer' | 'balanced' | 'dense';
+  cameraStyle?: 'Static' | 'Handheld' | 'Tracking' | 'Cinematic Crane' | 'Drone' | 'Mixed';
+  dialogueLanguage?: string;
+  productionType?: string;
+  realismLevel?: string;
+  endingPreference?: string;
   audience: string;
   platform: string;
   language: string;
@@ -631,6 +643,9 @@ export interface SceneItem {
   visualPrompt: string;
   cameraMove: string;
   lighting: string;
+  environmentNote?: string;
+  lens?: string;
+  negativePrompt?: string;
   durationSec: number;
   characterIds: string[];
   dialogue: string;
@@ -1263,6 +1278,13 @@ export interface StudioProject {
   blueprintChangeRequests?: BlueprintChangeRequest[];
   conceptVariations?: { id: string; title: string; logline: string; pitch: string }[];
   storyVersions?: StoryVersionItem[];
+  ideaApprovals?: {
+    story: 'draft' | 'pending' | 'approved' | 'revision';
+    script: 'draft' | 'pending' | 'approved' | 'revision';
+    characters: 'draft' | 'pending' | 'approved' | 'revision';
+    scenes: 'draft' | 'pending' | 'approved' | 'revision';
+    shots: 'draft' | 'pending' | 'approved' | 'revision';
+  };
   stageApprovals?: Partial<Record<PreProdStageId, StageApprovalRecord>>;
   optionalSkips?: Partial<Record<'voiceover' | 'music' | 'sfx' | 'endFrame', OptionalAssetSkipRecord>>;
   customAgents?: CustomAgentConfig[];

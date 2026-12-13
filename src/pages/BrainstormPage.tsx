@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -36,6 +36,7 @@ import {
   Smartphone,
   Sparkles,
   Trash2,
+  Upload,
   User,
 } from 'lucide-react';
 import { useStudioStore } from '../store/useStudioStore';
@@ -53,6 +54,12 @@ import { BreakdownWorkspace } from '../components/idea/BreakdownWorkspace';
 import { ScreenplayEditor } from '../components/idea/ScreenplayEditor';
 import { DirectorsVisionWorkspace } from '../components/idea/DirectorsVisionWorkspace';
 import { IdeaStudioCockpit } from '../components/idea/IdeaStudioCockpit';
+import {
+  ImportTreatmentModal,
+  NewConceptModal,
+  VersionHistoryModal,
+  type StagedTreatmentImport,
+} from '../components/idea/IdeaStudioModals';
 import type {
   CreativeBrief,
   IdeaAssetDocument,
@@ -290,7 +297,9 @@ const DEFAULT_BRIEF: CreativeBrief = {
 export function BrainstormPage() {
   const {
     project,
+    saveState,
     engineSettings,
+    syncPipelineAcrossPages,
     updateProjectMeta,
     addScene,
     updateScene,
@@ -326,6 +335,12 @@ export function BrainstormPage() {
   const [leftPanelMode, setLeftPanelMode] = useState<'assets' | 'templates'>('templates');
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [newConceptOpen, setNewConceptOpen] = useState(false);
+  const [versionModalOpen, setVersionModalOpen] = useState(false);
+  const [stagedTreatment, setStagedTreatment] = useState<StagedTreatmentImport | null>(null);
+  const treatmentFileRef = useRef<HTMLInputElement | null>(null);
+  const [generationStepIdx, setGenerationStepIdx] = useState(0);
+  const generationCancelledRef = useRef(false);
 
   const [activeTab, setActiveTab] = useState<MainTab>('studio');
   const [navSearch, setNavSearch] = useState('');
@@ -346,6 +361,27 @@ export function BrainstormPage() {
     window.addEventListener('creatorx:toggle-idea-ai', onToggleIdeaAi);
     return () => window.removeEventListener('creatorx:toggle-idea-ai', onToggleIdeaAi);
   }, []);
+
+  // Keyboard shortcuts: Ctrl/Cmd+S Save Concept, Escape close popovers, Ctrl/Cmd+Enter Generate
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveStoryVersion('Quick Save (Ctrl+S)', 'draft');
+        flashNotice('Concept saved to Version History.');
+      } else if (e.key === 'Escape') {
+        setExportMenuOpen(false);
+        setMoreMenuOpen(false);
+        setResetConfirmOpen(false);
+      } else if (mod && e.key === 'Enter' && activeTab === 'studio' && !buildingPipeline) {
+        e.preventDefault();
+        void handleGenerateScriptAndScenes();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTab, buildingPipeline, saveStoryVersion]);
 
   const stageValidation = useMemo(() => evaluateStageValidation(project, 'brainstorm'), [project]);
 
@@ -710,8 +746,13 @@ export function BrainstormPage() {
     }
     if (buildingPipeline) return;
     const originalIdea = (opts?.originalIdeaOverride || project.originalIdea || rawDraft || idea).trim();
+    generationCancelledRef.current = false;
+    setGenerationStepIdx(0);
     setBuildingPipeline(true);
     saveStoryVersion(`Pre-generation snapshot`, 'draft');
+    const stepTimer = window.setInterval(() => {
+      setGenerationStepIdx((idx) => (idx < 7 ? idx + 1 : idx));
+    }, 1100);
     const targetScenes: number | 'auto' = opts?.sceneCountOverride ?? 'auto';
     const targetCharacters: number | 'auto' = opts?.characterCountOverride ?? 'auto';
     const taskId = addGenerationTask({
@@ -746,6 +787,12 @@ export function BrainstormPage() {
         },
         engineSettings
       );
+      if (generationCancelledRef.current) {
+        updateGenerationTask(taskId, { status: 'cancelled', error: 'Cancelled by user' });
+        flashNotice('Generation cancelled — existing draft preserved.');
+        return;
+      }
+      setGenerationStepIdx(8);
       applyGeneratedPipeline({
         title: output.title,
         logline: output.logline,
@@ -778,6 +825,7 @@ export function BrainstormPage() {
       });
       flashNotice('Auto-planning failed. Check AI engine settings.');
     } finally {
+      window.clearInterval(stepTimer);
       setBuildingPipeline(false);
     }
   };
@@ -827,28 +875,43 @@ export function BrainstormPage() {
             <PanelLeft className="w-4 h-4" />
           </button>
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-[6px] bg-[#1C1C20] border border-[#303036] text-[#F04B5B] shrink-0">
+            <span className="text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-[6px] bg-[#1C1C20] border border-[#303036] text-[#E8455B] shrink-0">
               01
             </span>
-            <h1 className="text-[20px] leading-tight font-semibold tracking-tight text-[#F4F4F5] truncate">
-              Idea Studio — Concept &amp; Script
-            </h1>
+            <div className="min-w-0">
+              <h1 className="text-[16px] leading-tight font-semibold tracking-tight text-[#F4F4F5] truncate">
+                Idea Studio — Concept &amp; Script Formulation
+              </h1>
+              <p className="hidden xl:block text-[10.5px] text-[#71717A] truncate">
+                Transform your creative idea into a complete cinematic production blueprint.
+              </p>
+            </div>
           </div>
-          {/* Live Validation Pill */}
+          {/* Live Validation + Save Status Pills */}
           <span
             title={stageValidation.blockers[0]?.title || stageValidation.warnings[0]?.title || 'Ready for Approval'}
-            className={`hidden md:inline-flex items-center gap-1.5 text-[10.5px] font-mono px-2.5 py-1 rounded-md border shrink-0 ${
-              stageValidation.signal === 'APPROVED'
-                ? 'border-[#34D399]/40 bg-[#34D399]/10 text-[#34D399]'
-                : stageValidation.signal === 'GREEN'
-                ? 'border-[#34D399]/40 bg-[#34D399]/10 text-[#34D399]'
+            className={`hidden md:inline-flex items-center gap-1.5 text-[10.5px] font-mono px-2 py-0.5 rounded-md border shrink-0 ${
+              stageValidation.signal === 'APPROVED' || stageValidation.signal === 'GREEN'
+                ? 'border-[#22C55E]/40 bg-[#22C55E]/10 text-[#22C55E]'
                 : stageValidation.signal === 'AMBER'
-                ? 'border-amber-400/40 bg-amber-400/10 text-amber-300'
-                : 'border-[#F87171]/40 bg-[#F87171]/10 text-[#FCA5A5]'
+                ? 'border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]'
+                : 'border-[#EF4444]/40 bg-[#EF4444]/10 text-[#EF4444]'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
             {stageValidation.signal} · {stageValidation.score}%
+          </span>
+          <span
+            className={`hidden sm:inline-flex items-center gap-1 text-[10.5px] font-mono shrink-0 ${
+              saveState === 'error'
+                ? 'text-[#EF4444]'
+                : saveState === 'saving'
+                ? 'text-[#F59E0B]'
+                : 'text-[#22C55E]'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save Error' : 'Saved'}
           </span>
           {(() => {
             const shotSum = project.scenes.reduce((sum, s) => sum + (s.durationSec || 0), 0);
@@ -878,6 +941,79 @@ export function BrainstormPage() {
               <span className="truncate">{statusNotice}</span>
             </span>
           )}
+          <input
+            ref={treatmentFileRef}
+            type="file"
+            accept=".txt,.md,.fountain,.pdf"
+            className="hidden"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f) return;
+              try {
+                const txt = await f.text();
+                setStagedTreatment({
+                  fileName: f.name,
+                  fileType: f.name.split('.').pop()?.toUpperCase() || 'TEXT',
+                  content: txt,
+                  status: 'ready',
+                });
+              } catch {
+                flashNotice(`Could not read "${f.name}".`);
+              }
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setNewConceptOpen(true)}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Create New Independent Concept"
+          >
+            <Plus className="w-3.5 h-3.5 text-[#E8455B]" />
+            <span className="hidden lg:inline">New Concept</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => treatmentFileRef.current?.click()}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Import Treatment (.txt, .md, .fountain)"
+          >
+            <Upload className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span className="hidden xl:inline">Import Treatment</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              saveStoryVersion('Saved Concept', 'draft');
+              flashNotice('Concept saved to Version History.');
+            }}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Save Concept (Ctrl+S)"
+          >
+            <Save className="w-3.5 h-3.5 text-[#22C55E]" />
+            <span className="hidden xl:inline">Save Concept</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setVersionModalOpen(true)}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Version History (Compare, Rename, Restore)"
+          >
+            <History className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span className="hidden xl:inline">Versions</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const res = syncPipelineAcrossPages('idea');
+              flashNotice(`Synced to Assets (+${res.syncedCharacters} cast, ${res.syncedScenes} shots).`);
+            }}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Sync Idea Blueprint to Vault Assets"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#E8455B]" />
+            <span className="hidden xl:inline">Generate to Assets</span>
+          </button>
           <div className="relative">
             <button
               type="button"
@@ -1046,7 +1182,80 @@ export function BrainstormPage() {
               ) : (
                 <>
                   <div className="p-3 border-b border-white/[0.08]">
-                    <div className="relative">
+                    <input
+            ref={treatmentFileRef}
+            type="file"
+            accept=".txt,.md,.fountain,.pdf"
+            className="hidden"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f) return;
+              try {
+                const txt = await f.text();
+                setStagedTreatment({
+                  fileName: f.name,
+                  fileType: f.name.split('.').pop()?.toUpperCase() || 'TEXT',
+                  content: txt,
+                  status: 'ready',
+                });
+              } catch {
+                flashNotice(`Could not read "${f.name}".`);
+              }
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setNewConceptOpen(true)}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Create New Independent Concept"
+          >
+            <Plus className="w-3.5 h-3.5 text-[#E8455B]" />
+            <span className="hidden lg:inline">New Concept</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => treatmentFileRef.current?.click()}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Import Treatment (.txt, .md, .fountain)"
+          >
+            <Upload className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span className="hidden xl:inline">Import Treatment</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              saveStoryVersion('Saved Concept', 'draft');
+              flashNotice('Concept saved to Version History.');
+            }}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Save Concept (Ctrl+S)"
+          >
+            <Save className="w-3.5 h-3.5 text-[#22C55E]" />
+            <span className="hidden xl:inline">Save Concept</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setVersionModalOpen(true)}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Version History (Compare, Rename, Restore)"
+          >
+            <History className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span className="hidden xl:inline">Versions</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const res = syncPipelineAcrossPages('idea');
+              flashNotice(`Synced to Assets (+${res.syncedCharacters} cast, ${res.syncedScenes} shots).`);
+            }}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Sync Idea Blueprint to Vault Assets"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#E8455B]" />
+            <span className="hidden xl:inline">Generate to Assets</span>
+          </button>
+          <div className="relative">
                       <Search className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2" />
                       <input
                         value={navSearch}
@@ -1238,7 +1447,80 @@ export function BrainstormPage() {
               })}
 
               {/* Secondary Tools Switcher (Keeps primary bar calm & minimal) */}
-              <div className="relative">
+              <input
+            ref={treatmentFileRef}
+            type="file"
+            accept=".txt,.md,.fountain,.pdf"
+            className="hidden"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f) return;
+              try {
+                const txt = await f.text();
+                setStagedTreatment({
+                  fileName: f.name,
+                  fileType: f.name.split('.').pop()?.toUpperCase() || 'TEXT',
+                  content: txt,
+                  status: 'ready',
+                });
+              } catch {
+                flashNotice(`Could not read "${f.name}".`);
+              }
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setNewConceptOpen(true)}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Create New Independent Concept"
+          >
+            <Plus className="w-3.5 h-3.5 text-[#E8455B]" />
+            <span className="hidden lg:inline">New Concept</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => treatmentFileRef.current?.click()}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Import Treatment (.txt, .md, .fountain)"
+          >
+            <Upload className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span className="hidden xl:inline">Import Treatment</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              saveStoryVersion('Saved Concept', 'draft');
+              flashNotice('Concept saved to Version History.');
+            }}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Save Concept (Ctrl+S)"
+          >
+            <Save className="w-3.5 h-3.5 text-[#22C55E]" />
+            <span className="hidden xl:inline">Save Concept</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setVersionModalOpen(true)}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Version History (Compare, Rename, Restore)"
+          >
+            <History className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span className="hidden xl:inline">Versions</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const res = syncPipelineAcrossPages('idea');
+              flashNotice(`Synced to Assets (+${res.syncedCharacters} cast, ${res.syncedScenes} shots).`);
+            }}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Sync Idea Blueprint to Vault Assets"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#E8455B]" />
+            <span className="hidden xl:inline">Generate to Assets</span>
+          </button>
+          <div className="relative">
                 {(() => {
                   const secondaryTabs: { id: MainTab; label: string; icon: typeof Lightbulb }[] = [
                     { id: 'board', label: `Idea Board (${(project.ideaBoard ?? []).length})`, icon: LayoutGrid },
@@ -1333,7 +1615,12 @@ export function BrainstormPage() {
             <div className="flex-1 min-h-0 overflow-hidden select-text">
               <IdeaStudioCockpit
                 buildingPipeline={buildingPipeline}
+                generationStepIdx={generationStepIdx}
                 onGenerateFullPipeline={() => handleGenerateScriptAndScenes()}
+                onCancelGeneration={() => {
+                  generationCancelledRef.current = true;
+                  setBuildingPipeline(false);
+                }}
                 onOpenTab={(t) => setActiveTab(t)}
                 onNotify={flashNotice}
               />
@@ -1775,7 +2062,80 @@ export function BrainstormPage() {
                     </button>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <div className="relative">
+                    <input
+            ref={treatmentFileRef}
+            type="file"
+            accept=".txt,.md,.fountain,.pdf"
+            className="hidden"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f) return;
+              try {
+                const txt = await f.text();
+                setStagedTreatment({
+                  fileName: f.name,
+                  fileType: f.name.split('.').pop()?.toUpperCase() || 'TEXT',
+                  content: txt,
+                  status: 'ready',
+                });
+              } catch {
+                flashNotice(`Could not read "${f.name}".`);
+              }
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setNewConceptOpen(true)}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Create New Independent Concept"
+          >
+            <Plus className="w-3.5 h-3.5 text-[#E8455B]" />
+            <span className="hidden lg:inline">New Concept</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => treatmentFileRef.current?.click()}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Import Treatment (.txt, .md, .fountain)"
+          >
+            <Upload className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span className="hidden xl:inline">Import Treatment</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              saveStoryVersion('Saved Concept', 'draft');
+              flashNotice('Concept saved to Version History.');
+            }}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Save Concept (Ctrl+S)"
+          >
+            <Save className="w-3.5 h-3.5 text-[#22C55E]" />
+            <span className="hidden xl:inline">Save Concept</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setVersionModalOpen(true)}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Version History (Compare, Rename, Restore)"
+          >
+            <History className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span className="hidden xl:inline">Versions</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const res = syncPipelineAcrossPages('idea');
+              flashNotice(`Synced to Assets (+${res.syncedCharacters} cast, ${res.syncedScenes} shots).`);
+            }}
+            className="h-8 px-2.5 rounded-[6px] border border-[#303036] bg-[#1C1C20] hover:bg-[#25252B] text-[11.5px] text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Sync Idea Blueprint to Vault Assets"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#E8455B]" />
+            <span className="hidden xl:inline">Generate to Assets</span>
+          </button>
+          <div className="relative">
                       <Search className="w-3 h-3 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2" />
                       <input
                         value={outlineSearch}
@@ -2142,6 +2502,38 @@ export function BrainstormPage() {
           </>
         )}
       </div>
+
+      <NewConceptModal
+        open={newConceptOpen}
+        onClose={() => setNewConceptOpen(false)}
+        onNotify={flashNotice}
+      />
+      <ImportTreatmentModal
+        staged={stagedTreatment}
+        onCancel={() => setStagedTreatment(null)}
+        onConfirm={(mode) => {
+          if (!stagedTreatment) return;
+          saveStoryVersion(`Before Import (${stagedTreatment.fileName})`, 'draft');
+          if (mode === 'append') {
+            updateProjectMeta({
+              ideaNotes: `${project.ideaNotes.trim()}\n\n${stagedTreatment.content}`.trim(),
+            });
+          } else {
+            updateProjectMeta({
+              ideaNotes: stagedTreatment.content.slice(0, 4000),
+              storyScript: stagedTreatment.content,
+              originalIdea: project.originalIdea || stagedTreatment.content.slice(0, 600),
+            });
+          }
+          flashNotice(`Imported "${stagedTreatment.fileName}" (${mode}).`);
+          setStagedTreatment(null);
+        }}
+      />
+      <VersionHistoryModal
+        open={versionModalOpen}
+        onClose={() => setVersionModalOpen(false)}
+        onNotify={flashNotice}
+      />
     </div>
   );
 }
