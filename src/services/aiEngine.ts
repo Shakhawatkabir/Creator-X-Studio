@@ -922,22 +922,61 @@ export async function generateAIImage(
     ? `${conditionedPrompt} --no ${negativePrompt}`
     : conditionedPrompt;
   const encoded = encodeURIComponent(fullPollinationsPrompt.slice(0, 1600));
-  const rawPollinationsUrl = `https://image.pollinations.ai/prompt/${encoded}?model=${encodeURIComponent(
-    pollinationsModel
-  )}&width=${width}&height=${height}&seed=${seed}&nologo=true&enhance=true`;
 
-  lastPollinationsRequestAt = Date.now();
-  let pollRes: Response;
-  try {
-    pollRes = await fetch(rawPollinationsUrl, { signal: options.signal });
-  } catch (err) {
-    if ((err as Error)?.name === 'AbortError') throw err;
+  const attemptUrls = [
+    `https://image.pollinations.ai/prompt/${encoded}?model=${encodeURIComponent(
+      pollinationsModel
+    )}&width=${width}&height=${height}&seed=${seed}&nologo=true`,
+    `https://image.pollinations.ai/prompt/${encoded}?model=flux&width=${Math.min(width, 768)}&height=${Math.min(height, 768)}&seed=${seed}&nologo=true`,
+  ];
+
+  let pollRes: Response | null = null;
+  let pollCt = '';
+  let lastStatus = 0;
+
+  for (let attempt = 0; attempt < attemptUrls.length; attempt++) {
+    try {
+      const res = await fetch(attemptUrls[attempt], { signal: options.signal });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      pollRes = res;
+      pollCt = ct;
+      lastStatus = res.status;
+
+      if (res.status === 429) {
+        lastPollinationsRequestAt = Date.now();
+        break;
+      }
+      if (res.ok && ct.startsWith('image/')) {
+        lastPollinationsRequestAt = Date.now();
+        break;
+      }
+      // Retry on transient 5xx / non-image JSON from Pollinations
+      if (attempt < attemptUrls.length - 1 && (res.status >= 500 || !ct.startsWith('image/'))) {
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') throw err;
+      if (attempt === attemptUrls.length - 1) {
+        throw new GenerationError({
+          code: 'NETWORK_ERROR',
+          title: 'Image Service Unreachable',
+          message: err instanceof Error ? err.message : 'Network error connecting to image provider.',
+          provider: 'Pollinations Free',
+          hint: 'Check your internet connection, retry, or enable Local ComfyUI in AI Settings.',
+        });
+      }
+      await new Promise((r) => setTimeout(r, 1200));
+    }
+  }
+
+  if (!pollRes) {
     throw new GenerationError({
       code: 'NETWORK_ERROR',
       title: 'Image Service Unreachable',
-      message: err instanceof Error ? err.message : 'Network error connecting to image provider.',
+      message: 'No response received from image provider.',
       provider: 'Pollinations Free',
-      hint: 'Check your internet connection, retry, or enable Local ComfyUI in AI Settings.',
+      hint: 'Check your internet connection or switch Engine Mode in AI Settings.',
     });
   }
 
@@ -954,15 +993,23 @@ export async function generateAIImage(
     });
   }
 
-  const pollCt = (pollRes.headers.get('content-type') || '').toLowerCase();
   if (!pollRes.ok || !pollCt.startsWith('image/')) {
+    let detail = '';
+    if (pollCt.includes('json')) {
+      try {
+        const j = await pollRes.json();
+        detail = j?.error || j?.message || '';
+      } catch {
+        // ignore parse error
+      }
+    }
     throw new GenerationError({
       code: 'INVALID_RESPONSE',
-      title: `Image Provider Error (${pollRes.status || 'Bad Response'})`,
-      message: `Image server returned ${pollRes.status || 'an invalid'} (${pollCt || 'unknown'}) response instead of an image.`,
+      title: `Image Provider Error (${lastStatus || 'Bad Response'})`,
+      message: `Image server returned ${lastStatus || 'an invalid'} (${pollCt || 'unknown'})${detail ? `: ${detail}` : ' response instead of an image.'}`,
       provider: 'Pollinations Free',
-      hint: 'Wait a few seconds and click Retry, or switch Engine Mode / model in AI Settings.',
-      retryAfterSec: pollRes.status >= 500 ? 15 : 45,
+      hint: 'Pollinations free tier is temporarily busy. Click Retry in a few seconds, or add a Hugging Face Token / Local ComfyUI in AI Settings.',
+      retryAfterSec: lastStatus >= 500 ? 5 : 45,
     });
   }
 
